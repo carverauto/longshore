@@ -1,0 +1,48 @@
+crates/longshore_tcp/tests/tcp/model/received.rs
+  s_bf21f2d0fd98b1::t_8458acde886ce5 201-207
+  s_bf21f2d0fd98b1::t_30c220f209b7d7 92-93
+  s_bf21f2d0fd98b1::t_f5508f46121f87 208-209
+crates/longshore_tcp/tests/tcp/model/book.rs
+  s_bf21f2d0fd98b1::t_8458acde886ce5 20,37,49,93
+crates/longshore_tcp/tests/tcp/model/mod.rs
+  s_bf21f2d0fd98b1::t_8458acde886ce5 22
+  s_bf21f2d0fd98b1::t_62c0888475e62c 18
+crates/longshore_tcp/tests/tcp/model/world.rs
+  s_bf21f2d0fd98b1::t_8458acde886ce5 154-155,157-166,168-174
+  s_bf21f2d0fd98b1::t_883171c88cee08 156,167
+crates/longshore_tcp/tests/tcp/model/explored/tests.rs
+  s_bf21f2d0fd98b1::t_e77e9edce0270d 6-9,11-12,15,18-20,29-31,47,49-120,122-135,137-154,156-159
+  s_bf21f2d0fd98b1::t_a1c714bdc537ee 14,32-38,46
+  s_bf21f2d0fd98b1::t_8458acde886ce5 1-5,10,13,16-17,21-28,121,136,155,160
+  s_bf21f2d0fd98b1::t_62c0888475e62c 39-45,48
+crates/longshore_tcp/tests/tcp/model/drive.rs
+  s_bf21f2d0fd98b1::t_b7af611a4418a2 11
+  s_bf21f2d0fd98b1::t_8458acde886ce5 25,150
+  s_bf21f2d0fd98b1::t_30c220f209b7d7 37-38,41-44,46,48-55,129
+crates/longshore_tcp/tests/tcp/model/explored.rs
+  s_bf21f2d0fd98b1::t_62c0888475e62c 277,279
+  s_bf21f2d0fd98b1::t_8458acde886ce5 1-66,68-84,86-89,97-156,168,170-211,213-219,221-276,278,280-306
+  s_bf21f2d0fd98b1::t_a2b8e64327cc8a 67,85,90-96,157-160,165-167,169,212,220
+  s_bf21f2d0fd98b1::t_e77e9edce0270d 161-164
+crates/longshore_tcp/tests/tcp/model.rs
+  s_bf21f2d0fd98b1::t_b7af611a4418a2 212,238-241
+  s_bf21f2d0fd98b1::t_8458acde886ce5 10-20
+  s_bf21f2d0fd98b1::t_30c220f209b7d7 172-184,216-220,224,236
+  s_bf21f2d0fd98b1::t_9cff0505a51b9f 126-132,194-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c23a951a03b738416f7057d36ecbc431cfbd783f",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
