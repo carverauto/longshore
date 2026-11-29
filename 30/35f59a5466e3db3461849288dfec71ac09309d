@@ -1,0 +1,29 @@
+crates/longshore_common/src/sim/simio/packets.rs
+  s_bf21f2d0fd98b1::t_1a14d15885dc5d 141-146,152-164
+  s_bf21f2d0fd98b1::t_d782cfae8b08cb 147-151
+  s_bf21f2d0fd98b1::t_f52cc87e65cf36 165-166
+crates/longshore_common/src/io/segment.rs
+  s_bf21f2d0fd98b1::t_e31fcdf54f0bd5 9
+crates/longshore_common/src/sim/simio/digest.rs
+  s_bf21f2d0fd98b1::t_1a14d15885dc5d 60
+crates/longshore_common/src/sim/digest.rs
+  s_bf21f2d0fd98b1::t_64680b8192068a 16,154-158,166,184,186-237,239-247
+  s_bf21f2d0fd98b1::t_b20ee02830c3a9 17,132-141,165,172-183,185
+  s_bf21f2d0fd98b1::t_d782cfae8b08cb 238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3035f59a5466e3db3461849288dfec71ac09309d",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
