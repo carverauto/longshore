@@ -22,6 +22,8 @@
 static ALLOC: longshore_common::io::alloc_guard::Guard = longshore_common::io::alloc_guard::Guard;
 
 #[cfg(test)]
+mod baseline;
+#[cfg(test)]
 mod book;
 #[cfg(test)]
 mod checks;

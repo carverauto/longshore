@@ -13,6 +13,8 @@
 //! a failing run can be replayed and cut down: `tcp_model --seed N
 //! --steps M --shrink` (the example of that name).
 
+#[cfg(test)]
+mod baseline;
 mod book;
 pub(crate) mod drive;
 mod events;
