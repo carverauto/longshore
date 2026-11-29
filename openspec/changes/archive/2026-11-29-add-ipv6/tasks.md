@@ -9,5 +9,5 @@
 
 ## 3. Real stores
 - [x] 3.1 Run against a dual-stack store and record the result (`bench/results/m19-ipv6-linode.md`: Linode Object Storage)
-- [ ] 3.3 Run against Amazon S3's dual-stack endpoint from an instance with an IPv6 address
+- [x] 3.3 Run against Amazon S3's dual-stack endpoint from an instance with an IPv6 address (`bench/results/m40-amazon-s3-us-east-1.md`)
 - [x] 3.2 README: remove the IPv4-only limit
