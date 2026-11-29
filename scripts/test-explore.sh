@@ -58,6 +58,7 @@ explore longshore_mailbox mailbox_explore
 explore longshore_mailbox mailbox_seq
 explore longshore_mailbox mailbox_seq_slots
 explore longshore_file file_model explored::
+explore longshore_tcp tcp_model explored::
 
 if [ "$full" -eq 1 ]; then
     explore longshore_http_client http_explore --ignored --exact \
@@ -86,4 +87,6 @@ if [ "$mutants" -eq 1 ]; then
         a_stop_delivered_twice_is_found
     mutant file_sync_reports_unsynced longshore_file file_model \
         explored::tests::a_failed_sync_reported_done_is_found
+    mutant tcp_frame_tail_dropped longshore_tcp tcp_model \
+        explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
 fi
