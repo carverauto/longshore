@@ -76,6 +76,11 @@ impl<IO: Io> Rig<IO> {
         &mut self.io
     }
 
+    /// The backend, through its spy, to look at.
+    pub fn spy(&self) -> &Spy<IO> {
+        &self.io
+    }
+
     /// The set.
     pub fn files(&mut self) -> &mut Files {
         &mut self.files
@@ -385,3 +390,7 @@ pub const fn ticket(e: Event) -> Ticket {
     let Event::Done { ticket, .. } = e;
     ticket
 }
+
+#[cfg(feature = "sim")]
+#[path = "rig_digest.rs"]
+mod digest;

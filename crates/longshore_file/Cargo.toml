@@ -9,10 +9,20 @@ repository = "https://github.com/carverauto/longshore"
 readme = "README.md"
 autotests = false
 
+[features]
+# Digests of the set and of the contract suite's rig, for the model
+# checker's explorations. Not for production builds.
+sim = ["longshore_common/sim"]
+
 [dependencies]
 longshore_common.workspace = true
 
 [dev-dependencies]
+# Its own digests, for the explorations.
+longshore_file = { path = ".", features = ["sim"] }
+# The model checker the explorations run on (a git fork; left out of the
+# published manifest).
+stateright.workspace = true
 # Turns the simulator on for this crate's own tests.
 longshore_common = { workspace = true, features = ["sim"] }
 hegeltest.workspace = true

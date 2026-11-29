@@ -84,6 +84,10 @@ impl Files {
                 f.poisoned = false;
                 plain()
             }
+            // A deliberate bug the explorations must find: a sync that
+            // failed is reported done, and its file not poisoned.
+            #[cfg(longshore_mutant = "file_sync_reports_unsynced")]
+            Work::Sync { .. } if res < 0 => Outcome::Done(Ok(0)),
             Work::Sync { .. } if res < 0 => {
                 let e = sync_error(errno_of(res));
                 if matches!(e, FileError::SyncFailed { .. }) {

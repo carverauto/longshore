@@ -903,7 +903,9 @@ version = "0.2.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
+ "longshore_file",
  "longshore_tcp",
+ "stateright",
 ]
 
 [[package]]

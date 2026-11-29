@@ -12,6 +12,7 @@ use longshore_common::io::BufId;
 
 /// One span of a gathered write.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub enum Span {
     /// `len` bytes of an extent from `at`; the set holds the extent while
     /// the write is in flight.

@@ -22,6 +22,7 @@ pub const STAGED: usize = 64;
 
 /// One operation given to the backend.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Submitted {
     number: u64,
     token: Token,
@@ -362,3 +363,7 @@ impl<IO: Io> Io for Spy<IO> {
         Ok(())
     }
 }
+
+#[cfg(feature = "sim")]
+#[path = "spy_digest.rs"]
+mod digest;
