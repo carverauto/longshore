@@ -670,6 +670,33 @@ The spec is more permissive than the code in two places:
 Both can make the spec accept a history the code could not give, but
 neither can make it refuse one the code did give.
 
+**The S3 client's histories (task 5.6).** The ten tests in
+`longshore_s3/tests/client/model.rs` record every client call, and each
+lane's I/O thread records its own failure around `Worker::abandon`.
+They are judged against `tests/client/model/spec.rs`.
+
+A caller sees little of the client: an erase or store ends `Ok` or
+`Closed`, and a buffer comes back real or void. Which lane serves a call
+is the client's own choice. So the spec says what those results can
+mean, and no more:
+- `Ok` only while some lane is open, and `Closed` only once some lane has
+  failed;
+- no more real buffers held at once than the lanes lend;
+- a void buffer only from a failed lane, and a store with a void buffer
+  always `Closed`.
+
+That checks less than the mailbox's spec, but it catches what the tests
+could not state one assertion at a time: an `Ok` after every lane had
+failed, two callers holding the one buffer at once. Every buffer given
+back is a recorded call, including those dropped at the end of a thread.
+All ten histories are consistent. `tests/client/spec_check.rs` shows the
+spec refuses each of those, and a `Closed` with no lane failed.
+
+The design asked for the client's spec to be built on the mailbox
+reference. It is not: the client's callers never see slots, a queue or
+cells, only results and buffers, so the spec is written over what they
+see.
+
 ## Risks / Trade-offs
 - **The state space may be too large.** Two faults and reordering over
   three requests could reach millions of states, each costing a replay.
