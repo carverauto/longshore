@@ -17,6 +17,15 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
+use crate::history::History;
+use crate::spec::{COp, CRet, Lanes};
+
+/// A run's history of client calls and lane failures.
+pub type H = Arc<History<Lanes>>;
+
+/// The thread id a lane's failure is recorded on.
+const LANE_THREAD: usize = 50;
+
 /// Run `f` under the model checker. Two forced thread switches reach the
 /// orders that lose a wake-up, and keep a test to seconds.
 pub fn model(f: impl Fn() + Sync + Send + 'static) {
@@ -148,6 +157,8 @@ pub struct Machine {
     fate: Fate,
     stop: Arc<AtomicBool>,
     failed: Arc<AtomicBool>,
+    lane: usize,
+    history: H,
 }
 
 // A machine is built on the test's thread and then moved to its own.
@@ -175,7 +186,11 @@ impl Machine {
         loop {
             if let Fate::Fail { quiet, after_turns } = self.fate {
                 if turns == after_turns {
-                    self.worker.abandon(quiet);
+                    let history = self.history.clone();
+                    let lane = self.lane;
+                    history.record(LANE_THREAD + lane, COp::Fail { lane, quiet }, || {
+                        (self.worker.abandon(quiet), CRet::Unit)
+                    });
                     self.failed.store(true, Ordering::Release);
                     break;
                 }
@@ -209,7 +224,9 @@ pub struct World {
 impl World {
     /// One lane per fate, each with `operations` slots and `buffers` lent
     /// buffers, and its I/O thread started.
-    pub fn new(fates: &[Fate], operations: u32, buffers: u32) -> World {
+    /// Lanes of `fates`, each with `operations` operations and `buffers`
+    /// buffers, whose failures are recorded in `history`.
+    pub fn new(fates: &[Fate], operations: u32, buffers: u32, history: &H) -> World {
         let stop = Arc::new(AtomicBool::new(false));
         let (mut lanes, mut machines, mut signals, mut failed) = (vec![], vec![], vec![], vec![]);
         for (n, &fate) in fates.iter().enumerate() {
@@ -243,6 +260,8 @@ impl World {
                 fate,
                 stop: stop.clone(),
                 failed: flag,
+                lane: n,
+                history: history.clone(),
             });
         }
         // The machines are returned by their threads and dropped in `end`,
