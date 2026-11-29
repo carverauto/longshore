@@ -77,7 +77,6 @@ impl Op {
 }
 
 #[derive(Clone, Copy)]
-
 #[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub(super) struct SlotEntry {
     has_file: bool,

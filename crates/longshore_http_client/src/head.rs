@@ -33,7 +33,6 @@ pub enum HttpError {
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-
 #[cfg_attr(feature = "sim", derive(Hash))]
 struct Span {
     start: u16,

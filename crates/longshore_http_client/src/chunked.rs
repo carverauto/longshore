@@ -13,7 +13,6 @@
 use crate::head::HttpError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-
 #[cfg_attr(feature = "sim", derive(Hash))]
 enum State {
     /// Reading the hexadecimal chunk size.
