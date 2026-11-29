@@ -185,6 +185,25 @@ The same counts in the Linux container (4 threads): the four CI explorations tog
 
 **The mutant.** `tcp_frame_tail_dropped` drops the last byte of the piece that completes a frame which came in several (`spill.rs`, `fill_assembly`). Ring delivery finds it: the model checks every frame's bytes.
 
+### As built (group 5): the S3 store
+**The world.** The store, the in-tree server and a credentials file the store rereads, on one simulated `Io` (`tests/store/s3_explore`). A run makes a few calls from the exploration's palette: an operation (store, fetch or erase, on one of two keys), letting time pass until an operation ends (or 300 ms), or an operator's move (the credentials file rewritten with a new key; that key allowed at the server; the old key is never revoked). With each operation the server's answer to the next request is drawn: as it should be, or slow down, a server error, the connection closed. The network's faults (resets, short sends, partial receives) come on once the world is up.
+
+**The properties**, judged as each operation ends: it ends once; one reported stored is what the server holds, unless an erase of the same key was in the run; bytes reported fetched are the bytes stored (every store writes the same bytes, so that holds whatever the order of operations on a key); no operation takes more attempts than the store's limit; no caller's request is refused for its signature (a 403, which signing with the new key before the server accepts it would bring). At the end every operation has ended. The first version of the store's property ignored a concurrent erase of the same key, and the exploration showed it: a store retried after a server error, an erase in between, `Stored` reported with nothing on the server. That was the oracle's mistake, not the store's.
+
+**Incidental state, measured.** Leaving the simulator's time out changes 59,933 states to 58,289: not where the space is, so it stays. A free slot is written in full when it is taken, so only its being free goes in now, and a busy one by its path and query up to their lengths; at these bounds no state merged that had not before (a free slot is seldom taken again in a run), but none can be kept apart by what a finished operation left. The store's counters are `Count`s.
+
+**Bounding**, as for `Net`: a palette of calls, at most so many operations in a run (the counterpart of frames sent), at most so many of the server's answers not as they should be, one fault of the network, and the store's limit of attempts at two, so that one bad answer and one fault use it up.
+
+| Exploration (macOS, 16 threads) | States | Time |
+|---|---|---|
+| operations: 4 calls, up to 2 operations, 1 bad answer, 1 fault | 59,951 | 3.1 s |
+| rotation: store, time, rewrite the file, allow the key; 5 calls, 1 operation, 1 bad answer, 1 fault | 17,048 | 3.8 s |
+| operations over 5 calls, up to 3 (`--full`) | not run | |
+
+**The mutant.** `s3_retry_past_limit` allows one attempt more than the limit (`outcome.rs`). The operations exploration finds it: an operation failed by the server and the network, then a third attempt.
+
+**Not explored yet.** Multipart's parts and completion, and Google Cloud Storage.
+
 ### Digests: `sim` features, nothing incidental
 - **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
 - **What enters differently, by target** (diagnostics are already gone; see above):

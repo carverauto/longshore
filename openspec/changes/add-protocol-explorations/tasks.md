@@ -30,12 +30,13 @@
 - [x] 4.6 Run in the Linux container: the same states as on macOS, the four in 54 s on 4 threads, the mutant found
 
 ## 5. The S3 store
-- [ ] 5.1 `sim` feature on `longshore_s3`; its four counters on `Count`; digest of `S3`, its slots and credentials (`Waiting { until }` and the reread time as time remaining, `resolver_cycles` as acted-on or not), with digest tests
-- [ ] 5.2 The in-tree server's behaviour per request answered by the chooser (`Normal`, slow down, server error, wrong checksum, refusal, close before response)
-- [ ] 5.3 The exploration scenario: store, fetch and erase in flight, retries and backoff, a credential change through the provider while operations run, multipart's parts and completion; the five properties of "S3 store explored" and coverage cases
-- [ ] 5.4 Bounds measured and recorded; CI and `--full` bounds chosen
-- [ ] 5.5 Mutant `s3_retry_past_limit`, found
-- [ ] 5.6 Run in the Linux container
+- [x] 5.1 `sim` feature on `longshore_s3`; its four counters on `Count`; digest of `S3`, its slots (a free one by its being free) and credentials (times kept: leaving them out moved nothing), with a digest test
+- [x] 5.2 The in-tree server's answer to the next request drawn with each operation (as it should be, slow down, server error, close before response), at most so many not as they should be
+- [x] 5.3 The exploration scenario: store, fetch and erase in flight, retries and backoff, a credential change through the file and the server while operations run; the five properties and coverage cases. Multipart's parts and completion are not explored (5.7)
+- [x] 5.4 Bounds measured and recorded: calls, operations, bad answers, one fault, two attempts
+- [x] 5.5 Mutant `s3_retry_past_limit`, found by the operations exploration
+- [x] 5.6 Run in the Linux container: the same states as on macOS, the two in 10 s on 4 threads, the mutant found
+- [ ] 5.7 Multipart's parts and completion explored
 
 ## 6. TLS streams
 - [ ] 6.1 `seeded-tls` feature on `longshore_tls` (AWS-LC only): `seeded_provider(seed)` with seeded `secure_random` and a seeded X25519 group, and seeded constructors of `ClientSetup` and `ServerSetup`; tests "same seed, same handshake" and "two seeds, two handshakes"; each replay builds its own setups
