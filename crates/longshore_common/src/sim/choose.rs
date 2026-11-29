@@ -132,6 +132,7 @@ pub struct Script {
     free: u32,
     beyond: Option<Prng>,
     past: u64,
+    orders: Option<u32>,
 }
 
 impl Script {
@@ -147,7 +148,24 @@ impl Script {
             free: 0,
             beyond: None,
             past: 0,
+            orders: None,
         }
+    }
+
+    /// At most `n` picks answered other than the first: every run with up
+    /// to `n` departures from the first order, as a preemption bound does
+    /// for threads. Once they are spent, a pick is answered 0 without being
+    /// asked.
+    #[must_use]
+    pub fn orders(mut self, n: u32) -> Script {
+        self.orders = Some(n);
+        self
+    }
+
+    /// How many departures from the first order are left; `None` when
+    /// unbounded.
+    pub fn orders_left(&self) -> Option<u32> {
+        self.orders
     }
 
     /// Past the end of the list, answer from the sequence `seed` gives,
@@ -194,6 +212,12 @@ impl Script {
     /// How many answers of the list have been used.
     pub fn used(&self) -> usize {
         self.at
+    }
+
+    /// The answers given so far, one for each decision in
+    /// [`asked`](Self::asked).
+    pub fn given(&self) -> &[u16] {
+        &self.answers[..self.at]
     }
 
     /// How many more faults may fire.
@@ -255,13 +279,18 @@ impl Script {
             Kind::Size => (sizes(n), size),
             Kind::Odds => (n.min(2) as u16, |_, i| u64::from(i)),
         };
-        if count <= 1 {
+        if count <= 1 || (kind == Kind::Pick && self.orders == Some(0)) {
             return 0;
         }
         let i = self.take(Decision {
             asked: Asked::Draw(kind),
             answers: count,
         });
+        if kind == Kind::Pick && i != 0 {
+            if let Some(left) = self.orders.as_mut() {
+                *left -= 1;
+            }
+        }
         value(n, i)
     }
 }
@@ -309,6 +338,7 @@ impl core::hash::Hash for Chooser {
                 h.write_u8(1);
                 h.write_u32(s.budget);
                 h.write_u32(s.free);
+                s.orders.hash(h);
             }
         }
     }

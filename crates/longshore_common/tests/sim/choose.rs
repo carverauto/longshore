@@ -110,6 +110,11 @@ fn answers_are_taken_in_order_and_each_decision_recorded() {
         ]
     );
     assert_eq!(s.used(), 4);
+    assert_eq!(
+        s.given(),
+        [1, 0, 2, 1],
+        "one answer for each decision asked"
+    );
     assert_eq!(s.budget(), 4, "one fault fired");
     assert!(!s.overrun());
 }
@@ -309,4 +314,27 @@ fn past_the_end_a_seeded_script_answers_on_in_range_and_alike() {
     assert!(a.iter().zip(2..).all(|(&x, n)| x < n), "in range: {a:?}");
     assert_eq!(a, answers(9));
     assert_ne!(a, answers(10));
+}
+
+#[test]
+fn an_order_budget_bounds_departures_from_the_first_order() {
+    let mut chooser = Chooser::scripted(Script::new(&[2, 0, 1], 0).orders(2));
+    assert_eq!(chooser.below(Kind::Pick, 3), 2, "the first departure");
+    assert_eq!(
+        chooser.below(Kind::Pick, 3),
+        0,
+        "the first order spends nothing"
+    );
+    assert_eq!(chooser.below(Kind::Pick, 3), 1, "the second departure");
+    assert_eq!(chooser.below(Kind::Pick, 3), 0, "none left: not asked");
+    assert_eq!(chooser.below(Kind::Size, 9), 0, "past the end");
+    let s = script(&chooser);
+    assert_eq!(s.used(), 3);
+    assert_eq!(s.orders_left(), Some(0));
+    let next = s.next().expect("the size past the end was asked");
+    assert_eq!(
+        next.asked(),
+        Asked::Draw(Kind::Size),
+        "a spent order budget asks no pick"
+    );
 }
