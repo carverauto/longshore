@@ -553,6 +553,64 @@ mailbox has a bug or its semantics are not linearizable as written.
 Each case is decided when it is found: fix the code, or write the
 semantics into the spec and the reference.
 
+**As built (tasks 5.1–5.3).** The reference is
+`tests/mailbox/reference.rs`. It has:
+- two callers with `call` futures and a raw caller that uses
+  `poll_one`, `send_slot` with a tag, `poll_answer`, `detach` and `give`
+  (the S3 client's path);
+- one `stop`, and one `try_send` without a slot per future caller;
+- a receiver that runs `try_recv`, answers any received message, and
+  closes in two phases;
+- two slots and a queue of two.
+
+Each operation follows the real code's path and returns what the real
+call returns.
+
+Its first check did not finish, for the same reason as the pool's:
+incidental state.
+- **Message lists.** The ghost lists of messages accepted, refused and
+  taken, and the receiver's list of unanswered messages, were kept in
+  arrival order. Each message is sent at most once, so these are now sets
+  of bits, with one flag for a message taken twice. A message refused for
+  a full queue and accepted on its retry is no longer counted as refused;
+  the first finished check found that mistake in the ghost, not in the
+  mailbox.
+- **Coverage bits.** These were cumulative, which recorded history. They
+  are now the last call's case: stateright checks `sometimes` on every
+  state it visits.
+
+The checks, all exhaustive within those bounds:
+- **The reference (`mailbox_reference`):** 331,955 states, 0.12 s. All
+  five properties hold and all five cases are reached. The mutant
+  `mailbox_answer_before_free` (a tag returned before its slot is free)
+  is found.
+- **The real mailbox on one thread (`mailbox_explore`):** each step is a
+  call the driver picks among those the reference allows, made on both,
+  with the results compared. It covers 383,181 states in 2.5 s and
+  matches the reference in every order. The mutant `mailbox_double_stop`
+  (the receiver forgets it delivered `Stop`) is found as a difference
+  from the reference, and its answers replay.
+
+The digest of the real mailbox (`sim` feature, `Hash for Receiver`) takes
+the queue's flags, count and waiting entries in order, the free stack and
+each cell. It leaves out ring positions and counters, wakers, and the
+pool's waiter queue, whose ids come from a process-wide counter and
+differ between replays. With futures polled by hand, waiters decide only
+whom a wake reaches, not what any call returns.
+
+`Bounds::repeats_allowed` is new for a driver that chooses every call. A
+poll still pending, or a receive from an empty queue, returns to the same
+state, which is a merge, not a livelock.
+
+**A call is not one atomic operation.** A `call` takes a slot, sends, and
+later waits for its answer, while the receiver's take and answer happen
+in between. No single point in the call can both enqueue the message and
+return its answer. So the `loom` histories (tasks 5.4–5.6) record a call
+as two operations. The first is a send, invoked when the call starts and
+returning when it ends, so its point can fall wherever the real send
+happened. The second is a wait, at the call's end, whose answer must be
+there by then.
+
 ## Risks / Trade-offs
 - **The state space may be too large.** Two faults and reordering over
   three requests could reach millions of states, each costing a replay.
