@@ -12,14 +12,17 @@ set -eu
 cd "$(dirname "$0")/.."
 
 out=target/package-check
+# Packaged together, as they are released together: each crate resolves the
+# others' new versions, features included, from this workspace.
+rm -f "$out"/package/*.crate
+cargo package --workspace --exclude longshore-bench --no-verify --allow-dirty \
+    --target-dir "$out" >/dev/null
 found=0
 for manifest in crates/*/Cargo.toml; do
     grep -q '^stateright' "$manifest" || continue
     crate=$(sed -n 's/^name = "\(.*\)"/\1/p' "$manifest" | head -n 1)
     found=$((found + 1))
-    rm -f "$out/package/$crate"-*.crate
-    cargo package -p "$crate" --no-verify --allow-dirty --target-dir "$out" >/dev/null
-    archive=$(find "$out/package" -maxdepth 1 -name "$crate-*.crate" | head -n 1)
+    archive=$(find "$out/package" -maxdepth 1 -name "$crate-[0-9]*.crate" | head -n 1)
     if [ -z "$archive" ]; then
         echo "ERROR: cargo package left no archive for $crate in $out/package" >&2
         exit 1
