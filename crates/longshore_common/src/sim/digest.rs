@@ -146,8 +146,10 @@ impl SimIo {
             limits: _,
             world,
             bufs,
-            // Where the pool happens to sit in memory.
-            pool_base: _,
+            // Where the pool's aligned view begins in the allocation, which
+            // depends on the address the allocator returned: the bytes are
+            // read from it, and the offset itself left out.
+            pool_base,
             pending,
             ready,
             files,
@@ -162,7 +164,7 @@ impl SimIo {
             woken,
         } = self;
         d.add(world);
-        digest_pool(self, bufs, dead, d);
+        digest_pool(self, pool_view(self, bufs, *pool_base), dead, d);
         digest_pending(pending, *step_seq, d);
         d.add(ready);
         d.add(files);
@@ -171,6 +173,17 @@ impl SimIo {
 }
 
 /// The pool, without the bytes of `dead` buffers.
+/// The pool as buffers see it: the bytes from `pool_base` on, the block
+/// of alignment slack left out. Buffer spans are offsets into this view.
+fn pool_view<'b>(io: &SimIo, bufs: &'b [u8], pool_base: usize) -> &'b [u8] {
+    let slack = if bufs.is_empty() {
+        0
+    } else {
+        io.limits.block_size as usize
+    };
+    &bufs[pool_base..pool_base + bufs.len() - slack]
+}
+
 fn digest_pool(io: &SimIo, bufs: &[u8], dead: &[BufId], d: &mut Digester) {
     let mut spans: Vec<(usize, usize)> = dead.iter().map(|&b| io.limits.span(b)).collect();
     spans.sort_unstable();

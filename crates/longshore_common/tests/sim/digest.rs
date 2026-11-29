@@ -254,3 +254,35 @@ fn the_digester_tells_lengths_and_orders_apart() {
     let wide = of(&[&[0u8; 4096]]);
     assert_ne!(wide >> 64, wide & u128::from(u64::MAX), "two lanes");
 }
+
+/// The pool is laid out from a base the engine aligns to the block size,
+/// and where that base falls in the allocation depends on the address the
+/// allocator returns. Simulators built at different addresses, with the same
+/// bytes in their buffers, must give one digest: the explorer replays every
+/// state on a fresh simulator, and the audit fails if a replay digests
+/// differently. On macOS large allocations are page-aligned, so only another
+/// allocator (glibc's, on Linux) shows this.
+#[test]
+fn where_the_pool_was_allocated_does_not_count() {
+    let mut digests = Vec::new();
+    let mut ballast: Vec<Vec<u8>> = Vec::new();
+    for k in 0..64usize {
+        // Shift the heap so the next pool lands at another address.
+        ballast.push(vec![0u8; 16 * (k % 7 + 1)]);
+        let mut io = SimIo::with_chooser(LIMITS, 1, Faults::NONE, Chooser::seeded(1));
+        io.buf(TX)[..1000].copy_from_slice(&pattern(None));
+        io.buf(RX)[..10].copy_from_slice(b"0123456789");
+        digests.push(digest_of(&io));
+    }
+    assert!(
+        digests.iter().all(|d| *d == digests[0]),
+        "{} distinct digests of one state",
+        {
+            let mut seen = digests.clone();
+            seen.sort_unstable();
+            seen.dedup();
+            seen.len()
+        }
+    );
+    drop(ballast);
+}
