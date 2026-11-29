@@ -61,8 +61,8 @@ impl S3 {
                     Some(buf) => &io.buf(buf)[..r.body_len() as usize],
                     None => self.client.discarded_body(io, r.conn()),
                 };
-                // S3 names it BadDigest (assumed; no enforcing S3 store has been
-                // tried). Google Cloud Storage names it CrcMismatch (observed).
+                // Amazon S3 and RustFS name it BadDigest, Google Cloud Storage
+                // CrcMismatch (all observed; bench/results/m40, m27).
                 let code: &[u8] = match self.cfg.vendor {
                     Vendor::S3 => b"BadDigest",
                     Vendor::Gcs => b"CrcMismatch",
