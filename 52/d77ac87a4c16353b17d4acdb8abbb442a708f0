@@ -1,0 +1,21 @@
+openspec/changes/archive/2026-11-29-add-driven-client/proposal.md
+  s_6df9293dce9b28::t_16d21b7d2013ca 1-10
+openspec/changes/archive/2026-11-29-add-driven-client/tasks.md
+  s_6df9293dce9b28::t_45a93e85ce4df7 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52d77ac87a4c16353b17d4acdb8abbb442a708f0",
+  "prompts": {},
+  "sessions": {
+    "s_6df9293dce9b28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fda59056-b5af-4a5d-a129-24d080339caa",
+        "model": "unknown"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
