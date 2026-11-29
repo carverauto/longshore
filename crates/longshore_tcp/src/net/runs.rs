@@ -24,6 +24,7 @@ use longshore_common::io::{BufId, Limits};
 /// [`super::Frame::run`] gives, and [`Pages::hold`] and
 /// [`Pages::release`] take.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Run {
     index: u32,
     generation: u32,
@@ -52,6 +53,7 @@ impl WriteHold {
 
 /// One piece of a run: `len` bytes of `page` from `off`.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Rec {
     pub(super) page: BufId,
     pub(super) off: u32,
@@ -61,6 +63,7 @@ pub(super) struct Rec {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 struct RunState {
     generation: u32,
     live: bool,
@@ -79,6 +82,7 @@ struct RunState {
 }
 
 /// The runs of a `Net`, and what goes with them.
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Pages {
     runs: Box<[RunState]>,
     run_free: Box<[u32]>,

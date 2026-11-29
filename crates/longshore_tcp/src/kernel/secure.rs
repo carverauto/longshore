@@ -57,6 +57,7 @@ impl Tls {
 
 /// Where a slot's stream is.
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 enum Phase {
     /// Not protected.
     Plain,
@@ -342,5 +343,27 @@ impl Secure {
             Phase::Plain
         };
         Happened::Secured { slot, result }
+    }
+}
+
+/// The TLS layer in a model checker's digest: each slot's stream and phase.
+/// A stream with TLS on has no digest yet, so an exploration of TLS
+/// connections fails here, not by merging what differs.
+#[cfg(feature = "sim")]
+impl core::hash::Hash for Secure {
+    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        let Secure {
+            // The setups, fixed when the transport is built.
+            tls: _,
+            streams,
+            phase,
+            // Counts for reports.
+            cover: _,
+            // Fixed when the slots are attached.
+            first: _,
+            cap: _,
+        } = self;
+        streams.hash(h);
+        phase.hash(h);
     }
 }

@@ -11,6 +11,7 @@
 
 /// The delay before each attempt to reconnect.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Backoff {
     base_ns: u64,
     max_ns: u64,

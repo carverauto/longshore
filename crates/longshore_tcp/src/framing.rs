@@ -35,6 +35,7 @@ pub enum FrameError {
 
 /// Frames with a fixed-size header that carries the frame's length.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct HeaderFraming {
     header_len: u32,
     len_at: u32,
@@ -180,6 +181,7 @@ impl HeaderFraming {
 
 /// How a connection's byte stream is delivered.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub enum Framing {
     /// As raw bytes, in whatever pieces they arrive.
     Bytes,

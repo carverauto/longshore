@@ -967,8 +967,10 @@ dependencies = [
  "hegeltest",
  "longshore_common",
  "longshore_stream",
+ "longshore_tcp",
  "longshore_tls",
  "rcgen",
+ "stateright",
 ]
 
 [[package]]

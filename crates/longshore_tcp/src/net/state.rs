@@ -44,6 +44,7 @@ pub(super) const W_ADMIT: u8 = 1 << 6;
 pub(super) const W_WAKE: u8 = 1 << 7;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) enum St {
     Free,
     Connecting,
@@ -70,6 +71,7 @@ pub(super) enum St {
 /// The socket of a connection slot. A slot is freed only when its socket
 /// is `Closed`, or it never had one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) enum Socket {
     /// None: not connected yet, or the connect failed.
     None,
@@ -83,6 +85,7 @@ pub(super) enum Socket {
 
 /// What keeps a queued send's bytes alive.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) enum Keep {
     /// A send segment, by index, returned to the pool when sent.
     Segment(u32),
@@ -92,6 +95,7 @@ pub(super) enum Keep {
 
 /// One queued send.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct TxSpan {
     pub(super) buf: BufId,
     pub(super) off: u32,
@@ -101,6 +105,7 @@ pub(super) struct TxSpan {
 
 /// A ring buffer with received bytes not yet all pulled.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Chunk {
     pub(super) off: u32,
     pub(super) len: u32,
@@ -109,6 +114,7 @@ pub(super) struct Chunk {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct ConnState {
     pub(super) st: St,
     pub(super) opts: ConnOpts,
@@ -302,6 +308,7 @@ impl ConnState {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) enum LSt {
     Free,
     /// The address was in use; trying again until `bind_until`.
@@ -311,6 +318,7 @@ pub(super) enum LSt {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct ListenerState {
     pub(super) st: LSt,
     pub(super) cfg: ListenConfig,

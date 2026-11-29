@@ -11,6 +11,7 @@ use crate::transport::{Happened, Opened, Refused, Role, Span};
 use longshore_common::io::{Io, Op, Sock, Token};
 
 /// No TLS.
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Secure;
 
 impl Secure {

@@ -48,6 +48,7 @@ impl Listener {
 }
 
 /// The current generation of each slot of a table.
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Generations {
     generations: Box<[u32]>,
 }
