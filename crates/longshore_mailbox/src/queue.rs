@@ -15,6 +15,8 @@ use core::mem::MaybeUninit;
 use longshore_common::io::{Io, Token, Wake};
 use std::sync::Arc;
 
+#[cfg(feature = "sim")]
+mod digest;
 mod receiver;
 
 const CLOSED: u64 = 1 << 63;

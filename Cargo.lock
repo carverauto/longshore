@@ -924,7 +924,9 @@ name = "longshore_mailbox"
 version = "0.2.0"
 dependencies = [
  "longshore_common",
+ "longshore_mailbox",
  "loom",
+ "stateright",
 ]
 
 [[package]]

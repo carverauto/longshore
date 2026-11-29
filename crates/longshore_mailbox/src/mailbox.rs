@@ -281,3 +281,16 @@ impl<M: Copy, A> Receiver<M, A> {
         self.finish_close(closed, on_detached);
     }
 }
+
+/// Everything in a mailbox that can change what its next call returns, as
+/// one thread finds it between calls: the queue, the free slots and the
+/// answer cells. For a model checker's digest; only with `sim`.
+#[cfg(feature = "sim")]
+impl<M: Copy + core::hash::Hash, A: core::hash::Hash> core::hash::Hash for Receiver<M, A> {
+    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        let Receiver { rx, pool, cells } = self;
+        rx.digest(h);
+        pool.digest(h);
+        cells.digest(h);
+    }
+}

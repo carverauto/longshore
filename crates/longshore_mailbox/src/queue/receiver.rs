@@ -67,8 +67,14 @@ impl<M: Copy> QueueReceiver<M> {
                 let s = self.shared.state.load(Ordering::Acquire);
                 if (s & COUNT_MASK) == 0 {
                     if self.stop_pending {
-                        self.stop_pending = false;
-                        self.stop_seen = true;
+                        // A deliberate bug the model checker must find: the
+                        // receiver forgets it delivered the Stop, and
+                        // delivers it again.
+                        #[cfg(not(longshore_mutant = "mailbox_double_stop"))]
+                        {
+                            self.stop_pending = false;
+                            self.stop_seen = true;
+                        }
                         return TryRecv::Stop;
                     }
                     if (s & STOPPED) == 0 {
