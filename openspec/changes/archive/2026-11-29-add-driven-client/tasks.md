@@ -1,3 +1,6 @@
+Closed 2026-11-29 with nothing built (see `proposal.md`); the open tasks
+stay as they stood.
+
 ## 1. Descriptor
 - [ ] 1.1 `Io` exposes a descriptor readable when completions are waiting: the ring's under `io_uring`, the `epoll`/`kqueue` descriptor under `PosixIo`; the simulator's equivalent for tests
 - [ ] 1.2 Real-kernel test on Linux 6.1 settling whether the ring's descriptor is enough with deferred task work, or an eventfd registered with the ring is needed
