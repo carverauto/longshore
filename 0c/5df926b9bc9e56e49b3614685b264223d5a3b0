@@ -1,0 +1,23 @@
+.github/workflows/ci.yml
+  s_bf21f2d0fd98b1::t_ecc171e15b1a64 72-75
+scripts/check-package-dev-deps.sh
+  s_bf21f2d0fd98b1::t_b769a35b7ca8c1 1-19,21,37,39-46
+  s_bf21f2d0fd98b1::t_5d2a32801b751d 20,22-31,34-36,38
+  s_bf21f2d0fd98b1::t_79202ae036bf58 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c5df926b9bc9e56e49b3614685b264223d5a3b0",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
