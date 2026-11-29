@@ -1,0 +1,72 @@
+crates/longshore_tcp/src/net/runs.rs
+  s_bf21f2d0fd98b1::t_6d6822dab75348 27
+  s_bf21f2d0fd98b1::t_884580eb20fde0 56,66
+  s_bf21f2d0fd98b1::t_0e7be1d93416bc 85
+crates/longshore_tcp/src/hits.rs
+  s_bf21f2d0fd98b1::t_883171c88cee08 28-34,60-66
+  s_bf21f2d0fd98b1::t_415d5042436795 11-13,15-17,21,23-25,36-44,50,55-56,68,74-75
+crates/longshore_tcp/src/config/opts.rs
+  s_bf21f2d0fd98b1::t_884580eb20fde0 13,33,56,195
+crates/longshore_tcp/src/check.rs
+  s_bf21f2d0fd98b1::t_7e1e16ef09620d 25-26,164-166
+  s_bf21f2d0fd98b1::t_11ab6e6ca6cc02 167-168
+Cargo.toml
+  s_bf21f2d0fd98b1::t_2238c447f2f857 80
+crates/longshore_tcp/src/net/spill.rs
+  s_bf21f2d0fd98b1::t_2238c447f2f857 127-136,139
+crates/longshore_tcp/src/deadline.rs
+  s_bf21f2d0fd98b1::t_0e7be1d93416bc 16
+crates/longshore_tcp/src/kernel/digest.rs
+  s_bf21f2d0fd98b1::t_949e5d4a43e66d 1-39
+crates/longshore_tcp/src/check/digest.rs
+  s_bf21f2d0fd98b1::t_7e1e16ef09620d 1-37
+crates/longshore_tcp/Cargo.toml
+  s_bf21f2d0fd98b1::t_415d5042436795 26-29,36-40
+crates/longshore_tcp/src/kernel/plain.rs
+  s_bf21f2d0fd98b1::t_7e1e16ef09620d 14
+crates/longshore_tcp/src/handle.rs
+  s_bf21f2d0fd98b1::t_0e7be1d93416bc 51
+crates/longshore_tcp/src/kernel.rs
+  s_bf21f2d0fd98b1::t_949e5d4a43e66d 30-32
+crates/longshore_tcp/src/net/frames.rs
+  s_bf21f2d0fd98b1::t_1269a8013dea9f 19,38
+crates/longshore_tcp/src/addr.rs
+  s_bf21f2d0fd98b1::t_0e7be1d93416bc 108
+  s_bf21f2d0fd98b1::t_884580eb20fde0 28,70
+crates/longshore_tcp/src/net/digest.rs
+  s_bf21f2d0fd98b1::t_111823b70f4b05 64,78-79
+  s_bf21f2d0fd98b1::t_a2b8e64327cc8a 75
+  s_bf21f2d0fd98b1::t_415d5042436795 1-63,65-74,76-77,80-89
+crates/longshore_tcp/src/framing.rs
+  s_bf21f2d0fd98b1::t_884580eb20fde0 38,184
+crates/longshore_tcp/src/event.rs
+  s_bf21f2d0fd98b1::t_884580eb20fde0 12
+crates/longshore_tcp/src/net.rs
+  s_bf21f2d0fd98b1::t_415d5042436795 36-38
+crates/longshore_tcp/src/backoff.rs
+  s_bf21f2d0fd98b1::t_884580eb20fde0 14
+crates/longshore_tcp/src/net/state.rs
+  s_bf21f2d0fd98b1::t_884580eb20fde0 47,74,311
+  s_bf21f2d0fd98b1::t_0e7be1d93416bc 88,98,108,117,321
+crates/longshore_tcp/src/kernel/secure.rs
+  s_bf21f2d0fd98b1::t_949e5d4a43e66d 60,348-367
+  s_bf21f2d0fd98b1::t_a064cec36e7bed 368-369
+Cargo.lock
+  s_bf21f2d0fd98b1::t_379dbe8b8aa4a4 970,973
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a73ca94e199048487e37dd90db9cde6c585decc7",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
