@@ -247,6 +247,86 @@ The simulator's digest, as built (`sim::digest`, `sim/simio/digest.rs`):
   delivered in either order, do reach one state: the digests are equal,
   and the trace hashes differ.
 
+**Incidental state is left out (measured on the pilot, task 4.6).** The
+stateright author's advice is to keep out of a model what only records
+history or serves diagnostics, and to bound the space. A first exploration
+of the pool, with no faults, visited 29,256 states, and 199 random orders
+ended in 168 distinct digests. What kept them apart, and what is now taken
+out, each by a rule that the merge audit checks:
+- **Operation and chain ids.** These are a counter in submission order:
+  57 distinct id lists against 6 distinct sets of pending tokens. The
+  engine compares ids for equality and order, and a new one is always the
+  largest. So a pending id is digested as its rank among those pending,
+  a cancel's target as the rank of the operation it names (or as gone),
+  and a chain id as its chain's rank. The counters `next_op_id` and
+  `next_chain_id` are left out.
+- **Steps.** The step counter is compared only with an operation's
+  last-delivered step (equal or not) and with a zero-copy send's
+  release step (reached or not). Those go in as a flag and as a distance
+  from the current step; the counter is left out.
+- **The packet log.** The lengths of the last packets sent, and their
+  count, are kept only for tests that ask what a sender sent in one go.
+  They are left out. Each socket's packet marks go in as offsets from what
+  that socket has read, and only the live ones.
+- **Dead request fields.** An idle or closed connection keeps its last
+  request's token, times, lengths, status, parsed fields and chunked
+  decoder. `start` and the next response write each of them before it is
+  read, so for those connections only the connection-level fields go in.
+- **Dead buffers.** `SimIo::digest_except(dead, d)` leaves out buffers
+  whose owners write them before reading them again. These are the head
+  buffers of idle or closed client connections (`Client::dead_buffers`),
+  the buffers of free or accepting server connections
+  (`Server::dead_buffers`), and the `GET`'s buffer once the driver has
+  checked it.
+- **Counters read only by getters.** The client's `connects`,
+  `idle_closed` and `idle_dirty`, and the server's `accepted` and
+  `closed`, are left out. The server's `requests` stays in: it goes into
+  the request ids the server writes.
+
+With these, the no-fault exploration visits 11,251 states, and its audit
+finds nothing.
+
+### Decision: Bound the space by faults, orders and kinds of fault (task 4.6)
+The second technique is bounding. Even with no faults, the order of
+delivery of a tick's ready completions makes 11,251 states, and two
+receive faults in any order passed 3.3 million states before the state
+limit stopped them. `Script::orders(n)` bounds those orders the way a
+preemption bound bounds threads. A run may answer at most `n` picks other
+than the first, and once they are spent a pick is answered 0 without
+being asked. Each bound is printed in the report: an exploration covers
+every run with up to `k` faults and `n` departures from the first order.
+
+Measured on a 16-thread Mac, release build (states, time):
+
+| Faults | Budget | Orders | States | Time | Cases reached |
+|---|---|---|---|---|---|
+| none | 0 | any | 11,251 | 6.0 s | |
+| none | 0 | 2 / 3 / 4 | 215 / 1,113 / 3,680 | 0.2 / 1.3 / 2.7 s | |
+| every kind | 1 | any | 863,276 | 69 s | |
+| every kind | 1 | 1 / 2 / 3 | 2,748 / 22,078 / 103,041 | 1.0 / 3.9 / 9.8 s | the six one-fault cases |
+| receive | 2 | any | > 3.3 million | stopped | |
+| receive | 2 | 1 / 2 / 3 | 11,550 / 95,585 / 451,122 | 2.0 / 6.2 / 26 s | the two inside a body |
+| send | 2 | 2 | 105,396 | 7.0 s | |
+| every kind | 2 | 1 / 2 | 79,830 / 613,791 | 4.6 / 27 s | all eight |
+
+"Every kind" is connect refusals, resets, short sends, partial receives
+and delays. "Receive" is partial receives and resets; "send" is short
+sends and resets.
+
+The pilot runs, in every `cargo test` (about 40 s here):
+- no faults, up to 4 departures;
+- one fault of any kind, up to 3 departures, reaching the six one-fault
+  cases;
+- two faults of any kind, up to 2 departures, reaching all eight cases.
+
+Two long runs are `ignore`d and run by `scripts/test-explore.sh --full`:
+- one fault in any order;
+- two faults with up to 3 departures.
+
+The mutant `http_idle_after_body_reset` is found with receive faults
+only, a budget of 2 and one departure: 11,292 states in 1.9 s. Its
+answers replay as an ordinary test.
+
 Stateright folds the whole `State` into a 64-bit fingerprint, so two
 distinct states collide with probability about `n² / 2⁶⁵`: around 3 in a
 million at ten million states. The merge audit cannot see these

@@ -20,16 +20,16 @@
 - [x] 3.5 Reports: bounds, size abstraction, states, deepest list, time, fingerprint collision estimate; a broken property rerun on one thread with `finish_when(AnyOf)` for the shortest answers (which needed the fork to keep the first discovery: `e13b7d8`)
 - [x] 3.6 Replay helper: `replay_broken(&scenario, &answers)` names what the state those answers lead to breaks, with the scripted chooser and no checker
 - [x] 3.7 Self-tests (`sim_explore`, 11) on a toy counter: covered and merged; invariant broken with the shortest answers, replayed; stuck at the end; a cycle, replayed; a cut at `steps_max`; the timeout on one thread; the state limit; a case never reached; a field left out of the digest caught by the audit; a clean replay; a sampled run reported as sampled
-- [x] 3.8 Package check: `scripts/check-package-dev-deps.sh` packages each crate that names `stateright` and fails if its packaged manifest does (it reads the manifest out of the `.crate`); a step in `ci.yml`'s check job
+- [x] 3.8 Package check: `scripts/check-package-dev-deps.sh` packages the workspace together, as it is released, and fails if the manifest inside the `.crate` of any crate that names `stateright` still does; a step in `ci.yml`'s check job
 
 ## 4. HTTP pool pilot
-- [ ] 4.1 `sim` feature on `longshore_http_client`; `stateright` in its `[dev-dependencies]`; `Digest` for `Client`, `Conn`, `Stream` and `Server`; a `sim`-only accessor for a connection's phase
-- [ ] 4.2 Move the shared constants of `tests/http/common` into a module that does not install the allocation guard; `http_explore` test binary
-- [ ] 4.3 Scenario: two connections, three requests, the driver steps, the faults and budget of the design
-- [ ] 4.4 Invariants, progress and coverage cases of the design
-- [ ] 4.5 Mutant `http_idle_after_body_reset` found
-- [ ] 4.6 Measure states and time at one and two faults, with and without reordering; set the bounds and record them in `design.md`; add symmetry or a reordering budget if needed
-- [ ] 4.7 Every failure found turned into a replay test and fixed in its own commit
+- [x] 4.1 `sim` feature on `longshore_http_client` (and on `longshore_stream` for `Stream`); `stateright` and the crate itself (with `sim`) in its `[dev-dependencies]`; `Hash` for `Client`, `Server`, `Stream` and the data they hold, the hand-written ones naming every field; `Client::phases` and `Client::dead_buffers` / `Server::dead_buffers`, `sim`-only. The server's `requests` count is digested, since it goes into the ids it writes
+- [x] 4.2 `http_explore`, a test binary of its own without the allocation guard, with its own constants (the scenario has its own topology), rather than moving `tests/http/common`'s
+- [x] 4.3 Scenario (`tests/http/explore/pool.rs`, `pool_step.rs`): two connections, three requests (`PUT /a`, `PUT /b`, `GET /a`) against the in-tree server, one tick per step with a heartbeat driving timeouts, faults and fault kinds a parameter
+- [x] 4.4 Six invariants, the settled end, and eight coverage cases, required as a set: the six one fault reaches, or all eight
+- [x] 4.5 Mutant `http_idle_after_body_reset` found, as "a connection whose request failed is not used again unopened", with answers that replay; a run stopped by a broken invariant is no longer also judged an unsettled end
+- [x] 4.6 Measured (table in `design.md`): incidental state left out of the digests, an order budget (`Script::orders`, `Bounds::orders`), and the bounds set from the measurements
+- [x] 4.7 No failure of the client or server found within the bounds; nothing to replay or fix
 
 ## 5. Mailbox
 - [ ] 5.1 Reference model with the properties of the spec; mutant `mailbox_answer_before_free` found

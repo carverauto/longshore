@@ -82,8 +82,9 @@ chooser and no model checker, failing in the same way.
 ### Requirement: HTTP connection pool explored
 The plain HTTP/1.1 client SHALL be explored with a pool of two
 connections and three requests against the simulator's test server,
-under connect refusals, resets, short sends, partial receives, delays and
-reordering, with at most two faults per run. The exploration SHALL check:
+under connect refusals, resets, short sends, partial receives and delays,
+with at most two faults per run and a stated bound on departures from the
+first order of a tick's completions. The exploration SHALL check:
 every request ends exactly once, with a response or an error; a response
 that ends well carries the head and body the server sent for that
 request; a connection carries at most one request at a time; a
@@ -94,6 +95,10 @@ closed.
 #### Scenario: Pilot passes
 - **WHEN** the HTTP pool exploration runs to completion within its bounds
 - **THEN** every property holds and every `sometimes` property is reached
+
+#### Scenario: Bounds reported
+- **WHEN** an exploration finishes
+- **THEN** its report states the fault budget, the bound on departures from the first order, the bound on steps and the sizes tried
 
 #### Scenario: Faults covered
 - **WHEN** the exploration finishes
