@@ -1,0 +1,33 @@
+crates/longshore_common/tests/explore/scenario.rs
+  s_bf21f2d0fd98b1::t_20a45caffaa3da 234-236
+  s_bf21f2d0fd98b1::t_1e7dbfed9c7e4e 166,188-209
+crates/longshore_common/tests/sim/explore.rs
+  s_bf21f2d0fd98b1::t_5d825f452a8e57 283-289
+  s_bf21f2d0fd98b1::t_402bcbeb7eb25b 271-282,290
+  s_bf21f2d0fd98b1::t_6f68d51868f72f 159-163
+  s_bf21f2d0fd98b1::t_5423940f51d9fa 291
+crates/longshore_common/tests/explore/replay.rs
+  s_bf21f2d0fd98b1::t_43e429fab7efc7 94,155
+crates/longshore_common/tests/explore/run.rs
+  s_bf21f2d0fd98b1::t_43e429fab7efc7 40-42
+  s_bf21f2d0fd98b1::t_d782cfae8b08cb 48-49
+  s_bf21f2d0fd98b1::t_6f68d51868f72f 198-203
+crates/longshore_common/tests/explore/model.rs
+  s_bf21f2d0fd98b1::t_6f68d51868f72f 109-110,113-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1472784df280ccc6d4509c7e121c938cc3a3598",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
