@@ -12,9 +12,10 @@
 #   scripts/test-explore.sh --mutants  also each deliberate bug, built with
 #                                      --cfg longshore_mutant, which its
 #                                      exploration must find
-#   scripts/test-explore.sh --full     also the long runs (one fault in any
-#                                      order, two faults with three
-#                                      departures)
+#   scripts/test-explore.sh --full     also the long runs (the pool with one
+#                                      fault in any order and two faults
+#                                      with three departures; the file set
+#                                      over more operations, and wide)
 #
 # In release, and under --cfg longshore_explore, in target/explore: an
 # exploration replays its scenario from the start for every state it
@@ -56,12 +57,18 @@ explore longshore_mailbox mailbox_reference
 explore longshore_mailbox mailbox_explore
 explore longshore_mailbox mailbox_seq
 explore longshore_mailbox mailbox_seq_slots
+explore longshore_file file_model explored::
 
 if [ "$full" -eq 1 ]; then
     explore longshore_http_client http_explore --ignored --exact \
         one_fault_of_any_kind_in_any_order_reaches_its_cases
     explore longshore_http_client http_explore --ignored --exact \
         two_faults_of_any_kind_up_to_three_departures_reach_every_case
+    for long in a_power_loss_in_flight_over_four_operations \
+        durability_over_five_operations durability_with_every_size_and_option \
+        every_operation_over_four_steps_on_a_clean_disk; do
+        explore longshore_file file_model --ignored --exact "explored::tests::$long"
+    done
 fi
 
 if [ "$mutants" -eq 1 ]; then
@@ -77,4 +84,6 @@ if [ "$mutants" -eq 1 ]; then
         every_order_of_calls_keeps_the_mailboxs_properties
     mutant mailbox_double_stop longshore_mailbox mailbox_explore \
         a_stop_delivered_twice_is_found
+    mutant file_sync_reports_unsynced longshore_file file_model \
+        explored::tests::a_failed_sync_reported_done_is_found
 fi

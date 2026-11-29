@@ -112,8 +112,8 @@ jobs:
         env:
           RUSTFLAGS: -D warnings --cfg longshore_explore
         run: |
-          cargo clippy -p longshore_common -p longshore_http_client -p longshore_mailbox \
-            --features longshore_common/sim,longshore_http_client/sim,longshore_mailbox/sim \
+          cargo clippy -p longshore_common -p longshore_http_client -p longshore_mailbox -p longshore_file \
+            --features longshore_common/sim,longshore_http_client/sim,longshore_mailbox/sim,longshore_file/sim \
             --all-targets --target-dir target/explore -- -D warnings
       - name: Explorations and their mutants
         run: ./scripts/test-explore.sh --mutants
