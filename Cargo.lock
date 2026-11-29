@@ -942,6 +942,7 @@ dependencies = [
  "longshore_dns",
  "longshore_http_client",
  "longshore_mailbox",
+ "longshore_s3",
  "longshore_stream",
  "longshore_tls",
  "loom",

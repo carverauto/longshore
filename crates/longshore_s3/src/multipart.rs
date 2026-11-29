@@ -20,6 +20,7 @@ pub const PART_NUMBER_MAX: u32 = 10_000;
 
 /// Fixed-capacity bytes: the two identifier types below.
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Fixed<const N: usize> {
     bytes: [u8; N],
     len: u16,

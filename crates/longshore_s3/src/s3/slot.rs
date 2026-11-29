@@ -48,3 +48,47 @@ pub(super) struct Slot {
     /// Set for `put`, `head` and `get`, which end with a [`Report`](crate::report::Report).
     pub(super) exact: Option<exact::Exact>,
 }
+
+/// A slot in a model checker's digest. A free one is written in full when it
+/// is taken, so only its being free goes in; a busy one goes in by what it
+/// holds, its path and query up to their lengths.
+#[cfg(feature = "sim")]
+impl core::hash::Hash for Slot {
+    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        let Slot {
+            state,
+            outcome,
+            token,
+            kind,
+            path,
+            path_len,
+            query,
+            query_len,
+            options,
+            body,
+            response_buf,
+            attempts,
+            delays,
+            address_waits,
+            candidate,
+            comparing,
+            crc,
+            sha256,
+            exact,
+        } = self;
+        state.hash(h);
+        if *state == State::Free {
+            return;
+        }
+        (
+            outcome,
+            token,
+            kind,
+            &path[..*path_len],
+            &query[..*query_len],
+        )
+            .hash(h);
+        (options, body, response_buf, attempts, delays, address_waits).hash(h);
+        (candidate, comparing, crc, sha256, exact).hash(h);
+    }
+}

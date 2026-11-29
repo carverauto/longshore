@@ -77,7 +77,7 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-mu
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(longshore_model)',
     'cfg(longshore_explore)',
-    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop", "file_sync_reports_unsynced", "tcp_frame_tail_dropped"))',
+    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop", "file_sync_reports_unsynced", "tcp_frame_tail_dropped", "s3_retry_past_limit"))',
 ] }
 bare_trait_objects = "forbid"
 deprecated_safe = { level = "warn", priority = -1 }

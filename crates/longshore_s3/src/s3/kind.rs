@@ -6,6 +6,7 @@
 //! What an operation asks of the store.
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) enum Kind {
     Store {
         no_clobber: bool,

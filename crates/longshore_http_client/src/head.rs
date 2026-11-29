@@ -15,6 +15,7 @@ pub const HEADERS_MAX: usize = 32;
 
 /// Why a head was not accepted, or could not be written.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub enum HttpError {
     /// No end of head within the limit.
     HeadTooLarge,

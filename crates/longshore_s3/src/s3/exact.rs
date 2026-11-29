@@ -16,6 +16,7 @@ pub(super) use crate::report::{Cause, Encryption};
 
 /// What such an operation asked for, and how far it has got.
 #[derive(Clone, Copy, Default)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Exact {
     attempts_max: u32,
     deadline: Option<u64>,

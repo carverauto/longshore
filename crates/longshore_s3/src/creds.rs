@@ -16,6 +16,7 @@ pub const SESSION_MAX: usize = 4096;
 /// What a store's requests are signed with: an access key and its secret, with
 /// the session token of temporary keys, or a bearer token.
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Credentials {
     access: [u8; FIELD_MAX],
     access_len: usize,
