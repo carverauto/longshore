@@ -59,6 +59,7 @@ explore longshore_mailbox mailbox_seq
 explore longshore_mailbox mailbox_seq_slots
 explore longshore_file file_model explored::
 explore longshore_tcp tcp_model explored::
+explore longshore_s3 store_s3_explore scenario::
 
 if [ "$full" -eq 1 ]; then
     explore longshore_http_client http_explore --ignored --exact \
@@ -70,6 +71,8 @@ if [ "$full" -eq 1 ]; then
         every_operation_over_four_steps_on_a_clean_disk; do
         explore longshore_file file_model --ignored --exact "explored::tests::$long"
     done
+    explore longshore_s3 store_s3_explore --ignored --exact \
+        scenario::tests::three_operations_over_five_calls
 fi
 
 if [ "$mutants" -eq 1 ]; then
@@ -89,4 +92,6 @@ if [ "$mutants" -eq 1 ]; then
         explored::tests::a_failed_sync_reported_done_is_found
     mutant tcp_frame_tail_dropped longshore_tcp tcp_model \
         explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
+    mutant s3_retry_past_limit longshore_s3 store_s3_explore \
+        scenario::tests::an_attempt_past_the_limit_is_found
 fi
