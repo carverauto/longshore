@@ -11,6 +11,7 @@
 //! - `sim` (feature `sim`): a deterministic simulator that stands in for the
 //!   kernel in tests, with virtual sockets, files and time.
 
+pub mod diag;
 pub mod io;
 #[cfg(any(test, feature = "sim"))]
 pub mod sim;

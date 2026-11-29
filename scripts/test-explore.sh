@@ -16,9 +16,14 @@
 #                                      order, two faults with three
 #                                      departures)
 #
-# In release: an exploration replays its scenario from the start for every
-# state it visits. Each mutant is a build of its own, in target/mutant.
-# Runs anywhere the simulator does, macOS included.
+# In release, and under --cfg longshore_explore, in target/explore: an
+# exploration replays its scenario from the start for every state it
+# visits, so state kept only for diagnostics (counters, the simulator's
+# trace hash and packet log) is compiled out rather than rebuilt on every
+# replay (longshore_common::diag). Each mutant is a build of its own, in
+# target/mutant. The simulator's own tests (sim_choose, sim_digest), which
+# read those diagnostics, run with the workspace tests instead. Runs
+# anywhere the simulator does, macOS included.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -35,16 +40,17 @@ for arg in "$@"; do
     esac
 done
 
+explore_flags="${RUSTFLAGS:-} --cfg longshore_explore"
+
 explore() { # package, test binary, then test arguments
     package=$1
     binary=$2
     shift 2
-    cargo test -p "$package" --release --test "$binary" -- --nocapture "$@"
+    RUSTFLAGS="$explore_flags" cargo test -p "$package" --release \
+        --target-dir target/explore --test "$binary" -- --nocapture "$@"
 }
 
 explore longshore_common sim_explore
-explore longshore_common sim_choose
-explore longshore_common sim_digest
 explore longshore_http_client http_explore
 explore longshore_mailbox mailbox_reference
 explore longshore_mailbox mailbox_explore
@@ -61,7 +67,7 @@ fi
 if [ "$mutants" -eq 1 ]; then
     mutant() { # name, package, test binary, test that must find it
         echo "== mutant $1"
-        RUSTFLAGS="${RUSTFLAGS:-} --cfg longshore_mutant=\"$1\"" \
+        RUSTFLAGS="$explore_flags --cfg longshore_mutant=\"$1\"" \
             cargo test -p "$2" --release --target-dir "target/mutant/$1" \
             --test "$3" -- --nocapture --exact "$4"
     }

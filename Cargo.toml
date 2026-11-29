@@ -72,8 +72,11 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-mu
 # `--cfg longshore_model` builds the loom model checks (scripts/test-model.sh).
 # `--cfg longshore_mutant="..."` builds one deliberate bug that an
 # exploration must find (scripts/test-explore.sh --mutants).
+# `--cfg longshore_explore` builds the explorations, with state kept only
+# for diagnostics compiled out (scripts/test-explore.sh).
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(longshore_model)',
+    'cfg(longshore_explore)',
     'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop"))',
 ] }
 bare_trait_objects = "forbid"
