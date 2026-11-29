@@ -1,0 +1,24 @@
+crates/longshore_common/src/sim/digest.rs
+  s_bf21f2d0fd98b1::t_ffa540cd56e741 68-89,208-212,219,223
+crates/longshore_common/tests/sim/digest.rs
+  s_bf21f2d0fd98b1::t_ffa540cd56e741 289-306
+crates/longshore_http_client/src/server/digest.rs
+  s_bf21f2d0fd98b1::t_ed98c39cd287c2 39-41,91-119
+  s_bf21f2d0fd98b1::t_daf0fb0b2b49dc 120-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6a57033081a43be9719f2e7ceb5df986b944d1d",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
