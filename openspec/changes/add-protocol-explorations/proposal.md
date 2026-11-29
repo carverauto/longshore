@@ -32,8 +32,9 @@ cases; it cannot say that every case within a bound was tried.
   - retries stay within their limit;
   - an unvalidated credential never signs a caller's request.
 - **TLS streams explored.** The simulator gets a deterministic handshake.
-  Under `sim`, a crypto provider wraps the real one and draws its
-  randomness from a seed. With it, replaying the same answers gives the
+  Under a feature of its own, `seeded-tls`, which no facade feature
+  forwards, a crypto provider wraps the AWS-LC one and draws its
+  randomness and its X25519 keys from a seed. With it, replaying the same answers gives the
   same bytes, which the explorer needs. Then a TLS `Stream` pair is
   explored under short transfers, delays, resets and flipped bits.
   Properties:
@@ -58,7 +59,7 @@ cases; it cannot say that every case within a bound was tried.
 - Affected specs: `model-checking` (requirements added), `tls-providers`
   (the simulator's seeded provider)
 - Affected code:
-  - `longshore_tls` (seeded provider, under `sim`);
+  - `longshore_tls` (seeded provider, under `seeded-tls`);
   - `longshore_stream` (the TLS state's digest);
   - `longshore_tcp`, `longshore_file`, `longshore_s3`: a `sim` feature
     each, digests, mutants;
@@ -69,11 +70,13 @@ cases; it cannot say that every case within a bound was tried.
 - Dependencies: none new. `stateright` stays a dev-dependency from the
   fork.
 - First principles:
-  - **Production builds are unchanged.** Digests, the seeded provider and
-    mutants compile only under `sim`, tests, or `--cfg longshore_mutant`.
+  - **Production builds are unchanged.** Digests and mutants compile only
+    under `sim`, tests, or `--cfg longshore_mutant`; the seeded provider
+    only under `seeded-tls`.
   - **The seeded provider never reaches a production build.** A
-    predictable handshake is a security hole, so the change checks this
-    in CI.
+    predictable handshake is a security hole, so `seeded-tls` is enabled
+    only by the exploration tests' dev-dependencies, and CI checks that
+    no build of the facade has it on.
   - **Seeded runs keep their streams.** The models' seeded runs draw
     exactly as before, so every existing seed and saved failure
     (`found/`) replays unchanged.

@@ -1,0 +1,142 @@
+## Context
+
+`add-stateright-checking` built the explorer:
+- the `Chooser` (seeded or scripted);
+- quiet-point states replayed from scratch;
+- 128-bit digests with incidental state left out;
+- the merge audit;
+- the order and fault budgets;
+- mutants behind `--cfg longshore_mutant`.
+
+It was used on the HTTP pool and the mailbox. This change points the explorer at four more targets:
+
+| Target | What checks it today | Oracle the exploration reuses |
+|---|---|---|
+| `longshore_file::Files` | `file_model`: 2,000 seeds × 6 campaigns × 600 steps | the model's book of what each file holds, invariants F1–F10 (`tests/model/checks.rs`) |
+| `longshore_tcp::Net` | `tcp_model`: seeds × campaigns, a fuzzer form, two saved failures (`found/`) | the model's received-data checks (`tests/tcp/model/received.rs`) |
+| `longshore_s3::S3` | the `store_*_sim` tests: one scenario each against the in-tree server | none: properties are new |
+| TLS `Stream` | `stream/tls.rs` and `tls/adversarial*.rs`: hand-picked faults | none: properties are new |
+
+The seeded models go deep: 600 steps, one random path per seed. The explorations go wide: every path within a few steps and faults. They complement each other, and neither replaces the other.
+
+## Goals / Non-Goals
+
+- **Goals:**
+  - every decision of each target within stated bounds is explored, against an oracle that already exists where there is one;
+  - production builds are unchanged;
+  - existing seeds and saved failures replay unchanged;
+  - each exploration runs on Linux CI within the `explore` job's time limit and finds its mutant.
+- **Non-Goals:**
+  - Google Cloud Storage. It runs through the same store and is a follow-up.
+  - The ring and rustls record layers. "Same records from either provider" already requires their records to equal AWS-LC's.
+  - Threads. That remains loom's job.
+  - Widening the explorations that already exist.
+  - Mutation testing with `cargo-mutants`.
+
+## Verified behaviour
+
+What the design rests on, checked against the code and the locked crate versions:
+
+| Fact | Where |
+|---|---|
+| The file model draws every decision through `Run::chance` and `Run::below` on one `Prng`. | `longshore_file/tests/model/run.rs:100-105` |
+| Operations are picked by `below(100)` over weighted ranges. | `tests/model/main.rs` (`one`) |
+| The TCP model generates its steps up front with its own `Rng`, as a weighted kind plus 64 bits of arguments. | `longshore_tcp/tests/tcp/model/steps.rs` (`generate`) |
+| The fuzzer form reads steps from bytes, and the saved failures are in that form. | `steps.rs`, `found/*.bin` |
+| The S3 store has a simulator world with the in-tree server. Behaviour is scripted per request (13 `Behavior` variants), with network `Faults` and an attempt limit. | `longshore_s3/tests/store/common/mod.rs` (`world`), `longshore_http_client/src/server/behavior.rs` |
+| After the handshake, the secrets go into longshore's own record layer and rustls is dropped. | `longshore_tls/src/handshake.rs:221` |
+| rustls 0.23.46 draws every handshake random (`Random`, session id, the client's extension order) from `provider.secure_random`, a public field. | `rustls/src/client/hs.rs`, `server/hs.rs`, `crypto/mod.rs:213` |
+| `kx_groups` takes any `&'static dyn SupportedKxGroup`. | `crypto/mod.rs:201,367` |
+| aws-lc-rs 1.19 builds an X25519 key from given bytes: `agreement::PrivateKey::from_private_key`. | `aws-lc-rs/src/agreement.rs:315` |
+| The test certificates come from `rcgen::generate_simple_self_signed`: a fresh ECDSA P-256 key, whose signatures draw randomness. | `longshore_stream/tests/stream/tls.rs:63` |
+| A digest that reads memory by raw offsets differs from run to run on Linux: `pool_base` follows the allocator's address (fixed in `8dcb0a29`). | `longshore_common/src/sim/digest.rs` |
+
+Still to confirm, in task 1:
+- that ring 0.17's key agreement cannot be built from given bytes;
+- that a handshake with seeded randomness, a seeded X25519 group and a fixed Ed25519 certificate gives the same bytes twice;
+- that none of the four targets holds state that depends on an address or a real clock.
+
+## Decisions
+
+### One seam per model, and picks that do not multiply
+- **The file and TCP models draw from a `Chooser`, not their own generators.**
+  - The seeded chooser draws exactly as `Prng` does, as `add-stateright-checking` showed.
+  - The file model's seeds give the same runs, which task 1.1 checks by comparing each seed's statistics and trace before and after.
+  - The TCP model keeps `generate` for seeded runs and the fuzzer form for `found/`. Under exploration, each step is asked of the chooser as it is taken, so the steps are not fixed up front.
+- **Under a script, an operation is picked among its kinds, not among 100 weighted slots.**
+  - Weighted ranges would turn one choice into 100 answers that mostly mean the same thing.
+  - So the pick asks `below(Pick, n)` over the `n` distinct operations when the chooser is scripted, and `below(100)` with the weights when seeded. Seeded streams are unchanged.
+- **Arguments go through the same sizes as the simulator's.** Files and spans take the first, last and middle answers (`Kind::Size`). Connection and listener indices use `Pick` over the few that exist.
+- **Model-level faults spend the fault budget.** Power loss and faults placed on single operations do, through new `Fault` labels: `PowerLoss` and `Placed`. Choosing the next operation does not.
+
+### Bounds
+- **Per target, the main bound is operations per run (steps), then faults.** Rough starting points to measure:
+  - `Files`: 6 operations over 2 files, with 1 power loss or 1 placed fault.
+  - `Net`: 6 steps over 2 connections, 1 fault.
+  - `S3`: 2 operations in flight, 2 scripted answers other than `Normal` (retries counted), 1 network fault.
+  - TLS: one pair, 1 fault, with the handshake and two records.
+- **The bound kept for CI is the smallest that reaches every coverage case** (`sometimes`) within about three minutes on the CI runner. Wider runs go under `--full`. Measurements go in a table here as each target is built, as for the HTTP pool.
+
+### Digests: `sim` features, nothing incidental
+- **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
+- **What is left out, by target:**
+  - **`Files`:** ticket and operation ids enter as ranks; statistics are left out.
+  - **`Net`:** `coverage()`, `phase_coverage()` and the hit counters are left out; they are diagnostics. Deadlines enter as time remaining, and connection generations as ranks.
+  - **`S3`:** the counters `credential_rotations`, `credential_failures`, `store_comparisons`, `small_segment_retired` are left out. `State::Waiting { until }` enters as `until − now`. `resolver_cycles` enters as whether the resolver's current answer has been acted on.
+  - **The models' books** (the file model's `State`, the TCP model's `Side`s and `Paged`) are part of the state, without their statistics and traces.
+- **Memory is read through the view the code uses.** Every offset is relative to the base the code indexes from, never the raw allocation. Each target is explored in the Linux container before its tasks are marked done, because macOS hides address-dependent digests.
+
+### TLS: a seeded handshake for the simulator only
+- **The provider.** `longshore_tls` gets a feature `seeded-tls`, separate from `sim`. Under it, `seeded_provider(seed)` wraps the AWS-LC provider with two changes:
+  - `secure_random` is a generator seeded with `seed` (a small counter-based generator, no new dependency);
+  - `kx_groups` is a single X25519 group whose private key comes from the same generator, through aws-lc-rs `PrivateKey::from_private_key`.
+- **The certificate.** Explorations use one fixed Ed25519 key and certificate, built once per process, because Ed25519 signatures are deterministic. Session tickets are off.
+- **Why a feature of its own.** A predictable handshake is a vulnerability.
+  - No facade feature forwards `seeded-tls`, not even `longshore/sim` (which the documentation build turns on). Only the dev-dependencies of the exploration tests do.
+  - A CI step reads `cargo tree -e features` for the facade under its default, `sim` and all-features builds, and fails if `longshore_tls` has `seeded-tls` on.
+  - Alternative considered: explore only the record layer, with the handshake done outside the explorer. Rejected, because it leaves the handshake's short transfers, resets and flips unexplored, and that is where the stream's error paths are.
+- **AWS-LC only.** Under `ring` or `rustls`-only builds the seeded provider does not exist and the TLS explorations are compiled out.
+- **The TLS digest.**
+  - During the handshake, rustls is opaque. It is identified by the phase and a running digest of the bytes fed to it and taken from it. With seeded randomness its state is a function of those bytes.
+  - After the extraction, rustls is gone, and the digest is the record layer's own state: sequence numbers, buffered partial records, close state. The handshake's running digest stays, so states from different handshakes are not merged.
+
+### Properties
+- **`Files`:** F1–F10 after every step, and every accepted operation reported exactly once. After a power loss, each file holds what the book says survived.
+- **`Net`:** the model's checks. Every frame sent is received whole and in order, or the connection ends with an error both sides see. Lent buffers come back.
+- **`S3`:** the five properties in the spec. "Stored only if the server stored it" reads the in-tree server's objects. "Never signed with an unvalidated credential" reads the access key in each request the server received.
+- **TLS:** the reader never delivers plaintext the peer did not send, compared against what the peer's test driver sent. A flipped bit ends the reading side with an error. A close arrives after every byte sent before it.
+- **Coverage cases (`sometimes`)** for each: at least one of each fault kind fired, one of each outcome, and for TLS a flip during the handshake and one after it.
+
+### Mutants
+One per target, in code its properties cover, so that finding it proves something:
+- `file_sync_reports_unsynced`: a sync is reported done without marking its data durable, so power loss breaks "what survived".
+- `tcp_frame_tail_dropped`: the last piece of a frame split across receives is lost.
+- `s3_retry_past_limit`: one retry too many is allowed.
+- `tls_flip_delivered`: a record that fails authentication is delivered anyway.
+
+Each is a behaviour change, not a ghost flag, which the review of `add-stateright-checking` showed proves nothing. The exact place is chosen when the exploration is built.
+
+### Order
+1. `Files`, the cheapest, with an oracle in place.
+2. `Net` over plain connections; it has already caught bugs and is the largest.
+3. `S3`.
+4. TLS, which needs the seeded provider, then `Net` over TLS.
+
+Each target is a task group of its own and lands in its own commits, so the change can stop after any group.
+
+## Risks / Trade-offs
+
+- **State explosion in `Net`**, with many modules and 27 requirements. Mitigation: few steps, one fault, the order budget. Depth stays with the seeded model.
+- **A hidden source of nondeterminism** (an unseeded random, an address, a real clock). Mitigation: the merge audit fails on it, as it did for `pool_base`; the "same seed, same bytes" test; and the Linux container run before each group is marked done.
+- **The models' seeded streams change by accident.** Mitigation: task 1.1 records each seed's statistics and trace hash before the seam, and requires them unchanged after it.
+- **CI time.** Mitigation: three minutes per exploration in CI, and the rest under `--full`.
+- **The seeded provider reaches a production build.** Mitigation: a feature of its own, never forwarded, and the `cargo tree` check in CI.
+
+## Migration Plan
+
+None: tests and test support only, behind features and cfgs. Rollback is reverting the change's commits.
+
+## Open Questions
+
+- The bounds above are starting points and will be measured in each group.
+- Whether `Net` over TLS fits in CI time, or goes under `--full` only.
