@@ -308,6 +308,7 @@ Measured on a 16-thread Mac, release build (states, time):
 | receive | 2 | 1 / 2 / 3 | 11,550 / 95,585 / 451,122 | 2.0 / 6.2 / 26 s | the two inside a body |
 | send | 2 | 2 | 105,396 | 7.0 s | |
 | every kind | 2 | 1 / 2 | 79,830 / 613,791 | 4.6 / 27 s | all eight |
+| every kind | 2 | 3 | 2,745,718 | 135 s | all eight (`--full`) |
 
 "Every kind" is connect refusals, resets, short sends, partial receives
 and delays. "Receive" is partial receives and resets; "send" is short
@@ -320,8 +321,14 @@ The pilot runs, in every `cargo test` (about 40 s here):
 - two faults of any kind, up to 2 departures, reaching all eight cases.
 
 Two long runs are `ignore`d and run by `scripts/test-explore.sh --full`:
-- one fault in any order;
-- two faults with up to 3 departures.
+- one fault in any order: 873,595 states, 75 s, the six one-fault cases;
+- two faults with up to 3 departures: 2,745,718 states, 135 s, all eight
+  cases.
+
+The heavy explorations are `ignore`d in debug builds, which the workspace
+tests in `test.yml` run several times over. The `explore` job in `ci.yml`
+runs them in release, with the mutants (`scripts/test-explore.sh
+--mutants`).
 
 The mutant `http_idle_after_body_reset` is found with receive faults
 only, a budget of 2 and one departure: 11,292 states in 1.9 s. Its

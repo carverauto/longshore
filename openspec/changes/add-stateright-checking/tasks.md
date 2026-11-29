@@ -48,7 +48,7 @@
   - [x] the queue's: `try_recv` may find nothing while a send is being written or a drop is not yet seen (design, "The queue's histories")
 
 ## 6. Running it
-- [ ] 6.1 `scripts/test-explore.sh`, with `--mutants`; runs on macOS and Linux
-- [ ] 6.2 CI job `explore` in `ci.yml` beside `model`, release build, with the time limit
-- [ ] 6.3 `openspec/project.md` testing strategy: explorations, the chooser, the mutants
-- [ ] 6.4 `cargo fmt`; clippy with `--all-features` and `--no-default-features`; `scripts/license-headers.py --check`; `cargo tree` shows `stateright` in no published crate's normal dependencies
+- [x] 6.1 `scripts/test-explore.sh`, with `--mutants` and `--full`, in release; the heavy explorations are `ignore`d in debug builds so that the workspace tests stay as fast as they were; runs on macOS (checked) and Linux
+- [x] 6.2 CI job `explore` in `ci.yml` beside `model`: `scripts/test-explore.sh --mutants`, 30 minutes
+- [x] 6.3 `openspec/project.md` testing strategy: the explorations, the chooser, the mutants, and the `loom` tests' judged histories
+- [x] 6.4 `cargo fmt`; clippy with `--all-features` and `--no-default-features`, and under `--cfg longshore_model`; `scripts/license-headers.py --check`; `cargo tree` shows `stateright` in no crate's normal dependencies
