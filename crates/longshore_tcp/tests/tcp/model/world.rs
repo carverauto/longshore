@@ -151,6 +151,27 @@ fn certs() -> &'static longshore_tcp::check::Certs {
 }
 
 /// The world of the run of `seed` in `campaign`.
+/// A world for an exploration: plain connections, every decision answered
+/// by `chooser`, and no faults until `faults_on` turns the campaign's on.
+#[cfg(test)]
+pub(crate) fn explored_world(chooser: longshore_common::sim::choose::Chooser) -> World<SimIo> {
+    let (client, server) = (sizes(3, 0, 0, false), sizes(0, 3, 2, false));
+    let mut chooser = Some(chooser);
+    let mut make = |limits| {
+        let chooser = chooser.take().expect("the world is made once");
+        SimIo::with_chooser(limits, 1, Faults::NONE, chooser)
+    };
+    World::new(&mut make, Limits::BASE, client, server)
+}
+
+#[cfg(test)]
+impl Campaign {
+    /// Its faults, from now on, in an explored world.
+    pub(crate) fn faults_on(self, w: &mut World<SimIo>) {
+        w.io().set_faults(self.faults(1));
+    }
+}
+
 pub(crate) fn world(campaign: Campaign, seed: u64) -> World<SimIo> {
     let (tls, faults) = (campaign.protected(seed), campaign.faults(seed));
     let (client, server) = (sizes(3, 0, 0, tls), sizes(0, 3, 2, tls));
