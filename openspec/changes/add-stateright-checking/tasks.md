@@ -1,0 +1,48 @@
+## 1. Chooser in the simulator
+- [ ] 1.1 `sim::choose`: `Chooser { Seeded(Prng), Scripted(Script) }`, `Fault`, `Kind`, `Decision`; `Seeded` draws exactly as `Prng` does today
+- [ ] 1.2 Replace `Prng` with `Chooser` in `Virtual`, the disk (`disk.rs`, `disk_faults.rs`, `disk_log_read.rs`, `disk_types.rs`) and the packet link; tag every draw with its fault or kind
+- [ ] 1.3 Every existing seeded test and trace-hash check passes unedited (the "Existing seeds" scenario)
+- [ ] 1.4 `Script`: preallocated answers, fault budget, no decision for a rate of zero or a spent budget, boundary answers for `Size`, the overrun record; `SimIo::with_chooser`
+- [ ] 1.5 Tests: same script, same run; fault turned off; list runs out; budget spent
+
+## 2. Digest
+- [ ] 2.1 `sim::digest`: `Digester` (two 64-bit lanes), `Digest` trait, compiled only with `sim` or in tests
+- [ ] 2.2 `Digest` for `Engine` and `Virtual`, the disk included
+- [ ] 2.3 Tests: same state by two paths, one byte different, production build without either (checked with `cargo build` without `sim`)
+- [ ] 2.4 Field-list test: each digested struct's fields named, failing when one is added
+
+## 3. Explorer
+- [x] 3.0 Verify the stateright and `loom` assumptions against their source and with throwaway tests; results in `design.md` under "Verified behaviour"
+- [x] 3.1 Fix the timeout and `is_done()` defects in the fork (`marvin-hansen/stateright` `b6b1686`, CHANGES `51e6125`), with regression tests; pin `stateright` by that revision in `[workspace.dependencies]`; check on a scratch crate that `cargo package` drops the git dev-dependency
+- [ ] 3.2 `crates/longshore_common/tests/explore/`: `Scenario`, `Stepped`, `Seen`, `Bounds`, `State`; `Hash` over `quiet`, `since`, `next` and `seen` only; the `Model` impl with replay, `cut` at `steps_max`, cycle detection along the path, and the properties; no `within_boundary`; `stateright` added to `longshore_common`'s `[dev-dependencies]`
+- [ ] 3.3 Merge audit: shared map of first paths, `audit_runs` and `audit_steps`, failure report with both paths
+- [ ] 3.4 Bounds to checker: `timeout`, `target_state_count`, `threads`; `assert_properties` after `join`, then the audit
+- [ ] 3.5 Reports: bounds, size abstraction, states, deepest path, time, fingerprint collision estimate; on failure, rerun on one thread with `finish_when(AnyOf)` and print the shortest path
+- [ ] 3.6 Replay helper: a path replayed as an ordinary test with the scripted chooser and no checker
+- [ ] 3.7 Self-tests on a toy scenario: an invariant broken, a run stuck at the end, a cycle, a cut at `steps_max`, the timeout reached on one thread, a case never reached, a digest with a field left out caught by the audit
+- [ ] 3.8 Package check in CI: `cargo package --no-verify` of each crate that dev-depends on `stateright` names no `stateright` in its packaged manifest
+
+## 4. HTTP pool pilot
+- [ ] 4.1 `sim` feature on `longshore_http_client`; `stateright` in its `[dev-dependencies]`; `Digest` for `Client`, `Conn`, `Stream` and `Server`; a `sim`-only accessor for a connection's phase
+- [ ] 4.2 Move the shared constants of `tests/http/common` into a module that does not install the allocation guard; `http_explore` test binary
+- [ ] 4.3 Scenario: two connections, three requests, the driver steps, the faults and budget of the design
+- [ ] 4.4 Invariants, progress and coverage cases of the design
+- [ ] 4.5 Mutant `http_idle_after_body_reset` found
+- [ ] 4.6 Measure states and time at one and two faults, with and without reordering; set the bounds and record them in `design.md`; add symmetry or a reordering budget if needed
+- [ ] 4.7 Every failure found turned into a replay test and fixed in its own commit
+
+## 5. Mailbox
+- [ ] 5.1 Reference model with the properties of the spec; mutant `mailbox_answer_before_free` found
+- [ ] 5.2 `sim` feature on `longshore_mailbox`; `Digest` for the queue, pool, cells and flags
+- [ ] 5.3 Real mailbox on one thread: scenario, results compared with the reference after every step; mutant `mailbox_double_stop` found
+- [ ] 5.4 `SequentialSpec` for the mailbox, and one for the S3 client's calls built on it; `History` recorder in `tests/explore/`
+- [ ] 5.5 Record every call in the `loom` tests of `tests/mailbox/model.rs` and `model/slots.rs` and assert `is_consistent()`
+- [ ] 5.6 The same for `longshore_s3/tests/client/model.rs`
+- [ ] 5.7 Check that recording leaves the number of interleavings unchanged (counted per test, with and without recording)
+- [ ] 5.8 Each inconsistent history decided: fixed in code, or the semantics written into `core-mailbox` and the reference
+
+## 6. Running it
+- [ ] 6.1 `scripts/test-explore.sh`, with `--mutants`; runs on macOS and Linux
+- [ ] 6.2 CI job `explore` in `ci.yml` beside `model`, release build, with the time limit
+- [ ] 6.3 `openspec/project.md` testing strategy: explorations, the chooser, the mutants
+- [ ] 6.4 `cargo fmt`; clippy with `--all-features` and `--no-default-features`; `scripts/license-headers.py --check`; `cargo tree` shows `stateright` in no published crate's normal dependencies

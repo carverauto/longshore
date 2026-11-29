@@ -1,0 +1,448 @@
+## Context
+Two kinds of testing check the state machines today, and neither can say
+that everything within a bound was tried.
+
+- The `loom` tests (`scripts/test-model.sh`) take scenarios written by
+  hand: two threads, queues of one or two, a preemption bound of one or
+  two. `loom` runs every interleaving of each scenario, but only the
+  scenarios someone wrote.
+- The simulator draws every fault and every order from `Prng` (a seed).
+  A thousand seeds find common failures; a fault that has to land on one
+  completion out of hundreds is found by luck.
+
+Stateright explores a `Model` exhaustively: `init_states`, `actions`,
+`next_state`, and `always` / `sometimes` / `eventually` properties, with
+BFS or DFS (0.31.0; `State: Hash + Clone + PartialEq + Send + Sync`). It
+does not run real threads or model atomics. How it behaves was checked
+against its source and with tests before this design was settled (see
+"Verified behaviour" below). Several parts of the design work around what
+that check found. This design uses it to drive the real code,
+through the simulator's random decisions, which are where the
+nondeterminism of a single-threaded state machine comes from.
+
+All of the simulator's draws are `Prng::chance(per_million)` (does a
+fault fire) or `Prng::below(n)` (one of `n`). The `Virtual` world owns
+one `Prng` (`sim/simio.rs`), lends it to the disk (`&mut Prng` in
+`disk.rs`, `disk_faults.rs`, `disk_log_read.rs`, `disk_types.rs`), and
+the packet link owns another (`sim/packet/link.rs`).
+
+## Goals / Non-Goals
+- Goals:
+  - Every distinct state of a protocol machine within stated bounds is
+    reached, on the real code, and the bounds are printed with the result.
+  - Properties are checked against the real state, and a failure replays
+    as an ordinary test.
+  - The mailbox gets a reference model; the real mailbox is checked
+    against it for every order of calls; the `loom` tests are judged
+    against it.
+  - Existing seeds keep their trace hashes; production builds do not change.
+- Non-Goals:
+  - Replacing `loom`. Memory orderings stay its job.
+  - TLS in the pilot. The rustls handshake allocates and holds state the
+    digest cannot reach.
+  - The allocation guard under exploration. Stateright allocates in the
+    same process; the existing tests keep checking allocation.
+  - Exploring every machine in this change. After the pilot, each further
+    machine (multipart, file chains, TCP set, DNS) is a change of its own.
+
+## Verified behaviour
+Checked on 2026-11-29 against the stateright 0.31.0 source and with
+throwaway tests (stateright 0.31.0, loom 0.7.3, release builds).
+
+| Assumption | Result |
+|---|---|
+| `assert_properties` fails a `sometimes` with no example | Holds (`checker.rs:479-509`). |
+| `assert_properties` fails a run that did not finish | **Does not hold.** It asserts `is_done()`, and `is_done()` is `job_broker.is_closed() \|\| every property has a discovery` (`bfs.rs:404`). After `timeout` or `target_state_count` stops a run, `is_done()` is `true` (four threads, 200 ms: stopped with `is_done() == true`). **Fixed in the fork.** |
+| `timeout` stops a run | **Only with more than one thread.** It closes the job market, and a worker reads the market only when its own queue is empty (`job_market.rs`, `bfs.rs`). With one thread and a growing frontier, a 200 ms timeout was still running after 30 s. **Fixed in the fork.** |
+| States are merged by `Hash` and `PartialEq` | **Only `Hash`.** The visited set holds a 64-bit fingerprint (ahash with fixed keys) of each state's `Hash` (`lib.rs:343-351`, `bfs.rs:326`). States that are not `PartialEq` but hash alike were merged (3 states, not 7). |
+| `within_boundary` can mark a cut-off state | **Does not hold.** A state outside the boundary is dropped before it is counted or checked (`bfs.rs:312`). A boundary of 10 hid a counter that broke its invariant at 100. |
+| `symmetry_fn` reduces a BFS search | **Does not hold.** Only DFS uses it (`dfs.rs:62`): 15 states under BFS, 9 under DFS. |
+| BFS reports the shortest counterexample | **Only with one thread.** One worker pops FIFO; several share work in batches. |
+| Paths are rebuilt by calling `next_state` again | Holds (`Path::from_action_indices`), so the model must be deterministic, which replay already requires. |
+| `LinearizabilityTester` and `SequentialSpec` exist as assumed | Hold (`semantics/linearizability.rs`, `semantics.rs:73`). The tester also allows only one call in flight per thread. A second `on_invoke` is an error. |
+| A blocking call can be judged | Holds. The reference answers `WouldBlock` when the call is made too early, and the tester places it after the call that unblocks it. A wait that returned before its answer began was rejected. |
+| `loom` runs one thread at a time and does not see std primitives | Holds. Every `loom` thread ran on the model's OS thread, and a std-only critical section was never entered twice at once. |
+| Recording adds no interleavings | Holds: 23 interleavings with and without recording (torn pair), and 6 and 6 for the correct pair. |
+| The tester catches a real race under `loom` | Holds. A pair written as two stores was found inconsistent in 10 of 23 interleavings. A pair written as one store passed all 6. |
+
+Both defects come from one cause, and so does a third found while
+fixing them: stopping on a `finish_when` that matched before every
+property had a discovery also left `is_done()` true. All three are fixed
+in the fork, `marvin-hansen/stateright`, commit `b6b1686`.
+- The job market now records an early stop, and `is_done()` reads it.
+- Workers check whether the market is open between blocks.
+- Twelve regression tests were added to the BFS and DFS test modules. Ten
+  of them fail or hang on 0.31.0, and all pass on the fork, as does the
+  rest of its suite.
+
+longshore uses the fork at revision `51e6125` (the fix plus its CHANGES
+entry). The scratch checks above were run again against that revision:
+a one-thread timeout stops and fails `assert_properties` as incomplete,
+and a run stopped by its timeout or state count reports `is_done()`
+false.
+
+## Decisions
+
+### Decision: One chooser for every draw, as an enum
+`sim::choose::Chooser` replaces `Prng` wherever the simulator draws:
+
+```rust
+pub enum Chooser {
+    Seeded(Prng),
+    Scripted(Script),
+}
+impl Chooser {
+    pub fn chance(&mut self, fault: Fault, per_million: u32) -> bool;
+    pub fn below(&mut self, kind: Kind, n: u64) -> u64;
+}
+```
+
+`Seeded` calls `Prng` exactly as today, with the same arguments in the
+same order, so every existing seed gives the same trace hash. `Fault`
+and `Kind` are ignored there.
+
+`Scripted` holds a list of answers (`u16`), preallocated, and a fault
+budget. A `chance` whose rate is zero, or whose fault has no budget left,
+answers `false` without being asked. Every other draw is a decision:
+
+| Draw | `Kind` | Answers |
+|---|---|---|
+| `chance` (a fault fires) | — | `false`, `true` (spends budget) |
+| order of a tick's completions | `Pick` | every index `0..n` |
+| bytes of a short send or partial receive | `Size` | `1`, `n / 2`, `n - 1` (fewer when `n < 4`) |
+| length of a delay | `Size` | shortest, longest |
+| bit to flip | `Size` | first, last |
+
+Sizes take boundary answers rather than all `n`: a partial receive of a
+2 KiB head would otherwise be 2048 branches. "Every state within the
+bounds" means within this abstraction, and the exploration prints it.
+
+When the list runs out at a decision with more than one answer, the
+chooser records that decision (`Kind`, number of answers) as *next*,
+answers `0` to everything after it, and marks the run *overrun*.
+Nothing that happens after an overrun is used.
+
+An enum, not a trait object or a generic: the disk functions take
+`&mut Prng` today and take `&mut Chooser` after; no type parameter spreads
+through `Engine<W>`, and there is no dynamic dispatch in seeded runs.
+
+Alternatives: a generic `R: Choose` on `Virtual` (spreads into every
+signature and test), or `&mut dyn Choose` (adds an indirect call to every
+draw for no gain).
+
+### Decision: States are taken only between steps
+A digest taken in the middle of a call would miss what is on the stack,
+so two different runs could look the same. States are therefore taken
+only at *quiet points*, between the steps of a scenario's driver. A step
+is one thing the driver does: make a call, run `tick` and hand each
+completion to its owner, or move time to the next deadline. Several
+decisions can be asked inside one step.
+
+The stateright state is:
+
+```rust
+struct State {
+    path: Vec<u16>,     // every answer from the start; not compared
+    quiet: Digest,      // digest at the last quiet point reached
+    since: Vec<u16>,    // answers given after that quiet point; compared
+    next: Option<Decision>, // what is asked next; None when the run ended
+    seen: Seen,         // invariants broken and cases reached at `quiet`
+    steps: u32,         // steps taken; not compared
+}
+```
+
+Stateright merges states by a 64-bit fingerprint of `Hash` alone, so
+`Hash` is what decides a merge. It covers `quiet`, `since`, `next` and
+`seen`. It leaves out `path`, and it leaves out `steps`, so a state
+reached by paths of different lengths is explored once. `PartialEq`
+compares the same fields, for consistency. A state in the middle of a
+step is fixed by the quiet point before it plus the answers given since,
+because the code is deterministic. Merging happens at quiet points, where
+`since` is empty.
+
+Leaving `steps` out of the hash would hide a cycle: a run that comes back
+to an earlier state would merge with it and simply end. A replay sees
+every quiet digest on its own path, so it checks the new one against
+them. A repeat sets the `cycle` bit in `seen`, which changes the hash, so
+the state is checked rather than merged, and it breaks the progress
+property. In these scenarios virtual time only moves forward and every
+call is consumed, so returning to an earlier state is a livelock.
+
+- `init_states`: replay with an empty list.
+- `actions`: `0..next.answers`; nothing when `next` is `None` or when
+  `steps` has reached `steps_max` (the state is marked `cut`).
+- `next_state`: replay `path + [a]` from a fresh world (build, then step
+  until the chooser overruns or the scenario ends) and return the new
+  state.
+
+Each replay starts from nothing, so `next_state` costs time proportional
+to the depth. Nothing needs to be `Clone` except the list. Replays are
+independent, so the checker's `threads(n)` uses every core.
+
+Alternatives: cloning the real world (`Engine`, pools, slot tables, the
+client) for every state costs as much as replaying a short run, needs
+`Clone` on every type, and puts a second copy of registered buffers in
+every state. A state per decision with a digest taken mid-call is
+unsound, as above.
+
+### Decision: Digests are hand-written, then audited
+`sim::digest` provides `Digester` (128 bits: one lane is the trace's
+fold, the other the same fold with every part passed through the
+splitmix64 finalizer first, from a different start) and
+
+```rust
+pub trait Digest { fn digest(&self, d: &mut Digester); }
+```
+
+compiled under `cfg(any(test, feature = "sim"))`. These implement it:
+- the simulator: `Engine` (pending operations by token and kind, ready
+  completions in order, the file table, `step_seq`, the wake flag) and
+  `Virtual` (socket states and addresses, bytes in flight and buffered,
+  the disk's durable and unsynced contents, timers, virtual time, and the
+  chooser's remaining budget);
+- the HTTP client (`Client`, `Conn`, `Stream`: each connection's state,
+  the valid bytes of its buffers, deadlines, the counters the client
+  reads back) and the in-tree `Server` with its scripted behaviour;
+- the mailbox (queue indices and the messages between them, the pool's
+  free slots and waiters, each cell's state and tag, the stop and close
+  flags), behind a new `sim` feature on `longshore_mailbox`.
+
+A digest takes what can change behaviour and leaves out pure statistics
+nothing reads, the trace hash, and bytes outside a buffer's valid range.
+
+Stateright folds the whole `State` into a 64-bit fingerprint, so two
+distinct states collide with probability about `n² / 2⁶⁵`: around 3 in a
+million at ten million states. The merge audit cannot see these
+collisions, because they happen inside stateright. The risk is accepted
+at the pilot's size and stated in the report. If an exploration grows
+past 10⁸ states, the fork widens the fingerprint.
+
+A digest that leaves out a field merges states that are different, and
+the paths beyond them are never explored. The merge audit catches this.
+The model keeps a map, shared across threads, from each quiet digest to
+the first path that reached it. When a different path reaches the same
+digest, both are extended by `audit_runs` (default 4) runs of
+`audit_steps` (default 32) answers each: one run answers `0` every time,
+the others take answers from a seeded `Prng`, and the same answers go to
+both paths. If the decisions asked, the completions, the events or the
+digests ever differ, the audit records both paths. Only the first merge
+of each digest is audited. After the checker joins, the test fails if
+the audit recorded anything. A 128-bit collision would look the same as
+a missing field, so the audit covers it too.
+
+### Decision: Properties are evaluated during replay
+Stateright's properties are functions of `(&Model, &State)`. The real
+state exists only during replay, so the driver checks the invariants at
+each quiet point and stores them in `State::seen` as bits: which
+invariants failed, and which coverage cases the last step reached. These
+bits are compared, so a merge never hides a case reached by a different
+path. The model's properties read the bits:
+
+- **safety**: `always(|_, s| s.seen.broken == 0)`;
+- **progress**: `always(|_, s| s.next.is_some() || s.seen.quiet_end)`.
+  A run that ends with an operation pending or a call unanswered breaks
+  it;
+- **bounded progress**: `always(|_, s| !s.seen.cut && !s.seen.cycle)`.
+  A state that reaches `steps_max` has no actions and is marked `cut`. A
+  state that repeats a quiet digest on its own path is marked `cycle`.
+  Both fail the run, so liveness is a bound, never `eventually`.
+  `within_boundary` is not used, because it drops a state without
+  checking it;
+- **coverage**: one `sometimes` per case.
+
+**Stopping and finishing.** Each scenario's `Bounds` sets stateright's
+`timeout` and `target_state_count`. In the fork both stop a run on any
+number of threads, and a stopped run leaves `is_done()` false (see
+"Verified behaviour"). The test calls `assert_properties()`, which fails
+in three cases: a run that did not finish ("model checking is
+incomplete"), an `always` with a counterexample, and a `sometimes` with
+no example. The adapter adds one check of its own, the merge audit, after
+`join`.
+
+A scenario marked `sampling` runs `spawn_simulation` instead, and its
+report says it sampled.
+
+**Counterexamples.** Several threads find failures fast, but the path
+they report is not always the shortest. When an exploration fails, the
+adapter runs the failing property again on one thread, which pops states
+in FIFO order, with `finish_when(HasDiscoveries::AnyOf({name}))`, and
+prints the shortest path. The rerun stops at its first discovery, which
+lies no deeper than the first run's.
+
+### Decision: Test-support code, stateright a development dependency only
+Stateright comes from the fork (`marvin-hansen/stateright`), pinned by
+revision in `[workspace.dependencies]`:
+
+```toml
+stateright = { git = "https://github.com/marvin-hansen/stateright.git", rev = "51e6125…" }
+```
+
+It is named only under `[dev-dependencies]`, in the crates whose tests
+use it (`longshore_common`, `longshore_http_client`, `longshore_mailbox`,
+`longshore_s3`). `cargo package` leaves a git development dependency out
+of the published manifest, and the package still verifies; this was
+checked on a scratch crate. A fix in the fork reaches longshore by moving
+`rev`.
+
+The adapter is test-support source, not a crate: the `Scenario` trait,
+`State`, the `Model` impl, the merge audit, reports, the replay helper,
+and the history recorder for `loom` tests live in
+`crates/longshore_common/tests/explore/`. Other crates' tests include it
+with `#[path]`, as the S3 tests already include `store/common`. The
+workspace stays at eleven crates, and no crate, published or not, has
+stateright among its normal dependencies. The chooser and the digests
+live in `longshore_common::sim` itself, because the simulator calls
+them; they do not depend on stateright.
+
+```rust
+pub trait Scenario: Send + Sync + 'static {
+    type Run;
+    fn build(&self, chooser: Chooser) -> Self::Run;
+    /// One step of the driver; `Ended` when there is nothing left to do.
+    fn step(&self, run: &mut Self::Run) -> Stepped;
+    fn digest(&self, run: &Self::Run, d: &mut Digester);
+    /// Invariants and coverage at a quiet point.
+    fn seen(&self, run: &Self::Run) -> Seen;
+    fn properties(&self) -> &'static [Prop];
+    fn bounds(&self) -> Bounds; // faults, steps_max, timeout, sampling
+}
+```
+
+`Run` owns the world: the simulator, the machine, and the driver's
+bookkeeping. The driver's own choices (which caller acts next, whether
+time moves) go through the run's chooser like any other decision, with
+`Kind::Pick`.
+
+Alternatives:
+- An unpublished adapter crate would hold stateright as a normal
+  dependency.
+- A `longshore_common` feature would give a published crate an optional
+  stateright dependency, and `--all-features` builds and clippy runs
+  would pull it in everywhere.
+
+### Decision: The HTTP pilot
+- **World:** `SimIo` with the client's limits from
+  `tests/http/common/mod.rs`, two connections, the in-tree `Server`, and
+  three requests (two `PUT` with small bodies, one `GET`) started at once,
+  so the third waits for a connection.
+- **Faults:** connect refused, reset, short send, partial receive,
+  delay, and reordering of a tick's completions. Budget: two faults per
+  run. Reordering is not a fault but is bounded by `steps_max`; if the
+  space turns out too large, it gets a budget of its own (see Open
+  Questions).
+- **Driver step:** `tick`; every completion goes to the client or the
+  server by token; the client's `tick` for timeouts; time moves to the
+  next deadline only when nothing is ready.
+- **Invariants, at each quiet point:**
+  - each request has ended at most once;
+  - a response that ended well has the head and body the server sent for
+    that request;
+  - no connection carries two requests;
+  - a connection the client saw fail is never used again;
+  - the client's count in flight equals the requests started but not
+    ended.
+- **Progress:** at the end, every request has ended, the simulator has
+  nothing pending, and every connection is idle or closed.
+- **Coverage:** reset while sending, while receiving the head, and while
+  receiving the body; a short send in the head and in the body; a
+  partial receive in the head and in the body; a request that succeeds
+  on a replacement connection. The chooser reports each fault it fires
+  with its socket. The driver maps the socket to the connection's phase
+  through a `sim`-only accessor on the client.
+- **Test binary:** a separate one (`http_explore`), without the
+  allocation guard that `tests/http/common` installs as the global
+  allocator. The shared constants move to a module that does not install
+  the guard.
+
+### Decision: Mutants prove the checks can fail
+Each exploration has at least one deliberate bug it must find, compiled
+in only under `--cfg longshore_mutant="<name>"`:
+- `http_idle_after_body_reset`: the client leaves a connection reset
+  during a response body marked idle;
+- `mailbox_answer_before_free`: in the reference model, `close` answers a
+  detached slot before freeing it;
+- `mailbox_double_stop`: the real queue delivers `Stop` twice when two
+  `stop` calls race.
+
+`scripts/test-explore.sh --mutants` builds each mutant and fails unless
+its exploration fails. A mutant whose exploration passes means the
+properties are too weak.
+
+### Decision: The mailbox, in three parts
+1. **Reference model.** A plain stateright `Model`. The state holds the
+   queue (capacity two) as a list of messages and `Stop`; each slot as
+   free, held, sent, answered or detached (with its tag); the waiters on
+   the pool; the senders alive; and the stop and close flags. Actions,
+   for each of three callers: `call` (take a slot or wait, then send),
+   `try_send`, `stop`, poll the answer, drop the call. For the receiver:
+   `try_recv`, `answer`, `begin_close`, `finish_close`. The properties
+   are those of the spec. The model is also a `SequentialSpec` (below).
+2. **Real mailbox on one thread.** A `Scenario` whose `Run` holds the
+   real `mailbox_parked` pair and each caller's `CallFuture`, polled with
+   a no-op waker. A step is one whole call; which caller or receiver
+   acts, and which call it makes, is a `Kind::Pick` decision. After
+   every step the driver runs the same call on the reference model and
+   records a broken invariant if the results differ. The digest covers
+   the mailbox's own state (atomics read with `Relaxed`, as one thread
+   owns them all) and each caller's state. The audit checks it like any
+   other.
+3. **`loom` tests judged.** A `History<S: SequentialSpec>` wraps
+   stateright's `LinearizabilityTester` in a `std::sync::Mutex`, not a
+   `loom` one. `loom` runs one thread at a time and does not see std
+   primitives, so recording adds no interleavings (verified above). A
+   thread ID comes from a counter, set when the thread is spawned. The
+   tester allows one call in flight per thread, and a `loom` thread
+   makes one call at a time, so that fits. Each call in a `loom`
+   test is wrapped: `on_invoke` before, `on_return` after. At the end of
+   each interleaving the test asserts `is_consistent()`. On failure it
+   prints the history and the serialization it tried. Blocking calls
+   (`wait`, `recv_parked`) are split into an invoke and a return. The
+   reference's `is_valid_step` rejects a return that could not have
+   happened yet (an answer before `answer`), so the tester places it
+   after the call that makes it possible. The S3 client's tests get a
+   small spec of their own over `erase`, `store`, `buffer` and lane
+   failure (results `Ok`, `Closed`, a void buffer). It is built on the
+   mailbox reference.
+
+If the tester finds a `loom` history with no valid order, either the
+mailbox has a bug or its semantics are not linearizable as written.
+Each case is decided when it is found: fix the code, or write the
+semantics into the spec and the reference.
+
+## Risks / Trade-offs
+- **The state space may be too large.** Two faults and reordering over
+  three requests could reach millions of states, each costing a replay.
+  → Measure first (task 4.6). Shrink with a budget for reordering or a
+  smaller pool. Bounds are set from measurement and written into this
+  file. Symmetry is a last resort. BFS ignores stateright's
+  `symmetry_fn`, so it would have to go into the digest, as a canonical
+  order of connections or callers. The merge audit could then not feed
+  the same answers to two merged paths, because an index picks
+  different, non-corresponding items in permuted worlds. Symmetric
+  merges would be audited by comparing the sets of canonical successor
+  digests one step deep instead.
+- **A digest that leaves out a field skips paths without saying so.** →
+  The merge audit, the mutants, and the rule that a digest is reviewed
+  whenever its struct changes (a test lists each digested struct's
+  fields by name and fails when a field is added, so the change is
+  seen).
+- **Boundary sizes miss a bug at one exact split.** → Hegel property
+  tests and the seeded simulator keep covering every size. The report
+  names the abstraction.
+- **Stateright's own bugs.** Three were found and are fixed in the fork,
+  with regression tests there. → Pinned revision. A clear bug found later
+  is fixed in the fork with a test, and longshore moves `rev`. The
+  mutants check that stateright still finds what it should.
+- **CI time.** → Explorations run in release, in parallel, in a CI job of
+  their own beside `model`, with the time limit in `Bounds`. A scenario
+  that outgrows its limit fails, and it is not quietly sampled.
+
+## Migration Plan
+- **Chooser:** swapped in behind the existing constructors. `SimIo::new(limits, seed, faults)` keeps its signature and builds `Chooser::Seeded`, and a new `SimIo::with_chooser` takes either kind. The trace-hash tests and every seeded test run unchanged before anything else lands.
+- **Loom tests:** they keep running from `scripts/test-model.sh`; recording is added to them one file at a time.
+- **Rollback:** remove `crates/longshore_common/tests/explore/`, the explorations and the `stateright` dev-dependencies. The chooser can stay, since seeded runs are unchanged.
+
+## Open Questions
+- **Bounds:** do two faults and unbounded reordering fit the CI time limit for the HTTP pilot? If not, budget reordering before shrinking the pool.
+- **Linearizability:** are `stop` and `close` linearizable as the mailbox implements them, or does one of them need weaker semantics in the reference?
+- **Loom scenarios:** should the operation sequences the one-thread exploration finds interesting become generated `loom` scenarios in a later change, so the memory orderings are checked on them too?

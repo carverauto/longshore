@@ -50,6 +50,11 @@ webpki-roots = "1"
 # Test and benchmark Dependencies.
 hegeltest = "0.54"
 loom = "0.7"
+# The model checker of the explorations (`scripts/test-explore.sh`), from the
+# fork of stateright 0.31.0 that fixes its timeout and `is_done()` (see the
+# fork's CHANGES.md). Named only under `[dev-dependencies]`: `cargo package`
+# leaves a git development dependency out of the published crate.
+stateright = { git = "https://github.com/marvin-hansen/stateright.git", rev = "51e6125d0f1f35d740cc342b5982da9c097d2bc1" }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 aes-gcm = "0.11"
 aws-lc-rs = "1.19"
