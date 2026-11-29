@@ -51,18 +51,30 @@ fn receive_faults() -> Faults {
 }
 
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
 fn without_faults_up_to_four_departures_from_the_first_order_keep_the_invariants() {
     let report = explore(&pool(0, Some(4)));
     assert!(report.states > 1_000, "{report}");
 }
 
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
 fn one_fault_of_any_kind_up_to_three_departures_reaches_its_cases() {
     let report = explore(&pool(1, Some(3)).one_fault_cases());
     assert!(report.states > 10_000, "{report}");
 }
 
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
 fn two_faults_of_any_kind_up_to_two_departures_reach_every_case() {
     let report = explore(&pool(2, Some(2)).all_cases());
     assert!(report.states > 100_000, "{report}");

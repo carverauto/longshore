@@ -42,6 +42,10 @@ fn calls() -> Calls {
     longshore_mutant = "mailbox_double_stop",
     ignore = "built with a deliberate bug; see the mutant's test"
 )]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
 fn every_order_of_calls_on_the_real_mailbox_gives_the_references_results() {
     let report = explore(&calls());
     assert!(report.states > 1_000, "{report}");

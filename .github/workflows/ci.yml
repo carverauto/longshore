@@ -30,8 +30,9 @@ jobs:
   check:
     name: Format, lint, docs
     # Our own runners: the build is mostly compiling AWS-LC from C. The
-    # workspace tests are in test.yml, the model checks in the two jobs
-    # below: each runs on a runner of its own, so none waits on another.
+    # workspace tests are in test.yml, the model checks and explorations in
+    # the jobs below: each runs on a runner of its own, so none waits on
+    # another.
     runs-on: arc-runner-set
     timeout-minutes: 30
     steps:
@@ -91,6 +92,20 @@ jobs:
       - uses: ./.github/actions/toolchain
       - name: Model-checked client hand-offs
         run: ./scripts/test-model.sh
+
+  explore:
+    name: Explorations
+    # Every state of the pool, the mailbox and the explorer's toy within
+    # their bounds, with stateright, and each deliberate bug, which its
+    # exploration must find. Release builds, each mutant its own, so it
+    # runs on a runner of its own.
+    runs-on: arc-runner-set
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/toolchain
+      - name: Explorations and their mutants
+        run: ./scripts/test-explore.sh --mutants
 
   tcp-campaigns:
     name: TCP fault campaigns
