@@ -26,6 +26,7 @@ use crate::io::{ENOMEM, ENOSPC};
 pub(in crate::sim) const RETURNED: u8 = 0xDD;
 
 /// The pages of the area and the pieces out of them.
+#[derive(Hash)]
 pub(in crate::sim) struct Area {
     /// The first buffer id of the area's pages.
     base: u32,

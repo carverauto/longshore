@@ -11,7 +11,7 @@ use super::{Chooser, DiskFaultCtx, Kind, PlacedEntry, PlacedFault, SimDisk};
 use crate::io::count_result;
 use crate::io::posix::errno::linux::EIO;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct ReadErrorSector {
     pub(super) used: bool,
     pub(super) ino: u64,

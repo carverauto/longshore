@@ -9,6 +9,7 @@
 
 use longshore_common::io::{Completions, Limits};
 use longshore_common::sim::choose::{Asked, Chooser, Decision, Fault, Kind, Script};
+use longshore_common::sim::digest::digest_of;
 use longshore_common::sim::prng::Prng;
 use longshore_common::sim::scenario::echo;
 use longshore_common::sim::{Faults, SimIo};
@@ -46,6 +47,16 @@ fn echo_with(chooser: Chooser, faults: Faults) -> (u64, Chooser) {
     let stats = echo(&mut io, ADDR, 20_000, 4096, false, &mut out).expect("the echo ends");
     assert!(stats.sends() > 0, "the echo sent nothing");
     (io.trace_hash(), io.chooser().clone())
+}
+
+/// The digest of the state an echo like [`echo_with`]'s ends in.
+#[cfg(test)]
+fn echo_digest(chooser: Chooser) -> u128 {
+    let mut io = SimIo::with_chooser(LIMITS, 1, BENIGN, chooser);
+    let mut out = Completions::new(8);
+    let stats = echo(&mut io, ADDR, 20_000, 4096, false, &mut out).expect("the echo ends");
+    assert!(stats.sends() > 0, "the echo sent nothing");
+    digest_of(&io)
 }
 
 /// A list that answers every decision of an echo under `faults`, built by
@@ -205,6 +216,11 @@ fn the_same_list_gives_the_same_run() {
     let (first, a) = echo_with(scripted(&list, 3), BENIGN);
     let (second, b) = echo_with(scripted(&list, 3), BENIGN);
     assert_eq!(first, second, "trace hashes");
+    assert_eq!(
+        echo_digest(scripted(&list, 3)),
+        echo_digest(scripted(&list, 3)),
+        "the runs end in the same state"
+    );
     assert_eq!(script(&a).asked(), script(&b).asked());
     assert!(!script(&a).overrun(), "the list answers every decision");
     assert_eq!(script(&a).used(), list.len());

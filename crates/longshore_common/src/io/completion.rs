@@ -9,7 +9,7 @@
 use super::{BufId, Token};
 
 /// `result` is a byte count or 0 on success, or a negated Linux errno.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Completion {
     pub(crate) token: Token,
     pub(crate) result: i32,
@@ -92,6 +92,13 @@ impl Completion {
 pub struct Completions {
     items: Box<[Completion]>,
     len: usize,
+}
+
+/// Only the completions held: slots past them are never read.
+impl core::hash::Hash for Completions {
+    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        self.items[..self.len].hash(h);
+    }
 }
 
 impl Completions {

@@ -8,7 +8,7 @@
 use super::{DiskFaultCtx, Fault, SimDisk};
 use crate::io::posix::errno::linux::EIO;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) enum LogKind {
     Empty,
     Write {
@@ -26,7 +26,7 @@ pub(super) enum LogKind {
     },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct WriteLogEntry {
     pub(super) inode: u32,
     pub(super) kind: LogKind,

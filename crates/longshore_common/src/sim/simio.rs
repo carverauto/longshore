@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 mod area;
+mod digest;
 mod disk;
 mod faults;
 pub use disk::{DiskConfig, DiskFaultCounters, DiskFaults, PlacedFault};
@@ -27,7 +28,7 @@ mod packets;
 mod world;
 
 /// Fault probabilities, in parts per million, evaluated per attempt.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Hash)]
 pub struct Faults {
     pub(crate) connect_refused: u32,
     pub(crate) reset: u32,
@@ -41,7 +42,7 @@ pub struct Faults {
     pub(crate) ring_full: u32,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Hash)]
 pub(super) enum SockState {
     Free,
     Listening,
@@ -54,7 +55,7 @@ pub(super) enum SockState {
     UdpConnected,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum SimAddr {
     Ip(SocketAddr),
     Unix([u8; 108], u8),
@@ -89,6 +90,7 @@ pub(super) struct SimSock {
 }
 
 /// Another address of a listener.
+#[derive(Hash)]
 pub(super) struct Route {
     pub(super) addr: SocketAddr,
     pub(super) listener: SocketAddr,

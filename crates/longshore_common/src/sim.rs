@@ -11,6 +11,7 @@
 //! server run on the same `SimIo`.
 
 pub mod choose;
+pub mod digest;
 pub mod packet;
 pub mod prng;
 pub mod scenario;

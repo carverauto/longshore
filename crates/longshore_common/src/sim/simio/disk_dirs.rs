@@ -11,7 +11,7 @@ use super::{Chooser, Kind, SimDisk};
 #[path = "disk_dirs_block.rs"]
 mod block;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) enum DirChangeKind {
     Empty,
     Create {
@@ -91,7 +91,7 @@ impl DirChangeKind {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct DirChange {
     pub(super) kind: DirChangeKind,
     pub(super) arena_slot: u16,

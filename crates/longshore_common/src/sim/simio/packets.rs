@@ -25,6 +25,7 @@ const LOG: usize = 256;
 
 /// Where the packets waiting in each socket begin, and how long the last
 /// packets of all sockets were.
+#[derive(Hash)]
 pub(in crate::sim) struct Packets {
     /// For each socket, the bytes ever queued in it before each waiting
     /// packet: a ring of `MARKS`, oldest at `head`.

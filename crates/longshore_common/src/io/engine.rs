@@ -187,7 +187,7 @@ pub trait World {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(crate) struct Pending {
     pub(crate) token: Token,
     pub(crate) op: Op,

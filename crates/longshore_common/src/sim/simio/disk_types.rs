@@ -67,7 +67,7 @@ impl Default for DiskConfig {
 ///
 /// Every rate defaults to `0`, which skips the PRNG (`Prng::chance`) so
 /// existing traces do not change.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DiskFaults {
     pub(crate) short_write: u32,
     pub(crate) torn_reported: u32,
@@ -83,7 +83,7 @@ pub struct DiskFaults {
 }
 
 /// Fault placed on a specific file operation by its submission-time sequence number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PlacedFault {
     /// Fail before taking effect, returning `-EIO`. Models an immediate device I/O error.
     Fail,
@@ -121,7 +121,7 @@ pub struct DiskFaultCounters {
     pub(crate) placed_fail_after: u64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(in crate::sim::simio) struct PlacedEntry {
     pub(in crate::sim::simio) op_num: u64,
     pub(in crate::sim::simio) fault: PlacedFault,

@@ -7,7 +7,7 @@
 
 /// The simulator's pseudo-random numbers: the same seed gives the same sequence
 /// on every platform. Not for cryptography.
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub struct Prng {
     s: [u64; 4],
 }
