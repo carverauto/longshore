@@ -161,6 +161,30 @@ The same counts in the Linux container (4 threads): the four CI explorations tog
 
 **The mutant.** `file_sync_reports_unsynced` reports a failed sync as done and leaves its file unpoisoned (`complete.rs`). The durability exploration finds it: a directory sync that failed is reported good, the model holds the name durable, and the power loss at the end shows it gone (F8).
 
+### As built (group 4): `Net` over plain connections
+**The seam.** The seeded model keeps its steps made up front (`generate`) and its fuzzer form, so its baseline and `found/` replay as before. An explored run is driven step by step instead:
+- **Every run starts alike**, with no decision asked: the server listens, the client connects in the exploration's receive mode (ring, direct, or pages), and the backend turns until each side holds its connection; the campaign's faults come on after.
+- **Each call is drawn** from the exploration's palette (`Kind::Act`), with its side and its arguments from a short table: one of the model's five frame lengths for a send, as many events and frames as there are for a pull. Not raw words, which would be answers that mostly mean the same.
+
+**The digests.** `Net`, the kernel transport, the TLS holder (a stream with TLS on has no digest yet, so a TLS run fails here, not by merging), and the check world, all under a `sim` feature on `longshore_tcp`. `Net` goes in by its live rings and stacks; `working`, refilled by every poll, and its coverage are left out. Its nested types derive `Hash` under `sim`. `Net`'s coverage tables (`Hits`) are zero-sized under `--cfg longshore_explore`, the model's `Stats` are `Count`s.
+
+**A cost the profile found.** The simulator's receive area derived `Hash`, and with it hashed a `u16` for every byte of the area (32 K of them), at every quiet point. It now goes in by its live stacks and the offsets of the pieces out. Same states, the delivery exploration over four calls from 42 s to 6.5 s.
+
+**Incidental state, measured.** Leaving out the time (the simulator's and `Net`'s, and the deadlines) and `Net`'s turn counter, three calls with one fault go from 169,772 states to 167,538, and with both left out the merge audit fails: they are not incidental. The space is the calls and where a fault can fall in them.
+
+**Bounding.** As stateright's author advises, "only visiting cases where a client sends up to two messages":
+- **A cap on frames sent** (`Nets::sends_max`): once reached, the calls left turn, pull and release. Delivery over four calls with one fault, at most two frames: 154,609 states in 10 s, against 2,239,358 in 130 s without the cap.
+- **The card's own course, usual in pages.** Each piece the simulated card cuts asks up to four decisions (where it joins, whether it starts a page, how long the card waits), none of them faults; in pages three calls without faults made more than 13 million states. A script can now take draws of a kind as usual, without asking (`Script::usual`, `Bounds::usual`): the common side of odds, the middle of a wait. The card's waits and a zero-copy send's linger are their own kind, `Kind::Wait`, so that sizes faults use (a partial receive's) are still explored. Pages delivery takes `Odds` and `Wait` as usual: 26,080 states. Ring and direct delivery explore them.
+
+| Exploration (macOS, 16 threads) | States | Time |
+|---|---|---|
+| ring delivery: 4 calls, up to 2 frames, 1 fault | 154,609 | 9.7 s |
+| direct delivery: the same | 103,874 | 6.9 s |
+| pages delivery: the same, the card at its usual course | 26,080 | 4.3 s |
+| endings under resets: send, pull, close, shut down; 4 calls, 1 frame, 1 fault | 38,736 | 3.5 s |
+
+**The mutant.** `tcp_frame_tail_dropped` drops the last byte of the piece that completes a frame which came in several (`spill.rs`, `fill_assembly`). Ring delivery finds it: the model checks every frame's bytes.
+
 ### Digests: `sim` features, nothing incidental
 - **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
 - **What enters differently, by target** (diagnostics are already gone; see above):

@@ -22,12 +22,12 @@
 - [x] 3.6 Run in the Linux container (`scripts/test-explore.sh --mutants`): the same states as on macOS, the four file explorations in 3.7 minutes on 4 threads, the mutant found
 
 ## 4. `Net` over plain connections
-- [ ] 4.1 `sim` feature on `longshore_tcp`; `coverage` zero-sized under `longshore_explore`; digest of `Net` and its transport (deadlines as time remaining, generations as ranks), with digest tests
-- [ ] 4.2 The TCP model takes each step from a `Chooser` under exploration; `generate` and the fuzzer form unchanged; 1.1's baseline kept and `found/` replay unchanged
-- [ ] 4.3 The exploration scenario over plain connections: the model's checks as invariants, lent buffers returned at the end, coverage cases per fault kind
-- [ ] 4.4 Bounds measured and recorded; CI and `--full` bounds chosen
-- [ ] 4.5 Mutant `tcp_frame_tail_dropped`, found
-- [ ] 4.6 Run in the Linux container
+- [x] 4.1 `sim` feature on `longshore_tcp`; `coverage` zero-sized under `longshore_explore` (`Hits`), the model's `Stats` on `Count`; digest of `Net`, its transport and the check world (times and generations kept: leaving them out breaks the merge audit), with a digest test; the receive area's digest by what is out
+- [x] 4.2 The TCP model takes each step from a `Chooser` under exploration, after a prelude that asks nothing; `generate` and the fuzzer form unchanged; 1.1's baseline kept and `found/` replay unchanged
+- [x] 4.3 The exploration scenario over plain connections: the model's checks and its end (`finish`, pages at rest) as the invariant; delivery in each receive mode and endings under resets; cases a frame received, held, a connection ended
+- [x] 4.4 Bounds measured and recorded: calls, a cap on frames sent, one fault, and in pages the card's own course as usual (`Script::usual`, `Kind::Wait`)
+- [x] 4.5 Mutant `tcp_frame_tail_dropped`, found by ring delivery
+- [x] 4.6 Run in the Linux container: the same states as on macOS, the four in 54 s on 4 threads, the mutant found
 
 ## 5. The S3 store
 - [ ] 5.1 `sim` feature on `longshore_s3`; its four counters on `Count`; digest of `S3`, its slots and credentials (`Waiting { until }` and the reread time as time remaining, `resolver_cycles` as acted-on or not), with digest tests
