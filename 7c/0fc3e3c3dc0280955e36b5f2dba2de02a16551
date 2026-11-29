@@ -1,0 +1,21 @@
+scripts/test-explore.sh
+  s_bf21f2d0fd98b1::t_8327afd6031849 62,74-75,95-96
+.github/workflows/ci.yml
+  s_bf21f2d0fd98b1::t_8327afd6031849 115-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c0fc3e3c3dc0280955e36b5f2dba2de02a16551",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
