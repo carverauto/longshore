@@ -66,6 +66,10 @@ pub const DURABILITY: [usize; 6] = [OPEN, WRITE, READ, SYNC, DIR_SYNC, CLOSE];
 /// closed, sequences, the backend turned and its room squeezed.
 pub const IN_FLIGHT: [usize; 8] = [OPEN, WRITE, READ, SYNC, CLOSE, SEQUENCE_OP, TURNS, SQUEEZE];
 
+/// What durability rests on, with operations in flight together: files and
+/// directories opened, written and synced, and the backend turned.
+pub const DURABLE_IN_FLIGHT: [usize; 5] = [OPEN, WRITE, SYNC, DIR_SYNC, TURNS];
+
 impl Files {
     pub fn new(campaign: Campaign, ops: usize, bounds: Bounds) -> Files {
         Files {

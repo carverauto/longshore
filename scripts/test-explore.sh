@@ -64,7 +64,7 @@ if [ "$full" -eq 1 ]; then
         one_fault_of_any_kind_in_any_order_reaches_its_cases
     explore longshore_http_client http_explore --ignored --exact \
         two_faults_of_any_kind_up_to_three_departures_reach_every_case
-    for long in a_power_loss_in_flight_over_four_operations \
+    for long in a_power_loss_with_durable_work_in_flight_over_five_operations \
         durability_over_five_operations durability_with_every_size_and_option \
         every_operation_over_four_steps_on_a_clean_disk; do
         explore longshore_file file_model --ignored --exact "explored::tests::$long"

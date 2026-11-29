@@ -10,17 +10,22 @@
 
 use super::super::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
 use super::super::world::Campaign;
-use super::{Files, CONTRACT, DURABILITY, IN_FLIGHT, POISONED, POWER, SEQUENCE, WAITED};
+use super::{
+    Files, CONTRACT, DURABILITY, DURABLE_IN_FLIGHT, IN_FLIGHT, POISONED, POWER, SEQUENCE, WAITED,
+};
 use longshore_common::sim::choose::Chooser;
 use longshore_common::sim::digest::Digester;
 use std::time::Duration;
 
+/// Within `faults` faults and the first order of completions, for at most
+/// a quarter of an hour. The bound on states counts every one generated,
+/// those merged away included, and is set out of the way.
 fn bounds(faults: u32) -> Bounds {
     Bounds::new()
         .faults(faults)
         .orders(0)
         .timeout(Duration::from_secs(900))
-        .states(50_000_000)
+        .states(2_000_000_000)
 }
 
 /// Durability: each operation run to its end, a sync may fail, and every
@@ -74,7 +79,7 @@ fn reported_faults_in_flight_keep_the_contract() {
     debug_assertions,
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
-fn a_power_loss_in_flight_keeps_what_was_promised() {
+fn a_power_loss_in_flight_ends_its_tickets_and_lets_go_of_its_holds() {
     let scenario = Files::new(Campaign::PowerLoss, 3, bounds(1))
         .palette(&IN_FLIGHT)
         .cases(&[POWER]);
@@ -82,17 +87,28 @@ fn a_power_loss_in_flight_keeps_what_was_promised() {
     assert!(report.states > 10_000, "{report}");
 }
 
+/// Durability with work in flight together: files and directories opened,
+/// written and synced while the backend turns, and the power lost.
+fn durable_in_flight(ops: usize) -> Files {
+    Files::new(Campaign::PowerLoss, ops, bounds(1))
+        .palette(&DURABLE_IN_FLIGHT)
+        .cases(&[POWER])
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn a_power_loss_with_durable_work_in_flight_keeps_what_was_promised() {
+    let report = explore(&durable_in_flight(4));
+    assert!(report.states > 10_000, "{report}");
+}
+
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
-fn a_power_loss_in_flight_over_four_operations() {
-    let scenario = Files::new(
-        Campaign::PowerLoss,
-        4,
-        bounds(1).timeout(Duration::from_secs(3600)),
-    )
-    .palette(&IN_FLIGHT)
-    .cases(&[POWER]);
-    let report = explore(&scenario);
+fn a_power_loss_with_durable_work_in_flight_over_five_operations() {
+    let report = explore(&durable_in_flight(5));
     assert!(report.states > 100_000, "{report}");
 }
 
@@ -138,7 +154,8 @@ fn a_failed_sync_reported_done_is_found() {
 /// that prints every step:
 /// `FILE_EXPLORE=durability:0,0,1 cargo test -p longshore_file --release
 /// --test file_model replay -- --ignored --nocapture`, with the
-/// exploration one of `durability`, `every`, `reported` or `power`.
+/// exploration one of `durability`, `every`, `reported`, `power` or
+/// `durable`.
 #[test]
 #[ignore = "replays a list of answers named in FILE_EXPLORE"]
 fn replay() {
@@ -153,6 +170,7 @@ fn replay() {
         "every" => Files::new(Campaign::Clean, 3, bounds(0)),
         "reported" => Files::new(Campaign::Reported, 3, bounds(1)).palette(&IN_FLIGHT),
         "power" => Files::new(Campaign::PowerLoss, 3, bounds(1)).palette(&IN_FLIGHT),
+        "durable" => durable_in_flight(4),
         other => panic!("no exploration {other}"),
     };
     let broken = replay_broken(&scenario.traced(), &answers);
