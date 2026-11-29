@@ -19,29 +19,31 @@ use longshore_file::FileError;
 
 impl Run {
     fn flags(&mut self) -> OpenFlags {
-        let (read, write) = match self.below(3) {
+        let (read, write) = match self.which(3) {
             0 => (true, false),
             1 => (false, true),
             _ => (true, true),
         };
-        let create = self.chance(700_000);
+        let create = self.option(700_000);
         OpenFlags::NONE
             .with_read(read)
             .with_write(write)
             .with_create(create)
-            .with_exclusive(create && self.chance(100_000))
-            .with_empty(write && self.chance(150_000))
-            .with_dsync(self.chance(150_000))
-            .with_direct(self.chance(150_000))
+            .with_exclusive(create && self.option(100_000))
+            .with_empty(write && self.option(150_000))
+            .with_dsync(self.option(150_000))
+            .with_direct(self.option(150_000))
     }
 
     /// Open a name (or, now and then, a directory).
     pub fn open(&mut self) {
-        let which = self.below(10);
+        // A name eight times in ten, else the root or this epoch's
+        // subdirectory.
+        let which = [0, 8, 9][self.kind(&[8, 1, 1])];
         let dir = OpenFlags::NONE.with_read(true).with_directory(true);
         self.settle();
         let (path, target, at_dir, flags, expect) = if which < 8 {
-            let n = self.below(self.st.names.len() as u64) as usize;
+            let n = self.which(self.st.names.len() as u64) as usize;
             let flags = self.flags();
             let expect = match (self.st.reachable(n), self.st.names[n].binding) {
                 (false, _) => Err(FileError::NotFound),
@@ -135,7 +137,7 @@ impl Run {
     }
 
     pub fn status(&mut self) {
-        let n = self.below(self.st.names.len() as u64) as usize;
+        let n = self.which(self.st.names.len() as u64) as usize;
         let path = self.st.names[n].path.clone();
         let (expect, inode) = self.status_of(n);
         let room = self.st.room(&[], 1);
@@ -148,7 +150,7 @@ impl Run {
     pub fn path_op(&mut self, which: u32) {
         self.settle();
         let len = self.st.names.len() as u64;
-        let (n, m) = (self.below(len) as usize, self.below(len) as usize);
+        let (n, m) = (self.which(len) as usize, self.which(len) as usize);
         if which == 0 && n == m {
             return;
         }
@@ -348,13 +350,13 @@ impl Run {
         if self.st.stale.is_empty() {
             return self.turn();
         }
-        let i = self.below(self.st.stale.len() as u64) as usize;
+        let i = self.which(self.st.stale.len() as u64) as usize;
         let f = self.st.stale[i];
         if self.st.handle(f).is_some() {
             return;
         }
         let stale = [FileError::Stale];
-        let t = match self.below(3) {
+        let t = match self.which(3) {
             0 => self.ask("stale sync", &stale, Room::Must, |s, io, _| {
                 s.sync(io, f, true)
             }),

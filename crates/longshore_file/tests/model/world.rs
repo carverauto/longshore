@@ -6,6 +6,7 @@
 //! The campaigns, and the set and simulated disk each run is on.
 
 use longshore_common::io::Limits;
+use longshore_common::sim::choose::Chooser;
 use longshore_common::sim::{DiskConfig, DiskFaults, Faults, SimIo};
 use longshore_file::check::{self, Rig};
 use longshore_file::FileSizes;
@@ -130,6 +131,31 @@ pub fn sizes() -> FileSizes {
         .with_paths(PATHS)
         .with_sequence_max(STEPS_MAX)
         .with_spans_max(SPANS_MAX)
+}
+
+/// A set for an exploration: every decision answered by `chooser`, on a
+/// disk of 512-byte sectors with room for what a short run makes (a few
+/// names, files of tens of kilobytes). A small disk is built and digested
+/// at every replay for little.
+pub fn explored_rig(campaign: Campaign, chooser: Chooser) -> Rig<SimIo> {
+    let disk = DiskConfig::BASE
+        .with_max_files(8)
+        .with_max_dirs(4)
+        .with_max_bytes_per_file(64 << 10)
+        .with_max_name_len(64)
+        .with_write_log_entries(64)
+        .with_write_log_bytes(256 << 10)
+        .with_read_error_sectors(8)
+        .with_sector_size(512);
+    let mut chooser = Some(chooser);
+    let mut make = |l: Limits| {
+        let chooser = chooser.take().expect("the set is made once");
+        let mut s = SimIo::with_chooser(l, 1, Faults::NONE, chooser);
+        s.setup_disk(disk);
+        s.set_disk_faults(campaign.faults());
+        s
+    };
+    Rig::new(&mut make, limits(), sizes())
 }
 
 /// A set on a simulated disk of 512- or 4096-byte sectors, by the seed.

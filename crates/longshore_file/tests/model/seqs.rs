@@ -26,15 +26,15 @@ enum Plan {
 
 impl Run {
     fn plan_step(&mut self, files: &[File], why: &mut Vec<FileError>) -> Option<Plan> {
-        let f = files[self.below(files.len() as u64) as usize];
+        let f = files[self.which(files.len() as u64) as usize];
         let direct = self.st.handle(f).is_some_and(|h| h.flags.direct());
-        let kind = self.below(4);
+        let kind = self.which(4);
         if kind == 3 {
-            return Some(Plan::Status(self.below(self.st.names.len() as u64) as usize));
+            return Some(Plan::Status(self.which(self.st.names.len() as u64) as usize));
         }
         if kind == 2 {
             why.extend(self.refusals(f, Need::Any).0);
-            return Some(Plan::Sync(f, self.chance(500_000)));
+            return Some(Plan::Sync(f, self.option(500_000)));
         }
         let (off, at, len, bad) = self.shape(direct);
         let e = self.take()?;
@@ -61,10 +61,10 @@ impl Run {
         if files.is_empty() {
             return self.turn();
         }
-        let n = if self.chance(30_000) {
+        let n = if self.option(30_000) {
             STEPS_MAX + 1
         } else {
-            2 + self.below(u64::from(STEPS_MAX) - 1) as u32
+            2 + self.size(u64::from(STEPS_MAX) - 1) as u32
         };
         let mut why = Vec::new();
         let mut plans = Vec::new();
@@ -235,7 +235,7 @@ impl Run {
             seq: Some((id, k)),
         });
         for e in extents {
-            if !read && self.chance(500_000) {
+            if !read && self.option(500_000) {
                 self.release(e);
             }
         }

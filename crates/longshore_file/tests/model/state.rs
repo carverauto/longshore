@@ -14,6 +14,7 @@ use longshore_common::io::OpenFlags;
 use longshore_file::{File, FileError, Ticket};
 
 /// A name of the run's present epoch: in the root, or in its directory.
+#[derive(Hash)]
 pub struct Name {
     pub path: String,
     pub in_sub: bool,
@@ -55,6 +56,7 @@ impl Name {
 }
 
 /// The epoch's directory.
+#[derive(Hash)]
 pub struct Sub {
     pub path: String,
     pub made: bool,
@@ -63,7 +65,7 @@ pub struct Sub {
 }
 
 /// What an open handle is of.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Target {
     Inode(usize),
     Root,
@@ -71,7 +73,7 @@ pub enum Target {
 }
 
 /// A handle's state, as the events taken say.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum HState {
     Open,
     /// Since the step of that number.
@@ -80,6 +82,7 @@ pub enum HState {
 }
 
 /// A handle the set gave out and has not freed.
+#[derive(Hash)]
 pub struct Handle {
     pub file: File,
     pub target: Target,
@@ -92,6 +95,7 @@ pub struct Handle {
 }
 
 /// What an accepted operation is, and what it must report.
+#[derive(Hash)]
 pub enum What {
     Open {
         target: Option<usize>,
@@ -192,6 +196,7 @@ impl What {
 }
 
 /// An accepted operation not yet reported.
+#[derive(Hash)]
 pub struct Pending {
     pub ticket: Ticket,
     pub file: Option<File>,
@@ -219,7 +224,7 @@ impl Pending {
 }
 
 /// Whether there is room for an operation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Room {
     /// There is: it must be taken.
     Must,
@@ -230,6 +235,7 @@ pub enum Room {
 }
 
 /// A sequence's progress.
+#[derive(Hash)]
 pub struct Seq {
     /// Which steps have reported.
     pub reported: Vec<bool>,
@@ -238,6 +244,7 @@ pub struct Seq {
 }
 
 /// The model, without bytes' detail.
+#[derive(Hash)]
 pub struct State {
     pub inodes: Vec<Inode>,
     pub names: Vec<Name>,
