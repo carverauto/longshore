@@ -7,6 +7,7 @@
 
 /// Caller-chosen identifier returned in the matching [`super::Completion`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub struct Token(pub(crate) u64);
 
 impl Token {
@@ -25,6 +26,7 @@ impl Token {
 
 /// Index into the buffer pool.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub struct BufId(pub(crate) u32);
 
 impl BufId {
@@ -43,6 +45,7 @@ impl BufId {
 
 /// A file registered at initialization with [`super::Io::register_file`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub struct FileId(pub(crate) u32);
 
 impl FileId {
@@ -61,6 +64,7 @@ impl FileId {
 
 /// Index into the socket table. The caller assigns slots.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub struct Sock(pub(crate) u32);
 
 impl Sock {

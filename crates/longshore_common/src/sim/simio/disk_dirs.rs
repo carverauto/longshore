@@ -6,12 +6,12 @@
 //! Preallocated unsynced directory change log, directory sync, and crash
 //! settlement for [`SimDisk`].
 
-use super::{Prng, SimDisk};
+use super::{Chooser, Kind, SimDisk};
 
 #[path = "disk_dirs_block.rs"]
 mod block;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) enum DirChangeKind {
     Empty,
     Create {
@@ -91,7 +91,7 @@ impl DirChangeKind {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct DirChange {
     pub(super) kind: DirChangeKind,
     pub(super) arena_slot: u16,
@@ -334,13 +334,13 @@ impl SimDisk {
         }
     }
 
-    pub(super) fn settle_dir_log(&mut self, rng: &mut Prng) {
+    pub(super) fn settle_dir_log(&mut self, rng: &mut Chooser) {
         for i in 0..self.dir_log_len {
             let e = self.dir_log[i];
             if e.poisoned {
                 continue;
             }
-            let keep = (e.old_dir_synced && e.new_dir_synced) || rng.below(2) == 1;
+            let keep = (e.old_dir_synced && e.new_dir_synced) || rng.below(Kind::Pick, 2) == 1;
             if keep {
                 let _: crate::sim::simio::disk::dirs_apply::ApplyReclaim =
                     self.apply_dir_change_to_durable(i);

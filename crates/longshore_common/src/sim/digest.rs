@@ -1,0 +1,247 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! A digest of a state: 128 bits that are equal for two states that will
+//! behave alike, whatever order of events reached them.
+//!
+//! A model checker merges states by their digest, so a digest takes
+//! everything that can change what happens next and nothing that only
+//! records how the state was reached: the simulator's digest leaves out its
+//! trace hash, the address its buffers happen to sit at, and counters that
+//! nothing reads back. A field left out by mistake merges states that
+//! differ; the model checker's merge audit is there to catch that.
+
+use crate::io::engine::{Engine, Pending};
+use crate::io::BufId;
+use crate::sim::SimIo;
+use core::hash::{Hash, Hasher};
+use std::sync::atomic::Ordering;
+
+/// The prime of the trace's fold.
+const PRIME: u64 = 0x0000_0100_0000_01b3;
+/// Where the first lane starts: the trace's start.
+const START_A: u64 = 0xcbf2_9ce4_8422_2325;
+/// Where the second lane starts: any other number.
+const START_B: u64 = 0x6a09_e667_f3bc_c908;
+
+/// Folds what it is given into 128 bits, in two lanes: one is the trace's
+/// fold over 64-bit words, the other the same fold over each word first
+/// mixed by the splitmix64 finalizer. It is a [`Hasher`], so anything that
+/// is [`Hash`] can be added with [`add`](Self::add).
+#[derive(Clone, Copy, Debug)]
+pub struct Digester {
+    a: u64,
+    b: u64,
+}
+
+impl Default for Digester {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Digester {
+    /// A digester that has been given nothing.
+    pub const fn new() -> Self {
+        Self {
+            a: START_A,
+            b: START_B,
+        }
+    }
+
+    /// Add `value`.
+    pub fn add<T: Hash + ?Sized>(&mut self, value: &T) {
+        value.hash(self);
+    }
+
+    /// The 128 bits of everything added so far.
+    pub fn digest(&self) -> u128 {
+        (u128::from(self.a) << 64) | u128::from(self.b)
+    }
+
+    fn word(&mut self, w: u64) {
+        self.a = (self.a ^ w).wrapping_mul(PRIME);
+        self.b = (self.b ^ mix(w)).wrapping_mul(PRIME);
+    }
+}
+
+/// The splitmix64 finalizer.
+const fn mix(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+impl Hasher for Digester {
+    fn finish(&self) -> u64 {
+        self.a ^ self.b
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, rest) = bytes.as_chunks::<8>();
+        for w in words {
+            self.word(u64::from_le_bytes(*w));
+        }
+        if !rest.is_empty() {
+            let mut le = [0u8; 8];
+            le[..rest.len()].copy_from_slice(rest);
+            self.word(u64::from_le_bytes(le));
+        }
+        // The length, so that [1] and [1, 0] differ.
+        self.word(bytes.len() as u64);
+    }
+
+    fn write_u8(&mut self, i: u8) {
+        self.word(u64::from(i));
+    }
+
+    fn write_u16(&mut self, i: u16) {
+        self.word(u64::from(i));
+    }
+
+    fn write_u32(&mut self, i: u32) {
+        self.word(u64::from(i));
+    }
+
+    fn write_u64(&mut self, i: u64) {
+        self.word(i);
+    }
+
+    fn write_usize(&mut self, i: usize) {
+        self.word(i as u64);
+    }
+}
+
+/// A state that can be digested. See the [module](self).
+pub trait Digest {
+    /// Add everything in this state that can change what it does next.
+    fn digest(&self, d: &mut Digester);
+}
+
+/// The 128-bit digest of `state` alone.
+pub fn digest_of<T: Digest + ?Sized>(state: &T) -> u128 {
+    let mut d = Digester::new();
+    state.digest(&mut d);
+    d.digest()
+}
+
+impl Digest for SimIo {
+    fn digest(&self, d: &mut Digester) {
+        self.digest_except(&[], d);
+    }
+}
+
+impl SimIo {
+    /// As [`Digest::digest`], with the bytes of the `dead` buffers left
+    /// out: buffers whose owners write them before anything reads them
+    /// again, such as a closed connection's, so that what is left in them
+    /// keeps no two states apart.
+    pub fn digest_except(&self, dead: &[BufId], d: &mut Digester) {
+        // Every field is named, so that a new one cannot be left out
+        // without a decision.
+        let Engine {
+            // Fixed when the simulator is built.
+            limits: _,
+            world,
+            bufs,
+            // Where the pool happens to sit in memory.
+            pool_base: _,
+            pending,
+            ready,
+            files,
+            // Counters that only hand out ids and steps: what is compared
+            // is the order of the ids pending and whether a step is the
+            // current one, which `pending` below holds.
+            next_op_id: _,
+            next_chain_id: _,
+            step_seq,
+            // Records how the state was reached.
+            trace: _,
+            woken,
+        } = self;
+        d.add(world);
+        digest_pool(self, bufs, dead, d);
+        digest_pending(pending, *step_seq, d);
+        d.add(ready);
+        d.add(files);
+        d.add(&woken.load(Ordering::Acquire));
+    }
+}
+
+/// The pool, without the bytes of `dead` buffers.
+fn digest_pool(io: &SimIo, bufs: &[u8], dead: &[BufId], d: &mut Digester) {
+    let mut spans: Vec<(usize, usize)> = dead.iter().map(|&b| io.limits.span(b)).collect();
+    spans.sort_unstable();
+    let mut at = 0;
+    for (start, len) in spans {
+        if start >= at {
+            d.add(&bufs[at..start]);
+            d.add(&u8::MAX);
+            at = start + len;
+        }
+    }
+    d.add(&bufs[at..]);
+}
+
+/// The pending operations, in order, with what only records history taken
+/// out. The engine compares operation ids for equality and order, and a new
+/// one is always the largest, so each id goes in as its rank among those
+/// pending (a cancel's target as the rank of the operation it names, or as
+/// gone). Chain ids are compared for equality, so each goes in as the rank
+/// of its chain among the chains pending. Steps are compared with the
+/// current one, so each goes in by how far from it it lies.
+fn digest_pending(pending: &[Pending], step_seq: u64, d: &mut Digester) {
+    let rank = |id: u64| pending.iter().filter(|q| q.id < id).count();
+    let chain = |id: u64| {
+        if id == 0 {
+            return 0;
+        }
+        let mut below: Vec<u64> = pending
+            .iter()
+            .map(|q| q.chain_id)
+            .filter(|&c| c != 0 && c < id)
+            .collect();
+        below.sort_unstable();
+        below.dedup();
+        below.len() + 1
+    };
+    d.add(&pending.len());
+    for p in pending {
+        let Pending {
+            token,
+            op,
+            deadline,
+            cancelled,
+            closed_under,
+            id,
+            cancel_target,
+            attached,
+            fresh,
+            chain_id,
+            chain_pos,
+            chain_active,
+            chain_aborted,
+            world_tag,
+            last_delivered_step,
+            unix_path,
+            unix_len,
+            taken,
+            taken_sum,
+        } = p;
+        d.add(token);
+        d.add(op);
+        d.add(deadline);
+        d.add(&(*cancelled, *closed_under, *attached, *fresh));
+        d.add(&rank(*id));
+        d.add(&cancel_target.map(|t| pending.iter().any(|q| q.id == t).then(|| rank(t))));
+        d.add(&chain(*chain_id));
+        d.add(&(*chain_pos, *chain_active, *chain_aborted));
+        d.add(world_tag);
+        d.add(&(*last_delivered_step == step_seq));
+        d.add(&unix_path[..usize::from(*unix_len)]);
+        d.add(&taken.map(|(bytes, from)| (bytes, from.saturating_sub(step_seq))));
+        d.add(taken_sum);
+    }
+}

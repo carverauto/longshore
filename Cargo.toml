@@ -50,6 +50,11 @@ webpki-roots = "1"
 # Test and benchmark Dependencies.
 hegeltest = "0.54"
 loom = "0.7"
+# The model checker of the explorations (`scripts/test-explore.sh`), from the
+# fork of stateright 0.31.0 that fixes its timeout and `is_done()` (see the
+# fork's CHANGES.md). Named only under `[dev-dependencies]`: `cargo package`
+# leaves a git development dependency out of the published crate.
+stateright = { git = "https://github.com/marvin-hansen/stateright.git", branch = "master" }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 aes-gcm = "0.11"
 aws-lc-rs = "1.19"
@@ -65,7 +70,12 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-mu
 
 [workspace.lints.rust]
 # `--cfg longshore_model` builds the loom model checks (scripts/test-model.sh).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(longshore_model)'] }
+# `--cfg longshore_mutant="..."` builds one deliberate bug that an
+# exploration must find (scripts/test-explore.sh --mutants).
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(longshore_model)',
+    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop"))',
+] }
 bare_trait_objects = "forbid"
 deprecated_safe = { level = "warn", priority = -1 }
 unused_must_use = "deny"

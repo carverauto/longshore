@@ -138,6 +138,32 @@ impl Packets {
         (true, firm, next.max(1))
     }
 
+    /// What of the packets goes into the simulator's digest: for each
+    /// socket, the marks still ahead of what it has read, as offsets from
+    /// there, and whether its sends end a buffer. `waiting` is the bytes
+    /// waiting in a socket. The log of packet lengths is for tests and is
+    /// left out, as are the counts that only grow: the simulator reads
+    /// marks only against what a socket has read.
+    pub(super) fn digest<H: core::hash::Hasher>(
+        &self,
+        waiting: impl Fn(usize) -> usize,
+        h: &mut H,
+    ) {
+        use core::hash::Hash;
+        for s in 0..self.head.len() {
+            let read = self.queued[s].saturating_sub(waiting(s) as u64);
+            for k in 0..self.len[s] as usize {
+                let raw = self.marks[s * MARKS + (self.head[s] as usize + k) % MARKS];
+                let at = raw & !FIRM;
+                if at >= read {
+                    (at - read, raw & FIRM != 0).hash(h);
+                }
+            }
+            h.write_u8(0xff);
+            self.ends[s].hash(h);
+        }
+    }
+
     /// The lengths of the last packets sent, oldest first, into `into`:
     /// how many, and how many were ever sent.
     pub(super) fn last(&self, into: &mut [u32]) -> (usize, u64) {

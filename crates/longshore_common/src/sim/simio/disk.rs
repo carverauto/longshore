@@ -23,7 +23,7 @@
 //! | A log of every operation | Counters per fault | Nothing allocates |
 //! | Its own generator | The simulator's | One seed for network and disk |
 
-use super::Prng;
+use super::{Chooser, Fault, Kind};
 use crate::io::OpenFlags;
 
 #[path = "disk_attempt.rs"]
@@ -62,7 +62,7 @@ use dirs::DirChange;
 use faults::ReadErrorSector;
 use log::WriteLogEntry;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct SimInode {
     pub(super) used: bool,
     pub(super) is_dir: bool,
@@ -89,7 +89,7 @@ impl SimInode {
     };
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct SimName {
     pub(super) used: bool,
     pub(super) len: u16,
@@ -104,12 +104,13 @@ impl SimName {
     };
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct SimOpenFile {
     pub(super) inode: u32,
     pub(super) flags: OpenFlags,
 }
 
+#[derive(Hash)]
 pub(in crate::sim::simio) struct SimDisk {
     pub(super) max_bytes_per_file: usize,
     pub(super) mask_stride: usize,
@@ -212,7 +213,7 @@ impl SimDisk {
         disk
     }
 
-    pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Prng) {
+    pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Chooser) {
         self.open_slots.fill(None);
         for ino in self.inodes.iter_mut() {
             ino.opens = 0;

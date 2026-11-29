@@ -8,7 +8,7 @@
 //! drawn, and is synced once for a file opened with `dsync`.
 
 use super::faults::{misdirect_slot_count, pick_misdirected_off, sector_cut_bounds};
-use super::{DiskFaultCtx, PlacedFault, SimDisk};
+use super::{DiskFaultCtx, Fault, PlacedFault, SimDisk};
 use crate::io::count_result;
 use crate::io::files::span_at;
 use crate::io::posix::errno::linux::{EBADF, EIO, EISDIR, ENOSPC};
@@ -116,27 +116,37 @@ impl SimDisk {
             return 0;
         }
         let s = u64::from(self.sector_size);
-        if ctx.rng.chance(ctx.faults.lost_reported) {
+        if ctx
+            .rng
+            .chance(Fault::LostReported, ctx.faults.lost_reported)
+        {
             ctx.counters.lost_reported += 1;
             return -EIO;
         }
-        if ctx.rng.chance(ctx.faults.lost_silent) {
+        if ctx.rng.chance(Fault::LostSilent, ctx.faults.lost_silent) {
             ctx.counters.lost_silent += 1;
             return count_result(len);
         }
         let cuts = sector_cut_bounds(file_off, len, s);
-        if cuts.is_some() && ctx.rng.chance(ctx.faults.short_write) {
+        if cuts.is_some() && ctx.rng.chance(Fault::ShortWrite, ctx.faults.short_write) {
             return self.inject_short_write(ii, file_off, data, ctx);
         }
-        if ctx.rng.chance(ctx.faults.torn_reported) {
+        if ctx
+            .rng
+            .chance(Fault::TornReported, ctx.faults.torn_reported)
+        {
             return self.inject_torn_write(ii, file_off, data, true, ctx);
         }
-        if ctx.rng.chance(ctx.faults.torn_silent) {
+        if ctx.rng.chance(Fault::TornSilent, ctx.faults.torn_silent) {
             return self.inject_torn_write(ii, file_off, data, false, ctx);
         }
         let live = self.live_size(ii);
         let (other, ov_start, ov_count) = misdirect_slot_count(live, file_off, len, s);
-        if other > 0 && ctx.rng.chance(ctx.faults.misdirected_write) {
+        if other > 0
+            && ctx
+                .rng
+                .chance(Fault::Misdirected, ctx.faults.misdirected_write)
+        {
             let dst = pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s);
             data.commit(self, ii, dst, len);
             ctx.counters.misdirected_write += 1;

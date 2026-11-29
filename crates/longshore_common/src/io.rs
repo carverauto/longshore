@@ -55,6 +55,7 @@ pub mod uring;
 
 /// Keepalive probe timing for TCP sockets: see [`Io::keep_alive_timing`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub struct KeepAlive {
     pub(crate) idle_secs: u32,
     pub(crate) interval_secs: u32,
@@ -109,6 +110,7 @@ impl ListenOpts {
 
 /// Which direction of a connection [`Op::Shutdown`] ends.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub enum Shut {
     /// No more receives: later receives complete with 0.
     Read,

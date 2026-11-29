@@ -68,6 +68,8 @@ mod build;
 mod conn;
 mod consts;
 mod describing;
+#[cfg(feature = "sim")]
+mod digest;
 mod events;
 mod identity;
 mod listing;
