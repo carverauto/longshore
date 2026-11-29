@@ -6,8 +6,8 @@ abandon a call), checked for every order of operations within stated
 bounds of at least three callers, two slots and a queue of two. It SHALL check that every
 message accepted is taken exactly once and every message refused is never
 taken, that at most one `Stop` is delivered and nothing after it, that a
-slot is never held by two callers, that a detached tag is returned once
-and only after its slot is free, and that every caller, once nothing is
+slot is never held by two callers and never lost, that a detached tag is
+returned at most once and its slot freed with it, and that every caller, once nothing is
 left to do, has an answer or the closed error.
 
 #### Scenario: Within the bounds
@@ -19,7 +19,7 @@ left to do, has an answer or the closed error.
 - **THEN** it reports the bounds it ran with and the number of distinct states it visited
 
 #### Scenario: Broken rule found
-- **WHEN** the model is changed so that `close` answers a detached slot before freeing it
+- **WHEN** the model is changed so that the receiver returns a detached caller's tag without freeing its slot
 - **THEN** the check fails and prints the shortest order of operations that breaks the rule
 
 ### Requirement: Real mailbox explored on one thread

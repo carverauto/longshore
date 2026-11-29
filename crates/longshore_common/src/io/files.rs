@@ -12,7 +12,8 @@ mod validate;
 pub(crate) use validate::{check_unix_path, span_at};
 
 /// Index into the fixed file table (`0..limits.files_max`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub struct FileSlot(pub(crate) u32);
 
 impl FileSlot {
@@ -30,7 +31,8 @@ impl FileSlot {
 }
 
 /// Portable open flags mapped to kernel values per platform and architecture.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub struct OpenFlags {
     pub(crate) read: bool,
     pub(crate) write: bool,
@@ -74,7 +76,9 @@ impl Op {
     }
 }
 
-#[derive(Clone, Copy, Hash)]
+#[derive(Clone, Copy)]
+
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub(super) struct SlotEntry {
     has_file: bool,
     opens: u16,
@@ -112,7 +116,7 @@ impl SlotEntry {
 }
 
 /// Shared file slot state and pre-submission validator used by both `UringIo` and `Engine<W>`.
-#[derive(Hash)]
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub(crate) struct FileTable {
     slots: Box<[SlotEntry]>,
     gen: u32,

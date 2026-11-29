@@ -19,7 +19,8 @@ const IF_MATCH_MAX: usize = 258;
 pub type Sha256Fn = fn(&[u8]) -> [u8; SHA256_LEN];
 
 /// What a request asked about an object's identity.
-#[derive(Clone, Copy, Hash)]
+#[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Asked {
     if_match: ([u8; IF_MATCH_MAX], usize),
     /// The `versionId` the target carried; zero for none.
@@ -85,7 +86,8 @@ impl Asked {
 }
 
 /// What the server keeps about an object's identity.
-#[derive(Clone, Copy, Default, Hash)]
+#[derive(Clone, Copy, Default)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Kept {
     /// Zero when versions are not kept.
     pub version: u32,

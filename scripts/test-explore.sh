@@ -67,7 +67,7 @@ if [ "$mutants" -eq 1 ]; then
     }
     mutant http_idle_after_body_reset longshore_http_client http_explore \
         a_connection_left_idle_after_a_body_fails_is_found
-    mutant mailbox_answer_before_free longshore_mailbox mailbox_reference \
+    mutant mailbox_tag_leaks_slot longshore_mailbox mailbox_reference \
         every_order_of_calls_keeps_the_mailboxs_properties
     mutant mailbox_double_stop longshore_mailbox mailbox_explore \
         a_stop_delivered_twice_is_found

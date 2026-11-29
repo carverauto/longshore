@@ -32,7 +32,7 @@
 - [x] 4.7 No failure of the client or server found within the bounds; nothing to replay or fix
 
 ## 5. Mailbox
-- [x] 5.1 Reference model with the properties of the spec (`tests/mailbox/reference.rs`, checked by `mailbox_reference`: 331,955 states); mutant `mailbox_answer_before_free` found
+- [x] 5.1 Reference model with the properties of the spec (`tests/mailbox/reference.rs`, checked by `mailbox_reference`: 331,955 states); mutant `mailbox_tag_leaks_slot` found
 - [x] 5.2 `sim` feature on `longshore_mailbox`; `Hash for Receiver` over the queue, the free stack and the cells, without ring positions, wakers or the waiter queue
 - [x] 5.3 Real mailbox on one thread (`mailbox_explore`): 383,181 states, results the reference's in every order; mutant `mailbox_double_stop` found; `Bounds::repeats_allowed` for a driver that chooses each call
 - [x] 5.4 `SequentialSpec` for the mailbox, and one for the S3 client's calls; `History` recorder in `tests/explore/`

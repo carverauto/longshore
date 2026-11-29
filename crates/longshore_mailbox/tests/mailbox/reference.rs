@@ -203,7 +203,6 @@ pub struct Reference {
     stops: u8,
     after_stop: bool,
     tags: u8,
-    tag_early: bool,
     /// The cases the last call reached, one bit each, by index into
     /// `checks::CASES`. Not cumulative: stateright checks a `sometimes`
     /// property on every state, so the state after a call is enough.
@@ -248,7 +247,6 @@ impl Reference {
             stops: 0,
             after_stop: false,
             tags: 0,
-            tag_early: false,
             last: 0,
         }
     }

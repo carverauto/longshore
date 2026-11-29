@@ -284,16 +284,11 @@ impl Reference {
         let tag = self.cells[slot as usize].tag.take();
         self.cells[slot as usize] = Cell::default();
         // A deliberate bug the reference model must find: the tag is
-        // returned before its slot is free.
-        #[cfg(longshore_mutant = "mailbox_answer_before_free")]
-        if tag.is_some() {
-            self.tag_early = true;
+        // returned and its slot is never freed.
+        if cfg!(not(longshore_mutant = "mailbox_tag_leaks_slot")) || tag.is_none() {
+            self.free.push(slot);
         }
-        self.free.push(slot);
         if tag.is_some() {
-            if !self.free.contains(&slot) {
-                self.tag_early = true;
-            }
             self.tags += 1;
         }
         tag

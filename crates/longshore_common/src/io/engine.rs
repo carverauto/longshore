@@ -187,7 +187,9 @@ pub trait World {
     }
 }
 
-#[derive(Clone, Copy, Hash)]
+#[derive(Clone, Copy)]
+
+#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 pub(crate) struct Pending {
     pub(crate) token: Token,
     pub(crate) op: Op,

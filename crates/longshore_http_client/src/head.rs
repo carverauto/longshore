@@ -32,7 +32,9 @@ pub enum HttpError {
     BadRequest,
 }
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+
+#[cfg_attr(feature = "sim", derive(Hash))]
 struct Span {
     start: u16,
     len: u16,
@@ -51,7 +53,8 @@ impl Span {
 }
 
 /// Header fields common to requests and responses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub struct Fields {
     head_len: usize,
     content_length: Option<u64>,

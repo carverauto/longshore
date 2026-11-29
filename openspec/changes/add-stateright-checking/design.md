@@ -226,7 +226,10 @@ The simulator's digest, as built (`sim::digest`, `sim/simio/digest.rs`):
 - `Digester` is a `Hasher`, so most of the simulator's types derive
   `Hash`. These were also given it: `Op`, `Token`, `BufId`, `Sock`,
   `FileSlot`, `FileId`, `OpenFlags`, `Shut`, `KeepAlive`, `Completion`
-  (all small `Copy` types, at no cost at run time).
+  (all small `Copy` types). Like every `Hash` this change adds, in
+  `longshore_common` and in the client, server, stream and mailbox, it is
+  derived only with the `sim` feature (or in a crate's own tests), so a
+  production build gains no `Hash` impl and no public API.
 - `Engine`, `Virtual` and `SimSock` are written out by hand. They
   destructure their struct without `..`, so a new field does not compile
   until it is placed in the digest or named as left out. That is task
@@ -510,10 +513,17 @@ Each exploration has at least one deliberate bug it must find, compiled
 in only under `--cfg longshore_mutant="<name>"`:
 - `http_idle_after_body_reset`: the client leaves a connection reset
   during a response body marked idle;
-- `mailbox_answer_before_free`: in the reference model, `close` answers a
-  detached slot before freeing it;
-- `mailbox_double_stop`: the real queue delivers `Stop` twice when two
-  `stop` calls race.
+- `mailbox_tag_leaks_slot`: in the reference model, the receiver returns
+  a detached caller's tag and never frees its slot, which the reference's
+  slot property (every slot free or held by one holder, none lost) finds;
+- `mailbox_double_stop`: the real queue's receiver forgets that it
+  delivered `Stop` and delivers it again, which the one-thread
+  exploration finds as a result that differs from the reference.
+
+The reference frees a detached slot and returns its tag in one call, so
+it cannot see their order. That the slot is free before the tag comes
+back is checked on the real mailbox by the `loom` slot test
+(`slots_detach_frees_slot_before_returning_tag`).
 
 `scripts/test-explore.sh --mutants` builds each mutant and fails unless
 its exploration fails. A mutant whose exploration passes means the
@@ -589,8 +599,8 @@ incidental state.
 The checks, all exhaustive within those bounds:
 - **The reference (`mailbox_reference`):** 331,955 states, 0.12 s. All
   five properties hold and all five cases are reached. The mutant
-  `mailbox_answer_before_free` (a tag returned before its slot is free)
-  is found.
+  `mailbox_tag_leaks_slot` (a tag returned and its slot never freed) is
+  found.
 - **The real mailbox on one thread (`mailbox_explore`):** each step is a
   call the driver picks among those the reference allows, made on both,
   with the results compared. It covers 383,181 states in 2.5 s and

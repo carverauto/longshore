@@ -15,8 +15,8 @@
 )]
 mod reference;
 
-#[cfg(longshore_mutant = "mailbox_answer_before_free")]
-use reference::checks::TAG_ONCE;
+#[cfg(longshore_mutant = "mailbox_tag_leaks_slot")]
+use reference::checks::ONE_HOLDER;
 use reference::checks::{CASES, PROPERTIES};
 use reference::{Op, Reference};
 use stateright::{Checker, Model, Property};
@@ -95,11 +95,11 @@ fn every_order_of_calls_keeps_the_mailboxs_properties() {
         checker.unique_state_count(),
         checker.max_depth()
     );
-    #[cfg(not(longshore_mutant = "mailbox_answer_before_free"))]
+    #[cfg(not(longshore_mutant = "mailbox_tag_leaks_slot"))]
     checker.assert_properties();
-    #[cfg(longshore_mutant = "mailbox_answer_before_free")]
+    #[cfg(longshore_mutant = "mailbox_tag_leaks_slot")]
     assert!(
-        checker.discovery(TAG_ONCE).is_some(),
-        "the mutant returns a tag before its slot is free, and must be found"
+        checker.discovery(ONE_HOLDER).is_some(),
+        "the mutant returns a tag without freeing its slot, and must be found"
     );
 }

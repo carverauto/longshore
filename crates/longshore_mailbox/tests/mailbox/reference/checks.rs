@@ -10,8 +10,8 @@ use super::*;
 pub const TAKEN_ONCE: &str = "every message accepted is taken at most once, and none refused is";
 pub const ALL_TAKEN: &str = "once closed, every message accepted has been taken";
 pub const ONE_STOP: &str = "at most one Stop is delivered, and no message after it";
-pub const ONE_HOLDER: &str = "no slot is held by two callers at once";
-pub const TAG_ONCE: &str = "a detached tag is returned once, after its slot is free";
+pub const ONE_HOLDER: &str = "every slot is free or has one holder: none lost, none held twice";
+pub const TAG_ONCE: &str = "a detached tag is returned at most once";
 pub const PROPERTIES: [&str; 5] = [TAKEN_ONCE, ALL_TAKEN, ONE_STOP, ONE_HOLDER, TAG_ONCE];
 
 /// Cases an exploration must reach.
@@ -31,12 +31,13 @@ impl Reference {
             !self.receiver_closed || self.accepted & !self.taken == 0,
             self.stops <= 1 && !self.after_stop,
             self.one_holder(),
-            self.tags <= 1 && !self.tag_early,
+            self.tags <= 1,
         ]
     }
 
     /// Every slot is free, held by one caller, or waiting for its detached
-    /// answer, and by nothing else at the same time.
+    /// answer: in exactly one of these places, so none is lost and none is
+    /// held twice.
     fn one_holder(&self) -> bool {
         let mut held: Vec<u32> = self.free.clone();
         for s in self.calls {
@@ -56,7 +57,7 @@ impl Reference {
         let mut sorted = held.clone();
         sorted.sort_unstable();
         sorted.dedup();
-        sorted.len() == held.len()
+        sorted.len() == held.len() && held.len() == SLOTS as usize
     }
 
     /// The names of the properties that do not hold.

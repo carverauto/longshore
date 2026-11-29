@@ -5,7 +5,9 @@
 
 //! Where a connection is in its exchange.
 
-#[derive(Clone, Copy, PartialEq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Debug)]
+
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) enum State {
     Closed,
     /// Closing an old connection; a loaded request connects afterwards.
