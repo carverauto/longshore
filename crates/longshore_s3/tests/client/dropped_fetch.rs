@@ -20,13 +20,22 @@ use std::future::Future;
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
-/// The size of the object and of every buffer: large enough that loopback
-/// takes many reads to deliver it.
+/// The size of the object and of every buffer.
+///
+/// No size makes loopback deliver it in many reads: Linux grows a loopback
+/// socket's receive buffer past a megabyte within a few rounds, the body
+/// then waits whole in the socket, and one read copies all of it. A round
+/// can therefore end with no moment to drop the fetch mid-body, or with the
+/// copy over a few nanoseconds after the drop, so [`drop_while_receiving`]
+/// runs until it has seen a dropped fetch hold its buffer.
 const SIZE: u32 = 1 << 20;
 const CONNS: u32 = 2;
 const KEY: &str = "dropped-fetch";
-/// Fetches dropped per test.
+/// Fetches dropped per test, at least.
 const ROUNDS: usize = 16;
+/// How long a test keeps dropping fetches, past [`ROUNDS`], until one is
+/// dropped mid-body and still holds its buffer.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 /// Never zero at 0, so a zeroed buffer shows when the first byte arrives.
 fn byte(i: usize) -> u8 {
@@ -59,7 +68,8 @@ fn wanted(range: Option<(u64, u64)>) -> std::ops::Range<usize> {
 
 /// Start a fetch of `range` into `into`, zeroed, and drop it once the
 /// first wanted byte is in the buffer and the last is not. Whether it was
-/// dropped there; false if the whole body came before it could be.
+/// dropped there; false if the whole body came before it could be, even
+/// within the first poll.
 #[cfg(test)]
 fn start_and_drop(client: &Client, range: Option<(u64, u64)>, mut into: Buffer) -> bool {
     into.as_mut_slice().fill(0);
@@ -77,7 +87,13 @@ fn start_and_drop(client: &Client, range: Option<(u64, u64)>, mut into: Buffer) 
         Some((a, b)) => Box::pin(client.fetch_range(KEY, a, b, into)),
         None => Box::pin(client.fetch(KEY, into)),
     };
-    assert!(fetching.as_mut().poll(&mut cx).is_pending());
+    // The fetch can end within this first poll: on a loaded machine the
+    // I/O thread receives the whole body while this thread waits to run
+    // again. Then it was not dropped mid-body, and its buffer goes back.
+    if let Poll::Ready((fetched, _into)) = fetching.as_mut().poll(&mut cx) {
+        assert_eq!(fetched, Ok(Some(want.len())));
+        return false;
+    }
     let deadline = Instant::now() + Duration::from_secs(10);
     while at(0) != first_byte {
         assert!(Instant::now() < deadline, "no byte of the body arrived");
@@ -87,8 +103,9 @@ fn start_and_drop(client: &Client, range: Option<(u64, u64)>, mut into: Buffer) 
     at(last - first) != last_byte
 }
 
-/// Drop [`ROUNDS`] fetches of `range` mid-body, each with the only free
-/// buffer, and check what comes back each time.
+/// Drop fetches of `range` mid-body, each with the only free buffer, and
+/// check what comes back each time: [`ROUNDS`] of them, and more until one
+/// still held its buffer when it was dropped, for up to [`PATIENCE`].
 #[cfg(test)]
 fn drop_while_receiving(range: Option<(u64, u64)>) {
     let server = server();
@@ -106,8 +123,10 @@ fn drop_while_receiving(range: Option<(u64, u64)>) {
     assert_eq!(stored, Ok(()));
     let aside = client.buffer_blocking();
     let want = wanted(range);
-    let (mut mid_body, mut held) = (0, 0);
-    for _ in 0..ROUNDS {
+    let (mut rounds, mut mid_body, mut held) = (0, 0, 0);
+    let patience = Instant::now() + PATIENCE;
+    while rounds < ROUNDS || (held == 0 && Instant::now() < patience) {
+        rounds += 1;
         let dropped_mid_body = start_and_drop(&client, range, into);
         mid_body += usize::from(dropped_mid_body);
         // The fetch holds the only free buffer until it ends, which it
@@ -128,8 +147,14 @@ fn drop_while_receiving(range: Option<(u64, u64)>) {
         let got = &into.as_slice()[..want.len()];
         assert!(got.iter().zip(want.clone()).all(|(&g, i)| g == byte(i)));
     }
-    assert!(mid_body > 0, "no fetch was dropped while its body arrived");
-    assert!(held > 0, "no dropped fetch still held its buffer");
+    assert!(
+        mid_body > 0,
+        "no fetch of {rounds} was dropped while its body arrived"
+    );
+    assert!(
+        held > 0,
+        "no dropped fetch still held its buffer: {mid_body} of {rounds} dropped mid-body"
+    );
     // Nothing writes to it after it came back.
     into.as_mut_slice().fill(0x33);
     std::thread::sleep(Duration::from_millis(50));
