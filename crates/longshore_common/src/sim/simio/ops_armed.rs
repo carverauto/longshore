@@ -82,7 +82,7 @@ impl Virtual {
             }
             return None;
         }
-        if self.rng.chance(self.faults.reset) {
+        if self.rng.chance(Fault::Reset, self.faults.reset) {
             self.reset_pair(sock.0);
             return Some(Attempt::single(-ECONNRESET));
         }
@@ -94,8 +94,11 @@ impl Virtual {
         self.ring_in_free[ring_idx as usize] = false;
         let buf_id = BufId(self.ring_base + u32::from(ring_idx));
         let mut n = (limits.ring_buffer_size as usize).min(avail);
-        if self.rng.chance(self.faults.partial_recv) {
-            n = 1 + self.rng.below(n as u64) as usize;
+        if self
+            .rng
+            .chance(Fault::PartialRecv, self.faults.partial_recv)
+        {
+            n = 1 + self.rng.below(Kind::Size, n as u64) as usize;
         }
         let dst = limits.range(buf_id, 0, n as u32);
         let q = &mut self.socks[s];
@@ -132,7 +135,10 @@ impl Virtual {
         if !listening {
             return Some(-ENOENT);
         }
-        if self.rng.chance(self.faults.connect_refused) {
+        if self
+            .rng
+            .chance(Fault::ConnectRefused, self.faults.connect_refused)
+        {
             return Some(-ECONNREFUSED);
         }
         self.socks[s].state = SockState::Connecting;

@@ -10,7 +10,7 @@ use crate::io::{
     count_result, BufId, FileId, Limits, Op, Sock, Wake, EAGAIN, EBADF, ECONNREFUSED, ECONNRESET,
     ENAMETOOLONG, ENFILE, ENOBUFS, ENOENT, EPIPE,
 };
-use crate::sim::prng::Prng;
+use crate::sim::choose::{Chooser, Fault, Kind};
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -116,7 +116,7 @@ impl Wake for SimWaker {
 /// Deterministic virtual world driven by [`Engine`].
 pub struct Virtual {
     pub(super) faults: Faults,
-    pub(super) rng: Prng,
+    pub(super) rng: Chooser,
     pub(super) now: u64,
     pub(super) socks: Box<[SimSock]>,
     /// Registered files and their current contents; `None` means absent.
@@ -155,6 +155,12 @@ impl Virtual {
     /// decides every random choice; `faults` says how often the network
     /// misbehaves.
     pub fn new(limits: Limits, seed: u64, faults: Faults) -> Self {
+        Self::with_chooser(limits, seed, faults, Chooser::seeded(seed))
+    }
+
+    /// A world like [`new`](Self::new) whose random choices are made by
+    /// `chooser`. `seed` still sets the receive area's one fixed size.
+    pub fn with_chooser(limits: Limits, seed: u64, faults: Faults, chooser: Chooser) -> Self {
         let sock = || SimSock {
             state: SockState::Free,
             addr: None,
@@ -175,7 +181,7 @@ impl Virtual {
         let ring_count = limits.ring_buffers as usize;
         Self {
             faults,
-            rng: Prng::new(seed),
+            rng: chooser,
             now: 0,
             socks: (0..limits.sockets_max).map(|_| sock()).collect(),
             files: Vec::new(),
@@ -238,6 +244,19 @@ impl SimIo {
     /// `faults` says how often the network misbehaves.
     pub fn new(limits: Limits, seed: u64, faults: Faults) -> SimIo {
         Engine::with_world(limits, Virtual::new(limits, seed, faults))
+    }
+
+    /// A simulator like [`new`](Self::new) whose random choices are made by
+    /// `chooser`, seeded or scripted. `seed` still sets the receive area's
+    /// one fixed size.
+    pub fn with_chooser(limits: Limits, seed: u64, faults: Faults, chooser: Chooser) -> SimIo {
+        Engine::with_world(limits, Virtual::with_chooser(limits, seed, faults, chooser))
+    }
+
+    /// Where this simulator's random choices come from, and for a scripted
+    /// chooser what it was asked.
+    pub fn chooser(&self) -> &Chooser {
+        &self.world().rng
     }
 
     /// Pieces of the receive area that are out, and pages with a piece

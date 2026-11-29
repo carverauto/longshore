@@ -6,7 +6,7 @@
 //! Read, write, sync, space, status, and directory operations for [`SimDisk`].
 
 use super::log::LogKind;
-use super::{DiskFaultCtx, PlacedFault, SimDisk};
+use super::{DiskFaultCtx, Fault, Kind, PlacedFault, SimDisk};
 use crate::io::count_result;
 use crate::io::files::STATX_SIZE;
 use crate::io::posix::errno::linux::{EBADF, EINVAL, EIO, EISDIR, ENOENT, ENOSPC, EOPNOTSUPP};
@@ -59,16 +59,16 @@ impl SimDisk {
         if self.has_read_error(ino_num, first_sec, last_sec) {
             return -EIO;
         }
-        if ctx.rng.chance(ctx.faults.read_error) {
-            let sec = first_sec + ctx.rng.below(last_sec - first_sec + 1);
+        if ctx.rng.chance(Fault::ReadError, ctx.faults.read_error) {
+            let sec = first_sec + ctx.rng.below(Kind::Size, last_sec - first_sec + 1);
             self.record_read_error(ino_num, sec);
             ctx.counters.read_error += 1;
             return -EIO;
         }
         self.read_overlay(ii, &mut pool[range.start..range.start + n], file_off);
-        if ctx.rng.chance(ctx.faults.bit_flip) {
-            let byte_idx = ctx.rng.below(n as u64) as usize;
-            let bit = 1u8 << ctx.rng.below(8);
+        if ctx.rng.chance(Fault::BitFlip, ctx.faults.bit_flip) {
+            let byte_idx = ctx.rng.below(Kind::Size, n as u64) as usize;
+            let bit = 1u8 << ctx.rng.below(Kind::Size, 8);
             pool[range.start + byte_idx] ^= bit;
             ctx.counters.bit_flip += 1;
         }
@@ -104,7 +104,7 @@ impl SimDisk {
                 }
             };
         }
-        if ctx.rng.chance(ctx.faults.sync_fail) {
+        if ctx.rng.chance(Fault::SyncFail, ctx.faults.sync_fail) {
             self.poison_inode(ii);
             ctx.counters.sync_fail += 1;
             return -EIO;
@@ -168,7 +168,10 @@ impl SimDisk {
             ctx.counters.placed_fail += 1;
             return -EIO;
         }
-        if ctx.rng.chance(ctx.faults.reserve_refused) {
+        if ctx
+            .rng
+            .chance(Fault::ReserveRefused, ctx.faults.reserve_refused)
+        {
             ctx.counters.reserve_refused += 1;
             return -ENOSPC;
         }
@@ -208,7 +211,10 @@ impl SimDisk {
             ctx.counters.placed_fail += 1;
             return -EIO;
         }
-        if ctx.rng.chance(ctx.faults.punch_refused) {
+        if ctx
+            .rng
+            .chance(Fault::PunchRefused, ctx.faults.punch_refused)
+        {
             ctx.counters.punch_refused += 1;
             return -EOPNOTSUPP;
         }

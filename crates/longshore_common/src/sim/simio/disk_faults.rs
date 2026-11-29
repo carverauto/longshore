@@ -7,7 +7,7 @@
 //! persistent sector read errors, and placed-fault lookup for [`SimDisk`].
 
 use super::write::Bytes;
-use super::{DiskFaultCtx, PlacedEntry, PlacedFault, Prng, SimDisk};
+use super::{Chooser, DiskFaultCtx, Kind, PlacedEntry, PlacedFault, SimDisk};
 use crate::io::count_result;
 use crate::io::posix::errno::linux::EIO;
 
@@ -75,13 +75,13 @@ pub(super) fn misdirect_slot_count(
 }
 
 pub(super) fn pick_misdirected_off(
-    rng: &mut Prng,
+    rng: &mut Chooser,
     other_slots: u64,
     ov_start: u64,
     ov_count: u64,
     sector: u64,
 ) -> u64 {
-    let idx = rng.below(other_slots);
+    let idx = rng.below(Kind::Pick, other_slots);
     let k = if idx < ov_start { idx } else { idx + ov_count };
     k * sector
 }
@@ -144,7 +144,7 @@ impl SimDisk {
         let s = u64::from(self.sector_size);
         let cut_len = if let Some((first, num_cuts)) = sector_cut_bounds(file_off, data.total(), s)
         {
-            (first + ctx.rng.below(num_cuts) * s - file_off) as usize
+            (first + ctx.rng.below(Kind::Size, num_cuts) * s - file_off) as usize
         } else {
             0
         };
@@ -165,7 +165,7 @@ impl SimDisk {
     ) -> i32 {
         let s = u64::from(self.sector_size);
         if let Some((first, num_cuts)) = sector_cut_bounds(file_off, data.total(), s) {
-            let cut_len = (first + ctx.rng.below(num_cuts) * s - file_off) as usize;
+            let cut_len = (first + ctx.rng.below(Kind::Size, num_cuts) * s - file_off) as usize;
             if cut_len > 0 {
                 data.commit(self, ii, file_off, cut_len);
             }

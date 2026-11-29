@@ -258,7 +258,7 @@ impl Virtual {
         if self.area.silent[sock.0 as usize] {
             return Ok(None);
         }
-        if self.rng.chance(self.faults.reset) {
+        if self.rng.chance(Fault::Reset, self.faults.reset) {
             self.reset_pair(sock.0);
             return Ok(Some(Attempt::single(-ECONNRESET)));
         }
@@ -280,18 +280,22 @@ impl Virtual {
             Ok(end) => return end,
             Err(avail) => avail as u32,
         };
-        let full = self.rng.chance(self.faults.ring_full);
+        let full = self.rng.chance(Fault::RingFull, self.faults.ring_full);
         if full {
             self.ring_full = true;
             self.ring_full_count += 1;
-            if self.rng.below(2) == 0 {
+            if self.rng.below(Kind::Pick, 2) == 0 {
                 // Nothing fitted in this call.
                 return Some(Attempt::single(-ENOSPC));
             }
         }
         // A wait some steps long, and now and then much longer.
-        let most = if self.rng.below(8) == 0 { 400 } else { 48 };
-        let wait = STEP_NS * (16 + self.rng.below(most));
+        let most = if self.rng.below(Kind::Odds, 8) == 0 {
+            400
+        } else {
+            48
+        };
+        let wait = STEP_NS * (16 + self.rng.below(Kind::Size, most));
         // A packet that begins here starts a page, unless, one time in
         // eight, it was joined to the one before; no piece runs from one
         // packet into the next.
@@ -300,23 +304,26 @@ impl Virtual {
         // A packet after a send that ended a buffer is never joined; the
         // draw is made only for the others, so traces without stay as
         // they were.
-        let begun = begins && (firm || self.rng.below(8) != 0);
-        let (page, off) = if self.rng.chance(self.faults.copied) {
+        let begun = begins && (firm || self.rng.below(Kind::Odds, 8) != 0);
+        let (page, off) = if self.rng.chance(Fault::Copied, self.faults.copied) {
             let Some(page) = self.area.copy_page(self.now, wait) else {
                 return Some(Attempt::single(-ENOMEM));
             };
             (page, 0)
         } else {
             // One packet in four starts a page, whatever room the last left.
-            let fresh = self.rng.below(4) == 0 || begun;
+            let fresh = self.rng.below(Kind::Odds, 4) == 0 || begun;
             self.area.place(sock.0, fresh, self.now, wait)?
         };
         let mut n = (Limits::PAGE - off)
             .min(credit)
             .min(avail)
             .min(within as u32);
-        if self.rng.chance(self.faults.partial_recv) {
-            n = 1 + self.rng.below(u64::from(n)) as u32;
+        if self
+            .rng
+            .chance(Fault::PartialRecv, self.faults.partial_recv)
+        {
+            n = 1 + self.rng.below(Kind::Size, u64::from(n)) as u32;
         }
         let id = BufId(limits.area_base() + page);
         let dst = limits.range(id, off, n);

@@ -5,7 +5,7 @@
 
 //! Public configuration, fault rates, placed faults, and counters for [`super::SimDisk`].
 
-use super::Prng;
+use super::Chooser;
 
 /// Preallocated capacities for [`super::super::SimIo::setup_disk`].
 #[derive(Clone, Copy, Debug)]
@@ -132,5 +132,5 @@ pub(in crate::sim::simio) struct DiskFaultCtx<'a> {
     pub(in crate::sim::simio) faults: &'a DiskFaults,
     pub(in crate::sim::simio) placed: &'a mut [PlacedEntry],
     pub(in crate::sim::simio) counters: &'a mut DiskFaultCounters,
-    pub(in crate::sim::simio) rng: &'a mut Prng,
+    pub(in crate::sim::simio) rng: &'a mut Chooser,
 }

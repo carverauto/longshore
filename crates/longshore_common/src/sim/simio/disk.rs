@@ -23,7 +23,7 @@
 //! | A log of every operation | Counters per fault | Nothing allocates |
 //! | Its own generator | The simulator's | One seed for network and disk |
 
-use super::Prng;
+use super::{Chooser, Fault, Kind};
 use crate::io::OpenFlags;
 
 #[path = "disk_attempt.rs"]
@@ -212,7 +212,7 @@ impl SimDisk {
         disk
     }
 
-    pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Prng) {
+    pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Chooser) {
         self.open_slots.fill(None);
         for ino in self.inodes.iter_mut() {
             ino.opens = 0;

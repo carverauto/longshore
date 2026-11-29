@@ -17,7 +17,8 @@ impl Virtual {
         src: core::ops::Range<usize>,
     ) {
         let n = src.len();
-        let lost = self.rng.chance(self.faults.udp_drop) || self.rng.chance(self.faults.bit_flip);
+        let lost = self.rng.chance(Fault::UdpDrop, self.faults.udp_drop)
+            || self.rng.chance(Fault::BitFlip, self.faults.bit_flip);
         let q = &mut self.socks[to];
         if lost || n > u16::MAX as usize || SOCK_BUF - q.rx_len < n + 4 {
             return;
