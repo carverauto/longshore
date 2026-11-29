@@ -36,8 +36,10 @@ Ceph and RustFS already disagree on whether a wrong checksum is refused.
   later (for `--aws-sigv4`) and this repository, with `RLIMIT_MEMLOCK`
   large enough for the buffers (the benchmark instances already are).
 - An S3 bucket in a known region, with a name without dots.
-- Keys that can put, get, head and delete objects in that bucket, and
-  nothing else. Temporary keys are fine: the script reads
+- Keys that can put, get, head and delete objects in that bucket and list
+  the bucket (`s3:ListBucket`), and nothing else. Without list, S3 answers
+  403 for a missing key instead of 404, and the self-test's fetch after
+  erase should fail (not tried). Temporary keys are fine: the script reads
   `AWS_SESSION_TOKEN`.
 - For the dual-stack part, a global IPv6 address on the host. On EC2 that
   means a subnet with an IPv6 range and an instance given an IPv6 address.

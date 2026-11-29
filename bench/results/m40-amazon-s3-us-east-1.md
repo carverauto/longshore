@@ -13,10 +13,27 @@ This run checks how S3 behaves. It does not measure throughput.
 - Store: a general-purpose S3 bucket in us-east-1 with no versioning,
   created for the run and deleted after it. The bucket name was in the host
   name.
-- Keys: the instance role's temporary keys. The role could put, get and
-  delete objects in that bucket, abort multipart uploads and list its parts,
-  and list the bucket (without list, S3 answers 403 for a missing key where
-  the self-test expects 404). It could do nothing else.
+- Keys: the instance role's temporary keys, limited to that bucket. See the
+  next section for what the role allowed.
+
+## The keys could list the bucket
+
+`amazon-s3-runs.md` asked for keys that can put, get, head and delete
+objects and nothing else. The role used here could also:
+
+- **list the bucket** (`s3:ListBucket` on the bucket), and
+- abort multipart uploads and list their parts (`s3:AbortMultipartUpload`,
+  `s3:ListMultipartUploadParts` on its objects). No program here starts a
+  multipart upload, so these two were not used.
+
+Listing was granted on purpose. S3 answers 404 for a missing key only to a
+caller allowed to list the bucket. Any other caller gets 403. The
+self-test's last step reads the object after erasing it and expects
+`NotFound`, and with the note's keys it would most likely have failed with
+a 403. That was not tried. Every 404 behind a `NotFound` in this record
+(the self-test's fetch after erase, and the fetch after `s3_uring badcrc`)
+depends on this permission. None of the other answers do: no other request
+names a missing key. The note now lists the permission.
 - curl 8.5.0 for the signed PUT with a wrong checksum.
 
 ## `exact_s3` over HTTPS, `s3.us-east-1.amazonaws.com`, IPv4
