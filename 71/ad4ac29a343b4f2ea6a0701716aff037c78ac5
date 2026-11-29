@@ -1,0 +1,25 @@
+crates/longshore_file/tests/model/explored/tests.rs
+  s_bf21f2d0fd98b1::t_a4f498fd61447d 90-107,110-111
+  s_bf21f2d0fd98b1::t_aca2a8a4ba3aed 82,157-158,173
+  s_bf21f2d0fd98b1::t_84bdbd2e88265b 13-15,20-22,28
+scripts/test-explore.sh
+  s_bf21f2d0fd98b1::t_a4f498fd61447d 67
+crates/longshore_file/tests/model/explored.rs
+  s_bf21f2d0fd98b1::t_dcda3f017c9e90 69-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71ad4ac29a343b4f2ea6a0701716aff037c78ac5",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
