@@ -106,6 +106,23 @@ The author of stateright: state kept for diagnostics should be structured so tha
 - **The same applies to the existing explorations** (the HTTP pool and the mailbox) once the cfg exists.
 - **The cost is measured, not assumed.** Each group records the replay rate with and without the cfg, beginning with the HTTP pool's 613,791 states.
 
+**As built (group 2).** Measured on the HTTP pool's exploration with two faults and two departures (613,791 states, 16 threads, macOS), and the real mailbox (383,181 states), three runs each:
+
+| Build | Pool | Mailbox |
+|---|---|---|
+| before | 24.6–26.2 s | 2.06–2.19 s |
+| diagnostics compiled out | 24.9–25.2 s | 2.17–2.19 s |
+| and the pool digested by its nonzero words | 19.0 s | 1.95–2.01 s |
+| and the server's objects by what they hold | 16.0–17.0 s | — |
+
+In the Linux container (4 threads), the same pool exploration took 90.8 s before this group and 30.4 s after it; the one with one fault and three departures 35.4 s and 11.9 s.
+
+Compiling the diagnostics out changed nothing measurable: they were a multiply per completion, a store per packet and a handful of counters. It is kept for what it is, a build of the explorations with no diagnostic state for a digest to leave out. The time went elsewhere, as a profile of the pool showed: four fifths of the explorer's work was the digest, hashing about 48 KB of the simulator's buffer pool, mostly bytes nothing had written, at every quiet point of every replay, and the in-tree server's object slots whole, room behind their lengths included.
+- **The pool goes in by its nonzero words.** Each nonzero 8-byte word goes in with its offset, and each live run ends with a marker no offset can be. That fixes every byte, zeros included, and the zeros are only read (`Digester::sparse`). The test `where_a_byte_lies_in_the_pool_counts_and_zeros_do_not_hide_it` checks that the position still counts.
+- **A server object goes in by what it holds.** An empty slot is rewritten in full before it is read, so only its being empty goes in. A stored one goes in by its target, data and describing lines up to their lengths. The multipart `assembly` buffer is scratch, filled before every read, and is left out.
+
+What remains of the profile: the digest is no longer the bulk of the work. The lock waits of stateright's checker threads come next; they are outside this change. Building a fresh simulator for each replay comes last, and that cost is what the scenario needs.
+
 ### Digests: `sim` features, nothing incidental
 - **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
 - **What enters differently, by target** (diagnostics are already gone; see above):

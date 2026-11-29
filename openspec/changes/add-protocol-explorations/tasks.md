@@ -6,11 +6,12 @@
 - [x] 1.5 Results in `design.md` ("Verified behaviour"); the design corrected: seeded setups built per replay, and diagnostics composed out of explored builds (group 2)
 
 ## 2. Diagnostics only in real-world builds
-- [ ] 2.1 `--cfg longshore_explore`: in the `unexpected_cfgs` check-cfg; `scripts/test-explore.sh` builds with it in `target/explore`; clippy runs under it
-- [ ] 2.2 `longshore_common::Count`: a `u64` normally, zero-sized under the cfg with a getter of 0; the simulator's `disk_counters`, and the HTTP client's and server's counters, use it
-- [ ] 2.3 Under the cfg the simulator keeps no trace hash and no packet log; the digests name these fields without reading them
-- [ ] 2.4 The existing explorations (HTTP pool, mailbox) run under the cfg with the same state counts; replay rate measured with and without it and recorded in `design.md`
-- [ ] 2.5 Every crate's tests, without the cfg, unchanged (the seeded tests' trace hashes included)
+- [x] 2.1 `--cfg longshore_explore`: in the `unexpected_cfgs` check-cfg; `scripts/test-explore.sh` builds with it in `target/explore`; clippy runs under it
+- [x] 2.2 `longshore_common::Count`: a `u64` normally, zero-sized under the cfg with a getter of 0; the simulator's `disk_counters`, and the HTTP client's and server's counters, use it
+- [x] 2.3 Under the cfg the simulator keeps no trace hash and no packet log; the digests name these fields without reading them
+- [x] 2.4 The existing explorations (HTTP pool, mailbox) run under the cfg with the same state counts; replay rate measured with and without it and recorded in `design.md` (no measurable change from the cfg alone)
+- [x] 2.5 Every crate's tests, without the cfg, unchanged (the seeded tests' trace hashes included)
+- [x] 2.6 The costs a profile finds: the pool digested by its nonzero words (`Digester::sparse`) and the server's objects by what they hold; the state counts unchanged
 
 ## 3. `Files`
 - [ ] 3.1 `sim` feature on `longshore_file`; digest of `Files` and its tables (exhaustive destructuring, ids as ranks), with digest tests: same run same digest, one byte of a file changes it, ids do not count
