@@ -639,6 +639,37 @@ still fails the tests that block or loop for it.
 never sent, a send accepted after a completed stop, a `Stop` delivered
 twice, and a blocking receive that returns nothing.
 
+**The slots' histories.** The seven slot tests in `model/slots.rs`
+record every call through `model/slots_record.rs` and are judged against
+`tests/mailbox/seq_slots.rs`. The spec covers any number of mailboxes,
+since `poll_many` takes slots from two.
+
+A call is recorded as two operations that both span it, its send and its
+wait, because `loom` may switch threads right after the work inside a
+call, before the test records anything. A wait recorded only at the
+call's end would be placed too late. A `wait` that took its answer and
+freed the slot, then another caller's take, send and answer of that slot,
+all before the first wait's record: no order explains that. The send goes
+on the caller's thread id and the wait on a shadow id, so the two may
+overlap. The wait can still only follow the send, since it needs the send
+to have happened. A future polled once and dropped records its send and
+an answer check the same way, then its drop.
+
+All seven histories were consistent on the first run.
+`tests/mailbox/seq_slots_check.rs` shows the spec still refuses a call
+answered with a value never given, a wait that returns before any send,
+one slot handed out twice, and a tag returned for a slot never detached.
+
+The spec is more permissive than the code in two places:
+- **A full queue.** When a call finds a slot but the queue full, the
+  real future holds the slot and retries, while the spec's send waits
+  without taking it.
+- **A pending poll.** A poll that ends pending without sending is not
+  tracked.
+
+Both can make the spec accept a history the code could not give, but
+neither can make it refuse one the code did give.
+
 ## Risks / Trade-offs
 - **The state space may be too large.** Two faults and reordering over
   three requests could reach millions of states, each costing a replay.
