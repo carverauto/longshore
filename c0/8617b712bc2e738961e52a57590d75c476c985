@@ -1,0 +1,40 @@
+crates/longshore_common/src/sim/simio/area.rs
+  s_bf21f2d0fd98b1::t_711e08cbb7dd78 298
+  s_bf21f2d0fd98b1::t_c881a055550de3 362
+  s_bf21f2d0fd98b1::t_039dda2ee1ff95 363-364
+crates/longshore_common/src/sim/simio/world.rs
+  s_bf21f2d0fd98b1::t_711e08cbb7dd78 143
+crates/longshore_common/tests/explore/scenario.rs
+  s_bf21f2d0fd98b1::t_a1c714bdc537ee 168,192,196-204,234-237
+crates/longshore_common/src/sim/choose/traits.rs
+  s_bf21f2d0fd98b1::t_039dda2ee1ff95 1-39
+crates/longshore_common/tests/sim/explore.rs
+  s_bf21f2d0fd98b1::t_f94b98ccbe4ff7 334
+  s_bf21f2d0fd98b1::t_e6b5d860322ca0 322-333,335
+crates/longshore_common/src/sim/choose/fault.rs
+  s_bf21f2d0fd98b1::t_da2d315d8d524f 1-69
+crates/longshore_common/src/sim/simio/area_digest.rs
+  s_bf21f2d0fd98b1::t_039dda2ee1ff95 1-55
+crates/longshore_common/tests/sim/choose.rs
+  s_bf21f2d0fd98b1::t_a1c714bdc537ee 376-393
+crates/longshore_common/src/sim/choose.rs
+  s_bf21f2d0fd98b1::t_039dda2ee1ff95 352-354
+  s_bf21f2d0fd98b1::t_da2d315d8d524f 17-19
+  s_bf21f2d0fd98b1::t_711e08cbb7dd78 38-47,98,115,119-129,263,265-271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c08617b712bc2e738961e52a57590d75c476c985",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
