@@ -25,6 +25,9 @@ mod history;
 #[cfg(test)]
 #[path = "seq.rs"]
 mod seq;
+#[cfg(test)]
+#[path = "seq_slots.rs"]
+mod seq_slots;
 #[path = "model/slots.rs"]
 mod slots;
 

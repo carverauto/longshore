@@ -67,6 +67,10 @@ path = "tests/mailbox/explore.rs"
 name = "mailbox_seq"
 path = "tests/mailbox/seq_check.rs"
 
+[[test]]
+name = "mailbox_seq_slots"
+path = "tests/mailbox/seq_slots_check.rs"
+
 [package.metadata.docs.rs]
 default-target = "x86_64-unknown-linux-gnu"
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
