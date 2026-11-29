@@ -1,0 +1,27 @@
+.github/workflows/ci.yml
+  s_bf21f2d0fd98b1::t_ee6505fd8d14df 34-35
+  s_bf21f2d0fd98b1::t_fae076eae1d70e 33,96-108
+  s_bf21f2d0fd98b1::t_fa0d2a55742438 109
+scripts/test-explore.sh
+  s_bf21f2d0fd98b1::t_13301ce9cd8309 1-74
+crates/longshore_mailbox/tests/mailbox/explore.rs
+  s_bf21f2d0fd98b1::t_13301ce9cd8309 45-48
+crates/longshore_http_client/tests/http/explore.rs
+  s_bf21f2d0fd98b1::t_13301ce9cd8309 54-57,64-67,74-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "752fc6c3882eaf95c722443ec7e91def4b544e43",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
