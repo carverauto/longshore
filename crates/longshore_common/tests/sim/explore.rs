@@ -289,3 +289,16 @@ fn an_order_budget_bounds_the_departures_from_the_first_pick() {
     );
     assert!(none.to_string().contains("0 departures"), "{none}");
 }
+
+#[test]
+fn with_repeats_allowed_coming_back_to_a_state_is_a_merge() {
+    // The wrapping toy fails as a cycle by default (above); allowed to
+    // repeat, its states merge and the exploration covers them.
+    let toy = Toy {
+        wraps: true,
+        bounds: Toy::new(5).bounds.repeats_allowed(),
+        ..Toy::new(5)
+    };
+    let report = check(&toy).unwrap_or_else(|f| panic!("{f}"));
+    assert!(report.states <= 30, "{report}");
+}

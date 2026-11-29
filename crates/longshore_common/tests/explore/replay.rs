@@ -127,7 +127,7 @@ pub fn replay<S: Scenario>(scenario: &S, path: &[u16]) -> State {
         if at == path.len() {
             seen = seen.then(scenario.seen(&run));
         }
-        let cycle = quiets.contains(&here);
+        let cycle = !bounds.allows_repeats() && quiets.contains(&here);
         quiets.push(here);
         if cycle {
             return state(at, here, None, seen.cycled());

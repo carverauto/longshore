@@ -164,6 +164,7 @@ pub struct Bounds {
     audit_steps: u32,
     sampling: bool,
     orders: Option<u32>,
+    repeats: bool,
 }
 
 impl Default for Bounds {
@@ -186,7 +187,23 @@ impl Bounds {
             audit_steps: 32,
             sampling: false,
             orders: None,
+            repeats: false,
         }
+    }
+
+    /// A run may come back to a state it passed without failing: for a
+    /// scenario whose driver chooses each call, where a call that changes
+    /// nothing (a poll still pending, a receive from an empty queue) is a
+    /// merge, not a livelock. The bound on steps still ends a run that
+    /// never does.
+    #[must_use]
+    pub fn repeats_allowed(mut self) -> Bounds {
+        self.repeats = true;
+        self
+    }
+
+    pub fn allows_repeats(&self) -> bool {
+        self.repeats
     }
 
     /// At most `orders` departures from the first order of completions in
