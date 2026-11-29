@@ -289,3 +289,24 @@ fn faults_fired_never_exceed_the_budget() {
         );
     }
 }
+
+#[test]
+fn past_the_end_a_seeded_script_answers_on_in_range_and_alike() {
+    let answers = |seed| {
+        let mut chooser = Chooser::scripted(Script::new(&[1], 0).beyond(seed));
+        let got: Vec<u64> = (2..40).map(|n| chooser.below(Kind::Pick, n)).collect();
+        let s = script(&chooser);
+        assert!(!s.overrun(), "nothing past the end overruns");
+        assert_eq!(
+            (s.used(), s.past()),
+            (1, 37),
+            "the first draw takes the list's answer"
+        );
+        assert_eq!(s.asked().len(), 1, "nothing past the end is recorded");
+        got
+    };
+    let a = answers(9);
+    assert!(a.iter().zip(2..).all(|(&x, n)| x < n), "in range: {a:?}");
+    assert_eq!(a, answers(9));
+    assert_ne!(a, answers(10));
+}

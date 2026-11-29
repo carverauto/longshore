@@ -130,6 +130,8 @@ pub struct Script {
     next: Option<Decision>,
     budget: u32,
     free: u32,
+    beyond: Option<Prng>,
+    past: u64,
 }
 
 impl Script {
@@ -143,7 +145,25 @@ impl Script {
             next: None,
             budget,
             free: 0,
+            beyond: None,
+            past: 0,
         }
+    }
+
+    /// Past the end of the list, answer from the sequence `seed` gives,
+    /// each answer uniform among the decision's answers, instead of
+    /// stopping. Nothing past the end is recorded and the run is not
+    /// overrun. Two runs that ask the same decisions get the same answers;
+    /// two that ask different ones soon part.
+    #[must_use]
+    pub fn beyond(mut self, seed: u64) -> Script {
+        self.beyond = Some(Prng::new(seed));
+        self
+    }
+
+    /// How many decisions were answered past the end of the list.
+    pub fn past(&self) -> u64 {
+        self.past
     }
 
     /// Let `fault` fire without spending the budget. Every fault spends it
@@ -191,6 +211,10 @@ impl Script {
             return 0;
         }
         let Some(&answer) = self.answers.get(self.at) else {
+            if let Some(rng) = self.beyond.as_mut() {
+                self.past += 1;
+                return rng.below(u64::from(decision.answers)) as u16;
+            }
             self.next = Some(decision);
             return 0;
         };
