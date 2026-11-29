@@ -1,0 +1,21 @@
+openspec/changes/add-stateright-checking/design.md
+  s_bf21f2d0fd98b1::t_fc677a2baf675e 642-672
+openspec/changes/add-stateright-checking/tasks.md
+  s_bf21f2d0fd98b1::t_830fecf2ab1a58 40,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e7d6127fbd32f0155c227eef8a2970c0a3d23c0",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
