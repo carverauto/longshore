@@ -1,0 +1,23 @@
+openspec/changes/add-protocol-explorations/tasks.md
+  s_bf21f2d0fd98b1::t_6626ed9b9030f8 22
+  s_bf21f2d0fd98b1::t_7c7df4a3cd9be2 17-21
+openspec/changes/add-protocol-explorations/design.md
+  s_bf21f2d0fd98b1::t_9edfaa197a1c95 146,152-156
+  s_bf21f2d0fd98b1::t_7c7df4a3cd9be2 126-145,147-151,157-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fdaf961aa297ab79392e1cb88ef0f64e43c71d93",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
