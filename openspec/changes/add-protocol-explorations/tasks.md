@@ -1,48 +1,55 @@
 ## 1. Verify the assumptions
-- [ ] 1.1 Record each file-model seed's statistics and trace hash (every campaign, release seeds) and each TCP-model seed's statistics; kept as the baseline that groups 2 and 3 must reproduce
-- [ ] 1.2 Confirm that ring 0.17's key agreement cannot take given private-key bytes (so TLS explorations are AWS-LC only)
-- [ ] 1.3 Spike: a client and server handshake on the simulator with seeded `secure_random`, a seeded X25519 group built on `PrivateKey::from_private_key`, and a fixed Ed25519 certificate, run twice with one seed, give the same bytes; with two seeds, different bytes
-- [ ] 1.4 Audit `Files`, `Net`, `S3` and the TLS stream for state that depends on an address, a real clock, a hash map's order or a global; list each and decide how its digest leaves it out
-- [ ] 1.5 Record the results in `design.md` ("Verified behaviour") and correct the design where an assumption fails
+- [x] 1.1 Baseline of the seeded models: `tests/model/baseline.rs` (`file_model`, 40 seeds) and `tests/tcp/model/baseline.rs` (`tcp_model`, 8 seeds), a fingerprint per campaign, the same in debug, release and Linux builds; groups 4 and 5 must keep them
+- [x] 1.2 ring 0.17's key agreement cannot be seeded (sealed `SecureRandom`, no key from bytes): TLS explorations are AWS-LC only
+- [x] 1.3 Spike: seeded `secure_random`, a seeded X25519 group on `PrivateKey::from_private_key` and a fixed Ed25519 certificate give a TLS 1.3 handshake of 895 bytes, identical for one seed and different for another; unseeded, two ClientHellos differ
+- [x] 1.4 Audit of `Files`, `Net`, `S3` and the TLS stream: no real clock, environment, file, hash map or address in the explored code; the diagnostic state of each target and who reads it listed
+- [x] 1.5 Results in `design.md` ("Verified behaviour"); the design corrected: seeded setups built per replay, and diagnostics composed out of explored builds (group 2)
 
-## 2. `Files`
-- [ ] 2.1 `sim` feature on `longshore_file`; digest of `Files` and its tables (exhaustive destructuring, ids as ranks, statistics left out), with digest tests: same run same digest, one byte of a file changes it, ids do not count
-- [ ] 2.2 The file model draws from a `Chooser`; the pick of the next operation asks among the operation kinds when scripted and keeps `below(100)` with the weights when seeded; `Fault::PowerLoss` and `Fault::Placed` added; 1.1's baseline reproduced
-- [ ] 2.3 The exploration scenario (`tests/model/explore.rs`): the model's run as a `Scenario`, its book in the digest without statistics or trace, F1–F10 and "reported once" as invariants, coverage cases
-- [ ] 2.4 Bounds measured (operations, files, power losses, placed faults; states and time on CI hardware) and recorded in `design.md`; CI bound and `--full` bound chosen
-- [ ] 2.5 Mutant `file_sync_reports_unsynced`, found
-- [ ] 2.6 Run in the Linux container (`scripts/test-explore.sh --mutants`)
+## 2. Diagnostics only in real-world builds
+- [ ] 2.1 `--cfg longshore_explore`: in the `unexpected_cfgs` check-cfg; `scripts/test-explore.sh` builds with it in `target/explore`; clippy runs under it
+- [ ] 2.2 `longshore_common::Count`: a `u64` normally, zero-sized under the cfg with a getter of 0; the simulator's `disk_counters`, and the HTTP client's and server's counters, use it
+- [ ] 2.3 Under the cfg the simulator keeps no trace hash and no packet log; the digests name these fields without reading them
+- [ ] 2.4 The existing explorations (HTTP pool, mailbox) run under the cfg with the same state counts; replay rate measured with and without it and recorded in `design.md`
+- [ ] 2.5 Every crate's tests, without the cfg, unchanged (the seeded tests' trace hashes included)
 
-## 3. `Net` over plain connections
-- [ ] 3.1 `sim` feature on `longshore_tcp`; digest of `Net` and its transport (coverage and hit counters left out, deadlines as time remaining, generations as ranks), with digest tests
-- [ ] 3.2 The TCP model takes each step from a `Chooser` under exploration; `generate` and the fuzzer form unchanged; 1.1's baseline and `found/` replay unchanged
-- [ ] 3.3 The exploration scenario over plain connections: the model's checks as invariants, lent buffers returned at the end, coverage cases per fault kind
-- [ ] 3.4 Bounds measured and recorded; CI and `--full` bounds chosen
-- [ ] 3.5 Mutant `tcp_frame_tail_dropped`, found
-- [ ] 3.6 Run in the Linux container
+## 3. `Files`
+- [ ] 3.1 `sim` feature on `longshore_file`; digest of `Files` and its tables (exhaustive destructuring, ids as ranks), with digest tests: same run same digest, one byte of a file changes it, ids do not count
+- [ ] 3.2 The file model draws from a `Chooser`; the pick of the next operation asks among the operation kinds when scripted and keeps `below(100)` with the weights when seeded; `Fault::PowerLoss` and `Fault::Placed` added; 1.1's baseline kept
+- [ ] 3.3 The exploration scenario (`tests/model/explore.rs`): the model's run as a `Scenario`, its book in the digest (its statistics and trace compiled out under `longshore_explore`), F1–F10 and "reported once" as invariants, coverage cases
+- [ ] 3.4 Bounds measured (operations, files, power losses, placed faults; states and time on CI hardware) and recorded in `design.md`; CI bound and `--full` bound chosen
+- [ ] 3.5 Mutant `file_sync_reports_unsynced`, found
+- [ ] 3.6 Run in the Linux container (`scripts/test-explore.sh --mutants`)
 
-## 4. The S3 store
-- [ ] 4.1 `sim` feature on `longshore_s3`; digest of `S3`, its slots and credentials (counters left out, `Waiting { until }` as time remaining, `resolver_cycles` as acted-on or not), with digest tests
-- [ ] 4.2 The in-tree server's behaviour per request answered by the chooser (`Normal`, slow down, server error, wrong checksum, refusal, close before response)
-- [ ] 4.3 The exploration scenario: store, fetch and erase in flight, retries and backoff, a credential change through the provider while operations run, multipart's parts and completion; the five properties of "S3 store explored" and coverage cases
+## 4. `Net` over plain connections
+- [ ] 4.1 `sim` feature on `longshore_tcp`; `coverage` zero-sized under `longshore_explore`; digest of `Net` and its transport (deadlines as time remaining, generations as ranks), with digest tests
+- [ ] 4.2 The TCP model takes each step from a `Chooser` under exploration; `generate` and the fuzzer form unchanged; 1.1's baseline kept and `found/` replay unchanged
+- [ ] 4.3 The exploration scenario over plain connections: the model's checks as invariants, lent buffers returned at the end, coverage cases per fault kind
 - [ ] 4.4 Bounds measured and recorded; CI and `--full` bounds chosen
-- [ ] 4.5 Mutant `s3_retry_past_limit`, found
+- [ ] 4.5 Mutant `tcp_frame_tail_dropped`, found
 - [ ] 4.6 Run in the Linux container
 
-## 5. TLS streams
-- [ ] 5.1 `seeded-tls` feature on `longshore_tls` (AWS-LC only): `seeded_provider(seed)` with seeded `secure_random` and a seeded X25519 group; tests "same seed, same handshake" and "two seeds, two handshakes"
-- [ ] 5.2 CI step: `cargo tree -e features` for `longshore` under its default, `sim` and all-features builds shows `longshore_tls` without `seeded-tls`; checked to fail when the feature is forwarded
-- [ ] 5.3 Fixed Ed25519 certificate for the explorations, built once per process; session tickets off
-- [ ] 5.4 Digest of the TLS state under `sim`: the phase and a running digest of the bytes fed to and taken from rustls during the handshake, the record layer's own state after it; digest tests
-- [ ] 5.5 The exploration of a `Stream` pair under short sends, partial receives, delays, resets and flipped bits: the three properties of "TLS streams explored", and coverage of a flip during and after the handshake
-- [ ] 5.6 `Net` over TLS-secured connections: group 3's scenario with TLS on; in CI or under `--full`, by what the measurement shows
-- [ ] 5.7 Bounds measured and recorded
-- [ ] 5.8 Mutant `tls_flip_delivered`, found
-- [ ] 5.9 Run in the Linux container
+## 5. The S3 store
+- [ ] 5.1 `sim` feature on `longshore_s3`; its four counters on `Count`; digest of `S3`, its slots and credentials (`Waiting { until }` and the reread time as time remaining, `resolver_cycles` as acted-on or not), with digest tests
+- [ ] 5.2 The in-tree server's behaviour per request answered by the chooser (`Normal`, slow down, server error, wrong checksum, refusal, close before response)
+- [ ] 5.3 The exploration scenario: store, fetch and erase in flight, retries and backoff, a credential change through the provider while operations run, multipart's parts and completion; the five properties of "S3 store explored" and coverage cases
+- [ ] 5.4 Bounds measured and recorded; CI and `--full` bounds chosen
+- [ ] 5.5 Mutant `s3_retry_past_limit`, found
+- [ ] 5.6 Run in the Linux container
 
-## 6. Wiring and checks
-- [ ] 6.1 `scripts/test-explore.sh`: the new explorations, their mutants under `--mutants`, the wide runs under `--full`; the `unexpected_cfgs` check-cfg lists the new mutants
-- [ ] 6.2 The `explore` job stays within its time limit with the new explorations; the limit raised only if the measurements require it
-- [ ] 6.3 `openspec/project.md` testing strategy: the four targets explored, the seeded TLS provider and its CI check
-- [ ] 6.4 `cargo fmt`; clippy with `--all-features`, `--no-default-features`, each TLS provider alone, and under `--cfg longshore_model`; `scripts/license-headers.py --check`; `scripts/check-package-dev-deps.sh`; `cargo tree` shows no new normal dependency and no `seeded-tls` in the facade
-- [ ] 6.5 The whole of `scripts/test-explore.sh --mutants` in the Linux container, and the workspace tests
+## 6. TLS streams
+- [ ] 6.1 `seeded-tls` feature on `longshore_tls` (AWS-LC only): `seeded_provider(seed)` with seeded `secure_random` and a seeded X25519 group, and seeded constructors of `ClientSetup` and `ServerSetup`; tests "same seed, same handshake" and "two seeds, two handshakes"; each replay builds its own setups
+- [ ] 6.2 CI step: `cargo tree -e features` for `longshore` under its default, `sim` and all-features builds shows `longshore_tls` without `seeded-tls`; checked to fail when the feature is forwarded
+- [ ] 6.3 Fixed Ed25519 certificate for the explorations, built once per process; session tickets off
+- [ ] 6.4 Digest of the TLS state under `sim`: the phase and a running digest of the bytes fed to and taken from rustls during the handshake, the record layer's own state after it; digest tests
+- [ ] 6.5 The exploration of a `Stream` pair under short sends, partial receives, delays, resets and flipped bits: the three properties of "TLS streams explored", and coverage of a flip during and after the handshake
+- [ ] 6.6 `Net` over TLS-secured connections: group 4's scenario with TLS on; in CI or under `--full`, by what the measurement shows
+- [ ] 6.7 Bounds measured and recorded
+- [ ] 6.8 Mutant `tls_flip_delivered`, found
+- [ ] 6.9 Run in the Linux container
+
+## 7. Wiring and checks
+- [ ] 7.1 `scripts/test-explore.sh`: the new explorations, their mutants under `--mutants`, the wide runs under `--full`; the `unexpected_cfgs` check-cfg lists the new mutants
+- [ ] 7.2 The `explore` job stays within its time limit with the new explorations; the limit raised only if the measurements require it
+- [ ] 7.3 `openspec/project.md` testing strategy: the four targets explored, the seeded TLS provider and its CI check
+- [ ] 7.4 `cargo fmt`; clippy with `--all-features`, `--no-default-features`, each TLS provider alone, and under `--cfg longshore_model`; `scripts/license-headers.py --check`; `scripts/check-package-dev-deps.sh`; `cargo tree` shows no new normal dependency and no `seeded-tls` in the facade
+- [ ] 7.5 The whole of `scripts/test-explore.sh --mutants` in the Linux container, and the workspace tests

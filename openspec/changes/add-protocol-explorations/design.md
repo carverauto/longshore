@@ -51,10 +51,29 @@ What the design rests on, checked against the code and the locked crate versions
 | The test certificates come from `rcgen::generate_simple_self_signed`: a fresh ECDSA P-256 key, whose signatures draw randomness. | `longshore_stream/tests/stream/tls.rs:63` |
 | A digest that reads memory by raw offsets differs from run to run on Linux: `pool_base` follows the allocator's address (fixed in `8dcb0a29`). | `longshore_common/src/sim/digest.rs` |
 
-Still to confirm, in task 1:
-- that ring 0.17's key agreement cannot be built from given bytes;
-- that a handshake with seeded randomness, a seeded X25519 group and a fixed Ed25519 certificate gives the same bytes twice;
-- that none of the four targets holds state that depends on an address or a real clock.
+Confirmed in task 1:
+
+| Fact | How |
+|---|---|
+| ring 0.17 cannot be seeded: `EphemeralPrivateKey::generate` takes a `SecureRandom` sealed to ring's system generator, and nothing builds a key from bytes. | `ring/src/agreement.rs:93-106`, `rand.rs:23,62` |
+| Seeded `secure_random`, a seeded X25519 group on `PrivateKey::from_private_key`, and a fixed Ed25519 certificate give a TLS 1.3 handshake whose 895 bytes are identical for one seed and different for another. Without them, two ClientHellos already differ. | spike, task 1.3 (not kept) |
+| longshore's `ClientSetup` and `ServerSetup` build their provider internally (`crypto`). | `longshore_tls/src/handshake/setup.rs:44` |
+| The four targets read no real clock, environment or file. Every time the S3 store uses is `io.now_ns()`, and SigV4's date is the simulator's `unix_secs`, which is virtual. | audit, task 1.4 |
+| The real reads (`Instant::now`, `/etc/resolv.conf`, `std::fs`) are in the high-level client's threads and the real-kernel check suites, which are not explored. | audit, task 1.4 |
+| No target holds a hash map or an address-dependent value. `wide_gcm`'s static caches CPU features: it picks a code path, not other bytes. | audit, task 1.4 |
+| The seeded models' runs are fingerprinted (`file_model` and `tcp_model`, `baseline.rs`: six campaigns each). The fingerprints are the same in debug, release and Linux builds. | task 1.1 |
+
+Diagnostic state, found by the audit, and who reads it:
+
+| Where | State | Read by |
+|---|---|---|
+| simulator | trace hash; packet log (`lens`, `sent`); `disk_counters` | seeded tests, `last_packets`, getters |
+| `Net` | `coverage` (counted in debug builds only) | the model test's report |
+| `S3` | `credential_failures`, `store_comparisons`, `small_segment_retired` | tests, the benchmark |
+| `S3` | `credential_rotations` | also the high-level client's report |
+| file and TCP models | `Stats`, `trace`, `note` | their own reports |
+
+Two fields that look like diagnostics drive behaviour, and stay in the state: `Net::ring_full_seen`, compared against the simulator's `ring_full_count`, and `S3::resolver_cycles`.
 
 ## Decisions
 
@@ -77,13 +96,23 @@ Still to confirm, in task 1:
   - TLS: one pair, 1 fault, with the handshake and two records.
 - **The bound kept for CI is the smallest that reaches every coverage case** (`sometimes`) within about three minutes on the CI runner. Wider runs go under `--full`. Measurements go in a table here as each target is built, as for the HTTP pool.
 
+### Diagnostics only in real-world builds
+The author of stateright: state kept for diagnostics should be structured so that model checking omits it, composed only into the real-world build. Leaving it out of the digest is not enough. The explorer replays every state from the start, so each replay would still build and update it.
+
+- **Explorations build under `--cfg longshore_explore`**, in a target directory of their own (`target/explore`), as the loom tests do under `--cfg longshore_model`. `scripts/test-explore.sh` sets it, and the `unexpected_cfgs` check-cfg lists it.
+- **Counters become zero-sized under the cfg.** `longshore_common` gets a counter type, `Count`, which is a `u64` normally and zero-sized under `longshore_explore`; its getter then returns 0. The simulator's `disk_counters`, the S3 store's four counters and the HTTP client's and server's counters use it. Production builds compile it to the `u64` they have now, so nothing changes for them.
+- **Logs and traces go as well.** Under the cfg, the simulator keeps no trace hash and no packet log (`trace_hash` and `last_packets` return nothing), `Net`'s `coverage` is zero-sized, and the models' `Stats`, `trace` and `note` compile to nothing.
+- **Digests then name these fields without reading them.** The exhaustive destructuring stays, so a new field still fails to build until it is decided.
+- **The same applies to the existing explorations** (the HTTP pool and the mailbox) once the cfg exists.
+- **The cost is measured, not assumed.** Each group records the replay rate with and without the cfg, beginning with the HTTP pool's 613,791 states.
+
 ### Digests: `sim` features, nothing incidental
 - **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
-- **What is left out, by target:**
-  - **`Files`:** ticket and operation ids enter as ranks; statistics are left out.
-  - **`Net`:** `coverage()`, `phase_coverage()` and the hit counters are left out; they are diagnostics. Deadlines enter as time remaining, and connection generations as ranks.
-  - **`S3`:** the counters `credential_rotations`, `credential_failures`, `store_comparisons`, `small_segment_retired` are left out. `State::Waiting { until }` enters as `until − now`. `resolver_cycles` enters as whether the resolver's current answer has been acted on.
-  - **The models' books** (the file model's `State`, the TCP model's `Side`s and `Paged`) are part of the state, without their statistics and traces.
+- **What enters differently, by target** (diagnostics are already gone; see above):
+  - **`Files`:** ticket and operation ids enter as ranks.
+  - **`Net`:** deadlines enter as time remaining, and connection generations as ranks.
+  - **`S3`:** `State::Waiting { until }` and the credential reread time enter as time remaining. `resolver_cycles` enters as whether the resolver's current answer has been acted on.
+  - **The models' books** (the file model's `State`, the TCP model's `Side`s and `Paged`) are part of the state.
 - **Memory is read through the view the code uses.** Every offset is relative to the base the code indexes from, never the raw allocation. Each target is explored in the Linux container before its tasks are marked done, because macOS hides address-dependent digests.
 
 ### TLS: a seeded handshake for the simulator only
@@ -96,6 +125,10 @@ Still to confirm, in task 1:
   - A CI step reads `cargo tree -e features` for the facade under its default, `sim` and all-features builds, and fails if `longshore_tls` has `seeded-tls` on.
   - Alternative considered: explore only the record layer, with the handshake done outside the explorer. Rejected, because it leaves the handshake's short transfers, resets and flips unexplored, and that is where the stream's error paths are.
 - **AWS-LC only.** Under `ring` or `rustls`-only builds the seeded provider does not exist and the TLS explorations are compiled out.
+- **Seeded setups, built per replay.**
+  - `ClientSetup` and `ServerSetup` build their provider internally, so `seeded-tls` adds constructors that take a seed.
+  - The generator's state lives in the provider. A setup is meant to be built once and shared, but a seeded one must be built afresh for each replay, or one replay's draws carry into the next.
+  - The Ed25519 certificate is the one thing shared across replays; it holds no state.
 - **The TLS digest.**
   - During the handshake, rustls is opaque. It is identified by the phase and a running digest of the bytes fed to it and taken from it. With seeded randomness its state is a function of those bytes.
   - After the extraction, rustls is gone, and the digest is the record layer's own state: sequence numbers, buffered partial records, close state. The handshake's running digest stays, so states from different handshakes are not merged.
@@ -127,7 +160,8 @@ Each target is a task group of its own and lands in its own commits, so the chan
 ## Risks / Trade-offs
 
 - **State explosion in `Net`**, with many modules and 27 requirements. Mitigation: few steps, one fault, the order budget. Depth stays with the seeded model.
-- **A hidden source of nondeterminism** (an unseeded random, an address, a real clock). Mitigation: the merge audit fails on it, as it did for `pool_base`; the "same seed, same bytes" test; and the Linux container run before each group is marked done.
+- **A hidden source of nondeterminism** (an unseeded random, an address, a real clock, or a seeded setup shared across replays). Mitigation: the merge audit fails on it, as it did for `pool_base`; the "same seed, same bytes" test; and the Linux container run before each group is marked done.
+- **Code that behaves differently under `longshore_explore`.** Mitigation: the cfg only replaces counters, logs and traces. A field that drives behaviour (`ring_full_seen`, `resolver_cycles`) is never one of them. The seeded tests and the workspace tests run without the cfg, as before.
 - **The models' seeded streams change by accident.** Mitigation: task 1.1 records each seed's statistics and trace hash before the seam, and requires them unchanged after it.
 - **CI time.** Mitigation: three minutes per exploration in CI, and the rest under `--full`.
 - **The seeded provider reaches a production build.** Mitigation: a feature of its own, never forwarded, and the `cargo tree` check in CI.

@@ -99,3 +99,23 @@ require its exploration to find it.
 - **WHEN** `scripts/test-explore.sh --mutants` builds each new mutant
 - **THEN** its exploration reports a broken property, and the run fails
   if it does not
+
+### Requirement: Diagnostics omitted from explored builds
+Explorations SHALL be built under `--cfg longshore_explore`, under which
+state kept only for diagnostics (counters read only by getters, the
+simulator's trace hash and packet log, `Net`'s coverage tables, and the
+models' statistics and traces) SHALL be zero-sized or absent, so that no
+replay builds or updates it. State that any behaviour reads SHALL NOT be
+treated as a diagnostic. Builds without the cfg SHALL keep every
+diagnostic as before.
+
+#### Scenario: Same states without diagnostics
+- **WHEN** an exploration runs under `longshore_explore`
+- **THEN** it covers the same number of states as the same exploration
+  counted with the diagnostics present, and the digests read no
+  diagnostic field
+
+#### Scenario: Real-world builds unchanged
+- **WHEN** any crate is built and tested without `longshore_explore`
+- **THEN** its diagnostics and the seeded tests' trace hashes are as
+  before
