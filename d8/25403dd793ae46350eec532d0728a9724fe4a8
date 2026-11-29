@@ -1,0 +1,30 @@
+crates/longshore_tcp/tests/tcp/model/baseline.rs
+  s_bf21f2d0fd98b1::t_7dbc1ca1ce4e9c 7
+  s_bf21f2d0fd98b1::t_ce62b46c68b112 39-44
+  s_bf21f2d0fd98b1::t_2b7c4e05795428 1-6,8-38,45-48
+crates/longshore_tcp/tests/tcp/model/mod.rs
+  s_bf21f2d0fd98b1::t_1bd87c79de2a62 16-17
+crates/longshore_file/tests/model/main.rs
+  s_bf21f2d0fd98b1::t_1bd87c79de2a62 25
+  s_bf21f2d0fd98b1::t_9c9200600d5864 24
+crates/longshore_file/tests/model/baseline.rs
+  s_bf21f2d0fd98b1::t_2b7c4e05795428 1-6,8-31,38-41
+  s_bf21f2d0fd98b1::t_7dbc1ca1ce4e9c 7
+  s_bf21f2d0fd98b1::t_ce62b46c68b112 32-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d825403dd793ae46350eec532d0728a9724fe4a8",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
