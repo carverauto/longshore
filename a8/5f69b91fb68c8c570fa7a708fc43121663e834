@@ -1,0 +1,26 @@
+openspec/specs/model-checking/spec.md
+  s_bf21f2d0fd98b1::t_eaae67e40428be 1-131
+  s_bf21f2d0fd98b1::t_fa84bfe6adaf9f 132-134
+openspec/specs/io-backends/spec.md
+  s_bf21f2d0fd98b1::t_eaae67e40428be 159-203
+  s_bf21f2d0fd98b1::t_49dde1eb35905f 204
+openspec/specs/core-mailbox/spec.md
+  s_bf21f2d0fd98b1::t_eaae67e40428be 131-189
+  s_bf21f2d0fd98b1::t_3709ef9b30d622 190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a85f69b91fb68c8c570fa7a708fc43121663e834",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
