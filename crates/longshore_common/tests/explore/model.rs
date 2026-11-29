@@ -106,9 +106,15 @@ impl<S: Scenario> Model for Explorer<S> {
         let mut properties = vec![
             Property::always(FINISHED, |_, s: &State| !s.seen().is_cut()),
             Property::always(NO_CYCLE, |_, s: &State| !s.seen().is_cycle()),
+            // Judged only of runs that ended on their own: one stopped by a
+            // broken invariant, a cycle or its bound fails as that.
             Property::always(SETTLED, |_, s: &State| {
                 let seen = s.seen();
-                s.next().is_some() || seen.is_cut() || seen.is_cycle() || seen.is_settled()
+                s.next().is_some()
+                    || seen.is_cut()
+                    || seen.is_cycle()
+                    || seen.broken_bits() != 0
+                    || seen.is_settled()
             }),
         ];
         for (name, f) in invariants.iter().zip(holds) {

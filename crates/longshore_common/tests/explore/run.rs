@@ -37,14 +37,16 @@ impl fmt::Display for Report {
         let collision = (self.states as f64).powi(2) / 2f64.powi(65);
         write!(
             f,
-            "{} {} states, deepest {} answers, in {:.2?}; within {} faults, {} steps, \
-             sizes tried at 0, n - 1 and n / 2; {} threads; fingerprint collision \
-             chance {collision:.1e}",
+            "{} {} states, deepest {} answers, in {:.2?}; within {} faults, {} departures \
+             from the first order, {} steps, sizes tried at 0, n - 1 and n / 2; {} threads; \
+             fingerprint collision chance {collision:.1e}",
             if self.sampled { "sampled" } else { "covered" },
             self.states,
             self.deepest,
             self.elapsed,
             b.fault_budget(),
+            b.order_budget()
+                .map_or("any".to_string(), |n| n.to_string()),
             b.steps_max(),
             b.thread_count(),
         )
@@ -193,7 +195,12 @@ pub fn broken<S: Scenario>(scenario: &S, state: &State) -> Vec<&'static str> {
     if seen.is_cycle() {
         names.push(NO_CYCLE);
     }
-    if state.next().is_none() && !seen.is_cut() && !seen.is_cycle() && !seen.is_settled() {
+    if state.next().is_none()
+        && !seen.is_cut()
+        && !seen.is_cycle()
+        && seen.broken_bits() == 0
+        && !seen.is_settled()
+    {
         names.push(SETTLED);
     }
     names

@@ -163,6 +163,7 @@ pub struct Bounds {
     audit_runs: u32,
     audit_steps: u32,
     sampling: bool,
+    orders: Option<u32>,
 }
 
 impl Default for Bounds {
@@ -184,6 +185,28 @@ impl Bounds {
             audit_runs: 4,
             audit_steps: 32,
             sampling: false,
+            orders: None,
+        }
+    }
+
+    /// At most `orders` departures from the first order of completions in
+    /// a run: a preemption bound.
+    #[must_use]
+    pub fn orders(mut self, orders: u32) -> Bounds {
+        self.orders = Some(orders);
+        self
+    }
+
+    pub fn order_budget(&self) -> Option<u32> {
+        self.orders
+    }
+
+    /// The script a run of these bounds answers from.
+    pub fn script(&self, answers: &[u16]) -> longshore_common::sim::choose::Script {
+        let script = longshore_common::sim::choose::Script::new(answers, self.faults);
+        match self.orders {
+            Some(n) => script.orders(n),
+            None => script,
         }
     }
 
@@ -208,7 +231,9 @@ impl Bounds {
         self
     }
 
-    /// An exploration not finished after `states` states fails.
+    /// An exploration not finished after `states` states fails. Stateright
+    /// counts every state it generates, those it merges away included, so
+    /// this bounds the work, not the distinct states.
     #[must_use]
     pub fn states(mut self, states: usize) -> Bounds {
         self.states = states;

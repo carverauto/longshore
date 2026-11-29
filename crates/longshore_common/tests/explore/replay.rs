@@ -91,7 +91,7 @@ fn script<'r, S: Scenario>(scenario: &S, run: &'r S::Run) -> &'r Script {
 /// belongs to this state; earlier ones belong to the states before it.
 pub fn replay<S: Scenario>(scenario: &S, path: &[u16]) -> State {
     let bounds = scenario.bounds();
-    let mut run = scenario.build(Chooser::scripted(Script::new(path, bounds.fault_budget())));
+    let mut run = scenario.build(Chooser::scripted(bounds.script(path)));
     let mut quiets = vec![digest(scenario, &run)];
     let mut at = 0;
     let mut seen = if path.is_empty() {
@@ -152,7 +152,7 @@ pub fn follow<S: Scenario>(
     count: u32,
 ) -> (u128, Vec<(u128, Seen)>) {
     let bounds = scenario.bounds();
-    let mut chooser = Script::new(prefix, bounds.fault_budget());
+    let mut chooser = bounds.script(prefix);
     if let Some(seed) = beyond {
         chooser = chooser.beyond(seed);
     }

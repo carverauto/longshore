@@ -156,7 +156,11 @@ fn a_broken_invariant_fails_with_the_shortest_list_that_breaks_it() {
     };
     assert_eq!(property, "the count is never the forbidden value");
     assert_eq!(answers.len(), 2, "6 is 3 + 3: {answers:?}");
-    assert_eq!(replay_broken(&toy, &answers), [property]);
+    assert_eq!(
+        replay_broken(&toy, &answers),
+        [property],
+        "a run stopped by a broken invariant is not also an unsettled end"
+    );
 }
 
 #[test]
@@ -263,4 +267,25 @@ fn a_sampled_exploration_says_so() {
     let report = explore(&toy);
     assert!(report.sampled);
     assert!(report.to_string().starts_with("sampled"), "{report}");
+}
+
+#[test]
+fn an_order_budget_bounds_the_departures_from_the_first_pick() {
+    let bounded = |orders| {
+        let toy = Toy {
+            bounds: Toy::new(30).bounds.orders(orders),
+            ..Toy::new(30)
+        };
+        explore(&toy)
+    };
+    let (none, one) = (bounded(0), bounded(1));
+    let all = explore(&Toy::new(30));
+    // With no departure the toy only ever adds 1: nothing is left to
+    // decide, and the one run is one state.
+    assert_eq!((none.states, none.deepest), (1, 1), "{none}");
+    assert!(
+        none.states < one.states && one.states < all.states,
+        "{none}; {one}; {all}"
+    );
+    assert!(none.to_string().contains("0 departures"), "{none}");
 }
