@@ -57,7 +57,7 @@ impl Hash for Virtual {
         ring_free[..*ring_free_len].hash(h);
         ring_in_free.hash(h);
         area.hash(h);
-        packets.hash(h);
+        packets.digest(|s| socks[s].rx_len, h);
         ring_full.hash(h);
         accept_start.hash(h);
         accept_len.hash(h);

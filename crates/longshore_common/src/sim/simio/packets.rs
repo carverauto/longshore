@@ -25,7 +25,6 @@ const LOG: usize = 256;
 
 /// Where the packets waiting in each socket begin, and how long the last
 /// packets of all sockets were.
-#[derive(Hash)]
 pub(in crate::sim) struct Packets {
     /// For each socket, the bytes ever queued in it before each waiting
     /// packet: a ring of `MARKS`, oldest at `head`.
@@ -137,6 +136,32 @@ impl Packets {
         };
         // Two marks at one place cannot be: a packet has a byte.
         (true, firm, next.max(1))
+    }
+
+    /// What of the packets goes into the simulator's digest: for each
+    /// socket, the marks still ahead of what it has read, as offsets from
+    /// there, and whether its sends end a buffer. `waiting` is the bytes
+    /// waiting in a socket. The log of packet lengths is for tests and is
+    /// left out, as are the counts that only grow: the simulator reads
+    /// marks only against what a socket has read.
+    pub(super) fn digest<H: core::hash::Hasher>(
+        &self,
+        waiting: impl Fn(usize) -> usize,
+        h: &mut H,
+    ) {
+        use core::hash::Hash;
+        for s in 0..self.head.len() {
+            let read = self.queued[s].saturating_sub(waiting(s) as u64);
+            for k in 0..self.len[s] as usize {
+                let raw = self.marks[s * MARKS + (self.head[s] as usize + k) % MARKS];
+                let at = raw & !FIRM;
+                if at >= read {
+                    (at - read, raw & FIRM != 0).hash(h);
+                }
+            }
+            h.write_u8(0xff);
+            self.ends[s].hash(h);
+        }
     }
 
     /// The lengths of the last packets sent, oldest first, into `into`:
