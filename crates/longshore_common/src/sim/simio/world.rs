@@ -140,7 +140,7 @@ impl World for Virtual {
         if self.rng.below(Kind::Odds, 8) == 0 {
             0
         } else {
-            1 + self.rng.below(Kind::Size, 6)
+            1 + self.rng.below(Kind::Wait, 6)
         }
     }
 

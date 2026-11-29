@@ -373,3 +373,21 @@ fn a_drivers_faults_spend_the_budget() {
     assert!(!c.chance(Fault::Placed, 10_000), "the budget is spent");
     assert_eq!(script(&c).asked().len(), 1);
 }
+
+/// A draw of a kind a script takes as usual is not asked, and gives the
+/// common side of odds, the middle of a wait; other kinds are asked still.
+#[test]
+fn a_kind_taken_as_usual_is_not_asked() {
+    let mut c = Chooser::scripted(Script::new(&[1], 0).usual(Kind::Odds).usual(Kind::Wait));
+    assert_ne!(c.below(Kind::Odds, 8), 0, "the common side of one in eight");
+    assert_eq!(c.below(Kind::Wait, 48), 24);
+    assert!(script(&c).asked().is_empty());
+    assert_eq!(c.below(Kind::Size, 48), 47);
+    assert_eq!(script(&c).asked().len(), 1);
+    let (mut a, mut b) = (Chooser::seeded(5), Prng::new(5));
+    assert_eq!(
+        a.below(Kind::Wait, 48),
+        b.below(48),
+        "seeded, a wait draws as before"
+    );
+}

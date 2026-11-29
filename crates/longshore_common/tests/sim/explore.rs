@@ -319,3 +319,17 @@ fn with_repeats_allowed_coming_back_to_a_state_is_a_merge() {
     let report = check(&toy).unwrap_or_else(|f| panic!("{f}"));
     assert!(report.states <= 30, "{report}");
 }
+
+/// A kind the bounds take as usual is not explored: the toy's every pick
+/// takes its first answer, and one path is all there is.
+#[test]
+fn a_kind_taken_as_usual_is_not_explored() {
+    let toy = Toy::new(5);
+    let usual = Toy {
+        bounds: toy.bounds.usual(&[Kind::Pick]),
+        ..Toy::new(5)
+    };
+    let (all, one) = (explore(&toy), explore(&usual));
+    assert!(all.states > one.states, "{all} against {one}");
+    assert_eq!(one.states, 1, "{one}");
+}
