@@ -14,8 +14,8 @@
 mod explore;
 
 use explore::{
-    check, explore, replay_broken, Bounds, Failure, Scenario, Seen, Stepped, FINISHED, NO_CYCLE,
-    SETTLED,
+    check, explore, replay_broken, Bounds, Failure, Limit, Scenario, Seen, Stepped, FINISHED,
+    NO_CYCLE, SETTLED,
 };
 use longshore_common::sim::choose::{Chooser, Kind};
 use longshore_common::sim::digest::Digester;
@@ -214,7 +214,13 @@ fn a_space_that_outlasts_its_time_limit_on_one_thread_is_not_covered() {
         ..Toy::new(5)
     };
     let failure = check(&toy).unwrap_err();
-    assert!(matches!(failure, Failure::NotCovered { .. }), "{failure}");
+    assert!(
+        matches!(
+            failure,
+            Failure::NotCovered { limit: Limit::Time(t), .. } if t == Duration::from_millis(300)
+        ),
+        "{failure}"
+    );
 }
 
 #[test]
@@ -225,7 +231,18 @@ fn a_space_that_outgrows_its_state_limit_is_not_covered() {
         ..Toy::new(5)
     };
     let failure = check(&toy).unwrap_err();
-    assert!(matches!(failure, Failure::NotCovered { .. }), "{failure}");
+    // The limit counts every state generated, so it is reached before as
+    // many distinct ones are, and the failure says which limit stopped it.
+    let Failure::NotCovered {
+        states,
+        generated,
+        limit,
+    } = failure
+    else {
+        panic!("{failure}");
+    };
+    assert_eq!(limit, Limit::States(2_000), "{failure}");
+    assert!(generated >= 2_000 && states <= generated, "{failure}");
 }
 
 #[test]
