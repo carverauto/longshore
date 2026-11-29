@@ -69,6 +69,10 @@ jobs:
           check "" "longshore_tls rustls aws-lc-sys aws-lc-rs"
           check "--features ring" "aws-lc-sys aws-lc-rs"
           check "--features rustls" "aws-lc-sys aws-lc-rs"
+      - name: Published manifests leave the model checker out
+        # stateright is a git dependency for development only; a crate that
+        # named it in a published manifest could not be published.
+        run: ./scripts/check-package-dev-deps.sh
       - name: Documentation
         # What docs.rs would build. A broken link or a doc example that no
         # longer compiles fails here, not after a release.
