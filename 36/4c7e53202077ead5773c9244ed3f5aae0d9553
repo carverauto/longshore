@@ -1,0 +1,35 @@
+crates/longshore_common/tests/explore/history.rs
+  s_bf21f2d0fd98b1::t_3db4d950ecd67e 1-71
+crates/longshore_mailbox/tests/mailbox/model.rs
+  s_bf21f2d0fd98b1::t_608177daab4cb4 101-102,104-105,107-108,111-112,116,121,126,132-133,135-137,139-141,144,147,149-151,155-156,162-163,165-171,173-177,181-182,184-191,193,199,202-206,208-209,215-237,239,241-257,262-263,265-268,270-273,279-280,282-292,298,323,327-337,340-341,343-353,355,362,368,374-375,377-387,390,395,404,410,416-417,419-429,433,443,449-450,452-456,459,462,464
+  s_bf21f2d0fd98b1::t_cc36fe5ffe678e 194,196-198,210-214
+  s_bf21f2d0fd98b1::t_5eeffb8d5027e6 9-14,18-20,23-24,26-27,31-38,41-96
+  s_bf21f2d0fd98b1::t_be5169ca5ea966 183,192,195,200
+  s_bf21f2d0fd98b1::t_16d421e15857aa 22,25
+crates/longshore_mailbox/Cargo.toml
+  s_bf21f2d0fd98b1::t_73d3d0d11883b3 66-69
+crates/longshore_mailbox/tests/mailbox/seq_check.rs
+  s_bf21f2d0fd98b1::t_73d3d0d11883b3 1-11,16-78
+  s_bf21f2d0fd98b1::t_cc36fe5ffe678e 12-15
+crates/longshore_mailbox/tests/mailbox/seq.rs
+  s_bf21f2d0fd98b1::t_54cfa46189e644 10-12,155-167
+  s_bf21f2d0fd98b1::t_0d6b45574edc5c 1-9,13-154,168-212
+crates/longshore_mailbox/tests/mailbox/model/slots.rs
+  s_bf21f2d0fd98b1::t_2ef7dbc52e9453 20,39,58,115,179,237,270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "364c7e53202077ead5773c9244ed3f5aae0d9553",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
