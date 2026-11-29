@@ -1,0 +1,67 @@
+crates/longshore_mailbox/tests/mailbox/reference/apply.rs
+  s_092b8037edd922::t_10e24cc7e433c1 287-289
+crates/longshore_http_client/src/client/state.rs
+  s_092b8037edd922::t_644b2a2c6638dd 8-10
+crates/longshore_http_client/src/server/conn.rs
+  s_092b8037edd922::t_644b2a2c6638dd 13-14
+crates/longshore_common/src/io/op.rs
+  s_092b8037edd922::t_644b2a2c6638dd 13-14
+crates/longshore_common/src/io.rs
+  s_092b8037edd922::t_644b2a2c6638dd 57-58,112-113
+crates/longshore_common/src/io/files.rs
+  s_092b8037edd922::t_644b2a2c6638dd 15-16,34-35,79-81,119
+crates/longshore_http_client/src/client/conn.rs
+  s_092b8037edd922::t_644b2a2c6638dd 14-16
+crates/longshore_http_client/src/server/behavior.rs
+  s_092b8037edd922::t_644b2a2c6638dd 9-10
+crates/longshore_http_client/src/server/identity.rs
+  s_092b8037edd922::t_644b2a2c6638dd 22-23,89-90
+crates/longshore_http_client/src/server/state.rs
+  s_092b8037edd922::t_644b2a2c6638dd 9-10
+openspec/changes/add-stateright-checking/specs/core-mailbox/spec.md
+  s_092b8037edd922::t_7f4a18a8681e6b 9-10,22
+crates/longshore_http_client/src/chunked.rs
+  s_092b8037edd922::t_644b2a2c6638dd 15-17,52-53
+crates/longshore_common/src/io/segment.rs
+  s_092b8037edd922::t_644b2a2c6638dd 9-10
+Cargo.toml
+  s_092b8037edd922::t_10e24cc7e433c1 77
+crates/longshore_common/src/io/ids.rs
+  s_092b8037edd922::t_644b2a2c6638dd 9-10,28-29,47-48,66-67
+crates/longshore_common/src/io/engine.rs
+  s_092b8037edd922::t_644b2a2c6638dd 190-192
+openspec/changes/add-stateright-checking/tasks.md
+  s_092b8037edd922::t_7f4a18a8681e6b 35
+openspec/changes/add-stateright-checking/design.md
+  s_092b8037edd922::t_02fae4571c840e 229-232
+  s_092b8037edd922::t_7f4a18a8681e6b 516-526,602-603
+crates/longshore_http_client/src/head.rs
+  s_092b8037edd922::t_644b2a2c6638dd 35-37,56-57
+crates/longshore_common/src/io/completion.rs
+  s_092b8037edd922::t_644b2a2c6638dd 12-13
+  s_092b8037edd922::t_03f4582a8f0a0a 99
+crates/longshore_http_client/src/server/object.rs
+  s_092b8037edd922::t_644b2a2c6638dd 13
+crates/longshore_mailbox/tests/mailbox/reference/checks.rs
+  s_092b8037edd922::t_10e24cc7e433c1 13-14,34,39-40,60
+crates/longshore_mailbox/tests/mailbox/reference_check.rs
+  s_092b8037edd922::t_10e24cc7e433c1 18-19,98,100,102-103
+scripts/test-explore.sh
+  s_092b8037edd922::t_10e24cc7e433c1 70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9abf105a7cd4838a886b025f4b0529d3863536c",
+  "prompts": {},
+  "sessions": {
+    "s_092b8037edd922": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf1c811e-34be-4445-ad6f-ba195ba253a4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
