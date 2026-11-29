@@ -14,13 +14,13 @@
 ## 3. Explorer
 - [x] 3.0 Verify the stateright and `loom` assumptions against their source and with throwaway tests; results in `design.md` under "Verified behaviour"
 - [x] 3.1 Fix the timeout and `is_done()` defects in the fork (`marvin-hansen/stateright` `b6b1686`, CHANGES `51e6125`), with regression tests; `stateright` in `[workspace.dependencies]` follows the fork's `master` (`Cargo.lock` holds the commit); check on a scratch crate that `cargo package` drops the git dev-dependency
-- [ ] 3.2 `crates/longshore_common/tests/explore/`: `Scenario`, `Stepped`, `Seen`, `Bounds`, `State`; `Hash` over `quiet`, `since`, `next` and `seen` only; the `Model` impl with replay, `cut` at `steps_max`, cycle detection along the path, and the properties; no `within_boundary`; `stateright` added to `longshore_common`'s `[dev-dependencies]`
-- [ ] 3.3 Merge audit: shared map of first paths, `audit_runs` and `audit_steps`, failure report with both paths
-- [ ] 3.4 Bounds to checker: `timeout`, `target_state_count`, `threads`; `assert_properties` after `join`, then the audit
-- [ ] 3.5 Reports: bounds, size abstraction, states, deepest path, time, fingerprint collision estimate; on failure, rerun on one thread with `finish_when(AnyOf)` and print the shortest path
-- [ ] 3.6 Replay helper: a path replayed as an ordinary test with the scripted chooser and no checker
-- [ ] 3.7 Self-tests on a toy scenario: an invariant broken, a run stuck at the end, a cycle, a cut at `steps_max`, the timeout reached on one thread, a case never reached, a digest with a field left out caught by the audit
-- [ ] 3.8 Package check in CI: `cargo package --no-verify` of each crate that dev-depends on `stateright` names no `stateright` in its packaged manifest
+- [x] 3.2 `crates/longshore_common/tests/explore/`: `Scenario`, `Stepped`, `Seen`, `Bounds`, `State`; `Hash` over `quiet`, `since`, `next` and `seen` only; the `Model` impl with replay, `cut` at `steps_max`, cycle detection along the path, and the properties (one per invariant and case, by index, up to 16 each, plus finished, no cycle and settled); no `within_boundary`; `stateright` in `longshore_common`'s `[dev-dependencies]`
+- [x] 3.3 Merge audit: shared map of first prefixes, `audit_runs` and `audit_steps`, the horizon counted from the merge point, continuations from `Script::beyond`, failure report with both lists
+- [x] 3.4 Bounds to checker: `timeout`, `target_state_count`, `threads`; after `join`: the audit, then broken properties, then coverage, then cases never reached
+- [x] 3.5 Reports: bounds, size abstraction, states, deepest list, time, fingerprint collision estimate; a broken property rerun on one thread with `finish_when(AnyOf)` for the shortest answers (which needed the fork to keep the first discovery: `e13b7d8`)
+- [x] 3.6 Replay helper: `replay_broken(&scenario, &answers)` names what the state those answers lead to breaks, with the scripted chooser and no checker
+- [x] 3.7 Self-tests (`sim_explore`, 11) on a toy counter: covered and merged; invariant broken with the shortest answers, replayed; stuck at the end; a cycle, replayed; a cut at `steps_max`; the timeout on one thread; the state limit; a case never reached; a field left out of the digest caught by the audit; a clean replay; a sampled run reported as sampled
+- [x] 3.8 Package check: `scripts/check-package-dev-deps.sh` packages each crate that names `stateright` and fails if its packaged manifest does (it reads the manifest out of the `.crate`); a step in `ci.yml`'s check job
 
 ## 4. HTTP pool pilot
 - [ ] 4.1 `sim` feature on `longshore_http_client`; `stateright` in its `[dev-dependencies]`; `Digest` for `Client`, `Conn`, `Stream` and `Server`; a `sim`-only accessor for a connection's phase

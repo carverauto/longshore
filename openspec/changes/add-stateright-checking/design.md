@@ -82,6 +82,18 @@ a one-thread timeout stops and fails `assert_properties` as incomplete,
 and a run stopped by its timeout or state count reports `is_done()`
 false.
 
+A fourth defect turned up while building the explorer (group 3): BFS
+recorded every state that broke a property, or reached a `sometimes`
+one, as that property's discovery, so a later, deeper state replaced the
+first. A single-threaded BFS is documented to find the shortest path to
+each discovery, and did not: a counter that breaks "below 4" at 4 was
+reported by `[1, 2, 2]`, not `[2, 2]`. The fork keeps the first discovery
+(`e13b7d8`, with a regression test that fails on 0.31.0). Three of the
+fork's own tests had asserted the paths the overwriting happened to keep;
+they now expect the first ones found, each as short or shorter and each a
+valid example. longshore took the fix with `cargo update -p stateright`,
+moving only `Cargo.lock`.
+
 ## Decisions
 
 ### Decision: One chooser for every draw, as an enum
@@ -292,7 +304,28 @@ they report is not always the shortest. When an exploration fails, the
 adapter runs the failing property again on one thread, which pops states
 in FIFO order, with `finish_when(HasDiscoveries::AnyOf({name}))`, and
 prints the shortest path. The rerun stops at its first discovery, which
-lies no deeper than the first run's.
+lies no deeper than the first run's; it relies on the fork keeping the
+first discovery of each property (above).
+
+As built (`tests/explore/run.rs`), `check(&scenario)` returns the report
+or a `Failure`, and `explore(&scenario)` panics with it:
+- `NotCovered`: the time or state limit stopped the run;
+- `Audit`: a merge behaved differently later;
+- `Broken { property, answers }`: with the shortest answers;
+- `NeverReached(case)`.
+
+Tests match on the failure itself. `replay_broken(&scenario, &answers)`
+names the properties the state those answers lead to breaks, with no
+checker.
+
+**The audit's horizon** is counted from the merge point, not from the
+start. Two lists merged at one state may have taken different numbers of
+steps to get there. Under the run's own bound on steps, the longer one
+ran out first, and the audit reported a difference that was not there
+(found by the toy with a bound of four steps). Each audited list is
+continued past the end of its answers by `Script::beyond(seed)`, which
+answers from a seeded sequence, in range for whatever is asked, so both
+lists get the same answers as long as they ask the same decisions.
 
 ### Decision: Test-support code, stateright a development dependency only
 Stateright comes from the fork (`marvin-hansen/stateright`), following
@@ -460,7 +493,7 @@ semantics into the spec and the reference.
 - **Boundary sizes miss a bug at one exact split.** → Hegel property
   tests and the seeded simulator keep covering every size. The report
   names the abstraction.
-- **Stateright's own bugs.** Three were found and are fixed in the fork,
+- **Stateright's own bugs.** Four were found and are fixed in the fork,
   with regression tests there. → `Cargo.lock` holds the resolved commit.
   A clear bug found later is fixed in the fork with a test, pushed to
   `master`, and taken with `cargo update -p stateright`. The
