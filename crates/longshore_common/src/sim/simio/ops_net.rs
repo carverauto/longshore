@@ -40,7 +40,11 @@ impl Virtual {
             .socks
             .iter()
             .any(|l| l.state == SockState::Listening && l.addr == Some(SimAddr::Ip(addr)));
-        if !listening || self.rng.chance(self.faults.connect_refused) {
+        if !listening
+            || self
+                .rng
+                .chance(Fault::ConnectRefused, self.faults.connect_refused)
+        {
             return Some(-ECONNREFUSED);
         }
         self.socks[s].state = SockState::Connecting;
@@ -163,7 +167,7 @@ impl Virtual {
         {
             return Some(-EPIPE);
         }
-        if self.rng.chance(self.faults.reset) {
+        if self.rng.chance(Fault::Reset, self.faults.reset) {
             self.reset_pair(sock.0);
             return Some(-ECONNRESET);
         }
@@ -181,14 +185,19 @@ impl Virtual {
             return (len == 0).then_some(0);
         }
         let mut n = (len as usize).min(space);
-        if self.rng.chance(self.faults.short_send) {
-            n = 1 + self.rng.below(n as u64) as usize;
+        if self.rng.chance(Fault::ShortSend, self.faults.short_send) {
+            n = 1 + self.rng.below(Kind::Size, n as u64) as usize;
         }
         let src = limits.range(buf, off, n as u32);
         let flip = self
             .rng
-            .chance(self.faults.bit_flip)
-            .then(|| (self.rng.below(n as u64) as usize, 1u8 << self.rng.below(8)));
+            .chance(Fault::BitFlip, self.faults.bit_flip)
+            .then(|| {
+                (
+                    self.rng.below(Kind::Size, n as u64) as usize,
+                    1u8 << self.rng.below(Kind::Size, 8),
+                )
+            });
         let p = &mut self.socks[peer];
         let tail = (p.rx_head + p.rx_len) % SOCK_BUF;
         for k in 0..n {
@@ -235,7 +244,7 @@ impl Virtual {
             // must not wait says so.
             return no_wait.then_some(-EAGAIN);
         }
-        if self.rng.chance(self.faults.reset) {
+        if self.rng.chance(Fault::Reset, self.faults.reset) {
             self.reset_pair(sock.0);
             return Some(-ECONNRESET);
         }
@@ -243,8 +252,11 @@ impl Virtual {
         if n == 0 {
             return Some(0);
         }
-        if self.rng.chance(self.faults.partial_recv) {
-            n = 1 + self.rng.below(n as u64) as usize;
+        if self
+            .rng
+            .chance(Fault::PartialRecv, self.faults.partial_recv)
+        {
+            n = 1 + self.rng.below(Kind::Size, n as u64) as usize;
         }
         let dst = limits.range(buf, off, n as u32);
         let q = &mut self.socks[s];

@@ -5,10 +5,10 @@
 
 //! Preallocated unsynced write log, writeback eviction, and sync fold for [`SimDisk`].
 
-use super::{DiskFaultCtx, SimDisk};
+use super::{DiskFaultCtx, Fault, SimDisk};
 use crate::io::posix::errno::linux::EIO;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) enum LogKind {
     Empty,
     Write {
@@ -26,7 +26,7 @@ pub(super) enum LogKind {
     },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct WriteLogEntry {
     pub(super) inode: u32,
     pub(super) kind: LogKind,
@@ -272,7 +272,7 @@ impl SimDisk {
         res: i32,
         ctx: &mut DiskFaultCtx<'_>,
     ) -> i32 {
-        if ctx.rng.chance(ctx.faults.sync_fail) {
+        if ctx.rng.chance(Fault::SyncFail, ctx.faults.sync_fail) {
             self.poison_file(ii);
             ctx.counters.sync_fail += 1;
             return -EIO;

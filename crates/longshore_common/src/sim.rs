@@ -10,6 +10,8 @@
 //! wall-clock time, no OS randomness, no hash maps. A client and its test
 //! server run on the same `SimIo`.
 
+pub mod choose;
+pub mod digest;
 pub mod packet;
 pub mod prng;
 pub mod scenario;

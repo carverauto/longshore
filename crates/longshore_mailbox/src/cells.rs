@@ -7,6 +7,9 @@
 //! caller detach (freeing the slot before returning the caller-attached tag),
 //! and closing unanswered sent slots without overwriting existing answers.
 
+#[cfg(feature = "sim")]
+mod digest;
+
 use crate::pool::Pool;
 use crate::sync::{unpoisoned, Condvar, Mutex};
 use core::task::{Context, Poll, Waker};

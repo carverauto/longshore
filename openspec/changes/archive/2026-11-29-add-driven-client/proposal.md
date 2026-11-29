@@ -1,3 +1,13 @@
+# Change: A client driven by the caller's event loop
+
+**Closed 2026-11-29, not to be built.** A caller with an event loop of its
+own on each core drives longshore's state machines itself: an `Io`, and over
+it `Net`, `Files` and the store `S3`, already run from the caller's loop on
+one thread, with nothing crossing a thread. Every other caller has the
+threaded client. A driven client would add a third way to run the same
+store and serve no caller the other two do not. The text below is kept as
+it stood.
+
 ## Why
 A caller that already runs one event loop per core, such as a storage
 engine, pays a thread and a queue hop for every request when it uses the

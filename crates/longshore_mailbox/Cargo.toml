@@ -9,6 +9,11 @@ repository = "https://github.com/carverauto/longshore"
 readme = "README.md"
 autotests = false
 
+[features]
+# `Hash` on a mailbox's `Receiver`, for a model checker's digest: the
+# queue, free slots and answer cells. For tests and model checking only.
+sim = []
+
 [dependencies]
 longshore_common.workspace = true
 
@@ -20,6 +25,11 @@ workspace = true
 
 [dev-dependencies]
 longshore_common = { workspace = true, features = ["sim"] }
+# By path only, with no version, as cargo leaves such a development
+# dependency out of the published crate: this crate's own `sim` feature.
+longshore_mailbox = { path = ".", features = ["sim"] }
+# The model checker of the reference model and the explorations.
+stateright.workspace = true
 
 [[test]]
 name = "mailbox_queue"
@@ -44,6 +54,22 @@ path = "tests/mailbox/sim.rs"
 [[test]]
 name = "mailbox_model"
 path = "tests/mailbox/model.rs"
+
+[[test]]
+name = "mailbox_reference"
+path = "tests/mailbox/reference_check.rs"
+
+[[test]]
+name = "mailbox_explore"
+path = "tests/mailbox/explore.rs"
+
+[[test]]
+name = "mailbox_seq"
+path = "tests/mailbox/seq_check.rs"
+
+[[test]]
+name = "mailbox_seq_slots"
+path = "tests/mailbox/seq_slots_check.rs"
 
 [package.metadata.docs.rs]
 default-target = "x86_64-unknown-linux-gnu"

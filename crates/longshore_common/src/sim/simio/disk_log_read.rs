@@ -8,7 +8,7 @@
 
 use super::faults::sector_cut_bounds;
 use super::log::LogKind;
-use super::{Prng, SimDisk};
+use super::{Chooser, Kind, SimDisk};
 use crate::io::posix::errno::linux::{EINVAL, EISDIR, ENOENT};
 
 impl SimDisk {
@@ -215,7 +215,7 @@ impl SimDisk {
         Ok(())
     }
 
-    pub(super) fn settle_write_log(&mut self, rng: &mut Prng) {
+    pub(super) fn settle_write_log(&mut self, rng: &mut Chooser) {
         let s = u64::from(self.sector_size);
         for idx in 0..self.log_len {
             let entry = self.log_entries[idx];
@@ -232,12 +232,14 @@ impl SimDisk {
                     let keep_len = if let Some((first_b, num_cuts)) =
                         sector_cut_bounds(file_off, len as usize, s)
                     {
-                        match rng.below(3) {
+                        match rng.below(Kind::Pick, 3) {
                             0 => 0,
                             1 => len as usize,
-                            _ => (first_b + rng.below(num_cuts) * s - file_off) as usize,
+                            _ => {
+                                (first_b + rng.below(Kind::Size, num_cuts) * s - file_off) as usize
+                            }
                         }
-                    } else if rng.below(2) == 1 {
+                    } else if rng.below(Kind::Pick, 2) == 1 {
                         len as usize
                     } else {
                         0
@@ -254,7 +256,7 @@ impl SimDisk {
                     }
                 }
                 LogKind::Punch { .. } | LogKind::Truncate | LogKind::Extend { .. } => {
-                    if rng.below(2) == 1 {
+                    if rng.below(Kind::Pick, 2) == 1 {
                         self.apply_kind_to_durable(ii, entry.kind);
                     }
                 }

@@ -5,157 +5,187 @@
 
 //! `loom` model tests for `Pool`, `SlotWaiter`, `Cells`, `CallFuture`, and
 //! `detach` / closing answer order.
+//!
+//! Each test records every call it makes and what it got, and fails unless
+//! some order of those calls, each run alone on the sequential spec
+//! (`seq_slots.rs`), gives every result observed. A `call` is recorded as
+//! two operations spanning it, on its thread and on a shadow thread: its
+//! send, and its wait for the answer.
 
 #![cfg(longshore_model)]
 
+use super::history::History;
 use super::model;
-use core::future::Future;
-use core::pin::pin;
-use core::task::{Context, Poll, Waker};
+use super::seq_slots::Slots;
 use longshore_common::io::Token;
-use longshore_mailbox::{block_on, mailbox_parked, Config, Recv, SlotWaiter};
+use longshore_mailbox::{mailbox_parked, Config, Recv, SlotWaiter};
+
+#[cfg(test)]
+#[path = "slots_record.rs"]
+mod record;
+use record::*;
 
 #[test]
 fn slots_two_waiters_on_one_slot() {
-    model(2, || {
+    let _: usize = model(2, || {
+        let h: H<u32, u32> = History::new(Slots::new(1, 1, 1));
         let cfg = Config::new(1, 1, 2, Token::new(1));
         let (tx1, mut rx) = mailbox_parked::<u32, u32>(cfg);
-        let tx2 = tx1.clone();
+        let tx2 = clone_sender(&h, 0, 0, &tx1);
 
-        let h1 = loom::thread::spawn(move || tx1.call(|s| s + 1, 0).wait());
-        let h2 = loom::thread::spawn(move || tx2.call(|s| s + 10, 0).wait());
+        let (a, b) = (h.clone(), h.clone());
+        let h1 = loom::thread::spawn(move || {
+            let r = call(&a, 1, 0, &tx1, |s| s + 1, 0, Wait::Blocking);
+            drop_sender(&a, 1, 0, tx1);
+            r
+        });
+        let h2 = loom::thread::spawn(move || {
+            let r = call(&b, 2, 0, &tx2, |s| s + 10, 0, Wait::Blocking);
+            drop_sender(&b, 2, 0, tx2);
+            r
+        });
 
-        while let Recv::Message(v) = rx.recv_parked() {
-            assert_eq!(rx.answer(0, v * 2), None);
+        while let Recv::Message(v) = recv(&h, 0, 0, &mut rx) {
+            assert_eq!(answer(&h, 0, 0, &mut rx, 0, v * 2), None);
         }
 
         assert_eq!(h1.join().unwrap(), 2);
         assert_eq!(h2.join().unwrap(), 20);
+        h.assert_consistent();
     });
 }
 
 #[test]
 fn slots_future_and_blocking_caller() {
-    model(2, || {
+    let _: usize = model(2, || {
+        let h: H<u32, u32> = History::new(Slots::new(1, 1, 1));
         let cfg = Config::new(1, 1, 2, Token::new(1));
         let (tx1, mut rx) = mailbox_parked::<u32, u32>(cfg);
-        let tx2 = tx1.clone();
+        let tx2 = clone_sender(&h, 0, 0, &tx1);
 
-        let h1 = loom::thread::spawn(move || block_on(tx1.call(|_| 5, 0)));
-        let h2 = loom::thread::spawn(move || tx2.call(|_| 6, 0).wait());
+        let (a, b) = (h.clone(), h.clone());
+        let h1 = loom::thread::spawn(move || {
+            let r = call(&a, 1, 0, &tx1, |_| 5, 0, Wait::Future);
+            drop_sender(&a, 1, 0, tx1);
+            r
+        });
+        let h2 = loom::thread::spawn(move || {
+            let r = call(&b, 2, 0, &tx2, |_| 6, 0, Wait::Blocking);
+            drop_sender(&b, 2, 0, tx2);
+            r
+        });
 
-        while let Recv::Message(v) = rx.recv_parked() {
-            assert_eq!(rx.answer(0, v + 100), None);
+        while let Recv::Message(v) = recv(&h, 0, 0, &mut rx) {
+            assert_eq!(answer(&h, 0, 0, &mut rx, 0, v + 100), None);
         }
 
         assert_eq!(h1.join().unwrap(), 105);
         assert_eq!(h2.join().unwrap(), 106);
+        h.assert_consistent();
     });
 }
 
 #[test]
 fn slots_detach_frees_slot_before_returning_tag() {
-    model(2, || {
+    let _: usize = model(2, || {
+        // Mailbox 0 is the first part's; mailbox 1 the single-waiter check's.
+        let h: H<(u32, u32), u32> = History::new(Slots::new(2, 1, 1));
         let cfg = Config::new(1, 1, 2, Token::new(1));
         let (tx1, mut rx) = mailbox_parked::<(u32, u32), u32>(cfg);
-        let tx2 = tx1.clone();
+        let tx2 = clone_sender(&h, 0, 0, &tx1);
 
         // Caller 1 acquires slot 0, sends with tag 77, and detaches.
         let mut w1 = SlotWaiter::new();
-        let mut cx = Context::from_waker(Waker::noop());
-        let Poll::Ready(Some(s0)) = w1.poll_one(tx1.pool(), || !tx1.is_closed(), &mut cx) else {
+        let Some(s0) = poll_one(&h, 0, 0, &mut w1, &tx1, Open::Mailbox) else {
             panic!("slot 0");
         };
-        tx1.send_slot(s0, Some(77), (s0, 1)).unwrap();
-        assert_eq!(tx1.detach(s0), None);
+        send_slot(&h, 0, 0, &tx1, s0, Some(77), (s0, 1)).unwrap();
+        assert_eq!(detach(&h, 0, 0, &tx1, s0), None);
 
         // Caller 2 waits on the single slot; it can only get slot 0 after receiver frees it.
-        let h = loom::thread::spawn(move || {
-            let ans = tx2.call(|s| (s, 2), 999).wait();
+        let a = h.clone();
+        let t = loom::thread::spawn(move || {
+            let ans = call(&a, 1, 0, &tx2, |s| (s, 2), 999, Wait::Blocking);
             assert_eq!(ans, 200);
+            drop_sender(&a, 1, 0, tx2);
         });
 
-        let Recv::Message((slot0, _)) = rx.recv_parked() else {
+        let Recv::Message((slot0, _)) = recv(&h, 0, 0, &mut rx) else {
             panic!("msg 1");
         };
-        assert_eq!(rx.answer(slot0, 100), Some(77));
+        assert_eq!(answer(&h, 0, 0, &mut rx, slot0, 100), Some(77));
 
-        let Recv::Message((slot1, _)) = rx.recv_parked() else {
+        let Recv::Message((slot1, _)) = recv(&h, 0, 0, &mut rx) else {
             panic!("msg 2");
         };
-        assert_eq!(rx.answer(slot1, 200), None);
-        drop(tx1);
-        assert_eq!(rx.recv_parked(), Recv::Closed);
-        h.join().unwrap();
+        assert_eq!(answer(&h, 0, 0, &mut rx, slot1, 200), None);
+        drop_sender(&h, 0, 0, tx1);
+        assert_eq!(recv(&h, 0, 0, &mut rx), Recv::Closed);
+        t.join().unwrap();
 
         // Single-waiter check: pool.give(slot) has already executed by the time
         // answer() returns Some(tag).
-        let (tx_single, mut rx_single) = mailbox_parked::<u32, u32>(cfg);
-        let Poll::Ready(Some(s)) =
-            w1.poll_one(tx_single.pool(), || !tx_single.is_closed(), &mut cx)
-        else {
+        let (tx_single, mut rx_single) = mailbox_parked::<(u32, u32), u32>(cfg);
+        let Some(s) = poll_one(&h, 0, 1, &mut w1, &tx_single, Open::Mailbox) else {
             panic!("slot");
         };
-        tx_single.send_slot(s, Some(88), s).unwrap();
-        assert_eq!(tx_single.detach(s), None);
-        let Recv::Message(s_rx) = rx_single.recv_parked() else {
+        send_slot(&h, 0, 1, &tx_single, s, Some(88), (s, 0)).unwrap();
+        assert_eq!(detach(&h, 0, 1, &tx_single, s), None);
+        let Recv::Message((s_rx, _)) = recv(&h, 0, 1, &mut rx_single) else {
             panic!("msg");
         };
-        assert_eq!(rx_single.answer(s_rx, 1), Some(88));
+        assert_eq!(answer(&h, 0, 1, &mut rx_single, s_rx, 1), Some(88));
         assert_eq!(
-            rx_single.pool().poll_take(999, &mut cx),
-            Poll::Ready(s_rx),
+            poll_take(&h, 0, 1, &rx_single),
+            Some(s_rx),
             "slot must be returned to pool before tag is returned"
         );
+        h.assert_consistent();
     });
 }
 
 #[test]
 fn slots_close_answers_first_then_unanswered_without_overwriting() {
-    model(1, || {
+    let _: usize = model(1, || {
+        let h: H<(u32, u32), Result<u32, ()>> = History::new(Slots::new(1, 4, 4));
         let cfg = Config::new(4, 4, 4, Token::new(1));
         let (tx1, mut rx) = mailbox_parked::<(u32, u32), Result<u32, ()>>(cfg);
-        let tx2 = tx1.clone();
+        let tx2 = clone_sender(&h, 0, 0, &tx1);
 
         // Slot 0: sent & answered BEFORE close; uncollected answer preserved.
         let mut w0 = SlotWaiter::new();
-        let mut cx = Context::from_waker(Waker::noop());
-        let Poll::Ready(Some(s0)) = w0.poll_one(tx1.pool(), || !tx1.is_closed(), &mut cx) else {
+        let Some(s0) = poll_one(&h, 0, 0, &mut w0, &tx1, Open::Mailbox) else {
             panic!("slot 0");
         };
-        tx1.send_slot(s0, None, (s0, 10)).unwrap();
-        let Recv::Message((slot0, val)) = rx.recv_parked() else {
+        send_slot(&h, 0, 0, &tx1, s0, None, (s0, 10)).unwrap();
+        let Recv::Message((slot0, val)) = recv(&h, 0, 0, &mut rx) else {
             panic!("msg 0");
         };
-        assert_eq!(rx.answer(slot0, Ok(val)), None);
+        assert_eq!(answer(&h, 0, 0, &mut rx, slot0, Ok(val)), None);
 
         // Slot 2 (taken as next free slot): sent with tag 55 & detached before close.
         let mut w2 = SlotWaiter::new();
-        let Poll::Ready(Some(s2)) = w2.poll_one(tx1.pool(), || !tx1.is_closed(), &mut cx) else {
+        let Some(s2) = poll_one(&h, 0, 0, &mut w2, &tx1, Open::Mailbox) else {
             panic!("slot 2");
         };
-        tx1.send_slot(s2, Some(55), (s2, 30)).unwrap();
-        assert_eq!(tx1.detach(s2), None);
-        assert!(matches!(rx.recv_parked(), Recv::Message(_)));
+        send_slot(&h, 0, 0, &tx1, s2, Some(55), (s2, 30)).unwrap();
+        assert_eq!(detach(&h, 0, 0, &tx1, s2), None);
+        assert!(matches!(recv(&h, 0, 0, &mut rx), Recv::Message(_)));
 
-        let h = loom::thread::spawn(move || {
-            let mut f = pin!(tx2.call(|s| (s, 20), Err(())));
-            let mut thread_cx = Context::from_waker(Waker::noop());
-            if let Poll::Ready(res) = f.as_mut().poll(&mut thread_cx) {
-                return res;
-            }
-            block_on(f)
+        let a = h.clone();
+        let t = loom::thread::spawn(move || {
+            let r = call(&a, 1, 0, &tx2, |s| (s, 20), Err(()), Wait::PollThenBlock);
+            drop_sender(&a, 1, 0, tx2);
+            r
         });
 
-        let mut detached_tags = Vec::new();
-        rx.close(|_| {}, || Err(()), |tag| detached_tags.push(tag));
-        assert_eq!(h.join().unwrap(), Err(()));
+        let (_, detached_tags) = close(&h, 0, 0, &mut rx, &Err(()));
+        assert_eq!(t.join().unwrap(), Err(()));
         assert_eq!(detached_tags, vec![55]);
         // Before collecting slot0, detached s2 (plus idle/h's slot) are all in pool.
         let mut freed = Vec::new();
         for i in 0..3 {
-            let Poll::Ready(Some(s)) = SlotWaiter::new().poll_one(tx1.pool(), || true, &mut cx)
-            else {
+            let Some(s) = poll_one(&h, 0, 0, &mut SlotWaiter::new(), &tx1, Open::Always) else {
                 panic!("expected free slot #{i}");
             };
             assert_ne!(s, slot0);
@@ -163,58 +193,49 @@ fn slots_close_answers_first_then_unanswered_without_overwriting() {
         }
         assert!(freed.contains(&s2));
         for s in freed {
-            tx1.pool().give(s);
+            give(&h, 0, 0, &tx1, s);
         }
-        assert_eq!(
-            block_on(core::future::poll_fn(|c| tx1.poll_answer(slot0, c))),
-            Ok(10)
-        );
+        assert_eq!(poll_answer(&h, 0, 0, &tx1, slot0, true), Some(Ok(10)));
         // Idle slot 3 was never sent, so it remains unanswered.
-        assert_eq!(tx1.poll_answer(3, &mut cx), Poll::Pending);
+        assert_eq!(poll_answer(&h, 0, 0, &tx1, 3, false), None);
+        h.assert_consistent();
     });
 }
 
 #[test]
 fn slots_poll_many_races_give_and_stop() {
-    model(2, || {
+    let _: usize = model(2, || {
+        let h: H<u32, u32> = History::new(Slots::new(2, 1, 1));
         let cfg = Config::new(1, 1, 2, Token::new(1));
         let (tx0, mut rx0) = mailbox_parked::<u32, u32>(cfg);
         let (tx1, mut rx1) = mailbox_parked::<u32, u32>(cfg);
 
-        let mut cx = Context::from_waker(Waker::noop());
         let mut w_init = SlotWaiter::new();
-        let Poll::Ready(Some(s0)) = w_init.poll_one(tx0.pool(), || !tx0.is_closed(), &mut cx)
-        else {
+        let Some(s0) = poll_one(&h, 0, 0, &mut w_init, &tx0, Open::Mailbox) else {
             panic!("tx0 slot");
         };
-        let Poll::Ready(Some(s1)) = w_init.poll_one(tx1.pool(), || !tx1.is_closed(), &mut cx)
-        else {
+        let Some(s1) = poll_one(&h, 0, 1, &mut w_init, &tx1, Open::Mailbox) else {
             panic!("tx1 slot");
         };
 
-        let tx0_give = tx0.clone();
+        let tx0_give = clone_sender(&h, 0, 0, &tx0);
+        let a = h.clone();
         let h_give = loom::thread::spawn(move || {
-            tx0_give.pool().give(s0);
+            give(&a, 1, 0, &tx0_give, s0);
+            drop_sender(&a, 1, 0, tx0_give);
         });
 
-        let tx0_stop = tx0.clone();
-        let tx1_stop = tx1.clone();
+        let tx0_stop = clone_sender(&h, 0, 0, &tx0);
+        let tx1_stop = clone_sender(&h, 0, 1, &tx1);
+        let b = h.clone();
         let h_stop = loom::thread::spawn(move || {
-            tx0_stop.stop();
-            tx1_stop.stop();
+            stop(&b, 2, 0, &tx0_stop);
+            stop(&b, 2, 1, &tx1_stop);
+            drop_sender(&b, 2, 0, tx0_stop);
+            drop_sender(&b, 2, 1, tx1_stop);
         });
 
-        let mut w_many = SlotWaiter::new();
-        let res = block_on(core::future::poll_fn(|poll_cx| {
-            w_many.poll_many(
-                &[&tx0, &tx1],
-                0,
-                |s| s.pool(),
-                |s| !s.is_closed(),
-                false,
-                poll_cx,
-            )
-        }));
+        let res = poll_many(&h, 0, &tx0, &tx1);
 
         h_give.join().unwrap();
         h_stop.join().unwrap();
@@ -224,69 +245,73 @@ fn slots_poll_many_races_give_and_stop() {
         if let Some((idx, slot)) = res {
             assert_eq!(idx, 0);
             assert_eq!(slot, s0);
-            tx0.pool().give(slot);
+            give(&h, 0, 0, &tx0, slot);
         }
-        tx1.pool().give(s1);
-        rx0.close(|_| {}, || 0, |_| {});
-        rx1.close(|_| {}, || 0, |_| {});
+        give(&h, 0, 1, &tx1, s1);
+        let _: (Vec<Recv<u32>>, Vec<u32>) = close(&h, 0, 0, &mut rx0, &0);
+        let _: (Vec<Recv<u32>>, Vec<u32>) = close(&h, 0, 1, &mut rx1, &0);
+        h.assert_consistent();
     });
 }
 
 #[test]
 fn slots_poll_one_races_stop_and_give() {
-    model(2, || {
+    let _: usize = model(2, || {
+        let h: H<u32, u32> = History::new(Slots::new(1, 1, 1));
         let cfg = Config::new(1, 1, 2, Token::new(1));
         let (tx, mut rx) = mailbox_parked::<u32, u32>(cfg);
-        let mut cx = Context::from_waker(Waker::noop());
         let mut w_init = SlotWaiter::new();
-        let Poll::Ready(Some(s0)) = w_init.poll_one(tx.pool(), || !tx.is_closed(), &mut cx) else {
+        let Some(s0) = poll_one(&h, 0, 0, &mut w_init, &tx, Open::Mailbox) else {
             panic!("slot 0");
         };
 
-        let tx_give = tx.clone();
+        let tx_give = clone_sender(&h, 0, 0, &tx);
+        let a = h.clone();
         let h_give = loom::thread::spawn(move || {
-            tx_give.pool().give(s0);
+            give(&a, 1, 0, &tx_give, s0);
+            drop_sender(&a, 1, 0, tx_give);
         });
-        let tx_stop = tx.clone();
+        let tx_stop = clone_sender(&h, 0, 0, &tx);
+        let b = h.clone();
         let h_stop = loom::thread::spawn(move || {
-            tx_stop.stop();
+            stop(&b, 2, 0, &tx_stop);
+            drop_sender(&b, 2, 0, tx_stop);
         });
 
         let mut w = SlotWaiter::new();
-        let got = block_on(core::future::poll_fn(|poll_cx| {
-            w.poll_one(tx.pool(), || !tx.is_closed(), poll_cx)
-        }));
+        let got = poll_one_blocking(&h, 0, 0, &mut w, &tx);
         h_give.join().unwrap();
         h_stop.join().unwrap();
         if let Some(s) = got {
-            tx.pool().give(s);
+            give(&h, 0, 0, &tx, s);
         }
-        rx.close(|_| {}, || 0, |_| {});
+        let _: (Vec<Recv<u32>>, Vec<u32>) = close(&h, 0, 0, &mut rx, &0);
+        h.assert_consistent();
     });
 }
 
 #[test]
 fn slots_call_future_drop_detach_races_answer_and_close() {
-    model(2, || {
+    let _: usize = model(2, || {
+        let h: H<u32, u32> = History::new(Slots::new(1, 1, 1));
         let cfg = Config::new(1, 1, 2, Token::new(1));
         let (tx, mut rx) = mailbox_parked::<u32, u32>(cfg);
-        let tx2 = tx.clone();
-        let h = loom::thread::spawn(move || {
-            let mut fut = pin!(tx2.call(|s| s, 999));
-            let mut cx = Context::from_waker(Waker::noop());
+        let tx2 = clone_sender(&h, 0, 0, &tx);
+        let a = h.clone();
+        let t = loom::thread::spawn(move || {
             // Answered or not, the call is abandoned here: the future ends with
             // this thread, which is what the slot must survive.
-            match fut.as_mut().poll(&mut cx) {
-                Poll::Ready(_) | Poll::Pending => {}
-            }
+            poll_once_then_drop(&a, 1, 0, &tx2, |s| s, 999);
+            drop_sender(&a, 1, 0, tx2);
         });
-        match rx.recv_parked() {
+        match recv(&h, 0, 0, &mut rx) {
             Recv::Message(s) => {
-                let _: Option<u32> = rx.answer(s, 42);
+                let _: Option<u32> = answer(&h, 0, 0, &mut rx, s, 42);
             }
             Recv::Closed | Recv::Stop => {}
         }
-        rx.close(|_| {}, || 999, |_| {});
-        h.join().unwrap();
+        let _: (Vec<Recv<u32>>, Vec<u32>) = close(&h, 0, 0, &mut rx, &999);
+        t.join().unwrap();
+        h.assert_consistent();
     });
 }

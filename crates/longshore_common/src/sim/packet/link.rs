@@ -7,7 +7,7 @@
 
 use super::{End, PacketCounts, PacketError, PacketFaults, PacketSizes};
 use crate::io::trace;
-use crate::sim::prng::Prng;
+use crate::sim::choose::{Chooser, Fault, Kind};
 
 /// A queue of slots with room for a fixed number of them.
 struct Ring {
@@ -68,7 +68,7 @@ struct Packet {
 pub struct PacketLink {
     faults: PacketFaults,
     sizes: PacketSizes,
-    rng: Prng,
+    rng: Chooser,
     bytes: Box<[u8]>,
     packets: Box<[Packet]>,
     free: Box<[u32]>,
@@ -100,7 +100,7 @@ impl PacketLink {
         PacketLink {
             faults,
             sizes,
-            rng: Prng::new(seed),
+            rng: Chooser::seeded(seed),
             bytes: vec![0; slots as usize * packet_max as usize].into_boxed_slice(),
             packets: vec![idle; slots as usize].into_boxed_slice(),
             free: (0..slots).rev().collect(),
@@ -164,12 +164,12 @@ impl PacketLink {
     /// delay and reordering.
     fn launch(&mut self, slot: u32, now: u64) {
         let mut due = now.saturating_add(self.sizes.latency_ns);
-        if self.rng.chance(self.faults.delay) {
+        if self.rng.chance(Fault::Delay, self.faults.delay) {
             let longest = self.faults.delay_max_ns.saturating_add(1);
-            due = due.saturating_add(self.rng.below(longest));
+            due = due.saturating_add(self.rng.below(Kind::Size, longest));
             self.counts.delayed += 1;
         }
-        if self.rng.chance(self.faults.reorder) {
+        if self.rng.chance(Fault::Reorder, self.faults.reorder) {
             due = due.saturating_add(self.sizes.reorder_ns);
             self.counts.held_back += 1;
         }
@@ -232,14 +232,14 @@ impl PacketLink {
     /// and then perhaps twice.
     fn depart(&mut self, from: End, now: u64) {
         while let Some(slot) = self.tx[from.index()].pop() {
-            if self.rng.chance(self.faults.loss) {
+            if self.rng.chance(Fault::Loss, self.faults.loss) {
                 self.counts.lost += 1;
                 self.note(1, slot, now);
                 self.free_slot(slot);
                 continue;
             }
             self.launch(slot, now);
-            if !self.rng.chance(self.faults.duplicate) {
+            if !self.rng.chance(Fault::Duplicate, self.faults.duplicate) {
                 continue;
             }
             // A duplicate that finds no slot is not made.

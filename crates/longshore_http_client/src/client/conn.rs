@@ -12,6 +12,7 @@ use longshore_common::io::BufId;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Conn {
     pub(super) state: State,
     pub(super) host_id: u16,

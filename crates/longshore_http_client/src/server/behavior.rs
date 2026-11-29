@@ -7,6 +7,7 @@
 
 /// How to treat the next request. Queued with [`super::Server::script`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub enum Behavior {
     /// Treat the request as the server ordinarily would.
     Normal,

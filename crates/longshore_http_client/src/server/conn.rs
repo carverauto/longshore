@@ -11,6 +11,7 @@ use super::{identity, multipart};
 
 /// A connection slot: its state and what the request on it asked for.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Conn {
     pub(super) state: State,
     pub(super) target: [u8; LIST_TARGET_MAX],

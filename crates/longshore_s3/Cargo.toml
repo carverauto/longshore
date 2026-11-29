@@ -50,6 +50,8 @@ loom.workspace = true
 workspace = true
 
 [dev-dependencies]
+# The linearizability tester the loom tests' histories are judged by.
+stateright.workspace = true
 # Turns the simulator on for this crate's own tests.
 longshore_common = { workspace = true, features = ["sim"] }
 hegeltest.workspace = true
@@ -106,6 +108,10 @@ path = "tests/client/portable.rs"
 [[test]]
 name = "client_model"
 path = "tests/client/model.rs"
+
+[[test]]
+name = "client_spec"
+path = "tests/client/spec_check.rs"
 
 [[test]]
 name = "client_cancel"

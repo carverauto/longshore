@@ -57,6 +57,13 @@ impl Client {
     /// The request failed: close the connection and report.
     pub(super) fn fail<IO: Io>(&mut self, io: &mut IO, i: usize, e: Error) -> Handled {
         let c = &mut self.conns[i];
+        // A deliberate bug the model checker must find: a connection that
+        // failed while receiving a body is left open and marked idle.
+        #[cfg(longshore_mutant = "http_idle_after_body_reset")]
+        if matches!(c.state, State::RecvBody { .. }) {
+            c.state = State::Idle;
+            return Handled::Done(Done::new(c.token, Err(e), c.sent));
+        }
         if c.state == State::Connecting {
             self.connect_failure = Some(c.addr);
         }

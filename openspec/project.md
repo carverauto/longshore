@@ -105,7 +105,20 @@ either redesigned or left out.
   ring-failure checks (`client_faults`, `uring_faults`)
 - Concurrency model checks via `scripts/test-model.sh` (`--cfg longshore_model`
   with `loom` for `longshore_mailbox` `mailbox_model` and `longshore_s3`
-  `client_model`)
+  `client_model`); each test records every call and its result, and its
+  history must be one a sequential spec can give, judged by stateright's
+  linearizability tester (`tests/explore/history.rs`)
+- Exhaustive explorations via `scripts/test-explore.sh` (stateright from the
+  fork `marvin-hansen/stateright`, a development dependency only): the
+  simulator asks every random decision of a `Chooser`, seeded or scripted,
+  and the explorer (`longshore_common/tests/explore`) replays the real code
+  for every list of answers within stated bounds on faults, departures from
+  the first order of completions and steps, merging states by a digest that
+  leaves out what only records history, and auditing each first merge. The
+  HTTP pool, the mailbox's reference model and the real mailbox on one
+  thread are explored; a deliberate bug for each (`--cfg longshore_mutant`,
+  `--mutants`) must be found, and a failing list of answers replays as an
+  ordinary test
 - Non-TLS verification (`--no-default-features` clippy/tests and `cargo tree`
   ensuring `longshore_tls` and `aws-lc-sys` are excluded) and opaque-box
   E2E tests (`crates/longshore/tests/e2e.rs`)
