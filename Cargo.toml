@@ -70,7 +70,12 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-mu
 
 [workspace.lints.rust]
 # `--cfg longshore_model` builds the loom model checks (scripts/test-model.sh).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(longshore_model)'] }
+# `--cfg longshore_mutant="..."` builds one deliberate bug that an
+# exploration must find (scripts/test-explore.sh --mutants).
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(longshore_model)',
+    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_answer_before_free", "mailbox_double_stop"))',
+] }
 bare_trait_objects = "forbid"
 deprecated_safe = { level = "warn", priority = -1 }
 unused_must_use = "deny"

@@ -11,7 +11,7 @@ use crate::head::Fields;
 use longshore_common::io::BufId;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct Conn {
     pub(super) state: State,
     pub(super) host_id: u16,

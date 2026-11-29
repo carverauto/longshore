@@ -912,9 +912,11 @@ version = "0.2.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
+ "longshore_http_client",
  "longshore_stream",
  "longshore_tls",
  "rcgen",
+ "stateright",
 ]
 
 [[package]]

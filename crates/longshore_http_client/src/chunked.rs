@@ -12,7 +12,7 @@
 
 use crate::head::HttpError;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum State {
     /// Reading the hexadecimal chunk size.
     Size {
@@ -47,7 +47,7 @@ enum State {
 }
 
 /// A chunked body being decoded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Chunked {
     state: State,
 }

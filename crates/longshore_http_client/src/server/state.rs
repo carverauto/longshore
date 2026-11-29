@@ -6,7 +6,7 @@
 //! Where a connection slot is in its life.
 
 /// Where a connection slot is in its life.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Hash)]
 pub(super) enum State {
     Free,
     /// Reserved for the accept in flight.

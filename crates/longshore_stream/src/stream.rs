@@ -394,3 +394,27 @@ impl Stream {
         }
     }
 }
+
+/// What of a stream goes into a model checker's digest of the simulator
+/// (`longshore_common::sim::digest`): a plain stream is its socket and
+/// tokens. The state of a TLS stream is not digested, so one is refused.
+#[cfg(feature = "sim")]
+impl core::hash::Hash for Stream {
+    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        let Stream {
+            sock,
+            send_token,
+            recv_token,
+            #[cfg(feature = "tls-core")]
+            tls,
+        } = self;
+        #[cfg(feature = "tls-core")]
+        assert!(
+            tls.is_none(),
+            "a TLS stream has no digest: explorations are of plain streams"
+        );
+        sock.hash(h);
+        send_token.hash(h);
+        recv_token.hash(h);
+    }
+}
