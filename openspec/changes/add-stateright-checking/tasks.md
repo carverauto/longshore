@@ -1,9 +1,9 @@
 ## 1. Chooser in the simulator
-- [ ] 1.1 `sim::choose`: `Chooser { Seeded(Prng), Scripted(Script) }`, `Fault`, `Kind`, `Decision`; `Seeded` draws exactly as `Prng` does today
-- [ ] 1.2 Replace `Prng` with `Chooser` in `Virtual`, the disk (`disk.rs`, `disk_faults.rs`, `disk_log_read.rs`, `disk_types.rs`) and the packet link; tag every draw with its fault or kind
-- [ ] 1.3 Every existing seeded test and trace-hash check passes unedited (the "Existing seeds" scenario)
-- [ ] 1.4 `Script`: preallocated answers, fault budget, no decision for a rate of zero or a spent budget, boundary answers for `Size`, the overrun record; `SimIo::with_chooser`
-- [ ] 1.5 Tests: same script, same run; fault turned off; list runs out; budget spent
+- [x] 1.1 `sim::choose`: `Chooser { Seeded(Prng), Scripted(Script) }`, `Fault`, `Kind` (`Pick`, `Size`, `Odds`), `Asked`, `Decision`; `Seeded` draws exactly as `Prng` does
+- [x] 1.2 Replace `Prng` with `Chooser` in `Virtual`, the disk (`disk.rs`, `disk_dirs.rs`, `disk_faults.rs`, `disk_log_read.rs`, `disk_types.rs`) and the packet link; tag every draw with its fault or kind (a rewrite that checks every site's count, then fails on any untagged draw)
+- [x] 1.3 Every existing seeded test passes unedited (1417 passed, 0 failed), and the draws are the same: each generator's seed, number of calls and a hash of every call's kind, argument and result, logged on old and new code twice each, agree for all 9,460 generators of tests that repeat themselves; the 13 that differ come from three tests that vary between runs of the same code (fresh property seeds, TLS randomness)
+- [x] 1.4 `Script`: preallocated answers, fault budget spent by every fault (`free` exempts one), no decision for a rate of zero, a spent budget or a single outcome, boundary answers for `Size`, the overrun record; `SimIo::with_chooser`, `SimIo::chooser`
+- [x] 1.5 Tests (`sim_choose`, 15): seeded draws as `Prng`; answers in order and recorded; rate zero not asked; sizes and odds; spent budget; free fault; list runs out; out-of-range answer refused; same list, same run; another list, another run; fault turned off; no faults; empty list; budget never exceeded
 
 ## 2. Digest
 - [ ] 2.1 `sim::digest`: `Digester` (two 64-bit lanes), `Digest` trait, compiled only with `sim` or in tests

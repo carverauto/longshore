@@ -107,11 +107,10 @@ answers `false` without being asked. Every other draw is a decision:
 
 | Draw | `Kind` | Answers |
 |---|---|---|
-| `chance` (a fault fires) | — | `false`, `true` (spends budget) |
-| order of a tick's completions | `Pick` | every index `0..n` |
-| bytes of a short send or partial receive | `Size` | `1`, `n / 2`, `n - 1` (fewer when `n < 4`) |
-| length of a delay | `Size` | shortest, longest |
-| bit to flip | `Size` | first, last |
+| `chance` (a fault fires) | `Fault` named | `false`, `true` (spends the budget; `Script::free` exempts a fault) |
+| one of several cases: order of a tick's completions, a misdirected write's target, what power loss keeps | `Pick` | every index `0..n` |
+| a size, a length of time, a position: bytes of a short send or partial receive, a delay, a cut, a bit or byte to flip | `Size` | `0`, `n - 1`, `n / 2` (one or two when `n < 3`) |
+| a draw read only as zero or not (`below(8) == 0`) | `Odds` | `0`, `1` |
 
 Sizes take boundary answers rather than all `n`: a partial receive of a
 2 KiB head would otherwise be 2048 branches. "Every state within the
@@ -327,9 +326,13 @@ Alternatives:
   so the third waits for a connection.
 - **Faults:** connect refused, reset, short send, partial receive,
   delay, and reordering of a tick's completions. Budget: two faults per
-  run. Reordering is not a fault but is bounded by `steps_max`; if the
-  space turns out too large, it gets a budget of its own (see Open
-  Questions).
+  run, reordering and delays included. A script that may hold back a
+  completion without limit can hold the same one back for ever, which
+  would surface as a false "not finished within `steps_max`". Seeded runs
+  avoid that by never making a reordering certain (`REORDER_MOST`), and
+  scripted ones by the budget. This was found while building the chooser:
+  an echo whose list answered every other decision "yes" was held back
+  without end.
 - **Driver step:** `tick`; every completion goes to the client or the
   server by token; the client's `tick` for timeouts; time moves to the
   next deadline only when nothing is ready.
@@ -412,7 +415,7 @@ semantics into the spec and the reference.
 ## Risks / Trade-offs
 - **The state space may be too large.** Two faults and reordering over
   three requests could reach millions of states, each costing a replay.
-  → Measure first (task 4.6). Shrink with a budget for reordering or a
+  → Measure first (task 4.6). Shrink with a smaller fault budget or a
   smaller pool. Bounds are set from measurement and written into this
   file. Symmetry is a last resort. BFS ignores stateright's
   `symmetry_fn`, so it would have to go into the digest, as a canonical
@@ -443,6 +446,6 @@ semantics into the spec and the reference.
 - **Rollback:** remove `crates/longshore_common/tests/explore/`, the explorations and the `stateright` dev-dependencies. The chooser can stay, since seeded runs are unchanged.
 
 ## Open Questions
-- **Bounds:** do two faults and unbounded reordering fit the CI time limit for the HTTP pilot? If not, budget reordering before shrinking the pool.
+- **Bounds:** do two faults, reorderings counted among them, fit the CI time limit for the HTTP pilot? If not, lower the budget before shrinking the pool.
 - **Linearizability:** are `stop` and `close` linearizable as the mailbox implements them, or does one of them need weaker semantics in the reference?
 - **Loom scenarios:** should the operation sequences the one-thread exploration finds interesting become generated `loom` scenarios in a later change, so the memory orderings are checked on them too?
