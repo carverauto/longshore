@@ -1,0 +1,51 @@
+crates/longshore_http_client/src/server.rs
+  s_bf21f2d0fd98b1::t_6325faca5d7a40 14
+  s_bf21f2d0fd98b1::t_2a7fa7de3ffeaa 60,64,192,202
+crates/longshore_common/src/sim/simio/disk_counters.rs
+  s_bf21f2d0fd98b1::t_2a7fa7de3ffeaa 14,20,26,32,38,44,50,56,62,68,74,80,86
+scripts/test-explore.sh
+  s_bf21f2d0fd98b1::t_f2719fa50e028d 19-26,43-44,49-50,70
+crates/longshore_http_client/src/client.rs
+  s_bf21f2d0fd98b1::t_2a7fa7de3ffeaa 38,40,42,158-160,198,205,212
+  s_bf21f2d0fd98b1::t_6325faca5d7a40 20
+crates/longshore_common/src/io/engine.rs
+  s_bf21f2d0fd98b1::t_b8720c302f3e3b 230,251
+  s_bf21f2d0fd98b1::t_ae699ffc17a047 258
+crates/longshore_http_client/src/server/build.rs
+  s_bf21f2d0fd98b1::t_2a7fa7de3ffeaa 45,47
+crates/longshore_common/src/io/trace.rs
+  s_bf21f2d0fd98b1::t_b8720c302f3e3b 12-46
+Cargo.toml
+  s_bf21f2d0fd98b1::t_b8720c302f3e3b 75-76,79
+crates/longshore_common/src/sim/simio/disk_types.rs
+  s_bf21f2d0fd98b1::t_2a7fa7de3ffeaa 107-108,111-123
+  s_bf21f2d0fd98b1::t_6325faca5d7a40 9
+crates/longshore_common/src/diag.rs
+  s_bf21f2d0fd98b1::t_b8720c302f3e3b 1-18,20-57
+  s_bf21f2d0fd98b1::t_913c77ddfbd8b5 19
+.github/workflows/ci.yml
+  s_bf21f2d0fd98b1::t_a977f0ebe707b9 107-117
+crates/longshore_common/src/io/engine/step.rs
+  s_bf21f2d0fd98b1::t_ae699ffc17a047 27,30,34
+crates/longshore_common/src/lib.rs
+  s_bf21f2d0fd98b1::t_b8720c302f3e3b 14
+crates/longshore_common/src/sim/simio/packets.rs
+  s_bf21f2d0fd98b1::t_a9d960e05cd577 24
+  s_bf21f2d0fd98b1::t_ae699ffc17a047 39,56,66,86,168-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1fd6c5cda7758eccb91a995017a8aa42a8c760f9",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
