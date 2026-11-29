@@ -1,0 +1,71 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+# The workspace tests, apart from ci.yml so that nothing waits on them and
+# they wait on nothing. Each build of the features runs on a runner of its
+# own: together on one runner they took eight minutes, nearly all of it
+# running tests rather than compiling them.
+#
+# Real-kernel io_uring E2E tests in `longshore --test e2e` run in the
+# `uring` job of ci.yml on a full Linux VM; container pods can restrict
+# io_uring registration opcodes (such as IORING_REGISTER_PBUF_RING).
+
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  # The same compiler as ci.yml; raise them together.
+  RUST_VERSION: "1.100.0"
+
+jobs:
+  test:
+    name: Test (${{ matrix.build }})
+    # Our own runners: the build is mostly compiling AWS-LC from C.
+    runs-on: arc-runner-set
+    timeout-minutes: 30
+    strategy:
+      # One build failing says nothing about the others; let them finish.
+      fail-fast: false
+      matrix:
+        include:
+          - build: default features
+            run: |
+              cargo test --workspace --exclude longshore
+              cargo test -p longshore --lib
+              cargo test -p longshore --doc
+              cargo test -p longshore_common --features fault-injection
+          - build: no TLS
+            run: |
+              cargo test --workspace --exclude longshore-bench --exclude longshore --exclude longshore_tls --no-default-features
+              cargo test -p longshore --lib --no-default-features
+              cargo test -p longshore --doc --no-default-features
+          - build: ring
+            run: |
+              cargo test -p longshore_tls -p longshore_stream -p longshore_tcp -p longshore_http_client -p longshore_s3 --no-default-features --features ring
+              cargo test -p longshore --lib --no-default-features --features ring
+          - build: rustls
+            run: |
+              cargo test -p longshore_tls -p longshore_stream -p longshore_tcp -p longshore_http_client -p longshore_s3 --no-default-features --features rustls
+              cargo test -p longshore --lib --no-default-features --features rustls
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/toolchain
+      - name: Test
+        run: |
+          set -euxo pipefail
+          ${{ matrix.run }}
