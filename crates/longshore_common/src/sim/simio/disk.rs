@@ -32,6 +32,8 @@ mod attempt;
 mod config;
 #[path = "disk_counters.rs"]
 mod counters;
+#[path = "disk_digest.rs"]
+mod digest;
 #[path = "disk_dirs.rs"]
 mod dirs;
 #[path = "disk_dirs_apply.rs"]
@@ -110,7 +112,6 @@ pub(super) struct SimOpenFile {
     pub(super) flags: OpenFlags,
 }
 
-#[derive(Hash)]
 pub(in crate::sim::simio) struct SimDisk {
     pub(super) max_bytes_per_file: usize,
     pub(super) mask_stride: usize,

@@ -62,6 +62,13 @@ pub enum Fault {
     ReserveRefused,
     /// A hole punch is refused.
     PunchRefused,
+    /// The machine loses power: what was not synced may be gone. Drawn by
+    /// a driver, not by the simulator.
+    PowerLoss,
+    /// A fault is placed on the next operation submitted
+    /// (`SimIo::place_disk_fault`). Drawn by a driver, not by the
+    /// simulator.
+    Placed,
 }
 
 impl Fault {
@@ -83,6 +90,10 @@ pub enum Kind {
     /// Only whether the answer is zero matters, as in `below(8) == 0`:
     /// zero and one are tried.
     Odds,
+    /// What a driver does next, such as which operation or which file:
+    /// every answer is tried, and neither budget is spent, since it is
+    /// neither a fault nor a departure from the order of completions.
+    Act,
 }
 
 /// The decision a scripted chooser was asked.
@@ -278,6 +289,13 @@ impl Script {
             }
             Kind::Size => (sizes(n), size),
             Kind::Odds => (n.min(2) as u16, |_, i| u64::from(i)),
+            Kind::Act => {
+                assert!(
+                    n <= u64::from(u16::MAX),
+                    "an act among {n} outcomes is too many to try each"
+                );
+                (n as u16, |_, i| u64::from(i))
+            }
         };
         if count <= 1 || (kind == Kind::Pick && self.orders == Some(0)) {
             return 0;

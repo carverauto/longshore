@@ -7,10 +7,10 @@
 //! they were reached, different when anything that changes what happens
 //! next differs, and blind to what only records the way there.
 
-use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
+use longshore_common::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Sock, Token};
 use longshore_common::sim::choose::{Chooser, Script};
 use longshore_common::sim::digest::{digest_of, Digester};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 const LIMITS: Limits = Limits::BASE
@@ -303,4 +303,84 @@ fn where_a_byte_lies_in_the_pool_counts_and_zeros_do_not_hide_it() {
     let mut zeroed = seeded();
     zeroed.buf(TX)[..100].fill(0);
     assert_eq!(digest_of(&zeroed), digest_of(&seeded()));
+}
+
+/// A file "/f" holding `bytes`, synced or not, on a disk with room for
+/// more than it holds; the buffers cleared after, so that only the disk
+/// differs.
+#[cfg(test)]
+fn on_disk(bytes: &[u8], synced: bool) -> u128 {
+    let limits = Limits::BASE
+        .with_sockets_max(1)
+        .with_files_max(1)
+        .with_buffers(2)
+        .with_buffer_size(4096)
+        .with_ops_max(4);
+    let mut io = SimIo::new(limits, 1, Faults::NONE);
+    io.setup_disk(
+        DiskConfig::BASE
+            .with_max_files(4)
+            .with_max_dirs(2)
+            .with_max_bytes_per_file(16 << 10)
+            .with_max_name_len(32),
+    );
+    io.buf(BufId::new(0))[..3].copy_from_slice(b"/f\0");
+    io.buf(BufId::new(1))[..bytes.len()].copy_from_slice(bytes);
+    let rw = OpenFlags::NONE
+        .with_read(true)
+        .with_write(true)
+        .with_create(true);
+    let slot = FileSlot::new(0);
+    let mut ops = vec![
+        Op::FileOpen {
+            slot,
+            path_buf: BufId::new(0),
+            path_off: 0,
+            path_len: 3,
+            flags: rw,
+        },
+        Op::FileWrite {
+            slot,
+            buf: BufId::new(1),
+            off: 0,
+            len: bytes.len() as u32,
+            file_off: 0,
+        },
+    ];
+    if synced {
+        ops.push(Op::FileSync {
+            slot,
+            datasync: false,
+        });
+    }
+    let mut out = Completions::new(4);
+    for (t, op) in ops.into_iter().enumerate() {
+        io.submit(Token::new(t as u64 + 1), op).unwrap();
+        while out.is_empty() {
+            io.tick(true, &mut out).unwrap();
+        }
+        let r = out.pop().unwrap().result();
+        assert!(r >= 0, "operation {t}: {r}");
+    }
+    io.buf(BufId::new(0)).fill(0);
+    io.buf(BufId::new(1)).fill(0);
+    digest_of(&io)
+}
+
+/// The disk goes in by what its files hold, durable or in the write log,
+/// and not by the room it was built with.
+#[test]
+fn a_files_bytes_count_on_the_disk_and_its_empty_room_does_not() {
+    let bytes = pattern(None)[..600].to_vec();
+    let mut other = bytes.clone();
+    other[599] ^= 1;
+    for synced in [true, false] {
+        assert_eq!(on_disk(&bytes, synced), on_disk(&bytes, synced));
+        assert_ne!(
+            on_disk(&bytes, synced),
+            on_disk(&other, synced),
+            "synced {synced}"
+        );
+    }
+    assert_ne!(on_disk(&bytes, true), on_disk(&bytes, false));
 }

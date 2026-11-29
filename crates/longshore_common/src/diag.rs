@@ -14,7 +14,7 @@
 
 /// A count kept for diagnostics. A `u64`; under `--cfg longshore_explore`
 /// nothing, and it reads as 0.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "sim"), derive(Hash))]
 #[non_exhaustive]
 pub struct Count(#[cfg(not(longshore_explore))] u64);
@@ -53,5 +53,13 @@ impl core::ops::AddAssign<u64> for Count {
         {
             let _: u64 = n;
         }
+    }
+}
+
+/// As the number it holds, so that a report reads the same whether it
+/// holds a count or a `u64`.
+impl core::fmt::Debug for Count {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(&self.get(), f)
     }
 }

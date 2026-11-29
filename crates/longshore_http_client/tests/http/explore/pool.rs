@@ -287,7 +287,9 @@ fn fault_bit(f: Fault) -> u32 {
         | Fault::Misdirected
         | Fault::ReadError
         | Fault::ReserveRefused
-        | Fault::PunchRefused => 3,
+        | Fault::PunchRefused
+        | Fault::PowerLoss
+        | Fault::Placed => 3,
     }
 }
 
