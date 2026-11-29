@@ -1,0 +1,70 @@
+crates/longshore_common/src/sim/simio.rs
+  s_bf21f2d0fd98b1::t_f2bc234f408775 158-163,184,249-260
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 13,119
+  s_bf21f2d0fd98b1::t_77665e0c80161c 261
+crates/longshore_common/src/sim/choose.rs
+  s_bf21f2d0fd98b1::t_f95ccb9b4e340b 1-99,105,110,114-144,146-148,153-224,230-264,266-270,280-317
+  s_bf21f2d0fd98b1::t_3a91da9cfe22ed 145,149-152
+  s_bf21f2d0fd98b1::t_abba6ca64e2733 100-104,106-109,111-113,225-229,265,271-279
+crates/longshore_common/src/sim/simio/world.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 129,133,140,143,150-151
+crates/longshore_common/Cargo.toml
+  s_bf21f2d0fd98b1::t_61ce2ebaba14c4 81-83
+  s_bf21f2d0fd98b1::t_c2526d60b5027c 80
+crates/longshore_common/src/sim/simio/disk_dirs.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 9,337,343
+crates/longshore_common/src/sim/simio/disk_types.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 8,135
+crates/longshore_common/src/sim/simio/disk_write.rs
+  s_bf21f2d0fd98b1::t_3f586ceb0993e0 119-122,134-137,145-149
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 11,126,131,140
+crates/longshore_common/src/sim/simio/ops_armed.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 85,101
+  s_bf21f2d0fd98b1::t_3f586ceb0993e0 97-100,138-141
+crates/longshore_common/src/sim/simio/disk_log_read.rs
+  s_bf21f2d0fd98b1::t_3f586ceb0993e0 238-240
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 11,218,235,242,259
+crates/longshore_common/src/sim/simio/disk_log.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 8,275
+crates/longshore_common/src/sim/simio/disk_ops.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 9,62-63,69-71,107
+  s_bf21f2d0fd98b1::t_3f586ceb0993e0 171-174,214-217
+crates/longshore_common/src/sim/simio/ops.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 20-21
+crates/longshore_common/src/sim/packet/link.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 10,71,103,167,169,172,235,242
+crates/longshore_common/src/sim.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 13
+crates/longshore_common/tests/sim/choose.rs
+  s_bf21f2d0fd98b1::t_9dbd12c6270458 46
+  s_bf21f2d0fd98b1::t_3a91da9cfe22ed 148-149,162,164,169-170,172,266
+  s_bf21f2d0fd98b1::t_51e433fe0a8c8e 1-29,31-34,36-41,43-45,48-54,56-147,163,165-168,171,173-199,205-228,232-265,267-269,274-275
+  s_bf21f2d0fd98b1::t_3f586ceb0993e0 47,150-161,200-204,229-231,270-273
+  s_bf21f2d0fd98b1::t_0635c9a52a80db 30,35,42,55
+crates/longshore_common/src/sim/simio/area.rs
+  s_bf21f2d0fd98b1::t_3f586ceb0993e0 322-325
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 261,283,287,293-298,307-308,315,326
+crates/longshore_common/src/sim/simio/disk_faults.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 10,78,84,147,168
+crates/longshore_common/src/sim/simio/disk.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 26,215
+crates/longshore_common/src/sim/simio/ops_net.rs
+  s_bf21f2d0fd98b1::t_8d58ec9bb23351 170,188-189,194-200,247,259
+  s_bf21f2d0fd98b1::t_3f586ceb0993e0 43-47,255-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91c53b8ba96fa71eab54ff5a8149577015c348c7",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
