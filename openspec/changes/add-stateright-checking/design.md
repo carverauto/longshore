@@ -75,8 +75,9 @@ in the fork, `marvin-hansen/stateright`, commit `b6b1686`.
   of them fail or hang on 0.31.0, and all pass on the fork, as does the
   rest of its suite.
 
-longshore uses the fork at revision `51e6125` (the fix plus its CHANGES
-entry). The scratch checks above were run again against that revision:
+longshore follows the fork's `master` branch; `51e6125` is the fix plus
+its CHANGES entry. The scratch checks above were run again against that
+revision:
 a one-thread timeout stops and fails `assert_properties` as incomplete,
 and a run stopped by its timeout or state count reports `is_done()`
 false.
@@ -209,6 +210,31 @@ compiled under `cfg(any(test, feature = "sim"))`. These implement it:
 A digest takes what can change behaviour and leaves out pure statistics
 nothing reads, the trace hash, and bytes outside a buffer's valid range.
 
+The simulator's digest, as built (`sim::digest`, `sim/simio/digest.rs`):
+- `Digester` is a `Hasher`, so most of the simulator's types derive
+  `Hash`. These were also given it: `Op`, `Token`, `BufId`, `Sock`,
+  `FileSlot`, `FileId`, `OpenFlags`, `Shut`, `KeepAlive`, `Completion`
+  (all small `Copy` types, at no cost at run time).
+- `Engine`, `Virtual` and `SimSock` are written out by hand. They
+  destructure their struct without `..`, so a new field does not compile
+  until it is placed in the digest or named as left out. That is task
+  2.4's check, made at compile time.
+- Left out: the trace hash, the pool's address, the disk's fault counters
+  and the ring-full count (nothing reads them back), a script's place in
+  its list, the bytes of a socket's receive queue that were already taken,
+  and the part of the ring buffers' free stack above its top.
+- The whole registered buffer pool is digested. Its bytes belong to the
+  callers, and a send reads them when it runs, so any of them may matter.
+  Stale bytes in a buffer can keep two states apart that would behave
+  alike; that costs merges, not soundness, and is measured in task 4.6
+  before anything narrower is tried.
+- Two orders of completions do not always reach the same state. Two
+  echoes delivered in different orders ended 0.2 ms of virtual time
+  apart, with different operations pending, and their digests rightly
+  differ. Two sends on two connections, completed in one tick and
+  delivered in either order, do reach one state: the digests are equal,
+  and the trace hashes differ.
+
 Stateright folds the whole `State` into a 64-bit fingerprint, so two
 distinct states collide with probability about `n² / 2⁶⁵`: around 3 in a
 million at ten million states. The merge audit cannot see these
@@ -269,19 +295,21 @@ prints the shortest path. The rerun stops at its first discovery, which
 lies no deeper than the first run's.
 
 ### Decision: Test-support code, stateright a development dependency only
-Stateright comes from the fork (`marvin-hansen/stateright`), pinned by
-revision in `[workspace.dependencies]`:
+Stateright comes from the fork (`marvin-hansen/stateright`), following
+its `master` branch in `[workspace.dependencies]`:
 
 ```toml
-stateright = { git = "https://github.com/marvin-hansen/stateright.git", rev = "51e6125…" }
+stateright = { git = "https://github.com/marvin-hansen/stateright.git", branch = "master" }
 ```
 
 It is named only under `[dev-dependencies]`, in the crates whose tests
 use it (`longshore_common`, `longshore_http_client`, `longshore_mailbox`,
 `longshore_s3`). `cargo package` leaves a git development dependency out
 of the published manifest, and the package still verifies; this was
-checked on a scratch crate. A fix in the fork reaches longshore by moving
-`rev`.
+checked on a scratch crate. A fix pushed to the fork's `master` reaches
+longshore with `cargo update -p stateright`, which moves only
+`Cargo.lock`, so the manifest is never edited for a patch. Until then the
+lock file holds builds to the commit they resolved.
 
 The adapter is test-support source, not a crate: the `Scenario` trait,
 `State`, the `Model` impl, the merge audit, reports, the replay helper,
@@ -433,8 +461,9 @@ semantics into the spec and the reference.
   tests and the seeded simulator keep covering every size. The report
   names the abstraction.
 - **Stateright's own bugs.** Three were found and are fixed in the fork,
-  with regression tests there. → Pinned revision. A clear bug found later
-  is fixed in the fork with a test, and longshore moves `rev`. The
+  with regression tests there. → `Cargo.lock` holds the resolved commit.
+  A clear bug found later is fixed in the fork with a test, pushed to
+  `master`, and taken with `cargo update -p stateright`. The
   mutants check that stateright still finds what it should.
 - **CI time.** → Explorations run in release, in parallel, in a CI job of
   their own beside `model`, with the time limit in `Bounds`. A scenario

@@ -47,7 +47,8 @@ case within a stated bound was tried.
   `scripts/test-explore.sh`, and the testing strategy in
   `openspec/project.md`
 - Dependencies: `stateright` from the fork
-  `github.com/marvin-hansen/stateright`, pinned by git revision and
+  `github.com/marvin-hansen/stateright`, following its `master` branch
+  (the commit held by `Cargo.lock`) and
   named only under `[dev-dependencies]` (left out of published
   manifests). The fork carries fixes for stateright 0.31.0's timeout and
   `is_done()` defects. Nothing on the data path changes (first principle

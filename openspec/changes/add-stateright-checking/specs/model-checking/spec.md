@@ -112,8 +112,8 @@ integration on every pull request within a stated time limit.
 - **WHEN** a pull request is checked
 - **THEN** every exploration runs to completion, and the run fails if one does not
 
-#### Scenario: Fork revision moved
-- **WHEN** the workspace's `stateright` dependency is moved to a later revision of the fork
+#### Scenario: Fork patched
+- **WHEN** a fix is pushed to the fork's `master` and taken with `cargo update -p stateright`
 - **THEN** the explorations build and run against it with no other change
 
 #### Scenario: Published without the model checker

@@ -6,14 +6,14 @@
 - [x] 1.5 Tests (`sim_choose`, 15): seeded draws as `Prng`; answers in order and recorded; rate zero not asked; sizes and odds; spent budget; free fault; list runs out; out-of-range answer refused; same list, same run; another list, another run; fault turned off; no faults; empty list; budget never exceeded
 
 ## 2. Digest
-- [ ] 2.1 `sim::digest`: `Digester` (two 64-bit lanes), `Digest` trait, compiled only with `sim` or in tests
-- [ ] 2.2 `Digest` for `Engine` and `Virtual`, the disk included
-- [ ] 2.3 Tests: same state by two paths, one byte different, production build without either (checked with `cargo build` without `sim`)
-- [ ] 2.4 Field-list test: each digested struct's fields named, failing when one is added
+- [x] 2.1 `sim::digest`: `Digester` (two 64-bit lanes, a `Hasher`), `Digest` trait, `digest_of`, compiled only with `sim` or in tests
+- [x] 2.2 `Digest` for `SimIo` (`Engine<Virtual>`), the disk, the receive area, packets and the chooser included
+- [x] 2.3 Tests (`sim_digest`, 9): same run; one byte waiting to be received; one byte in a buffer; bytes already received; time; same state by two orders of delivery; a script's place and its budget; a seeded chooser's place; the digester's lengths, orders and lanes. Same script ends in the same digest (`sim_choose`). `cargo build -p longshore_common` without `sim` compiles neither
+- [x] 2.4 Field-list check, at compile time: the hand-written digests destructure `Engine`, `Virtual` and `SimSock` without `..`, so an added field fails to build; derived ones take every field
 
 ## 3. Explorer
 - [x] 3.0 Verify the stateright and `loom` assumptions against their source and with throwaway tests; results in `design.md` under "Verified behaviour"
-- [x] 3.1 Fix the timeout and `is_done()` defects in the fork (`marvin-hansen/stateright` `b6b1686`, CHANGES `51e6125`), with regression tests; pin `stateright` by that revision in `[workspace.dependencies]`; check on a scratch crate that `cargo package` drops the git dev-dependency
+- [x] 3.1 Fix the timeout and `is_done()` defects in the fork (`marvin-hansen/stateright` `b6b1686`, CHANGES `51e6125`), with regression tests; `stateright` in `[workspace.dependencies]` follows the fork's `master` (`Cargo.lock` holds the commit); check on a scratch crate that `cargo package` drops the git dev-dependency
 - [ ] 3.2 `crates/longshore_common/tests/explore/`: `Scenario`, `Stepped`, `Seen`, `Bounds`, `State`; `Hash` over `quiet`, `since`, `next` and `seen` only; the `Model` impl with replay, `cut` at `steps_max`, cycle detection along the path, and the properties; no `within_boundary`; `stateright` added to `longshore_common`'s `[dev-dependencies]`
 - [ ] 3.3 Merge audit: shared map of first paths, `audit_runs` and `audit_steps`, failure report with both paths
 - [ ] 3.4 Bounds to checker: `timeout`, `target_state_count`, `threads`; `assert_properties` after `join`, then the audit
