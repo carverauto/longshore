@@ -123,6 +123,42 @@ Compiling the diagnostics out changed nothing measurable: they were a multiply p
 
 What remains of the profile: the digest is no longer the bulk of the work. The lock waits of stateright's checker threads come next; they are outside this change. Building a fresh simulator for each replay comes last, and that cost is what the scenario needs.
 
+### As built (group 3): the file set
+**The seam.** The model's draws go through typed helpers on `Run`, each drawing exactly as before when seeded (`file_model`'s baseline fingerprints are unchanged):
+- `which(n)`: a file, a name, a kind; every answer explored (`Kind::Act`, a new kind that spends neither budget);
+- `kind(weights)`, `op(weights)`: a weighted pick, one answer per outcome; `op` picks among an exploration's palette;
+- `size(n)`: the middle answer, or the smallest, middle and largest when wide;
+- `option(per_million)`: the likelier answer, or both when wide;
+- `fault(fault, per_million)`: spends the fault budget (`Fault::PowerLoss`, `Fault::Placed`, both new).
+
+Under a script the model draws through the simulator's chooser (`SimIo::chooser_mut`), so one list answers the model's decisions and the simulator's in the order they are asked.
+
+**The digests.** Three costs had to go before the file set could be explored at all:
+- **The simulated disk** allocates every file at its largest when it is built and derived `Hash` over all of it. It now has a digest of its own (`disk_digest.rs`): each used file up to the size a read can reach, poisoned bytes only where their mask is set, names up to their lengths, the write log's live entries and the bytes they point to. That rests on the disk zeroing a gap before a file grows over it, zeroing a slot when it is taken, and zero-filling a read past the durable size; the scratch buffers are left out.
+- **The model's book** keeps seven arrays of 32 K entries per inode. An inode now records how far any array has changed (`touched`), and goes in only up to there.
+- **The spy's record** goes in only from the model's `mark` on, numbered from it; its counters, which only grow, go in as the operations outstanding.
+- `Files` goes in by its live records and queues, a free operation record by its generation only.
+
+**Bounding.** Three operations drawn from all 18 kinds already make 294,126 distinct states. Which parts of the digest kept them apart was measured: the rig alone, 216,599; the model's book alone, 289,972; neither, 355. So the states differ in what the operations did, not in history. The explorations are therefore bounded by what they visit, as stateright's author advises: a palette of operation kinds per exploration, and for durability each operation run to its end before the next, with every run ending in a power loss outside the fault budget, so that whatever was promised durable is checked.
+
+| Exploration (macOS, 16 threads) | States | Time |
+|---|---|---|
+| durability: SyncFails, 6 kinds, settled, power lost at the end, 4 operations, 1 fault | 155,827 | 14.7 s |
+| every kind in flight, clean disk, 3 operations | 294,262 | 22 s |
+| reported faults in flight, 8 kinds, 3 operations, 1 fault | 396,644 | 31.5 s |
+| power loss in flight, 8 kinds, 3 operations, 1 fault | 126,824 | 10.4 s |
+| durability over 5 operations (`--full`) | 3,097,046 | 286 s |
+| reported faults in flight over 4 operations | more than 9.4 million | more than 15 min; not kept |
+| power loss in flight over 4 operations (`--full`) | 18,389,395 | 1,251 s; **fails**, cause not yet read (see below) |
+
+The same counts in the Linux container (4 threads): the four CI explorations together in 224 s, the mutant's in 57 s.
+
+**Open.** The power loss in flight over four operations, a `--full` run, failed after 18,389,395 states in 21 minutes, within its hour. Its message was not captured: it was neither a broken property nor a case never reached, so most likely the merge audit, which would mean two states the digest merged went on differently. To be read before group 4.
+
+**What the exploration found.** Before the mutant was in, the durability exploration over five operations broke the contract on the code as it is. The list of answers replayed to a run that opened a file, opened the root twice, synced it through one handle (failed), synced it through the other (succeeded), and lost power: the model held the file's name durable, the disk had lost it. The disk was right: a sync that fails leaves what it covered never durable, whatever a later sync says (`simulated-disk`, "Failed sync"; `file-io`, "One error type and failed syncs"). The model re-stamped the names with the clock at the failure, and a later good sync then made them sure. It now marks them as needing a sync that cannot come, until they change again, and the epoch's directory likewise. The seeded model had never reached this (it needs two handles on one directory and a failed sync between them). It is a bug of the oracle, not of `Files`.
+
+**The mutant.** `file_sync_reports_unsynced` reports a failed sync as done and leaves its file unpoisoned (`complete.rs`). The durability exploration finds it: a directory sync that failed is reported good, the model holds the name durable, and the power loss at the end shows it gone (F8).
+
 ### Digests: `sim` features, nothing incidental
 - **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
 - **What enters differently, by target** (diagnostics are already gone; see above):

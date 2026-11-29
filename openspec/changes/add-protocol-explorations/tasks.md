@@ -14,12 +14,12 @@
 - [x] 2.6 The costs a profile finds: the pool digested by its nonzero words (`Digester::sparse`) and the server's objects by what they hold; the state counts unchanged
 
 ## 3. `Files`
-- [ ] 3.1 `sim` feature on `longshore_file`; digest of `Files` and its tables (exhaustive destructuring, ids as ranks), with digest tests: same run same digest, one byte of a file changes it, ids do not count
-- [ ] 3.2 The file model draws from a `Chooser`; the pick of the next operation asks among the operation kinds when scripted and keeps `below(100)` with the weights when seeded; `Fault::PowerLoss` and `Fault::Placed` added; 1.1's baseline kept
-- [ ] 3.3 The exploration scenario (`tests/model/explore.rs`): the model's run as a `Scenario`, its book in the digest (its statistics and trace compiled out under `longshore_explore`), F1–F10 and "reported once" as invariants, coverage cases
-- [ ] 3.4 Bounds measured (operations, files, power losses, placed faults; states and time on CI hardware) and recorded in `design.md`; CI bound and `--full` bound chosen
-- [ ] 3.5 Mutant `file_sync_reports_unsynced`, found
-- [ ] 3.6 Run in the Linux container (`scripts/test-explore.sh --mutants`)
+- [x] 3.1 `sim` feature on `longshore_file`; digest of `Files` and its tables (exhaustive destructuring; generations kept, ranks unneeded), of the rig and spy, and of the simulated disk (its own digest, `disk_digest.rs`), with digest tests: same run same digest, one byte of a file changes it, ids do not count
+- [x] 3.2 The file model draws from a `Chooser`; the pick of the next operation asks among the operation kinds when scripted and keeps `below(100)` with the weights when seeded; `Fault::PowerLoss` and `Fault::Placed` added; 1.1's baseline kept
+- [x] 3.3 The exploration scenario (`tests/model/explore.rs`): the model's run as a `Scenario`, its book in the digest (its statistics and trace compiled out under `longshore_explore`), F1–F10 and "reported once" as invariants, coverage cases
+- [x] 3.4 Bounds measured (operations, files, power losses, placed faults; states and time on CI hardware) and recorded in `design.md`; CI bound and `--full` bound chosen
+- [x] 3.5 Mutant `file_sync_reports_unsynced`, found (by the durability exploration, F8 at the power loss); and the model's handling of a failed directory sync corrected, which the exploration found
+- [x] 3.6 Run in the Linux container (`scripts/test-explore.sh --mutants`): the same states as on macOS, the four file explorations in 3.7 minutes on 4 threads, the mutant found
 
 ## 4. `Net` over plain connections
 - [ ] 4.1 `sim` feature on `longshore_tcp`; `coverage` zero-sized under `longshore_explore`; digest of `Net` and its transport (deadlines as time remaining, generations as ranks), with digest tests
