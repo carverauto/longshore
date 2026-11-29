@@ -24,6 +24,9 @@ fault-injection = []
 # out of the published crate, and a crate cannot name itself on the registry.
 longshore_common = { path = ".", features = ["sim"] }
 hegeltest.workspace = true
+# The model checker of the explorations (tests/explore), from the fork that
+# fixes its timeout and is_done(); left out of the published crate.
+stateright.workspace = true
 
 [[test]]
 name = "io_extents_turn"
@@ -84,6 +87,10 @@ path = "tests/sim/choose.rs"
 [[test]]
 name = "sim_digest"
 path = "tests/sim/digest.rs"
+
+[[test]]
+name = "sim_explore"
+path = "tests/sim/explore.rs"
 
 [[test]]
 name = "sim_armed_faults"
