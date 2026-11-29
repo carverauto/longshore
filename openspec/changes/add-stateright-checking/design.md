@@ -611,6 +611,34 @@ returning when it ends, so its point can fall wherever the real send
 happened. The second is a wait, at the call's end, whose answer must be
 there by then.
 
+**The queue's histories (tasks 5.4, 5.5, 5.7, 5.8 in part).** The queue
+tests in `tests/mailbox/model.rs` record every call through
+`tests/explore/history.rs` and are judged against `tests/mailbox/seq.rs`.
+Each recorded test also keeps its own assertions. Sender clones and drops
+are recorded calls, because when the last sender drops changes what a
+receive returns. Recording leaves the number of interleavings unchanged;
+a test runs one body both ways and compares the counts.
+
+The first run refused three histories, which come down to two behaviours
+of the lock-free queue. Neither is a bug:
+- **A drop not yet seen.** A `try_recv` found nothing after both senders'
+  drops had completed. The receiver's read of the sender count is not
+  ordered after those drops, so it may still see a sender alive.
+- **A send not yet published.** A `try_recv` found nothing after a stop
+  had completed, although a message accepted before that stop was still
+  to come. A send is accepted when it takes its place in the ring and
+  written there afterwards, and the stop came in between.
+
+In both cases a receive that polls finds nothing ready while something is
+on its way, and every accepted message still arrives before `Stop`.
+Decided (5.8): the spec lets `try_recv` find nothing at any time, with no
+effect. Every other result must fit some order of calls run one at a time.
+`recv_parked` waits through both windows, so a message never delivered
+still fails the tests that block or loop for it.
+`tests/mailbox/seq_check.rs` shows that the spec still refuses a message
+never sent, a send accepted after a completed stop, a `Stop` delivered
+twice, and a blocking receive that returns nothing.
+
 ## Risks / Trade-offs
 - **The state space may be too large.** Two faults and reordering over
   three requests could reach millions of states, each costing a replay.

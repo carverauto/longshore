@@ -36,10 +36,16 @@
 - [x] 5.2 `sim` feature on `longshore_mailbox`; `Hash for Receiver` over the queue, the free stack and the cells, without ring positions, wakers or the waiter queue
 - [x] 5.3 Real mailbox on one thread (`mailbox_explore`): 383,181 states, results the reference's in every order; mutant `mailbox_double_stop` found; `Bounds::repeats_allowed` for a driver that chooses each call
 - [ ] 5.4 `SequentialSpec` for the mailbox, and one for the S3 client's calls built on it; `History` recorder in `tests/explore/`
+  - [x] the queue's spec (`tests/mailbox/seq.rs`) and `History` (`tests/explore/history.rs`); `tests/mailbox/seq_check.rs` shows the spec refuses histories the queue cannot give
+  - [ ] the slots', with a call recorded as two operations
+  - [ ] the S3 client's
 - [ ] 5.5 Record every call in the `loom` tests of `tests/mailbox/model.rs` and `model/slots.rs` and assert `is_consistent()`
+  - [x] `model.rs`: the ten queue tests
+  - [ ] `model/slots.rs`
 - [ ] 5.6 The same for `longshore_s3/tests/client/model.rs`
-- [ ] 5.7 Check that recording leaves the number of interleavings unchanged (counted per test, with and without recording)
+- [x] 5.7 Check that recording leaves the number of interleavings unchanged (`recording_a_history_adds_no_interleavings`)
 - [ ] 5.8 Each inconsistent history decided: fixed in code, or the semantics written into `core-mailbox` and the reference
+  - [x] the queue's: `try_recv` may find nothing while a send is being written or a drop is not yet seen (design, "The queue's histories")
 
 ## 6. Running it
 - [ ] 6.1 `scripts/test-explore.sh`, with `--mutants`; runs on macOS and Linux
