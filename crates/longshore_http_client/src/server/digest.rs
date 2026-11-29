@@ -36,7 +36,9 @@ impl Hash for Server {
             #[cfg(feature = "tls-core")]
             tls,
             objects,
-            assembly,
+            // Scratch: filled in full before every read, when a multipart
+            // upload completes.
+            assembly: _,
             uploads,
             uploads_begun,
             erase_denied,
@@ -67,7 +69,6 @@ impl Hash for Server {
         conns.hash(h);
         streams.hash(h);
         objects.hash(h);
-        assembly.hash(h);
         uploads.hash(h);
         uploads_begun.hash(h);
         erase_denied.hash(h);
@@ -85,5 +86,36 @@ impl Hash for Server {
         encrypts.hash(h);
         sha256.hash(h);
         requests.hash(h);
+    }
+}
+
+/// An object slot. An empty one is rewritten in full before it is read, so
+/// only its being empty goes in; a stored one goes in by what it holds, its
+/// bytes and names up to their lengths and not the room behind them.
+impl Hash for super::object::Object {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        let super::object::Object {
+            target,
+            target_len,
+            len,
+            data,
+            used,
+            checksum,
+            tag,
+            describing,
+            describing_len,
+            kept,
+        } = self;
+        used.hash(h);
+        if !*used {
+            return;
+        }
+        target[..*target_len].hash(h);
+        len.hash(h);
+        data[..*len as usize].hash(h);
+        checksum.hash(h);
+        tag.hash(h);
+        describing[..*describing_len].hash(h);
+        kept.hash(h);
     }
 }

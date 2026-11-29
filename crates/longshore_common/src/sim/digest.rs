@@ -65,6 +65,28 @@ impl Digester {
         self.a = (self.a ^ w).wrapping_mul(PRIME);
         self.b = (self.b ^ mix(w)).wrapping_mul(PRIME);
     }
+
+    /// `bytes[from..to]` as its nonzero words, each with its offset, then
+    /// an end that no offset can be.
+    fn sparse(&mut self, bytes: &[u8], from: usize, to: usize) {
+        let (words, rest) = bytes[from..to].as_chunks::<8>();
+        for (i, w) in words.iter().enumerate() {
+            let w = u64::from_le_bytes(*w);
+            if w != 0 {
+                self.word((from + 8 * i) as u64);
+                self.word(w);
+            }
+        }
+        let tail = from + 8 * words.len();
+        for (i, &b) in rest.iter().enumerate() {
+            if b != 0 {
+                self.word((tail + i) as u64);
+                self.word(u64::from(b));
+            }
+        }
+        self.word(u64::MAX);
+        self.word(to as u64);
+    }
 }
 
 /// The splitmix64 finalizer.
@@ -172,7 +194,6 @@ impl SimIo {
     }
 }
 
-/// The pool, without the bytes of `dead` buffers.
 /// The pool as buffers see it: the bytes from `pool_base` on, the block
 /// of alignment slack left out. Buffer spans are offsets into this view.
 fn pool_view<'b>(io: &SimIo, bufs: &'b [u8], pool_base: usize) -> &'b [u8] {
@@ -184,18 +205,22 @@ fn pool_view<'b>(io: &SimIo, bufs: &'b [u8], pool_base: usize) -> &'b [u8] {
     &bufs[pool_base..pool_base + bufs.len() - slack]
 }
 
+/// The pool, without the bytes of `dead` buffers. Most of a pool is bytes
+/// nothing has written, and it is digested at every quiet point of every
+/// replay, so each live run of bytes goes in as its nonzero words with
+/// their offsets, then where it ends: that fixes every byte, zeros
+/// included, and the zeros are only read.
 fn digest_pool(io: &SimIo, bufs: &[u8], dead: &[BufId], d: &mut Digester) {
     let mut spans: Vec<(usize, usize)> = dead.iter().map(|&b| io.limits.span(b)).collect();
     spans.sort_unstable();
     let mut at = 0;
     for (start, len) in spans {
         if start >= at {
-            d.add(&bufs[at..start]);
-            d.add(&u8::MAX);
+            d.sparse(bufs, at, start);
             at = start + len;
         }
     }
-    d.add(&bufs[at..]);
+    d.sparse(bufs, at, bufs.len());
 }
 
 /// The pending operations, in order, with what only records history taken

@@ -286,3 +286,21 @@ fn where_the_pool_was_allocated_does_not_count() {
     );
     drop(ballast);
 }
+
+/// The pool goes in by its nonzero bytes and where they are: a byte moved
+/// within a buffer, or to the next buffer, is another state; a zero written
+/// over a zero is the same one.
+#[test]
+fn where_a_byte_lies_in_the_pool_counts_and_zeros_do_not_hide_it() {
+    let at = |buf: BufId, i: usize| {
+        let mut io = seeded();
+        io.buf(buf)[i] = 1;
+        digest_of(&io)
+    };
+    assert_ne!(at(TX, 10), at(TX, 11));
+    assert_ne!(at(TX, 4095), at(RX, 0));
+    assert_ne!(at(TX, 0), digest_of(&seeded()));
+    let mut zeroed = seeded();
+    zeroed.buf(TX)[..100].fill(0);
+    assert_eq!(digest_of(&zeroed), digest_of(&seeded()));
+}
