@@ -1,0 +1,127 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! The explorations of a TLS stream pair, bounded by the faults a run may
+//! meet and the departures from the first order of completions; the
+//! bounds kept for CI are measured in
+//! `openspec/changes/add-protocol-explorations/design.md`.
+
+use super::{Pairs, FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, NETWORK, RESET};
+use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
+use longshore_common::sim::choose::Chooser;
+use longshore_common::sim::digest::Digester;
+use std::time::Duration;
+
+fn bounds(faults: u32, orders: u32) -> Bounds {
+    Bounds::new()
+        .faults(faults)
+        .orders(orders)
+        .steps(400)
+        .timeout(Duration::from_secs(900))
+        .states(2_000_000_000)
+}
+
+/// Faults of any kind, and a run's first order of completions departed
+/// from at most `orders` times.
+fn network(faults: u32, orders: u32) -> Pairs {
+    Pairs::new(NETWORK, bounds(faults, orders)).cases(&[
+        FINISHED,
+        FLIPPED_DURING,
+        FLIPPED_AFTER,
+        RESET,
+    ])
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+#[cfg_attr(
+    longshore_mutant = "tls_flip_delivered",
+    ignore = "built with a deliberate bug; see the mutant's test"
+)]
+fn two_faults_and_a_departure_deliver_what_was_sent_or_fail() {
+    let report = explore(&network(2, 1));
+    assert!(report.states > 10_000, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+#[cfg_attr(
+    longshore_mutant = "tls_flip_delivered",
+    ignore = "built with a deliberate bug; see the mutant's test"
+)]
+fn three_faults_deliver_what_was_sent_or_fail() {
+    let report = explore(&network(3, 0));
+    assert!(report.states > 10_000, "{report}");
+}
+
+#[test]
+#[ignore = "a long exploration: scripts/test-explore.sh --full"]
+fn three_faults_and_a_departure_deliver_what_was_sent_or_fail() {
+    let report = explore(&network(3, 1));
+    assert!(report.states > 100_000, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    not(longshore_mutant = "tls_flip_delivered"),
+    ignore = "needs --cfg longshore_mutant=\"tls_flip_delivered\""
+)]
+fn a_record_failing_authentication_delivered_is_found() {
+    let scenario = network(1, 0);
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, HOLDS, "{failure}");
+    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+}
+
+/// One list of answers an exploration printed, replayed:
+/// `TLS_EXPLORE=<faults>:<orders>:0,0,1 cargo test -p longshore_stream
+/// --release --features seeded-tls,sim --test stream_tls_explore replay
+/// -- --ignored --nocapture`.
+#[test]
+#[ignore = "replays a list of answers named in TLS_EXPLORE"]
+fn replay() {
+    let spec = std::env::var("TLS_EXPLORE").expect("TLS_EXPLORE=<faults>:<orders>:<answers>");
+    let mut parts = spec.splitn(3, ':');
+    let mut number = || -> u32 { parts.next().and_then(|n| n.parse().ok()).expect("a bound") };
+    let (faults, orders) = (number(), number());
+    let answers: Vec<u16> = spec
+        .rsplit(':')
+        .next()
+        .unwrap_or("")
+        .split(',')
+        .filter(|a| !a.is_empty())
+        .map(|a| a.trim().parse().expect("an answer"))
+        .collect();
+    println!("{:?}", replay_broken(&network(faults, orders), &answers));
+}
+
+/// A run's digest is the same for the same list of answers and another for
+/// another: a handshake as it should go, or its first send cut short.
+#[test]
+fn one_list_gives_one_digest_and_another_list_another() {
+    let scenario = network(1, 0);
+    let digest = |answers: &[u16]| {
+        let mut w = scenario.build(Chooser::scripted(scenario.bounds().script(answers)));
+        for _ in 0..3 {
+            let _: Stepped = scenario.step(&mut w);
+        }
+        let mut d = Digester::new();
+        scenario.digest(&w, &mut d);
+        d.digest()
+    };
+    let (clean, cut) = (digest(&[]), digest(&[0, 1]));
+    assert_eq!(clean, digest(&[]));
+    assert_eq!(cut, digest(&[0, 1]));
+    assert_ne!(clean, cut);
+}
