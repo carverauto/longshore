@@ -43,11 +43,15 @@ done
 
 explore_flags="${RUSTFLAGS:-} --cfg longshore_explore"
 
+# The features the next package is built with, if any.
+FEATURES=
+
 explore() { # package, test binary, then test arguments
     package=$1
     binary=$2
     shift 2
     RUSTFLAGS="$explore_flags" cargo test -p "$package" --release \
+        ${FEATURES:+--features "$FEATURES"} \
         --target-dir target/explore --test "$binary" -- --nocapture "$@"
 }
 
@@ -58,8 +62,15 @@ explore longshore_mailbox mailbox_explore
 explore longshore_mailbox mailbox_seq
 explore longshore_mailbox mailbox_seq_slots
 explore longshore_file file_model explored::
+# With the seeded handshake, for its explorations over TLS.
+FEATURES=seeded-tls
 explore longshore_tcp tcp_model explored::
+FEATURES=
 explore longshore_s3 store_s3_explore scenario::
+# The TLS stream pair needs the seeded handshake.
+FEATURES=seeded-tls,sim
+explore longshore_stream stream_tls_explore scenario::
+FEATURES=
 
 if [ "$full" -eq 1 ]; then
     explore longshore_http_client http_explore --ignored --exact \
@@ -73,6 +84,10 @@ if [ "$full" -eq 1 ]; then
     done
     explore longshore_s3 store_s3_explore --ignored --exact \
         scenario::tests::three_operations_over_five_calls
+    FEATURES=seeded-tls,sim
+    explore longshore_stream stream_tls_explore --ignored --exact \
+        scenario::tests::three_faults_and_a_departure_deliver_what_was_sent_or_fail
+    FEATURES=
 fi
 
 if [ "$mutants" -eq 1 ]; then
@@ -80,6 +95,7 @@ if [ "$mutants" -eq 1 ]; then
         echo "== mutant $1"
         RUSTFLAGS="$explore_flags --cfg longshore_mutant=\"$1\"" \
             cargo test -p "$2" --release --target-dir "target/mutant/$1" \
+            ${FEATURES:+--features "$FEATURES"} \
             --test "$3" -- --nocapture --exact "$4"
     }
     mutant http_idle_after_body_reset longshore_http_client http_explore \
@@ -94,4 +110,8 @@ if [ "$mutants" -eq 1 ]; then
         explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
     mutant s3_retry_past_limit longshore_s3 store_s3_explore \
         scenario::tests::an_attempt_past_the_limit_is_found
+    FEATURES=seeded-tls,sim
+    mutant tls_flip_delivered longshore_stream stream_tls_explore \
+        scenario::tests::a_record_failing_authentication_delivered_is_found
+    FEATURES=
 fi
