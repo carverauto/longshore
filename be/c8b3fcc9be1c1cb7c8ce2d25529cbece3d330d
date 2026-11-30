@@ -1,0 +1,128 @@
+crates/longshore_cache/src/store/check_tests.rs
+  s_86dd7e895d1527::t_e35e856a6c33a9 41-49,60-61,67-72,74-79,84-85,90-104,106,112-115,122-138,172-174
+  s_86dd7e895d1527::t_386daa7f44319e 1-40,50-59,62-66,73,80-83,86-89,105,107-111,116-121,139-171,175-183
+crates/longshore_cache/src/store/span.rs
+  s_86dd7e895d1527::t_a750795a17f9a9 20-22,66-67,70
+  s_86dd7e895d1527::t_9c4f55b1423a3a 48
+  s_86dd7e895d1527::t_3f4b9d4800650c 1-19,23-47,49-65,68-69,71-92
+crates/longshore_cache/tests/store/tier.rs
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 27-30,46-50,107-115,144-148,177-180
+  s_86dd7e895d1527::t_a9efeb0ad60c2d 9-11
+  s_86dd7e895d1527::t_6ebb9609c0a2b7 220-221
+  s_86dd7e895d1527::t_a667b835bc05fc 211-219,222-253
+  s_86dd7e895d1527::t_98a951aa50e1b1 1-8,12-26,31-45,51-93,95-98,100-106,116-118,120-143,149-156,158-171,173,175,181-197,199-210
+  s_86dd7e895d1527::t_f6e462730ef892 94,99,119,157,172,174,176,198
+crates/longshore_cache/src/store/clock.rs
+  s_86dd7e895d1527::t_3f4b9d4800650c 1-91
+crates/longshore_cache/src/store/key.rs
+  s_86dd7e895d1527::t_3f4b9d4800650c 1-32,36,38
+  s_86dd7e895d1527::t_a750795a17f9a9 33-35,37
+crates/longshore_cache/src/store/check.rs
+  s_86dd7e895d1527::t_24665bebf9b068 12,24-25,28-31,37,65-78
+  s_86dd7e895d1527::t_0b798d4dfb5adb 95-97
+  s_86dd7e895d1527::t_386daa7f44319e 105-108
+  s_86dd7e895d1527::t_aa4eec8788f836 1-11,13-23,26-27,32-36,38-64,79-94,98-104
+crates/longshore_cache/src/store/paths_tests.rs
+  s_86dd7e895d1527::t_386daa7f44319e 1-87,89-94,96-131
+  s_86dd7e895d1527::t_a9efeb0ad60c2d 132-138,142-144
+  s_86dd7e895d1527::t_4740e567e210db 88,95
+  s_86dd7e895d1527::t_a3cd768fa678d8 139-141
+crates/longshore_cache/Cargo.toml
+  s_86dd7e895d1527::t_b2ca3c2a793981 44-48
+crates/longshore_cache/tests/store/plan.rs
+  s_86dd7e895d1527::t_717fa437fdde38 1-13,17-25,30-48,50-51,53-56,61-62,71-77,79-80,82-87,91-93,95-100,106,111-113,115-116
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 14-16,26-29,52,57-60,63-70,78,81,88-90,94,101-105,107-110,114
+  s_86dd7e895d1527::t_24665bebf9b068 49
+crates/longshore_cache/tests/store/span.rs
+  s_86dd7e895d1527::t_a667b835bc05fc 12-13,16-18
+  s_86dd7e895d1527::t_717fa437fdde38 1-11,14-15,19-22,32-78
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 23-31
+crates/longshore_cache/src/store/blocks_tests.rs
+  s_86dd7e895d1527::t_a3cd768fa678d8 139-142
+  s_86dd7e895d1527::t_e35e856a6c33a9 78,85
+  s_86dd7e895d1527::t_a9efeb0ad60c2d 120-138,143-145
+  s_86dd7e895d1527::t_386daa7f44319e 1-77,79-84,86-119
+crates/longshore_cache/tests/store/props.rs
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 49-51,82-85
+  s_86dd7e895d1527::t_b2ca3c2a793981 1-33,38-48,52-81,86,88-106,108-127
+  s_86dd7e895d1527::t_a667b835bc05fc 34-37
+  s_86dd7e895d1527::t_f6e462730ef892 87,107
+crates/longshore_cache/src/audit.rs
+  s_86dd7e895d1527::t_aa4eec8788f836 22-25
+crates/longshore_cache/src/store.rs
+  s_86dd7e895d1527::t_b2ca3c2a793981 392-396
+  s_86dd7e895d1527::t_a3cd768fa678d8 264-266
+  s_86dd7e895d1527::t_a750795a17f9a9 270-273,286-288
+  s_86dd7e895d1527::t_aa4eec8788f836 1-263,267-269,274-285,289-391,397-402
+crates/longshore_cache/README.md
+  s_86dd7e895d1527::t_4ee228911b44b8 16-21
+crates/longshore_cache/src/config.rs
+  s_86dd7e895d1527::t_aa4eec8788f836 28-30,35-40,133
+crates/longshore_cache/src/lib.rs
+  s_86dd7e895d1527::t_4ee228911b44b8 23-26
+  s_86dd7e895d1527::t_aa4eec8788f836 55
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_2d658f4b599b3f 23-33
+crates/longshore_cache/tests/alloc/main.rs
+  s_86dd7e895d1527::t_f6e462730ef892 166-167,170,172
+  s_86dd7e895d1527::t_fcf378eef52acf 153-158
+  s_86dd7e895d1527::t_c1f74b6b2b1604 132-152,159-165,168-169,171,173-174
+crates/longshore_cache/src/store/sizes.rs
+  s_86dd7e895d1527::t_3f4b9d4800650c 1-144
+crates/longshore_cache/tests/store/shelf.rs
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 89-91,120-122,145-148
+  s_86dd7e895d1527::t_f6e462730ef892 152-166
+  s_86dd7e895d1527::t_a667b835bc05fc 19-21,37-44,48,61,188
+  s_86dd7e895d1527::t_24665bebf9b068 27-28,53,66,71,105,130-135,170
+  s_86dd7e895d1527::t_717fa437fdde38 1-18,22-26,29-36,45-47,49-52,54-60,62-65,67-70,72-88,92-104,106-119,123-129,136-144,149-151,167-169,171-187,189-190
+crates/longshore_cache/src/store/blocks.rs
+  s_86dd7e895d1527::t_386daa7f44319e 117-120
+  s_86dd7e895d1527::t_0b798d4dfb5adb 106-107
+  s_86dd7e895d1527::t_a750795a17f9a9 22,27-28,41,57-61,81
+  s_86dd7e895d1527::t_1ae80ef404b04f 1-21,23-26,29-40,42-56,62-80,82-105,108-116
+crates/longshore_cache/src/store/policy.rs
+  s_86dd7e895d1527::t_3f4b9d4800650c 1-63
+crates/longshore_cache/tests/store/main.rs
+  s_86dd7e895d1527::t_717fa437fdde38 1-26
+crates/longshore_cache/src/store/paths.rs
+  s_86dd7e895d1527::t_0b798d4dfb5adb 179-180
+  s_86dd7e895d1527::t_a750795a17f9a9 109-113,196
+  s_86dd7e895d1527::t_9c4f55b1423a3a 162
+  s_86dd7e895d1527::t_386daa7f44319e 209-212
+  s_86dd7e895d1527::t_1ae80ef404b04f 1-108,114-161,163-178,181-195,197-208
+crates/longshore_cache/tests/store/clock.rs
+  s_86dd7e895d1527::t_b2ca3c2a793981 1-31,37-43,49-60,65-86,92-100,106-129
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 32-36,44-48,61-64,87-91,101-105
+crates/longshore_cache/tests/store/knowing.rs
+  s_86dd7e895d1527::t_98a951aa50e1b1 1-43,48-50,52-55,61-83,90-96,100-135,143-149,152-157,159-169,171,184-194,196-198,200-201,203-209
+  s_86dd7e895d1527::t_a667b835bc05fc 84
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 44-47,56-60,136-142,174-177,179-182
+  s_86dd7e895d1527::t_e35e856a6c33a9 172
+  s_86dd7e895d1527::t_a3cd768fa678d8 85-89
+  s_86dd7e895d1527::t_f6e462730ef892 51,97-99,150-151,158,170,173,178,183,195,199,202
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_4ee228911b44b8 103-125
+  s_86dd7e895d1527::t_93edfec7d3f284 126-130
+crates/longshore_cache/tests/store/policy.rs
+  s_86dd7e895d1527::t_f6e462730ef892 99,118,139
+  s_86dd7e895d1527::t_4b6d7cc58fbc08 75-79
+  s_86dd7e895d1527::t_b2ca3c2a793981 1-74,80-98,100-117,119-138,140-149
+Cargo.lock
+  s_86dd7e895d1527::t_6682328eae8e8b 880
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bec8b3fcc9be1c1cb7c8ce2d25529cbece3d330d",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
