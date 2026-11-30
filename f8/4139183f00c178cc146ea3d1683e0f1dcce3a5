@@ -1,0 +1,24 @@
+scripts/test-explore.sh
+  s_bf21f2d0fd98b1::t_040824023bba73 69,87-90
+crates/longshore_s3/tests/store/s3_explore/scenario.rs
+  s_bf21f2d0fd98b1::t_ab1c62dfcda5b6 158
+  s_bf21f2d0fd98b1::t_5c1a78e6b14b95 22,24-25,29-30,183
+crates/longshore_s3/tests/store/s3_explore.rs
+  s_bf21f2d0fd98b1::t_5c1a78e6b14b95 25-27,30-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f84139183f00c178cc146ea3d1683e0f1dcce3a5",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
