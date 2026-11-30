@@ -14,61 +14,9 @@
 
 use crate::sim::prng::Prng;
 
-/// A fault the simulator may inject, named so a scripted chooser can tell
-/// them apart and a fault budget can count them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Fault {
-    /// A connect is refused.
-    ConnectRefused,
-    /// A connection is reset.
-    Reset,
-    /// A send moves fewer bytes than asked.
-    ShortSend,
-    /// A receive returns fewer bytes than are waiting.
-    PartialRecv,
-    /// A bit of a datagram or of bytes read from the disk is flipped.
-    BitFlip,
-    /// A completion, or a packet on a link, is held back.
-    Delay,
-    /// A datagram is dropped.
-    UdpDrop,
-    /// A completion, or a packet on a link, arrives after later ones.
-    Reorder,
-    /// A zero-copy receive goes through the copy path.
-    Copied,
-    /// The receive area's ring has no room to report in.
-    RingFull,
-    /// A packet on a link is lost.
-    Loss,
-    /// A packet on a link arrives twice.
-    Duplicate,
-    /// A sync fails.
-    SyncFail,
-    /// A write is lost and the loss reported.
-    LostReported,
-    /// A write is lost silently.
-    LostSilent,
-    /// A write stops at a sector boundary.
-    ShortWrite,
-    /// A write is torn and the tear reported.
-    TornReported,
-    /// A write is torn silently.
-    TornSilent,
-    /// A write lands at another offset.
-    Misdirected,
-    /// A read fails at a sector.
-    ReadError,
-    /// A space reservation is refused.
-    ReserveRefused,
-    /// A hole punch is refused.
-    PunchRefused,
-}
-
-impl Fault {
-    const fn bit(self) -> u32 {
-        1 << self as u32
-    }
-}
+#[path = "choose/fault.rs"]
+mod fault;
+pub use fault::Fault;
 
 /// What a draw among several outcomes decides, which says which answers a
 /// scripted chooser tries.
@@ -83,6 +31,20 @@ pub enum Kind {
     /// Only whether the answer is zero matters, as in `below(8) == 0`:
     /// zero and one are tried.
     Odds,
+    /// What a driver does next, such as which operation or which file:
+    /// every answer is tried, and neither budget is spent, since it is
+    /// neither a fault nor a departure from the order of completions.
+    Act,
+    /// A length of time the simulator chooses on its own, such as how long
+    /// a card waits to fill a page or a zero-copy send keeps its buffer:
+    /// tried as a size is.
+    Wait,
+}
+
+impl Kind {
+    const fn bit(self) -> u8 {
+        1 << self as u8
+    }
 }
 
 /// The decision a scripted chooser was asked.
@@ -133,6 +95,7 @@ pub struct Script {
     beyond: Option<Prng>,
     past: u64,
     orders: Option<u32>,
+    usual: u8,
 }
 
 impl Script {
@@ -149,7 +112,19 @@ impl Script {
             beyond: None,
             past: 0,
             orders: None,
+            usual: 0,
         }
+    }
+
+    /// Answer every draw of `kind` with its usual outcome, without asking
+    /// it: the common side of a draw of odds, the middle of a size or a
+    /// wait, the first of a pick or an act. For an exploration that bounds
+    /// its space by what the simulator does on its own, such as how a card
+    /// cuts its pages.
+    #[must_use]
+    pub fn usual(mut self, kind: Kind) -> Script {
+        self.usual |= kind.bit();
+        self
     }
 
     /// At most `n` picks answered other than the first: every run with up
@@ -278,7 +253,22 @@ impl Script {
             }
             Kind::Size => (sizes(n), size),
             Kind::Odds => (n.min(2) as u16, |_, i| u64::from(i)),
+            Kind::Act => {
+                assert!(
+                    n <= u64::from(u16::MAX),
+                    "an act among {n} outcomes is too many to try each"
+                );
+                (n as u16, |_, i| u64::from(i))
+            }
+            Kind::Wait => (sizes(n), size),
         };
+        if self.usual & kind.bit() != 0 {
+            return match kind {
+                Kind::Odds => u64::from(n > 1),
+                Kind::Size | Kind::Wait => n / 2,
+                Kind::Pick | Kind::Act => 0,
+            };
+        }
         if count <= 1 || (kind == Kind::Pick && self.orders == Some(0)) {
             return 0;
         }
@@ -323,36 +313,6 @@ pub enum Chooser {
     Scripted(Script),
 }
 
-/// What of a chooser goes into a digest: what decides its later answers.
-/// A seeded chooser's place in its sequence does; a scripted one's place in
-/// its list does not, as that is how the state was reached, but the faults
-/// it may still let fire do.
-impl core::hash::Hash for Chooser {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
-        match self {
-            Chooser::Seeded(rng) => {
-                h.write_u8(0);
-                rng.hash(h);
-            }
-            Chooser::Scripted(s) => {
-                h.write_u8(1);
-                h.write_u32(s.budget);
-                h.write_u32(s.free);
-                s.orders.hash(h);
-            }
-        }
-    }
-}
-
-impl core::fmt::Debug for Chooser {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Chooser::Seeded(_) => f.write_str("Seeded"),
-            Chooser::Scripted(s) => f.debug_tuple("Scripted").field(s).finish(),
-        }
-    }
-}
-
 impl Chooser {
     /// Draws from the sequence `seed` gives.
     pub fn seeded(seed: u64) -> Chooser {
@@ -389,3 +349,6 @@ impl Chooser {
         }
     }
 }
+
+#[path = "choose/traits.rs"]
+mod traits;

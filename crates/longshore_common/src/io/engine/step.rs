@@ -6,7 +6,6 @@
 //! Scheduling pass (`step`) and engine-resolved ops (`Timeout`, `AwaitWake`, `Cancel`).
 
 use super::*;
-use crate::io::trace::fold;
 
 /// Whether the engine resolves `op` itself, asking the world nothing: it
 /// is visited whatever the world says is ready.
@@ -25,14 +24,14 @@ impl<W: World> Engine<W> {
             reason = "the trace hashes the bits of `result`, negated errnos included"
         )]
         let result_bits = c.result as u32;
-        fold(&mut self.trace, &[c.token.0, u64::from(result_bits), now]);
+        self.trace.fold(&[c.token.0, u64::from(result_bits), now]);
         if c.more || c.buf.is_some() {
             let buf = c.buf.map_or(u64::MAX, |b| u64::from(b.0));
-            fold(&mut self.trace, &[u64::from(c.more), buf]);
+            self.trace.fold(&[u64::from(c.more), buf]);
         }
         if c.off != 0 {
             // A piece inside its page: traces without one stay as they were.
-            fold(&mut self.trace, &[u64::from(c.off)]);
+            self.trace.fold(&[u64::from(c.off)]);
         }
     }
 

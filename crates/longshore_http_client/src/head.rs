@@ -14,7 +14,7 @@
 pub const HEADERS_MAX: usize = 32;
 
 /// Why a head was not accepted, or could not be written.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum HttpError {
     /// No end of head within the limit.
     HeadTooLarge,
@@ -32,8 +32,7 @@ pub enum HttpError {
     BadRequest,
 }
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
 struct Span {
     start: u16,
     len: u16,
@@ -52,8 +51,7 @@ impl Span {
 }
 
 /// Header fields common to requests and responses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Fields {
     head_len: usize,
     content_length: Option<u64>,

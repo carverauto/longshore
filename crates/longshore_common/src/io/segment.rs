@@ -6,8 +6,7 @@
 //! What a measured connect reports, packed into its completion's result.
 
 /// The segment sizes of one connection.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Segment {
     pub(crate) size: u32,
     pub(crate) path_limit: u32,

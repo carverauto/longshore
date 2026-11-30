@@ -13,6 +13,7 @@
 const NONE: u64 = u64::MAX;
 
 /// One deadline per slot, in the caller's nanoseconds.
+#[derive(Hash)]
 pub struct Deadlines {
     at: Box<[u64]>,
     /// The earliest deadline, when `fresh`.

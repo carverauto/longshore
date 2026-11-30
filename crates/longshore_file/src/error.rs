@@ -7,7 +7,7 @@
 //! same on every backend (contract C10, C11).
 
 /// Why an operation was refused at the call, or how it ended.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum FileError {
     /// No operation slot for this file or the set, or no path slot.
     Full,
@@ -78,7 +78,7 @@ pub enum FileError {
 
 /// The kind of error inside [`FileError::Partial`]: the same as
 /// [`FileError`] without `Partial`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum ErrorKind {
     /// See [`FileError::Poisoned`].
     Poisoned,

@@ -9,6 +9,7 @@
 use super::{Client, Conn, State};
 use core::hash::{Hash, Hasher};
 use longshore_common::io::BufId;
+use longshore_common::sim::digest::{Digest, Digester};
 
 /// Where one of the pool's connections is in its exchange, for a model
 /// checker's driver.
@@ -78,8 +79,8 @@ impl Client {
 
 /// Everything that can change what the client does next. Every field is
 /// named, so that a new one cannot be left out without a decision.
-impl Hash for Client {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Client {
+    fn digest(&self, d: &mut Digester) {
         let Client {
             // Fixed when the client is built.
             cfg: _,
@@ -100,11 +101,11 @@ impl Hash for Client {
             "a TLS client has no digest: explorations are of plain clients"
         );
         for c in conns.iter() {
-            digest_conn(c, h);
+            digest_conn(c, d);
         }
-        streams.hash(h);
-        connect_failure.hash(h);
-        connected.hash(h);
+        streams.digest(d);
+        d.add(&connect_failure);
+        d.add(&connected);
     }
 }
 

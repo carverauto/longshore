@@ -116,9 +116,19 @@ either redesigned or left out.
   the first order of completions and steps, merging states by a digest that
   leaves out what only records history, and auditing each first merge. The
   HTTP pool, the mailbox's reference model and the real mailbox on one
-  thread are explored; a deliberate bug for each (`--cfg longshore_mutant`,
-  `--mutants`) must be found, and a failing list of answers replays as an
-  ordinary test
+  thread, `Files` (with power losses and placed disk faults), `Net` over
+  plain and TLS connections in each receive mode, the S3 store (operations,
+  credential rotation, multipart) and a TLS `Stream` pair are explored; a
+  deliberate bug for each (`--cfg longshore_mutant`, `--mutants`) must be
+  found, and a failing list of answers replays as an ordinary test.
+  Explored builds (`--cfg longshore_explore`) compile out diagnostic state
+  (counters, traces, packet logs, coverage tables), and every exploration
+  also runs in the Linux container, since macOS hides address-dependent
+  digests
+- TLS explorations handshake with a seeded provider (`longshore_tls`
+  feature `seeded-tls`, AWS-LC only: randoms and the X25519 key drawn from
+  a sequence per thread); no facade feature forwards it, and CI fails if
+  any build of the facade turns it on
 - Non-TLS verification (`--no-default-features` clippy/tests and `cargo tree`
   ensuring `longshore_tls` and `aws-lc-sys` are excluded) and opaque-box
   E2E tests (`crates/longshore/tests/e2e.rs`)

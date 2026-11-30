@@ -22,6 +22,7 @@ use crate::retry::{classify, Class, STATUS_PRECONDITION_FAILED};
 use crate::sigv4::{self, authorization, uri_encode, EMPTY_SHA256, UNSIGNED_PAYLOAD};
 use crate::stat::Stat;
 use crate::time::{amz_date, parse_http_date};
+use longshore_common::diag::Count;
 use longshore_common::io::{BufId, Completion, Io, Op, Token};
 use longshore_http_client::client::{self, Client, Error, Handled, Request};
 use std::net::SocketAddr;
@@ -43,10 +44,10 @@ pub struct S3 {
     provider: Provider,
     /// Connections use TLS.
     secure: bool,
-    credential_rotations: u64,
-    credential_failures: u64,
-    store_comparisons: u64,
-    small_segment_retired: u64,
+    credential_rotations: Count,
+    credential_failures: Count,
+    store_comparisons: Count,
+    small_segment_retired: Count,
     /// The resolver's cycle count when its answer was last acted on.
     resolver_cycles: u64,
 }
@@ -63,6 +64,9 @@ mod attempt;
 mod checksum;
 mod config;
 mod consts;
+#[cfg(feature = "sim")]
+#[path = "s3/digest.rs"]
+mod digest;
 mod exact;
 mod fatal;
 mod head;
@@ -148,10 +152,10 @@ impl S3 {
             secure,
             active: 0,
             provider: Provider::Idle { at: 0 },
-            credential_rotations: 0,
-            credential_failures: 0,
-            store_comparisons: 0,
-            small_segment_retired: 0,
+            credential_rotations: Count::ZERO,
+            credential_failures: Count::ZERO,
+            store_comparisons: Count::ZERO,
+            small_segment_retired: Count::ZERO,
             resolver_cycles: 0,
             cfg,
         }
@@ -207,14 +211,14 @@ impl S3 {
     #[inline]
     #[must_use]
     pub const fn credential_rotations(&self) -> u64 {
-        self.credential_rotations
+        self.credential_rotations.get()
     }
 
     /// Times the file could not be read or parsed, or its credentials were refused.
     #[inline]
     #[must_use]
     pub const fn credential_failures(&self) -> u64 {
-        self.credential_failures
+        self.credential_failures.get()
     }
 
     /// Times a retried conditional store was refused and the stored object's
@@ -222,7 +226,7 @@ impl S3 {
     #[inline]
     #[must_use]
     pub const fn store_comparisons(&self) -> u64 {
-        self.store_comparisons
+        self.store_comparisons.get()
     }
 
     /// Connections retired because their address's segment size ranked too
@@ -230,7 +234,7 @@ impl S3 {
     #[inline]
     #[must_use]
     pub const fn small_segment_retired(&self) -> u64 {
-        self.small_segment_retired
+        self.small_segment_retired.get()
     }
 
     /// HTTP connections opened so far.

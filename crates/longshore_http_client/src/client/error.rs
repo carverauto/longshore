@@ -9,7 +9,7 @@ use crate::head::HttpError;
 use longshore_stream::TlsError;
 
 /// Why a request failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Error {
     /// Every connection is in use.
     Busy,

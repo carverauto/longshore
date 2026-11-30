@@ -255,14 +255,21 @@ impl S3 {
                     Err(e) => Fatal::Transport(e),
                 }),
             ),
-            _ if s.attempts >= self.cfg.attempts_max => self.finish(
-                i,
-                &Outcome::Fatal(if mismatch {
-                    Fatal::ChecksumMismatch
-                } else {
-                    Fatal::RetriesExhausted
-                }),
-            ),
+            // A deliberate bug the explorations must find: one attempt more
+            // than allowed.
+            _ if s.attempts
+                >= self.cfg.attempts_max
+                    + u32::from(cfg!(longshore_mutant = "s3_retry_past_limit")) =>
+            {
+                self.finish(
+                    i,
+                    &Outcome::Fatal(if mismatch {
+                        Fatal::ChecksumMismatch
+                    } else {
+                        Fatal::RetriesExhausted
+                    }),
+                )
+            }
             Class::Retry => self.attempt(io, i),
             Class::RetryDelayed => {
                 let delay = (self.cfg.backoff_ns << s.delays.min(16)).min(self.cfg.backoff_max_ns);

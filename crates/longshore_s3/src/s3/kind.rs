@@ -5,7 +5,7 @@
 
 //! What an operation asks of the store.
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Hash)]
 pub(super) enum Kind {
     Store {
         no_clobber: bool,

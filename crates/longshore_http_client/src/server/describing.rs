@@ -95,6 +95,7 @@ impl Server {
             o.target_len = c.target_len;
             (o.len, o.checksum, o.tag, o.used) = (len, checksum, tag, true);
             (o.describing, o.describing_len) = (describing, describing_len);
+            o.kept = Default::default();
         }
         if apply_then_close {
             return self.close(io, i);

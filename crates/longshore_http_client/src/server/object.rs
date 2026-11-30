@@ -10,7 +10,6 @@ use super::identity;
 use super::multipart::TAG_LEN;
 
 /// An object slot in the store's table, with room for one buffer of data.
-#[cfg_attr(feature = "sim", derive(Hash))]
 pub(super) struct Object {
     pub(super) target: [u8; TARGET_MAX],
     pub(super) target_len: usize,

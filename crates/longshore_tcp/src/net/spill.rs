@@ -124,9 +124,19 @@ impl<T: Transport> Net<T> {
             return 0;
         };
         let take = (c.asm_len - c.asm_have).min(src.avail);
+        // A deliberate bug the explorations must find: the last piece of a
+        // frame that came in several loses its last byte.
+        #[cfg(longshore_mutant = "tcp_frame_tail_dropped")]
+        let moved = if c.asm_have > 0 && c.asm_have + take == c.asm_len {
+            take.saturating_sub(1)
+        } else {
+            take
+        };
+        #[cfg(not(longshore_mutant = "tcp_frame_tail_dropped"))]
+        let moved = take;
         let (from, to) = self.t.bytes_pair(d, src.buf, ext.buf());
         let (at, have) = (src.off as usize, c.asm_have as usize);
-        to[have..have + take as usize].copy_from_slice(&from[at..at + take as usize]);
+        to[have..have + moved as usize].copy_from_slice(&from[at..at + moved as usize]);
         let filling = &mut self.conns[slot as usize];
         filling.asm_have += take;
         if filling.asm_have == filling.asm_len {

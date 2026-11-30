@@ -10,7 +10,7 @@
 //! generator, so a simulation with the same seed redials at the same times.
 
 /// The delay before each attempt to reconnect.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub struct Backoff {
     base_ns: u64,
     max_ns: u64,

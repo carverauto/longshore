@@ -36,8 +36,8 @@ impl Run {
     /// A handle to use: mostly a live one of a file, now and then a stale
     /// one.
     pub fn pick(&mut self, files_only: bool) -> Option<File> {
-        if !self.st.stale.is_empty() && self.chance(30_000) {
-            let i = self.below(self.st.stale.len() as u64) as usize;
+        if !self.st.stale.is_empty() && self.option(30_000) {
+            let i = self.which(self.st.stale.len() as u64) as usize;
             return Some(self.st.stale[i]);
         }
         let live: Vec<File> = self
@@ -50,7 +50,7 @@ impl Run {
         if live.is_empty() {
             return None;
         }
-        Some(live[self.below(live.len() as u64) as usize])
+        Some(live[self.which(live.len() as u64) as usize])
     }
 
     /// What a call on `f` needing `need` must be refused with, besides
@@ -91,24 +91,24 @@ impl Run {
     /// the refusal it was made to earn, if any.
     pub fn shape(&mut self, direct: bool) -> (u64, u32, u32, Option<FileError>) {
         if direct {
-            let off = u64::from(BLOCK) * self.below(5);
-            let len = BLOCK * (1 + self.below(2) as u32);
+            let off = u64::from(BLOCK) * self.size(5);
+            let len = BLOCK * (1 + self.size(2) as u32);
             let at = if len == BLOCK {
-                BLOCK * self.below(2) as u32
+                BLOCK * self.size(2) as u32
             } else {
                 0
             };
-            if self.chance(50_000) {
+            if self.option(50_000) {
                 return (off + 512, at, len, Some(FileError::Unaligned));
             }
             return (off, at, len, None);
         }
-        let off = self.below(24 * 1024);
-        let len = 1 + self.below(u64::from(EXTENT)) as u32;
-        if self.chance(30_000) {
+        let off = self.size(24 * 1024);
+        let len = 1 + self.size(u64::from(EXTENT)) as u32;
+        if self.option(30_000) {
             return (off, EXTENT - len / 2, len, Some(FileError::TooLarge));
         }
-        let at = self.below(u64::from(EXTENT - len) + 1) as u32;
+        let at = self.size(u64::from(EXTENT - len) + 1) as u32;
         (off, at, len, None)
     }
 
@@ -168,7 +168,7 @@ impl Run {
 
     /// Let go of the caller's hold now, or keep it until the event.
     fn maybe_release(&mut self, e: Extent, taken: bool) {
-        if !taken || self.chance(500_000) {
+        if !taken || self.option(500_000) {
             self.release(e);
         }
     }
@@ -215,18 +215,18 @@ impl Run {
         let mut used = self.pages_busy;
         for _ in 0..n {
             let page = (0..super::world::PAGES).find(|p| !used[*p as usize]);
-            if let (Some(p), true) = (page, self.chance(300_000)) {
+            if let (Some(p), true) = (page, self.option(300_000)) {
                 // On a direct-I/O file a page is a whole block, or now and
                 // then part of one, which is Unaligned (C9).
-                let (off, len) = match (direct, self.chance(50_000)) {
+                let (off, len) = match (direct, self.option(50_000)) {
                     (true, false) => (0, BLOCK),
                     (true, true) => {
                         bad = bad.or(Some(FileError::Unaligned));
                         (512, 2048)
                     }
                     (false, _) => {
-                        let len = 1 + self.below(1500) as u32;
-                        (self.below(u64::from(4096 - len)) as u32, len)
+                        let len = 1 + self.size(1500) as u32;
+                        (self.size(u64::from(4096 - len)) as u32, len)
                     }
                 };
                 let bytes = self.data(len as usize);
@@ -239,15 +239,15 @@ impl Run {
             }
             let Some(e) = self.take() else { break };
             let (at, len) = if direct {
-                if self.chance(30_000) {
+                if self.option(30_000) {
                     bad = bad.or(Some(FileError::Unaligned));
                     (512, BLOCK)
                 } else {
-                    (BLOCK * self.below(2) as u32, BLOCK)
+                    (BLOCK * self.size(2) as u32, BLOCK)
                 }
             } else {
-                let len = 1 + self.below(2000) as u32;
-                (self.below(u64::from(EXTENT - len)) as u32, len)
+                let len = 1 + self.size(2000) as u32;
+                (self.size(u64::from(EXTENT - len)) as u32, len)
             };
             let bytes = self.data(len as usize);
             self.rig.fill(e, at, &bytes);
@@ -263,16 +263,16 @@ impl Run {
             return self.turn();
         };
         let (inode, direct, dsync) = self.of(f);
-        let n = if self.chance(30_000) {
+        let n = if self.option(30_000) {
             SPANS_MAX + 1
         } else {
-            1 + self.below(u64::from(SPANS_MAX)) as u32
+            1 + self.size(u64::from(SPANS_MAX)) as u32
         };
         let (spans, extents, data, bad) = self.gather(n, direct);
         let off = if direct {
-            u64::from(BLOCK) * self.below(3)
+            u64::from(BLOCK) * self.size(3)
         } else {
-            self.below(16 * 1024)
+            self.size(16 * 1024)
         };
         let list: Vec<Span> = spans.iter().map(|(s, _)| *s).collect();
         let (mut why, room) = self.refusals(f, Need::Write);
@@ -360,7 +360,7 @@ impl Run {
             return self.turn();
         };
         let target = self.st.handle(f).map(|h| h.target);
-        let data_only = self.chance(500_000);
+        let data_only = self.option(500_000);
         let (why, room) = self.refusals(f, Need::Any);
         self.maybe_place(why.is_empty() && room == Room::Must);
         let t = self.ask("sync", &why, room, |s, io, _| s.sync(io, f, data_only));

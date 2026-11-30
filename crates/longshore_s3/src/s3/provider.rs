@@ -5,7 +5,7 @@
 
 //! Where the credentials file reader is in its cycle.
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Hash)]
 pub(super) enum Provider {
     /// Waiting to reread at this time.
     Idle {

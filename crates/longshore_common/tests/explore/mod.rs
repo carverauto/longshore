@@ -23,5 +23,5 @@ mod run;
 mod scenario;
 
 pub use model::{FINISHED, NO_CYCLE, SETTLED};
-pub use run::{check, explore, replay_broken, Failure};
+pub use run::{check, explore, replay_broken, Failure, Limit};
 pub use scenario::{Bounds, Scenario, Seen, Stepped};

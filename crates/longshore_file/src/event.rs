@@ -8,7 +8,7 @@
 use crate::{File, FileError, Ticket};
 
 /// An operation's outcome.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Event {
     /// The operation of `ticket` is over.
     Done {
@@ -24,7 +24,7 @@ pub enum Event {
 }
 
 /// What the set holds now.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub struct FileUsage {
     pub(crate) files: u32,
     pub(crate) ops: u32,

@@ -24,6 +24,8 @@ mod buffers;
 pub mod check;
 mod complete;
 mod config;
+#[cfg(feature = "sim")]
+mod digest;
 mod errno;
 mod error;
 mod event;

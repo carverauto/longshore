@@ -42,9 +42,9 @@ impl Server {
             versions: None,
             encrypts: true,
             sha256: None,
-            accepted: 0,
+            accepted: Count::ZERO,
             requests: 0,
-            closed: 0,
+            closed: Count::ZERO,
         }
     }
 }

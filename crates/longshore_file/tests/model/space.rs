@@ -21,18 +21,18 @@ impl Run {
         let (mut why, room) = self.refusals(f, Need::Write);
         let block = u64::from(BLOCK);
         let (mut off, mut len) = if punch {
-            (block * self.below(6), block * (1 + self.below(2)))
+            (block * self.size(6), block * (1 + self.size(2)))
         } else {
-            (self.below(24 * 1024), 1 + self.below(8 * 1024))
+            (self.size(24 * 1024), 1 + self.size(8 * 1024))
         };
-        if self.chance(20_000) {
+        if self.option(20_000) {
             len = 0;
             why.push(FileError::TooLarge);
-        } else if punch && self.chance(40_000) {
+        } else if punch && self.option(40_000) {
             off += 100;
             why.push(FileError::Unaligned);
         }
-        let keep = self.chance(500_000);
+        let keep = self.option(500_000);
         self.maybe_place(why.is_empty() && room == Room::Must);
         let t = if punch {
             self.ask("punch", &why, room, |s, io, _| s.punch(io, f, (off, len)))

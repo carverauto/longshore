@@ -255,6 +255,12 @@ impl SimIo {
         Engine::with_world(limits, Virtual::with_chooser(limits, seed, faults, chooser))
     }
 
+    /// The chooser, for a driver that puts its own decisions through it,
+    /// so that one script answers the driver's and the simulator's alike.
+    pub fn chooser_mut(&mut self) -> &mut Chooser {
+        &mut self.world_mut().rng
+    }
+
     /// Where this simulator's random choices come from, and for a scripted
     /// chooser what it was asked.
     pub fn chooser(&self) -> &Chooser {

@@ -903,7 +903,9 @@ version = "0.2.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
+ "longshore_file",
  "longshore_tcp",
+ "stateright",
 ]
 
 [[package]]
@@ -940,6 +942,7 @@ dependencies = [
  "longshore_dns",
  "longshore_http_client",
  "longshore_mailbox",
+ "longshore_s3",
  "longshore_stream",
  "longshore_tls",
  "loom",
@@ -956,6 +959,7 @@ dependencies = [
  "longshore_common",
  "longshore_tls",
  "rcgen",
+ "stateright",
 ]
 
 [[package]]
@@ -965,14 +969,17 @@ dependencies = [
  "hegeltest",
  "longshore_common",
  "longshore_stream",
+ "longshore_tcp",
  "longshore_tls",
  "rcgen",
+ "stateright",
 ]
 
 [[package]]
 name = "longshore_tls"
 version = "0.2.0"
 dependencies = [
+ "aws-lc-rs",
  "aws-lc-sys",
  "hegeltest",
  "longshore_common",

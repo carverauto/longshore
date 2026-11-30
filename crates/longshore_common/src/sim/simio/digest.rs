@@ -8,10 +8,11 @@
 //! one cannot be left out without a decision.
 
 use super::{SimSock, Virtual, SOCK_BUF};
-use core::hash::{Hash, Hasher};
+use crate::sim::digest::{Digest, Digester};
+use core::hash::Hasher;
 
-impl Hash for Virtual {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Virtual {
+    fn digest(&self, d: &mut Digester) {
         let Virtual {
             faults,
             rng,
@@ -41,34 +42,34 @@ impl Hash for Virtual {
             no_delay,
             keep_alive,
         } = self;
-        faults.hash(h);
-        rng.hash(h);
-        now.hash(h);
-        socks.hash(h);
-        files.hash(h);
-        disk.hash(h);
-        disk_faults.hash(h);
-        placed_faults.hash(h);
-        file_op_seq.hash(h);
-        routes.hash(h);
-        path_limit.hash(h);
-        ring_base.hash(h);
+        d.add(&faults);
+        rng.digest(d);
+        d.add(&now);
+        socks.digest(d);
+        d.add(&files);
+        disk.digest(d);
+        d.add(&disk_faults);
+        d.add(&placed_faults);
+        d.add(&file_op_seq);
+        d.add(&routes);
+        d.add(&path_limit);
+        d.add(&ring_base);
         // Only the free stack's live part: what lies above it is never read.
-        ring_free[..*ring_free_len].hash(h);
-        ring_in_free.hash(h);
-        area.hash(h);
-        packets.digest(|s| socks[s].rx_len, h);
-        ring_full.hash(h);
-        accept_start.hash(h);
-        accept_len.hash(h);
-        keep_timing.hash(h);
-        no_delay.hash(h);
-        keep_alive.hash(h);
+        d.add(&ring_free[..*ring_free_len]);
+        d.add(&ring_in_free);
+        area.digest(d);
+        packets.digest(|s| socks[s].rx_len, d);
+        d.add(&ring_full);
+        d.add(&accept_start);
+        d.add(&accept_len);
+        d.add(&keep_timing);
+        d.add(&no_delay);
+        d.add(&keep_alive);
     }
 }
 
-impl Hash for SimSock {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for SimSock {
+    fn digest(&self, d: &mut Digester) {
         let SimSock {
             state,
             addr,
@@ -86,24 +87,24 @@ impl Hash for SimSock {
             has_peer,
             segment,
         } = self;
-        state.hash(h);
-        addr.hash(h);
-        peer.hash(h);
+        d.add(&state);
+        d.add(&addr);
+        d.add(&peer);
         // Only the bytes waiting to be received, in order: what is left of
         // bytes already taken is never read again.
-        rx_head.hash(h);
-        rx_len.hash(h);
+        d.add(&rx_head);
+        d.add(&rx_len);
         let first = (*rx_len).min(SOCK_BUF - rx_head);
-        h.write(&rx[*rx_head..*rx_head + first]);
-        h.write(&rx[..rx_len - first]);
-        accepted_from.hash(h);
-        reuse_port.hash(h);
-        peer_closed.hash(h);
-        peer_wr_shut.hash(h);
-        wr_shut.hash(h);
-        rd_shut.hash(h);
-        reset.hash(h);
-        has_peer.hash(h);
-        segment.hash(h);
+        d.write(&rx[*rx_head..*rx_head + first]);
+        d.write(&rx[..rx_len - first]);
+        d.add(&accepted_from);
+        d.add(&reuse_port);
+        d.add(&peer_closed);
+        d.add(&peer_wr_shut);
+        d.add(&wr_shut);
+        d.add(&rd_shut);
+        d.add(&reset);
+        d.add(&has_peer);
+        d.add(&segment);
     }
 }

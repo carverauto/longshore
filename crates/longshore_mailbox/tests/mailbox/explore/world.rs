@@ -17,6 +17,7 @@ use core::pin::Pin;
 use core::task::{Context, Poll, Waker};
 use longshore_common::io::Token;
 use longshore_common::sim::choose::{Chooser, Kind};
+use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use longshore_mailbox::{
     mailbox_parked, CallFuture, Config, Receiver, Recv, Sender, SlotWaiter, TryRecv, TrySendError,
@@ -240,7 +241,7 @@ impl Scenario for Calls {
     fn digest(&self, run: &World, d: &mut Digester) {
         // The futures' own stages are the reference's, as long as the two
         // agree; when they do not, the run has already failed.
-        d.add(&run.rx);
+        run.rx.digest(d);
         d.add(&run.reference);
         d.add(&run.raw_slot);
         d.add(&run.differs);

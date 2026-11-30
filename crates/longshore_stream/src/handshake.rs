@@ -22,6 +22,10 @@ impl Stream {
         };
         t.handshake = Some(handshake);
         t.active = true;
+        #[cfg(feature = "sim")]
+        {
+            t.heard = 0;
+        }
         (t.rx_start, t.rx_end, t.spill_len, t.closed) = (0, 0, 0, false);
         self.pump_handshake(io)
     }
@@ -37,6 +41,8 @@ impl Stream {
                 return Step::Tls(TlsError::Handshake);
             };
             let n = hs.write(&mut io.buf(t.tx_buf)[..t.cap as usize]);
+            #[cfg(feature = "sim")]
+            crate::digest::fold(&mut t.heard, 1, &io.buf(t.tx_buf)[..n]);
             if n > 0 {
                 (t.cipher_len, t.cipher_sent) = (n as u32, 0);
                 Self::submit(
@@ -64,6 +70,12 @@ impl Stream {
                 Ok(consumed) => consumed as u32,
                 Err(e) => return Step::Tls(e.into()),
             };
+            #[cfg(feature = "sim")]
+            crate::digest::fold(
+                &mut t.heard,
+                2,
+                &io.buf(t.rx_buf)[t.rx_start as usize..(t.rx_start + used) as usize],
+            );
             t.rx_start += used;
             if used > 0 {
                 continue;

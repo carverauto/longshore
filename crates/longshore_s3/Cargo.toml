@@ -26,6 +26,9 @@ rustls = ["tls-core", "longshore_http_client/rustls", "longshore_stream/rustls",
 # Turned on by `aws-lc`, `ring` or `rustls`: the TLS code itself, without a provider.
 # Not meant to be named on its own.
 tls-core = ["longshore_http_client/tls-core", "longshore_stream/tls-core", "dep:longshore_tls"]
+# Digests of the store, for the model checker's explorations. Not for
+# production builds.
+sim = ["longshore_common/sim", "longshore_http_client/sim"]
 # Lets a test break a running client's ring: see `Client::inject_fault`.
 # Off in every ordinary build.
 fault-injection = ["longshore_common/fault-injection"]
@@ -50,6 +53,8 @@ loom.workspace = true
 workspace = true
 
 [dev-dependencies]
+# Its own digests, for the explorations.
+longshore_s3 = { path = ".", features = ["sim"] }
 # The linearizability tester the loom tests' histories are judged by.
 stateright.workspace = true
 # Turns the simulator on for this crate's own tests.
@@ -128,6 +133,10 @@ path = "tests/client/waits_adversarial.rs"
 [[test]]
 name = "client_alloc"
 path = "tests/client/alloc.rs"
+
+[[test]]
+name = "store_s3_explore"
+path = "tests/store/s3_explore.rs"
 
 [[test]]
 name = "store_creds_sim"

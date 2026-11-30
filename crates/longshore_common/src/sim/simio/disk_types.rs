@@ -6,6 +6,7 @@
 //! Public configuration, fault rates, placed faults, and counters for [`super::SimDisk`].
 
 use super::Chooser;
+use crate::diag::Count;
 
 /// Preallocated capacities for [`super::super::SimIo::setup_disk`].
 #[derive(Clone, Copy, Debug)]
@@ -103,22 +104,23 @@ pub enum PlacedFault {
     MisdirectedWrite,
 }
 
-/// Zero-allocation counters of injected disk faults.
+/// Zero-allocation counters of injected disk faults: diagnostics, each a
+/// [`Count`], so none under `--cfg longshore_explore`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DiskFaultCounters {
-    pub(crate) short_write: u64,
-    pub(crate) torn_reported: u64,
-    pub(crate) torn_silent: u64,
-    pub(crate) lost_reported: u64,
-    pub(crate) lost_silent: u64,
-    pub(crate) misdirected_write: u64,
-    pub(crate) read_error: u64,
-    pub(crate) bit_flip: u64,
-    pub(crate) sync_fail: u64,
-    pub(crate) reserve_refused: u64,
-    pub(crate) punch_refused: u64,
-    pub(crate) placed_fail: u64,
-    pub(crate) placed_fail_after: u64,
+    pub(crate) short_write: Count,
+    pub(crate) torn_reported: Count,
+    pub(crate) torn_silent: Count,
+    pub(crate) lost_reported: Count,
+    pub(crate) lost_silent: Count,
+    pub(crate) misdirected_write: Count,
+    pub(crate) read_error: Count,
+    pub(crate) bit_flip: Count,
+    pub(crate) sync_fail: Count,
+    pub(crate) reserve_refused: Count,
+    pub(crate) punch_refused: Count,
+    pub(crate) placed_fail: Count,
+    pub(crate) placed_fail_after: Count,
 }
 
 #[derive(Clone, Copy, Hash)]
