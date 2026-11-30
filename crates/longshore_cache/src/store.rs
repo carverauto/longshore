@@ -46,6 +46,8 @@ mod check;
 mod clock;
 mod counts;
 mod demote;
+#[cfg(feature = "sim")]
+mod digest;
 mod disk;
 mod drive;
 mod fifo;
@@ -181,7 +183,7 @@ impl<'a> Known<'a> {
 }
 
 /// What each memory chunk holds.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 struct Owner {
     /// The block's key; 0 for none.
     key: u64,
@@ -192,7 +194,7 @@ struct Owner {
 }
 
 /// How far a memory victim is on its way to disk.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum Moving {
     /// It is not going.
     No,

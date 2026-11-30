@@ -9,6 +9,11 @@
 //! of faults. Every request ends exactly once, with the cache's whole
 //! answer unless a fault broke its connection.
 //!
+//! And its store explored: both tiers and the log, under every order of
+//! completions, with the process killed at any point and started again
+//! on the same files. A block found or read is the block asked for, the
+//! books agree, and what the log names is there.
+//!
 //! Its own test binary: stateright allocates, so the allocation guard is
 //! not here.
 
@@ -36,11 +41,34 @@ mod peer;
 mod rig;
 #[cfg(test)]
 mod serving;
+#[cfg(test)]
+mod tiers;
 
 use explore::{check, explore, replay_broken, Bounds, Failure};
 use longshore_common::sim::Faults;
 use serving::Serving;
 use std::time::Duration;
+use tiers::Tiers;
+
+/// The store's scenario with up to `kills` kills of the process and
+/// `holds` operations held back, each a fault, and `orders` departures
+/// from the first order of completions. A run that settles does so in
+/// under two hundred steps.
+#[cfg(test)]
+fn tiers(kills: u8, holds: u8, orders: u32) -> Tiers {
+    let bounds = Bounds::new()
+        .faults(u32::from(kills) + u32::from(holds))
+        .orders(orders)
+        .steps(400)
+        .timeout(Duration::from_secs(900))
+        .states(200_000_000);
+    let scenario = Tiers::new(bounds, kills);
+    if holds > 0 {
+        scenario.held()
+    } else {
+        scenario
+    }
+}
 
 /// The scenario within `faults` faults and `orders` departures from the
 /// first order of completions. A run that settles does so in under a
@@ -106,4 +134,86 @@ fn an_answer_sent_again_from_its_start_after_a_short_send_is_found() {
     };
     assert_eq!(*property, serving::ONCE, "{failure}");
     assert!(replay_broken(&scenario, answers).contains(&serving::ONCE));
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn the_tiers_up_to_four_departures_from_the_first_order_keep_the_invariants() {
+    let report = explore(&tiers(0, 0, 4));
+    assert!(report.states > 100, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn the_tiers_with_a_kill_anywhere_up_to_two_departures_reach_their_cases() {
+    let report = explore(&tiers(1, 0, 2).all_cases());
+    assert!(report.states > 1_000, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn the_tiers_with_two_kills_anywhere_keep_the_invariants() {
+    // The second kill may fall in the start that follows the first.
+    let report = explore(&tiers(2, 0, 0));
+    assert!(report.states > 1_000, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn the_tiers_with_a_kill_and_an_operation_held_back_keep_the_invariants() {
+    // A tick completes all that is in flight unless something is held
+    // back: only so is the process killed between two operations that
+    // were started together, a block's write and an append to the log.
+    let report = explore(&tiers(1, 1, 0));
+    assert!(report.states > 1_000, "{report}");
+}
+
+#[test]
+fn a_list_of_answers_that_breaks_nothing_of_the_tiers_replays_clean() {
+    assert!(replay_broken(&tiers(1, 1, 1), &[]).is_empty());
+}
+
+#[test]
+#[cfg_attr(
+    not(longshore_mutant = "cache_stale_write_believed"),
+    ignore = "needs --cfg longshore_mutant=\"cache_stale_write_believed\""
+)]
+fn a_write_believed_after_its_block_was_dropped_is_found() {
+    // No kill: an object that changes while its block is written.
+    let scenario = tiers(0, 0, 2);
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, tiers::BOOKS, "{failure}");
+    assert!(replay_broken(&scenario, answers).contains(&tiers::BOOKS));
+}
+
+#[test]
+#[cfg_attr(
+    not(longshore_mutant = "cache_log_before_write"),
+    ignore = "needs --cfg longshore_mutant=\"cache_log_before_write\""
+)]
+fn a_block_said_to_the_log_before_it_is_written_is_found() {
+    // The write held back, and a kill: after the append, before the
+    // write.
+    let scenario = tiers(1, 1, 0);
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, tiers::TRUE, "{failure}");
+    assert!(replay_broken(&scenario, answers).contains(&tiers::TRUE));
 }

@@ -17,7 +17,7 @@
 use longshore_common::io::extents::Extent;
 
 /// What a disk chunk is doing.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum Use {
     /// It holds nothing, and is one of the free.
     Free,
@@ -49,7 +49,7 @@ pub(crate) enum Due {
 const NONE: u32 = u32::MAX;
 
 /// One chunk of the disk tier.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) struct DiskChunk {
     pub(crate) state: Use,
     /// The key of the block it holds or is being written with.
@@ -70,7 +70,7 @@ pub(crate) struct DiskChunk {
     /// The entry that frees the chunk is in a buffer not yet appended.
     pub(crate) freeing: bool,
     /// The chunk behind this one in the list it is in.
-    next: u32,
+    pub(super) next: u32,
 }
 
 impl DiskChunk {
@@ -103,22 +103,22 @@ const FREE: DiskChunk = DiskChunk {
 
 /// The chunks of a disk tier, striped over its drives' files.
 pub(crate) struct Disk {
-    chunks: Box<[DiskChunk]>,
+    pub(super) chunks: Box<[DiskChunk]>,
     /// Free chunks; the first `free_len` entries are a stack.
-    free: Box<[u32]>,
-    free_len: usize,
-    drives: u32,
-    block: u32,
+    pub(super) free: Box<[u32]>,
+    pub(super) free_len: usize,
+    pub(super) drives: u32,
+    pub(super) block: u32,
     /// Bytes at the start of each file before its first chunk.
-    head: u32,
+    pub(super) head: u32,
     /// Whether the tier keeps a log.
-    logging: bool,
+    pub(super) logging: bool,
     /// The chunks that owe the log an entry, first in first out: the
     /// first and the last.
-    queue: (u32, u32),
+    pub(super) queue: (u32, u32),
     /// For each of the log's two buffers, the chunks whose freeing is
     /// written into it: the first of a list.
-    freeing: [u32; 2],
+    pub(super) freeing: [u32; 2],
 }
 
 impl Disk {
@@ -207,6 +207,12 @@ impl Disk {
             state: Use::Writing,
             ..block
         };
+        // A deliberate bug the explorations must find: the log is owed a
+        // block's place when its write starts, not when it has ended.
+        #[cfg(longshore_mutant = "cache_log_before_write")]
+        if self.logging {
+            self.enqueue(d);
+        }
         Some(d)
     }
 
@@ -214,6 +220,7 @@ impl Disk {
     /// a log is owed that.
     pub(crate) fn keep(&mut self, d: u32) {
         self.chunks[d as usize].state = Use::Kept;
+        #[cfg(not(longshore_mutant = "cache_log_before_write"))]
         if self.logging {
             self.enqueue(d);
         }
@@ -277,10 +284,19 @@ impl Disk {
     }
 
     /// The chunk at the front of the queue, and what it owes the log.
+    #[cfg_attr(
+        longshore_mutant = "cache_log_before_write",
+        expect(
+            unreachable_patterns,
+            reason = "the deliberate bug takes a state out of the arm that lists every other"
+        )
+    )]
     pub(crate) fn due(&self) -> Option<(u32, Due)> {
         let chunk = self.chunks.get(self.queue.0 as usize)?;
         let due = match chunk.state {
             Use::Kept => Due::Add(*chunk),
+            #[cfg(longshore_mutant = "cache_log_before_write")]
+            Use::Writing => Due::Add(*chunk),
             Use::Dropped if chunk.logged => Due::Free,
             Use::Dropped | Use::Doomed | Use::Free | Use::Writing => Due::Nothing,
         };
@@ -289,6 +305,13 @@ impl Disk {
 
     /// What the chunk at the front of the queue owed is written into the
     /// log's buffer `buffer`, or it owed nothing: it leaves the queue.
+    #[cfg_attr(
+        longshore_mutant = "cache_log_before_write",
+        expect(
+            unreachable_patterns,
+            reason = "the deliberate bug takes a state out of the arm that lists every other"
+        )
+    )]
     pub(crate) fn told(&mut self, buffer: usize) {
         let d = self.queue.0;
         let Some(chunk) = self.chunks.get_mut(d as usize) else {
@@ -301,6 +324,8 @@ impl Disk {
         (chunk.queued, chunk.next) = (false, NONE);
         match chunk.state {
             Use::Kept => chunk.logged = true,
+            #[cfg(longshore_mutant = "cache_log_before_write")]
+            Use::Writing => chunk.logged = true,
             Use::Dropped if chunk.logged => {
                 (chunk.freeing, chunk.next) = (true, self.freeing[buffer]);
                 self.freeing[buffer] = d;

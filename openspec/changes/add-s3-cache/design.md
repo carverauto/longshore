@@ -278,6 +278,46 @@ of it, so it comes first.
   reads them is task 1.8's, with its loom model. Misses, fills, relays,
   refusals and bytes served are the cache's to count, with the code that
   does them (groups 2 and 3).
+- **As built (task 1.8): the store explored, and counts for another
+  thread.**
+  - **The exploration.** A store of two chunks in memory and two on a
+    drive, with a log, and a driver that plays the cache: it learns,
+    fetches, asks again, changes and forgets two objects. At every step
+    the chooser says whether the driver does its next act or the backend
+    completes what is in flight, so every way the acts fall between the
+    completions is tried; and the process may be killed at any step and
+    started again on the same files. After every start, and at the end,
+    the driver asks for every block the store names, with nothing else
+    in flight: each must be there.
+  - **A tick completes all that is in flight.** A kill between ticks
+    therefore never separates two operations started together, and the
+    first run of the second deliberate bug was not found. The backend
+    holding an operation back for a tick is a fault the simulator has;
+    with it among the faults placed, a block's write is still in flight
+    when its append has ended and the process dies.
+  - **The two deliberate bugs.** A write to disk that ends is believed
+    whatever became of its block meanwhile (found as books that disagree,
+    when an object changes while its block is written); and the log is
+    owed a block's place when its write starts (found as a block named
+    that is not there, after a kill between the append and the write).
+  - **What the digest leaves out** (the author of stateright, by way of
+    the user: remove state that is not relevant to the properties).
+    Counts are compiled out of an explored build. The store's digest
+    takes what a table holds and not where in the table it lies, which
+    depends on the order things came and went; of a slot's room for a
+    key and an ETag, the key and the ETag; of a chunk, its block if it
+    holds one. Bounds: two objects, two chunks a tier, twelve acts.
+  - **Counts for another thread: a board.** `board::<N>()` gives the
+    end that posts, one, and ends that read. A post writes a turn number
+    that says one is in progress, the numbers, and the turn again; a
+    read takes the numbers between two looks at the turn and reads again
+    if it moved or a post was in progress. No lock, and the poster never
+    waits. Acquire and release orderings suffice, so the loom model
+    checks it as it runs: a reader that saw any number of a post finds
+    the turn moved. What is promised is what the model checks: a read is
+    of one post, a reader never goes back, and a reader ordered after a
+    post sees it; a reader that nothing orders after a post may still be
+    given the one before.
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

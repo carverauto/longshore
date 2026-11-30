@@ -37,7 +37,7 @@ pub enum DiskState {
 }
 
 /// What an operation of the tier's files is for, by its record.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum Job {
     /// Nothing the tier waits for.
     None,
@@ -61,10 +61,10 @@ pub(crate) enum Job {
 pub(crate) struct Tier {
     pub(crate) files: Files,
     /// The open file of each drive.
-    handles: Box<[Option<File>]>,
+    pub(super) handles: Box<[Option<File>]>,
     pub(crate) state: DiskState,
     /// Files not yet opened and reserved.
-    left: u32,
+    pub(super) left: u32,
     pub(crate) disk: Disk,
     /// One a record of `files`.
     pub(crate) jobs: Box<[Job]>,

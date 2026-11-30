@@ -10,8 +10,8 @@
 use super::policy::{Fate, MemoryVictim, Placement};
 
 /// What the policy keeps of one chunk.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-struct Mark {
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub(super) struct Mark {
     /// The chunk holds a block.
     present: bool,
     /// The block was read since the hand last passed.
@@ -22,9 +22,9 @@ struct Mark {
 
 /// The marks of one tier's chunks, and the hand that sweeps them.
 #[derive(Clone, Debug)]
-struct Hand {
-    marks: Box<[Mark]>,
-    at: usize,
+pub(super) struct Hand {
+    pub(super) marks: Box<[Mark]>,
+    pub(super) at: usize,
 }
 
 impl Hand {
@@ -97,8 +97,8 @@ impl Hand {
 /// second time it is read there.
 #[derive(Clone, Debug)]
 pub struct Clock {
-    memory: Hand,
-    disk: Hand,
+    pub(super) memory: Hand,
+    pub(super) disk: Hand,
 }
 
 impl Clock {

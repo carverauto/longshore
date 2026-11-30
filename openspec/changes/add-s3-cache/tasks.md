@@ -67,7 +67,16 @@ on disk, fills, demotions, promotions, evictions, changed objects and
 appends each happened at least ten times under the seal. 285 tests. No
 mutation run.
 
-- [ ] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread
+- [x] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread
+
+Task 1.8 as done on 2026-11-30: the store explored in 585 states with no
+kill, 9,410 with one kill, 42,747 with two, and 24,167 with one kill and
+an operation held back, the same on macOS and in the Linux container,
+every invariant kept and every case reached; the
+two deliberate bugs found, each by the property it breaks; `board`, the
+counts for another thread, with two loom models, which fail when the
+board is broken on purpose. 290 tests. No mutation run.
+
 - [ ] 1.9 The reserve: with the save setting on, blocks in memory and on disk together never exceed the disk tier's chunks; the plan's refusal of a disk tier smaller than the memory tier
 - [ ] 1.10 The save at a planned stop: the policy's order, batches and log records marked as saved from memory with their rank, the time bound, fills in flight; then the sync and the synced mark
 - [ ] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read

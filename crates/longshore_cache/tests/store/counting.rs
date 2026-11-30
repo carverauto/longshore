@@ -326,3 +326,25 @@ fn appends_to_the_log_and_blocks_taken_back_are_counted() {
         [("restored", 2), ("log_appends", 1)]
     );
 }
+
+#[test]
+fn counts_go_to_another_thread_as_numbers_and_come_back_the_same() {
+    // Each number is its own count, in the order the counts are declared.
+    let distinct: [u64; StoreCounts::LEN] = core::array::from_fn(|i| i as u64 + 1);
+    let counts = StoreCounts::from_numbers(&distinct);
+    assert_eq!(counts.numbers(), distinct);
+    assert_eq!(all(counts).map(|(_, n)| n), distinct);
+    assert_eq!(StoreCounts::from_numbers(&[0; 18]), StoreCounts::default());
+    // What a store counted, posted on a board and read from it.
+    let (mut d, v) = on_disk();
+    assert!(d.read_back(v, 0).1);
+    let counted = d.s.store.counts();
+    let (mut post, view) = longshore_cache::board::board::<{ StoreCounts::LEN }>();
+    post.post(&counted.numbers());
+    assert_eq!(StoreCounts::from_numbers(&view.read()), counted);
+    assert_eq!(
+        view.read()[6..8],
+        [1, 1],
+        "one read of the disk, and its hit"
+    );
+}

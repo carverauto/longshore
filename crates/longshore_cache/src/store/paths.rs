@@ -16,7 +16,7 @@ pub const ETAG_MOST: usize = 96;
 const NONE: u32 = u32::MAX;
 
 /// What the store knows of one object.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub(crate) struct PathSlot {
     pub(crate) used: bool,
     pub(crate) origin: u16,
@@ -58,18 +58,18 @@ impl PathSlot {
 /// Objects by origin and key, by open addressing with linear probing over
 /// a table of slot numbers that is never more than half full.
 pub(crate) struct Paths {
-    slots: Box<[PathSlot]>,
+    pub(super) slots: Box<[PathSlot]>,
     /// The keys, slot `i`'s at `i * key_max`.
-    keys: Box<[u8]>,
-    key_max: usize,
-    index: Box<[u32]>,
-    mask: usize,
-    seed: u64,
+    pub(super) keys: Box<[u8]>,
+    pub(super) key_max: usize,
+    pub(super) index: Box<[u32]>,
+    pub(super) mask: usize,
+    pub(super) seed: u64,
     /// Free slots; the top `free_len` entries are a stack.
-    free: Box<[u32]>,
-    free_len: usize,
+    pub(super) free: Box<[u32]>,
+    pub(super) free_len: usize,
     /// Where the search for a path to give up goes on.
-    hand: usize,
+    pub(super) hand: usize,
 }
 
 impl Paths {

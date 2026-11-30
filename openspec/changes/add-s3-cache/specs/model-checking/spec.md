@@ -26,8 +26,12 @@ The model checker SHALL explore `longshore_cache`'s `Cache` on one simulated `Io
 - **WHEN** two nodes hold different memberships while a request is relayed
 - **THEN** the read is answered correctly under its mode or with 503, never from a version the mode excludes
 
+#### Scenario: A kill between two operations started together
+- **WHEN** a block's write and an append to the log are in flight together and the process is killed
+- **THEN** the exploration reaches the kill with either one done and the other not, the backend holding an operation back being one of the faults it places, since a tick of the simulator otherwise completes all that is in flight
+
 #### Scenario: Each deliberate bug is found
-- **WHEN** `scripts/test-explore.sh --mutants` builds the mutant of each cache exploration (a generation not checked, a fill without `If-Match`, a log record before its write, a path not forgotten before a write is answered)
+- **WHEN** `scripts/test-explore.sh --mutants` builds the mutant of each cache exploration (a write to disk believed after its block was dropped, a fill without `If-Match`, a block said to the log before its write has ended, a path not forgotten before a write is answered)
 - **THEN** that exploration reports a broken property, and the run fails if it does not
 
 #### Scenario: A failure replays

@@ -121,7 +121,8 @@ either redesigned or left out.
   HTTP pool, the mailbox's reference model and the real mailbox on one
   thread, `Files` (with power losses and placed disk faults), `Net` over
   plain and TLS connections in each receive mode, the S3 store (operations,
-  credential rotation, multipart) and a TLS `Stream` pair are explored; a
+  credential rotation, multipart), a TLS `Stream` pair, and the cache
+  (serving, and its store's tiers and log across kills) are explored; a
   deliberate bug for each (`--cfg longshore_mutant`, `--mutants`) must be
   found, and a failing list of answers replays as an ordinary test.
   Explored builds (`--cfg longshore_explore`) compile out diagnostic state

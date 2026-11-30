@@ -28,6 +28,10 @@ Every path of the cache SHALL run on `SimIo` with a simulated origin, clients, a
 ### Requirement: Concurrency model checked with loom
 Every piece of state that more than one thread can reach (the membership a node's shards share, the stop signal and shutdown of `longshore-cached`, counters read from outside a shard's thread, the client's shard map, its fallback hand-offs and its table of keys written directly) SHALL use the `sync` shim that `--cfg longshore_model` swaps for loom's, and SHALL have a loom model, run by `scripts/test-model.sh`, whose history is one a sequential specification can give; and a `Cache` SHALL be neither `Send` nor `Sync`, checked at compile time, so that nothing else can come to be shared.
 
+#### Scenario: Counts read while they are posted
+- **WHEN** a shard posts its counts while other threads read them, in every interleaving within the model's bounds
+- **THEN** each read gives the counts of one post, whole, never some of one post and some of the next; a reader's reads never go back to an earlier post; a reader ordered after a post sees it; and posting takes no lock and never waits
+
 #### Scenario: A membership change during requests
 - **WHEN** one thread publishes a new membership while shard threads read it, in every interleaving within the model's bounds
 - **THEN** each shard sees the old membership or the new one whole, never a mixture, and no reader blocks a shard's thread

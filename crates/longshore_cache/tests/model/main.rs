@@ -3,9 +3,10 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! `loom` model tests of what more than one thread reaches in a cache: so
-//! far, the stop asked through a [`Stopper`] by any thread and seen by the
-//! thread that drives the cache.
+//! `loom` model tests of what more than one thread reaches in a cache: the
+//! stop asked through a [`Stopper`] by any thread and seen by the thread
+//! that drives the cache, and the counts a shard posts on a board for
+//! another thread to read.
 //!
 //! Each test records every call it makes and what it got, and fails unless
 //! some order of those calls, each run alone on a flag raised once, gives
@@ -18,6 +19,7 @@
 
 #![cfg(longshore_model)]
 
+use longshore_cache::board::board;
 use longshore_cache::Stopper;
 use longshore_common::io::Wake;
 use loom::sync::atomic::{AtomicUsize, Ordering};
@@ -180,4 +182,119 @@ fn a_stopper_with_no_waker_is_only_the_flag() {
         h.assert_consistent();
     });
     assert!(runs > 1, "{runs} interleavings");
+}
+
+/// One call on a board whose every number is the same: the number posted,
+/// or a read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BoardCall {
+    Post(u64),
+    Read,
+}
+
+/// What a call on a board returned: for a read, the number it gave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BoardGot {
+    Posted,
+    Read(u64),
+}
+
+/// The reference a board is judged against: the last number posted, each
+/// higher than the one before.
+#[derive(Clone, Debug, Default)]
+struct Posted {
+    last: u64,
+}
+
+impl SequentialSpec for Posted {
+    type Op = BoardCall;
+    type Ret = BoardGot;
+
+    fn invoke(&mut self, op: &BoardCall) -> BoardGot {
+        match op {
+            BoardCall::Post(n) => {
+                self.last = *n;
+                BoardGot::Posted
+            }
+            BoardCall::Read => BoardGot::Read(self.last),
+        }
+    }
+
+    /// As `invoke`, except that a read may give an earlier post: nothing
+    /// orders a reading thread after a post another thread has just made,
+    /// and it may still be given what it knew. What a reader relies on is
+    /// asserted beside this: a read is of one post, a reader's reads
+    /// never go back, and a reader ordered after a post sees it.
+    fn is_valid_step(&mut self, op: &BoardCall, ret: &BoardGot) -> bool {
+        if let (BoardCall::Read, BoardGot::Read(n)) = (op, ret) {
+            return *n <= self.last;
+        }
+        self.invoke(op) == *ret
+    }
+}
+
+/// A read of `view`, recorded: the one number it gave, every number of a
+/// post being the same.
+#[cfg(test)]
+fn read<const N: usize>(
+    h: &Arc<History<Posted>>,
+    thread: usize,
+    view: &longshore_cache::board::View<N>,
+) -> u64 {
+    h.record(thread, BoardCall::Read, || {
+        let numbers = view.read();
+        assert!(
+            numbers.iter().all(|n| *n == numbers[0]),
+            "a read of two posts: {numbers:?}"
+        );
+        (numbers[0], BoardGot::Read(numbers[0]))
+    })
+}
+
+#[test]
+fn a_board_read_while_it_is_posted_to_gives_one_post_whole() {
+    let runs = model(3, || {
+        let h = History::new(Posted::default());
+        let (mut post, view) = board::<2>();
+        let poster_h = h.clone();
+        let poster = loom::thread::spawn(move || {
+            for n in 1..=2 {
+                poster_h.record(1, BoardCall::Post(n), || {
+                    post.post(&[n; 2]);
+                    ((), BoardGot::Posted)
+                });
+            }
+        });
+        let seen = [read(&h, 0, &view), read(&h, 0, &view)];
+        assert!(seen[0] <= seen[1], "a read that went back: {seen:?}");
+        poster.join().unwrap();
+        // Ordered after the last post: it is the one read.
+        assert_eq!(read(&h, 0, &view), 2);
+        h.assert_consistent();
+    });
+    assert!(runs > 10, "{runs} interleavings");
+}
+
+#[test]
+fn two_threads_read_a_board_while_it_is_posted_to() {
+    let runs = model(2, || {
+        let h = History::new(Posted::default());
+        let (mut post, view) = board::<2>();
+        let (other_h, other) = (h.clone(), view.clone());
+        let reader = loom::thread::spawn(move || read(&other_h, 2, &other));
+        let poster_h = h.clone();
+        let poster = loom::thread::spawn(move || {
+            poster_h.record(1, BoardCall::Post(1), || {
+                post.post(&[1; 2]);
+                ((), BoardGot::Posted)
+            });
+        });
+        let mine = read(&h, 0, &view);
+        let theirs = reader.join().unwrap();
+        poster.join().unwrap();
+        assert!(mine <= 1 && theirs <= 1);
+        assert_eq!(read(&h, 0, &view), 1);
+        h.assert_consistent();
+    });
+    assert!(runs > 10, "{runs} interleavings");
 }

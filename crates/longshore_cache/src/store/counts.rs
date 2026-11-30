@@ -33,6 +33,67 @@ pub struct StoreCounts {
 }
 
 impl StoreCounts {
+    /// How many counts a store keeps: the size of a
+    /// [`board`](crate::board) that carries them.
+    pub const LEN: usize = 18;
+
+    /// The counts as numbers, in the order they are declared: what a
+    /// shard posts on a [`board`](crate::board) for another thread.
+    #[must_use]
+    pub const fn numbers(&self) -> [u64; StoreCounts::LEN] {
+        [
+            self.memory_hits.get(),
+            self.kept.get(),
+            self.uncached.get(),
+            self.dropped.get(),
+            self.demoted.get(),
+            self.demote_failed.get(),
+            self.disk_reads.get(),
+            self.disk_hits.get(),
+            self.disk_read_failed.get(),
+            self.disk_corrupt.get(),
+            self.disk_read_lost.get(),
+            self.promoted.get(),
+            self.disk_dropped.get(),
+            self.invalidated.get(),
+            self.versions.get(),
+            self.paths_given_up.get(),
+            self.restored.get(),
+            self.log_appends.get(),
+        ]
+    }
+
+    /// The counts those numbers are: what the thread that reads a board
+    /// makes of them.
+    #[must_use]
+    pub fn from_numbers(numbers: &[u64; StoreCounts::LEN]) -> StoreCounts {
+        let mut counts = StoreCounts::default();
+        let fields = [
+            &mut counts.memory_hits,
+            &mut counts.kept,
+            &mut counts.uncached,
+            &mut counts.dropped,
+            &mut counts.demoted,
+            &mut counts.demote_failed,
+            &mut counts.disk_reads,
+            &mut counts.disk_hits,
+            &mut counts.disk_read_failed,
+            &mut counts.disk_corrupt,
+            &mut counts.disk_read_lost,
+            &mut counts.promoted,
+            &mut counts.disk_dropped,
+            &mut counts.invalidated,
+            &mut counts.versions,
+            &mut counts.paths_given_up,
+            &mut counts.restored,
+            &mut counts.log_appends,
+        ];
+        for (field, number) in fields.into_iter().zip(numbers) {
+            *field += *number;
+        }
+        counts
+    }
+
     /// Blocks found in the memory tier: [`super::Store::find`] gave a
     /// chunk.
     #[must_use]

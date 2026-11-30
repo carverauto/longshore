@@ -40,6 +40,7 @@
 //! the `Limits` its plan returned.
 
 mod audit;
+pub mod board;
 mod cache;
 mod config;
 mod conn;

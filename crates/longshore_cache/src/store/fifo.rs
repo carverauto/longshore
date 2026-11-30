@@ -6,9 +6,9 @@
 //! A queue of fixed capacity, made once: first in, first out.
 
 pub(crate) struct Fifo<T: Copy> {
-    items: Box<[T]>,
-    head: usize,
-    len: usize,
+    pub(super) items: Box<[T]>,
+    pub(super) head: usize,
+    pub(super) len: usize,
 }
 
 impl<T: Copy> Fifo<T> {

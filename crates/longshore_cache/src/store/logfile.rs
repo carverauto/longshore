@@ -44,7 +44,7 @@ impl<'a> DiskFiles<'a> {
 
 /// How far a tier that keeps a log has come in taking the old one back
 /// and starting its own.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum Step {
     /// The cache files are not open yet.
     Idle,
@@ -105,8 +105,8 @@ pub(crate) struct Log {
     pub(crate) at: usize,
     /// The log's path, and behind it what a temporary log's name ends
     /// with.
-    names: Box<[u8]>,
-    name_len: usize,
+    pub(super) names: Box<[u8]>,
+    pub(super) name_len: usize,
 }
 
 impl Log {

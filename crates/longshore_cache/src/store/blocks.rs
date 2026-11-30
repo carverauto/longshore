@@ -23,13 +23,13 @@ const EMPTY: u64 = 0;
 /// Block keys to places, by open addressing with linear probing. It holds
 /// at most half its slots, so a probe ends at an empty one.
 pub(crate) struct Blocks {
-    keys: Box<[u64]>,
-    places: Box<[Option<Place>]>,
-    mask: usize,
+    pub(super) keys: Box<[u64]>,
+    pub(super) places: Box<[Option<Place>]>,
+    pub(super) mask: usize,
     /// The most blocks it holds: half its slots.
-    most: usize,
-    seed: u64,
-    len: usize,
+    pub(super) most: usize,
+    pub(super) seed: u64,
+    pub(super) len: usize,
 }
 
 impl Blocks {

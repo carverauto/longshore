@@ -120,6 +120,10 @@ if [ "$mutants" -eq 1 ]; then
         scenario::tests::an_attempt_past_the_limit_is_found
     mutant cache_short_send_starts_over longshore_cache cache_explore \
         an_answer_sent_again_from_its_start_after_a_short_send_is_found
+    mutant cache_stale_write_believed longshore_cache cache_explore \
+        a_write_believed_after_its_block_was_dropped_is_found
+    mutant cache_log_before_write longshore_cache cache_explore \
+        a_block_said_to_the_log_before_it_is_written_is_found
     FEATURES=seeded-tls,sim
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found
