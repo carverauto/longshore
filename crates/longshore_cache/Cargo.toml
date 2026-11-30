@@ -1,0 +1,66 @@
+[package]
+name = "longshore_cache"
+description = "A cache for S3 over longshore I/O: one set a core on io_uring, kqueue/epoll and the simulator"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository = "https://github.com/carverauto/longshore"
+readme = "README.md"
+autotests = false
+
+[features]
+# `Digest` on the set, for the model checker's explorations. Not for
+# production builds.
+sim = ["longshore_common/sim"]
+
+[dependencies]
+longshore_common.workspace = true
+# Request heads, parsed in place.
+longshore_http_client.workspace = true
+# The atomics a stop is asked through, which `--cfg longshore_model` swaps
+# for the model checker's.
+longshore_mailbox.workspace = true
+
+# The model checker behind `tests/model/main.rs`. Present only in a build
+# with `--cfg longshore_model`, which nothing but that test asks for.
+[target.'cfg(longshore_model)'.dependencies]
+loom.workspace = true
+
+[dev-dependencies]
+# Its own digest, for the explorations.
+longshore_cache = { path = ".", features = ["sim"] }
+# The model checker the explorations run on, and the linearizability
+# tester the loom model's histories are judged by (a git fork; left out of
+# the published manifest).
+stateright.workspace = true
+# Turns the simulator on for this crate's own tests.
+longshore_common = { workspace = true, features = ["sim"] }
+# What shares the ring with a cache: the disk tier's files, the origin's
+# store and the simulated origin itself.
+longshore_file.workspace = true
+longshore_http_client = { workspace = true, features = ["sim"] }
+longshore_s3.workspace = true
+
+[[test]]
+name = "cache_units"
+path = "tests/units/main.rs"
+
+[[test]]
+name = "cache_sim"
+path = "tests/sim/main.rs"
+
+[[test]]
+name = "cache_alloc"
+path = "tests/alloc/main.rs"
+
+[[test]]
+name = "cache_explore"
+path = "tests/explore/main.rs"
+
+[[test]]
+name = "cache_model"
+path = "tests/model/main.rs"
+
+[lints]
+workspace = true

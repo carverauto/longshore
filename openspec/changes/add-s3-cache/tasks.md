@@ -4,12 +4,20 @@ reach what it adds, and a clean full mutation run; a group is not closed
 while any of the four fails (`cache-verification`).
 
 ## 0. The four checks, before the code (`cache-verification`, `model-checking`)
-- [ ] 0.1 Crate `longshore_cache`, re-exported as `longshore::cache`, with `CacheConfig::plan` and `Cache::new` beside `Net` and `Files` on one `Limits`, and nothing else; `Cache` checked at compile time to be neither `Send` nor `Sync`; license headers, `docs/design.md` layout table
-- [ ] 0.2 Simulator rig: a `Cache`, its `Files`, a simulated origin (the in-tree server), clients and a resolver on one `SimIo`; seeds, trace hashes, the check at rest called after every step, `alloc_guard::sealed`
-- [ ] 0.3 Exploration target for the cache in `scripts/test-explore.sh`: digest, bounds, the first property (every request ends exactly once) and its deliberate bug under `--cfg longshore_mutant`; run on macOS and in the Linux container
-- [ ] 0.4 Loom target for the cache in `scripts/test-model.sh`, on `longshore_mailbox`'s `sync` shim, with the sequential-specification check of histories
-- [ ] 0.5 `scripts/test-mutants.sh` over `cargo-mutants` (27.1, installed locally): `--in-diff` against the base for a pull request's changed lines, `--full` for a whole crate with `--shard` where it helps; `.cargo/mutants.toml` with the packages, the `sim` feature, the time limit and the exclusions (one pattern each, a reason in a comment, none to start with); `mutants.out*/` in `.gitignore`; a survivor or a timeout fails the script
+- [x] 0.1 Crate `longshore_cache`, re-exported as `longshore::cache`, with `CacheConfig::plan` and `Cache::new` beside `Net` and `Files` on one `Limits`, and nothing else; `Cache` checked at compile time to be neither `Send` nor `Sync`; license headers, `docs/design.md` layout table
+- [x] 0.2 Simulator rig: a `Cache`, its `Files`, a simulated origin (the in-tree server) with the store that reaches it, and hand-driven clients on one `SimIo` (a resolver joins with the first name resolved, 5.1); seeds, trace hashes, the check at rest called after every step, `alloc_guard::sealed`
+- [x] 0.3 Exploration target for the cache in `scripts/test-explore.sh`: digest, bounds, the first property (every request ends exactly once) and its deliberate bug under `--cfg longshore_mutant`; run on macOS and in the Linux container
+- [x] 0.4 Loom target for the cache in `scripts/test-model.sh`, on `longshore_mailbox`'s `sync` shim, with the sequential-specification check of histories
+- [x] 0.5 `scripts/test-mutants.sh` over `cargo-mutants` (27.1, installed locally): `--in-diff` against the base for a pull request's changed lines, `--full` for a whole crate, `--jobs N` to run several mutants at once; `.cargo/mutants.toml` with what is mutated, the time limit and the exclusions (one pattern each, a reason in a comment, none to start with); `mutants.out*/` in `.gitignore`; a survivor or a timeout fails the script
 - [ ] 0.6 Continuous integration runs all four on every pull request, `cargo-mutants` installed there at a pinned version and run on the changed lines; `docs/testing.md` says how to run each and how to read a surviving or hanging mutant; `openspec/project.md`'s testing strategy names the mutation run
+
+Group 0 as closed on 2026-11-30: 87 tests on macOS and in the Linux
+container; explorations of 1,129, 27,769 and 160,385 states, the same on
+both, and the deliberate bug found; three loom models; the full mutation
+run (cargo-mutants 27.1.0) of 273 mutants, 228 caught, 45 that do not
+build, none surviving, none hung, with no exclusion listed. 0.6 stays open
+until the workflow has run once on a runner: it is written and has not
+been pushed.
 
 ## 1. Storage, in the simulator (`cache-storage`)
 - [ ] 1.2 Path table and block table of fixed capacity, version numbers never reissued; property tests of the block arithmetic (blocks of a range, last block, no overflow)

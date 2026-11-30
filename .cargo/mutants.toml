@@ -1,0 +1,31 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+# Mutation testing with cargo-mutants, run by scripts/test-mutants.sh.
+# The requirement is "Mutation tested with cargo-mutants" of the
+# cache-verification specification.
+#
+# cargo-mutants is a tool, not a dependency: no manifest names it and no
+# source carries its skip attribute. What it may leave alone is listed
+# here and nowhere else.
+
+# What is mutated: the code the cache adds. The crate's own check suites
+# and its tests are not mutated; they are what a mutant is run against.
+examine_globs = ["crates/longshore_cache/src/**/*.rs"]
+
+# A mutant is run against its crate's ordinary tests on the simulator. A
+# test that runs five times as long as it does unmutated, and at least
+# twenty seconds, has hung: everything in the cache is bounded, so a mutant
+# that hangs has removed a bound no test asserts, and fails the run as a
+# survivor does.
+timeout_multiplier = 5.0
+minimum_test_timeout = 20
+
+# Exclusions. Each is one pattern, matched against the names
+# `cargo mutants --list` prints, naming one function or one kind of mutant
+# of one function, with the reason no test can tell the mutant from the
+# original. Never a file or a module wholesale.
+exclude_re = [
+]

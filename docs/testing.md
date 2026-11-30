@@ -55,6 +55,48 @@ thread left waiting. loom is only in that build.
 fail and tears clients down with work in flight. It is built with the
 `fault-injection` feature, which is off everywhere else.
 
+## The cache's four checks
+
+`longshore_cache` is built under four checks, each in place before the code
+it checks (`openspec/changes/add-s3-cache`, the `cache-verification`
+specification). A group of that change's tasks is closed only when all four
+pass for what the group added.
+
+```sh
+cargo test -p longshore_cache                 # simulation, units, the allocation guard
+./scripts/test-explore.sh --mutants           # every exploration, the cache's among them, and each deliberate bug
+./scripts/test-model.sh                       # the loom models, the cache's among them
+./scripts/test-mutants.sh                     # cargo-mutants over the lines this branch changed
+./scripts/test-mutants.sh --full --jobs 4     # over every mutant: before a group of tasks is closed
+```
+
+| Check | Where | What it finds |
+|---|---|---|
+| Simulation | `tests/sim`, `tests/units`, `tests/alloc` | Wrong behaviour on the orders and faults a seed draws: hand-driven clients against the cache on `SimIo`, under short sends, cut receives, delays, resets and refused connects, the cache's own books checked after every step (`Cache::audit`), and nothing allocated after build. `tests/units` decides every completion itself on a backend that does nothing, for the transitions the simulator cannot produce |
+| Exploration | `tests/explore`, with stateright | Every order of completions and every placing of faults within small bounds. One deliberate bug (`--cfg longshore_mutant="cache_short_send_starts_over"`) must be found |
+| Loom | `tests/model` | Interleavings of threads over what more than one thread reaches. A `Cache` is neither `Send` nor `Sync`, checked when it is compiled, so that is one thing so far: the stop asked through a `Stopper` |
+| Mutation | `scripts/test-mutants.sh` | Code the other three run but do not check |
+
+**Reading a mutation run.** `cargo-mutants` makes one small change at a time
+(a comparison turned round, a function's body replaced by a constant),
+builds, and runs the crate's tests. Its results are in
+`target/mutants/mutants.out/`: `caught.txt`, `missed.txt`, `timeout.txt`
+and `unviable.txt` (mutants that do not compile, which count for nothing).
+
+- A mutant in `missed.txt` survived: every test passed with the change in
+  place. Write the test that fails with it. If no test can tell it from
+  the original (a count nothing reads, a diagnostic string), list it in
+  `.cargo/mutants.toml` as one pattern with the reason. Never a file or a
+  module.
+- A mutant in `timeout.txt` hung. Everything in the cache is bounded, so the
+  change removed a bound no test asserts: add the assertion, or the bound.
+- `cargo mutants --list -p longshore_cache` names every mutant; the name is
+  what an exclusion's pattern is matched against.
+
+The tool is installed where it runs (`cargo install --locked
+cargo-mutants`, 27.1 or later) and no crate depends on it; nothing in the
+sources is there for its sake.
+
 Property tests use [Hegel](https://hegel.dev). The parsers have fuzz targets
 in `fuzz/`, and so has the TCP connection set: `tcp_framing`, and
 `tcp_model_steps`, which is its model test with the steps of a run made

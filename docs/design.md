@@ -36,7 +36,7 @@ suggests.
 ## Layout
 
 
-The library is ten crates in `crates/`, and an eleventh that gathers them.
+The library is eleven crates in `crates/`, and a twelfth that gathers them.
 
 | Crate | Contents | Uses |
 |---|---|---|
@@ -50,7 +50,8 @@ The library is ten crates in `crates/`, and an eleventh that gathers them.
 | `longshore_s3` | The store: operations, SigV4 and Azure Shared Key signing, retries, listing, credentials. `client`: a handle any thread can share, over one or more I/O threads that each run a store, with lent buffers. `crypto`: SHA-256 and HMAC-SHA256 | The seven above (optional `longshore_tls`), `ring` |
 | `longshore_tcp` | `Net`: a fixed set of TCP and Unix-domain connections and listeners with framing, frames lent in place, counted frame memory and optional TLS; `KernelTransport` over `Io`; the checks every backend runs | `longshore_common`, `longshore_stream`, optional `longshore_tls` |
 | `longshore_file` | `Files`: a fixed set of files and operations over `Io`, with handles that cannot reach a reused slot, whole transfers, ordered sequences, buffers lent without copies, direct I/O checked before submission and one error type; file I/O only; the checks every backend runs | `longshore_common` |
-| `longshore` | No code. It re-exports the others as `longshore::io`, `sim`, `dns`, `checksum`, `stream`, `tls` (feature `tls`), `http`, `tcp`, `file`, `mailbox`, `store`, `client` and `crypto` | The ten above |
+| `longshore_cache` | `Cache`: a cache for S3, a set planned and driven like `Net` and `Files`, one a core on the backend its disk tier's files and its origin's store share. Being built (`openspec/changes/add-s3-cache`): so far it listens, reads request heads and answers each request 503 `SlowDown`, and can be asked to stop from another thread | `longshore_common`, `longshore_http_client`, `longshore_mailbox` |
+| `longshore` | No code. It re-exports the others as `longshore::io`, `sim`, `dns`, `checksum`, `stream`, `tls` (feature `tls`), `http`, `tcp`, `file`, `cache`, `mailbox`, `store`, `client` and `crypto` | The eleven above |
 
 A protocol crate does no I/O of its own. It submits operations to an `Io`
 and is fed their completions, so each one runs the same on the kernel and

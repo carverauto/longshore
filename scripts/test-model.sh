@@ -5,9 +5,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Runs the model-checked tests of `longshore_mailbox`
-# (`crates/longshore_mailbox/tests/mailbox/model.rs`) and the shareable
+# (`crates/longshore_mailbox/tests/mailbox/model.rs`), the shareable
 # client's hand-offs between callers and I/O threads
-# (`crates/longshore_s3/tests/client/model.rs`).
+# (`crates/longshore_s3/tests/client/model.rs`), and what a second thread
+# reaches of a cache (`crates/longshore_cache/tests/model/main.rs`).
 #
 # They need the crate built with `--cfg longshore_model`, which swaps its
 # locks, atomics and thread parking for the model checker's. That is a
@@ -23,3 +24,7 @@ RUSTFLAGS="${RUSTFLAGS:-} --cfg longshore_model" \
 RUSTFLAGS="${RUSTFLAGS:-} --cfg longshore_model" \
     cargo test -p longshore_s3 --release --target-dir target/model \
     --test client_model -- --nocapture
+
+RUSTFLAGS="${RUSTFLAGS:-} --cfg longshore_model" \
+    cargo test -p longshore_cache --release --target-dir target/model \
+    --test cache_model -- --nocapture

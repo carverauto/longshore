@@ -135,7 +135,7 @@ drive it.
 
 ## Crates
 
-longshore is eleven crates. `longshore` gathers the other ten under one
+longshore is twelve crates. `longshore` gathers the other eleven under one
 name, and most programs depend on it alone. The crates are released
 together: depend on all of them at the same version.
 
@@ -145,6 +145,7 @@ together: depend on all of them at the same version.
 | [`longshore_s3`][c-s3] | `store`, `client`, `crypto` | The object store, and the client any thread can share |
 | [`longshore_tcp`][c-tcp] | `tcp` | Connections and listeners for protocols over TCP: framing, frames lent in place |
 | [`longshore_file`][c-file] | `file` | File I/O: a fixed set of files and operations, ordered sequences, direct I/O |
+| [`longshore_cache`][c-cache] | `cache` | A cache for S3, one set a core. Being built: so far it answers every request 503 |
 | [`longshore_common`][c-common] | `io`, `sim` | The `Io` trait, the `io_uring` and portable backends, and the simulator |
 | [`longshore_http_client`][c-http] | `http` | HTTP/1.1: a connection pool, and an object server for tests |
 | [`longshore_stream`][c-stream] | `stream` | One connection's byte stream, plain or TLS |
@@ -338,6 +339,7 @@ Apache License 2.0. See `LICENSE`.
 [tcp]: https://github.com/carverauto/longshore/blob/main/docs/tcp.md
 [limits]: https://github.com/carverauto/longshore/blob/main/docs/limits.md
 [m29]: https://github.com/carverauto/longshore/blob/main/bench/results/m29-tls-providers.md
+[c-cache]: https://github.com/carverauto/longshore/blob/main/crates/longshore_cache/README.md
 [c-common]: https://github.com/carverauto/longshore/blob/main/crates/longshore_common/README.md
 [c-crc]: https://github.com/carverauto/longshore/blob/main/crates/longshore_crc/README.md
 [c-dns]: https://github.com/carverauto/longshore/blob/main/crates/longshore_dns/README.md

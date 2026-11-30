@@ -34,6 +34,7 @@ sim = ["longshore_common/sim"]
 fault-injection = ["longshore_s3/fault-injection"]
 
 [dependencies]
+longshore_cache.workspace = true
 longshore_common.workspace = true
 longshore_crc.workspace = true
 longshore_dns.workspace = true

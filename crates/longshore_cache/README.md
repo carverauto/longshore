@@ -1,0 +1,16 @@
+# longshore_cache
+
+A cache for S3, written against longshore's `Io` trait: a `Cache` set that
+is planned and driven like `longshore_tcp`'s `Net` and `longshore_file`'s
+`Files`, so that one set a core shares one backend and one thread with the
+files of its disk tier and the store of its origin.
+
+The crate is being built in the order of
+`openspec/changes/add-s3-cache/tasks.md`. What is here now is the frame
+every later part goes into, and the four checks it is built under: a set
+that listens, accepts, reads request heads and answers each request `503
+SlowDown`, since it holds nothing yet; a stop asked from any thread; a
+check of its own books; and its tests in the simulator, under the model
+checker, under loom and under `cargo-mutants`.
+
+See `docs/testing.md` for how to run each check.

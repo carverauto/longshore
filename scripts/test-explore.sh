@@ -67,6 +67,7 @@ FEATURES=seeded-tls
 explore longshore_tcp tcp_model explored::
 FEATURES=
 explore longshore_s3 store_s3_explore
+explore longshore_cache cache_explore
 # The TLS stream pair needs the seeded handshake.
 FEATURES=seeded-tls,sim
 explore longshore_stream stream_tls_explore scenario::
@@ -117,6 +118,8 @@ if [ "$mutants" -eq 1 ]; then
         explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
     mutant s3_retry_past_limit longshore_s3 store_s3_explore \
         scenario::tests::an_attempt_past_the_limit_is_found
+    mutant cache_short_send_starts_over longshore_cache cache_explore \
+        an_answer_sent_again_from_its_start_after_a_short_send_is_found
     FEATURES=seeded-tls,sim
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found

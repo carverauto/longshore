@@ -4,6 +4,7 @@ resolver = "2"
 members = [
     "crates/longshore",
     "crates/longshore_common",
+    "crates/longshore_cache",
     "crates/longshore_crc",
     "crates/longshore_dns",
     "crates/longshore_file",
@@ -30,6 +31,7 @@ license = "Apache-2.0"
 [workspace.dependencies]
 # Internal Dependencies. The crates are released together all with the same version number.
 longshore = { path = "crates/longshore", version = "=0.2.0", default-features = false }
+longshore_cache = { path = "crates/longshore_cache", version = "=0.2.0", default-features = false }
 longshore_common = { path = "crates/longshore_common", version = "=0.2.0", default-features = false }
 longshore_crc = { path = "crates/longshore_crc", version = "=0.2.0", default-features = false }
 longshore_dns = { path = "crates/longshore_dns", version = "=0.2.0", default-features = false }
@@ -77,7 +79,7 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-mu
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(longshore_model)',
     'cfg(longshore_explore)',
-    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop", "file_sync_reports_unsynced", "tcp_frame_tail_dropped", "s3_retry_past_limit", "tls_flip_delivered"))',
+    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop", "file_sync_reports_unsynced", "tcp_frame_tail_dropped", "s3_retry_past_limit", "tls_flip_delivered", "cache_short_send_starts_over"))',
 ] }
 bare_trait_objects = "forbid"
 deprecated_safe = { level = "warn", priority = -1 }

@@ -154,10 +154,31 @@ of it, so it comes first.
 - **A block's bytes are never hashed by the cache** (principle 4).
 
 ### Serving
-- **Plain HTTP/1.1 from the ring.** Armed accept on a `SO_REUSEPORT`
-  listener a core; armed receive from the buffer ring; the head parsed in
-  place; one request at a time a connection, pipelined requests answered in
-  order.
+- **Plain HTTP/1.1 from the ring.** One request at a time a connection,
+  pipelined requests answered in order, the head parsed in place. As
+  built in group 0, and changed from the first draft of this document on
+  two points that the code decided:
+  - **One accept in flight, into a slot of the cache's own**, not an armed
+    accept: a backend has one range of slots for armed accepts, and a
+    `longshore_tcp` set on the same backend may hold it
+    (`ConfigError::AcceptRangeTaken`). An accept that fails is followed by
+    a wait that doubles from 1 ms to 1 s, on the time `poll` is given.
+  - **A plain receive into the connection's own buffer**, not an armed
+    receive from the buffer ring. A head is then contiguous, so it is
+    parsed where it lies; the next receive is submitted only when the
+    cache is ready for the next request, which is the back pressure a
+    pipelining client needs and a multishot receive cannot give without a
+    cancel; and a body the cache keeps (a write through it) is received
+    straight into the chunk it will live in, which a ring of buffers
+    cannot do. The price is two small buffers a connection (a head in, an
+    answer's head out), and it is small beside the tiers.
+- **A cache that cannot serve answers 503 `SlowDown`**, in S3's XML form,
+  with `Retry-After`, and keeps the connection; what cannot be read as a
+  request is answered 400 and closed; a request with a body the cache
+  will not read is answered and closed. Group 0 is exactly this and
+  nothing more: a cache that holds nothing, so that the four checks have
+  the frame of every later group to work on (connections, the request
+  that ends exactly once, the stop, the books) before a tier exists.
 - **A hit:** verify, look up the path, check the mode (below), look up the
   blocks, hold their chunks, send the head from a small buffer and each
   block's bytes with `Op::SendZc` at the offset and length the range needs;
@@ -262,6 +283,20 @@ Four checks, each in place before the code it checks (the user,
 | Loom (`scripts/test-model.sh`) | interleavings of threads over shared state | everything on one thread, which is most of the cache |
 | `cargo-mutants` (`scripts/test-mutants.sh`) | code the other three run but do not check: a comparison that could be flipped with every test still passing | nothing about the code; it measures the tests |
 
+- **What the checks found in group 0, before any tier.** The merge audit
+  of the first exploration with faults: bytes behind a request head, which
+  the cache never reads again, told apart two states that behave alike, so
+  a cache now names exactly the bytes it will read again
+  (`Cache::live_spans`) and the simulator's digest leaves its buffers out.
+  The loom model: a thread that merely polls may miss, for a moment, a
+  stop another thread has finished asking for, under the model checker's
+  reading of the orderings; so the promise is the narrower one a cache
+  relies on (the thread the stop wakes finds it) and is checked as such.
+  The first deliberate bug chosen (a short send counted as the whole
+  answer) left a client waiting for ever, and a run that never ends is
+  found as "does not finish", late; the bug kept (the rest of an answer
+  sent again from its start) is found by the first property in
+  milliseconds.
 - **The cache gives loom little to do, on purpose.** A shard shares
   nothing, and `Cache` is neither `Send` nor `Sync`, checked at compile
   time. What a second thread can reach is listed and modelled: the
