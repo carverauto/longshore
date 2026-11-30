@@ -1,0 +1,310 @@
+## Context
+`openspec/notes/s3-cache/s3-cache-draft.md` evaluates the idea, reads T4
+(`../t4`) for what to keep, and models the latency. This document turns it
+into a design on the crates as they are now, after reading
+`longshore_common` and `longshore_s3`. What the reading found decides most
+of it, so it comes first.
+
+### What the crates already give
+
+| Need of a cache | What is there | Where |
+|---|---|---|
+| A chunk that a socket sends from and a direct write takes | the block-aligned class of the pool, registered once in ranges of 1 GiB at most | `Limits::with_aligned_buffers`, `Limits::aligned` |
+| A chunk that stays until its last reader is done, and can never be reached through an old name | hold counts and generations per buffer | `longshore_common::io::extents::Extents` |
+| A hit without a copy | `Op::SendZc`: first completion when the bytes are taken, last when the kernel no longer reads the buffer | `longshore_common::io::Op` |
+| A fill without a copy | the store fetches a range into a buffer the caller names, with `If-Match` on an ETag | `S3::get(.., range, &Expect, into, limit)` |
+| A report of what the origin answered | status, ETag, length, `Content-Range`, checksums, never filled in from what was asked | `longshore_s3::report` |
+| The disk tier | files opened for direct I/O, whole transfers, ordered sequences, alignment checked before submission | `longshore_file::Files` |
+| Several state machines on one ring | each planned on the `Limits` the one before returned, each with a range of tokens, completions routed by `on_completion -> bool` | `Config::plan`, `FileConfig::plan`, `io::turn::Turn` |
+| Accepting and receiving | armed accept, armed receive from the buffer ring, `SO_REUSEPORT`, Unix-domain sockets, zero-copy receive on Linux 7.0 | specs `server-networking`, `tcp-zero-copy-receive` |
+| Parsing a request | `parse_request`, `Fields::header`, in place, no allocation | `longshore_http_client::head` |
+| Signing | `sigv4::signature(req, scope)` over the head | `longshore_s3::sigv4` |
+| Messages between cores | bounded `Copy` mailboxes woken through the ring | `longshore_mailbox` |
+| Testing | the simulator with network and disk faults and power loss, `alloc_guard`, the stateright explorer | specs `simulated-disk`, `model-checking` |
+
+### What the reading rules out or changes
+
+- **A fetch lands whole, in one buffer.** `S3::get` completes when the
+  response is in; nothing is handed over while it arrives. So a fill is one
+  GET a block, into the block's chunk, and a miss answers a block when that
+  block is whole. The draft's "bytes sent on as they arrive" and T4's GETs
+  of 4 MiB over several blocks both need the store to receive one response
+  into several buffers and to report progress. That is a change to the
+  store, left out here (Later).
+- **A store is one bucket at one host.** `s3::Config` names one host and
+  one bucket. A shard therefore holds one store for each origin it is
+  configured with.
+- **A socket and a registered buffer belong to one ring.** A core cannot
+  send from another core's chunk, nor on another core's socket. A request
+  that reaches a core which does not own its key is therefore relayed over
+  a connection to the owner, as to another node; there is no hand-off of a
+  connection.
+- **The in-tree HTTP server is a test double.** It stores objects in
+  memory and can be scripted to misbehave. The cache's serving is new code
+  over the same head parser; the test server stays what it is, and becomes
+  the simulated origin.
+- **Checksums cover whole objects.** S3 returns an object's CRC-64/NVME
+  only for the whole object or a whole part, not for a range. A block of a
+  larger object cannot be checked against it.
+
+## Goals / Non-Goals
+- Target: analytical workloads that read far more than they write. Reads
+  are served from the cache; writes (an upsert, a load) go through it and
+  fill it, as misses do. `immutable` and `through` are the modes the
+  documentation leads with.
+- Goals: a hit served in the time of one round trip on the fabric plus a
+  lookup, with no copy, no allocation and no lock; a miss that costs S3's
+  time plus one hop and is fetched once; never a wrong byte; never less
+  available than the origin; the whole of it running in the simulator.
+- Non-Goals: faster writes (a write is durable when the origin says so);
+  a cache that is correct for buckets rewritten behind it without a stated
+  mode; a file system; a general HTTP proxy; HTTP/2; durability of anything
+  the cache holds.
+
+## Decisions
+
+### Shape
+- **A library and a program.** `longshore_cache::Cache` is a set like `Net`
+  and `Files`: `CacheConfig::plan(limits, sizes)` returns the `Limits` with
+  its sockets, files, buffers, operations and tokens added;
+  `Cache::new(config, &limits)` makes every table; `on_completion`, `poll`
+  and `next_event` drive it. It borrows the `Io`, the `Extents` of the
+  aligned class, the `Files` of the disk tier and the stores of its
+  origins on each call. `longshore-cached` is the loop around it: one
+  thread a core, pinned, each with its own backend. Alternative considered:
+  the cache inside `longshore_s3::client`'s I/O threads. Refused: the
+  client's threads serve callers through mailboxes, and a hop a request is
+  what T4's shared mode measured as its whole cost (20 to 40 µs).
+- **A shard is a core.** Each core's `Cache` owns its connections, its
+  slice of memory, its region of every drive, its index and its stores.
+  Nothing is shared, so nothing is locked (principle 1).
+
+### Storage
+- **Blocks and chunks of one size, 1 MiB unless configured** (T4 `doc/03`,
+  decisions 1 and 2). A block is bytes `[k·B, (k+1)·B)` of an object
+  version; a chunk is one buffer of the aligned class or one `B`-sized
+  place in a cache file. Any free chunk holds any block: nothing fragments.
+  `B` is fixed at build, a power of two from 64 KiB to 16 MiB. An object
+  smaller than a block takes a whole chunk (Later: packing).
+- **The memory tier is the aligned pool.** A hit is `Op::SendZc` from the
+  chunk; a fill is the store's response landing in the chunk; a demotion is
+  a direct write from the chunk. One buffer, three uses, no copy. Chunk
+  lifetimes are `Extents`: a send, a write and a fill each hold the chunk,
+  and its generation rises when the last lets go.
+- **A version is an ETag at a path, and its number is never reused** (T4
+  decision 5). The path table maps (origin, key) to version number, ETag,
+  size and when it was last confirmed; the block table maps (version
+  number, block number) to a memory chunk or a disk chunk. A block key is
+  one `u64`: 40 bits of version, 24 of block. Both tables are of fixed
+  capacity, open addressing, made at build: the block table has one entry a
+  chunk at most, the path table a configured number, its keys in a fixed
+  arena. A path that finds no room evicts the oldest path with no block in
+  memory.
+- **Tiers are exclusive** (T4 decision 8): a block is in memory or on disk,
+  and the index names the one place.
+- **Eviction at insertion, by a policy.** A fill or a promotion that finds
+  its tier full first evicts a batch. `Placement` is a trait with T4's
+  hooks (hit in memory, hit on disk: stay or promote, a fetched block:
+  memory, disk or nowhere, victims of each tier); the default is CLOCK a
+  tier, with a block written to disk only if it was hit since it was
+  fetched, so that one scan does not wear the drives. S3-FIFO is to be
+  measured against it before the default is called settled.
+- **The disk tier is `Files`, direct, striped.** One cache file a drive a
+  shard; chunk `c` is place `c / n` of file `c mod n`, so that a read of
+  adjacent blocks reads every drive at once. Demotions go in sequences of
+  up to 16 writes, off the read path.
+- **A log keeps the disk tier across a restart of the process, not across
+  a reboot** (T4 `doc/13`). Records of blocks added and chunks freed, each
+  with a CRC-32C, appended with no sync; an add is appended only after its
+  block's write completed, a freed chunk is not reused until its record is
+  appended. Replay checks every field and stops at the first record that
+  does not check. A boot identifier in the header makes a log from before
+  a reboot start the tier cold. The object store holds the truth: the tier
+  promises warmth, never durability.
+- **Huge pages for the pool** where the system gives them, touched at
+  build (T4 `doc/05`: 17 million first-touch faults cost most of its fill
+  rate). This is the backend's allocation of the pool, asked for through
+  `Limits`, and its absence changes nothing but speed.
+
+### Filling
+- **A claim a block.** The first request that needs a block the cache does
+  not hold claims it, takes a memory chunk and starts one GET; later
+  requests for it wait on the claim. Claims are a fixed table. As each key
+  has one owning shard, this is fetch-once for the whole cluster with no
+  protocol between nodes.
+- **Every fill names the version.** `S3::get` with `Expect::with_etag`: a
+  412 means the object changed, so the path is forgotten, every block of
+  the old version becomes unreachable (its number is never issued again),
+  and the request starts over with a HEAD. The first read of a path the
+  cache does not know is a HEAD, or the first block's GET without a
+  precondition, whose answer gives ETag and size.
+- **What is checked before a block is entered:** the status, that the
+  `Content-Range` is the range asked, that the length is the block's, and
+  the store's CRC-64/NVME where the answer covers the whole object. A
+  fetch that is short, refused or mismatched enters nothing, and its
+  waiters are answered with the origin's error.
+- **A slow fetch is raced once** (T4 `doc/06`, decisions 8 and 10): when a
+  GET runs past the p90 of the last 64 fill times, or 500 ms before 64 were
+  seen, a second GET for the same block starts into a second chunk; the
+  first to finish is entered, the other's chunk is released when its GET
+  ends. Racing more than two measured no better.
+- **Fills in flight are capped** by count, sized from the link's rate and
+  an unloaded fill time (T4 decision 11); beyond it a claim waits its turn
+  in order. A raced second GET goes beside the cap.
+- **A block's bytes are never hashed by the cache** (principle 4).
+
+### Serving
+- **Plain HTTP/1.1 from the ring.** Armed accept on a `SO_REUSEPORT`
+  listener a core; armed receive from the buffer ring; the head parsed in
+  place; one request at a time a connection, pipelined requests answered in
+  order.
+- **A hit:** verify, look up the path, check the mode (below), look up the
+  blocks, hold their chunks, send the head from a small buffer and each
+  block's bytes with `Op::SendZc` at the offset and length the range needs;
+  the hold on a chunk is released at that send's last completion. A block
+  on disk is read with one direct read into a free memory chunk, which
+  becomes its chunk if the policy promotes it and is released after the
+  send if not.
+- **The cache is its own trust domain.** SigV4 is an HMAC, so the cache
+  can check only signatures made with secrets it holds. It has its own
+  table of access keys, each with the origins and prefixes it may read and
+  may write, loaded at build and reread on the cache's schedule. A request
+  is verified by recomputing `sigv4::signature` over its head with the
+  key's secret, in constant time, with the date within 15 minutes. The
+  cache reaches the origin with its own credentials. Presigned URLs and
+  `aws-chunked` bodies are refused in this change (501).
+- **Writes go through, and what was stored is kept** (the user,
+  2026-11-30: the cache is filled by writes, an upsert, as well as by
+  misses). PUT, DELETE, copy and the multipart calls are relayed to the
+  origin with the cache's credentials, and the client is answered what the
+  origin answered. A body is received into a memory chunk and stored from
+  it (the store sends one buffer a request), so a PUT is bounded by a
+  block and larger objects go up as multipart. When the origin
+  acknowledges with an ETag, that chunk is entered as the new version's
+  block: the read after the write is a hit, and the body was never
+  copied. A multipart upload is kept the same way when every part but the
+  last is exactly one block, the parts held under the upload until its
+  completion is acknowledged; S3's smallest part is 5 MiB, so this needs a
+  block of 8 MiB or 16 MiB, which is what a cache filled by large uploads
+  is built with. Any other write, a refusal aside, forgets the path, as
+  does one whose outcome is unknown. Parts kept for uploads in progress
+  are bounded and timed out by the cache.
+- **Listing is relayed**, and each entry's ETag and size are kept in the
+  path table (T4 decision 11), so a reader that lists a table first sends
+  no HEAD.
+- **Errors are S3's.** What the origin refused is passed on with its
+  status and code; what the cache refuses uses S3's XML error shape.
+- **TLS.** The serving side can speak TLS 1.3 through `longshore_stream`,
+  at what it costs: a sealed record is a copy and about 130 ms of CPU a GB
+  against 29 in the clear (milestone 33). The fast path is plain HTTP on a
+  network that encrypts below it: IPsec packet offload on the card
+  (39 ms a GB, zero-copy kept, `docs/DGX-Spark-IPSEC-OFFLOAD.md`) or the
+  cloud's own (AWS Nitro between supported instances).
+
+### Consistency
+- **A mode a prefix, stated.** `immutable`: a path once known is never
+  asked about again. `through`: the same, and correct while every writer
+  writes through the cache, since a write and the reads of its key meet at
+  one owner, which forgets the path before it answers the write. `ttl(d)`:
+  a hit on a path last confirmed more than `d` ago first asks the origin
+  (a HEAD with `If-None-Match`); 304 confirms, anything else forgets.
+  Under `through`, a shard that restarts with its disk tier kept confirms
+  each kept path once the same way before its first hit, since a client
+  may have written directly while it was down.
+  `validate`: every hit asks first. A prefix with no mode is not cached:
+  its requests are relayed.
+- **What a mode cannot see is said.** In `immutable` and `through` an
+  object rewritten around the cache is served as it was until a fill of
+  one of its blocks gets a 412. That is the contract of those modes, and
+  the reason the mode is chosen a prefix and not defaulted.
+
+### Cluster
+- **Rendezvous hashing of (origin, key) over the shards**, a shard being
+  (node, core). One owner a key: fetch-once and the order of a write and
+  its reads are local to it.
+- **A request at the wrong shard is relayed.** Each shard listens on the
+  shared port, on a port of its own, and on a Unix-domain socket of its
+  own. A shard that does not own a key forwards the request to the owner's
+  own port (Unix-domain on the same node) and passes the answer through
+  its own buffers: one copy and one hop, correct for any S3 client. A
+  client that knows the map connects to the owner and pays neither.
+- **Membership is a list or a name.** A list in the configuration, or a
+  DNS name whose records are the nodes: a Kubernetes headless service, so
+  that the orchestrator scales the cache and nothing is reconfigured (the
+  user, 2026-11-30). The name is resolved with `longshore_dns` on the
+  ring, on the cache's schedule whatever the records' lifetimes say
+  (principle 6). A node's shards (its cores and their ports) are asked of
+  the node, so nodes of different sizes mix, and a node that does not
+  answer yet is left out: readiness needs no second mechanism. A change
+  moves only the keys whose owner changed; they fill again. Nothing is
+  handed over between nodes. No Kubernetes API is called and no dependency
+  is added.
+- **A write falls back too.** The longshore client sends a write to the
+  origin itself when the owner cannot take it, so that the cache is never
+  in the way of a write either. Under `through` that is a write around the
+  cache, so the client keeps the keys it wrote so (a bounded table), reads
+  them from the origin, and tells the owner to forget them when it answers
+  again. Another client can read the old object from a live owner until
+  that notice arrives: that window exists only when one client is cut off
+  from an owner others still reach, and the mode's documentation says so.
+- **The cache is never in the way.** A shard that cannot reach the owner
+  answers 503, which S3 clients retry; the longshore client goes to the
+  origin itself after a deadline (spec `high-level-client`).
+
+## What is measured, and against what
+The draft's model (`s3-cache-model.py`) gives, for a small GET on bare
+metal: a hit at 0.05 ms at the median and 0.6 ms at the p99, against S3's
+25 and 105. Those are estimates. The change is done when
+`bench/results/` holds, from the DGX pair and from an in-region AWS pair:
+a hit's time for 4 KiB, 64 KiB and 1 MiB from memory and from disk, at
+p50, p90, p99 and p99.9; hits a second a core; CPU a GB served; a miss's
+time through the cache against the origin directly; and the same after a
+restart with the log.
+
+## Risks / Trade-offs
+- **The gain depends on reads being repeated** (the draft's section 4: the
+  p99 moves only once fewer than 1% of reads miss). The target workload is
+  read-only analytics over files written once (the user, 2026-11-30), where
+  the same files are read by many queries and nodes → no gate before
+  building; the hit ratio is measured with the cache itself (task 6.3).
+- **One GET a block costs requests** ($0.42 a TiB at 1 MiB) and a first
+  byte each → a larger block where the workload reads large runs; one
+  response into several chunks is Later.
+- **Stale reads in `immutable` and `through` when a writer goes around**
+  → modes are per prefix and explicit; `validate` and `ttl` exist; the
+  equivalence fuzzer writes around the cache in every mode and checks
+  exactly what each mode promises.
+- **A cache's own keys are one more secret to keep** → the key file is
+  reread, a key can be removed without a restart, and a request is never
+  served on the network's word alone.
+- **A relay doubles the bytes moved for clients that do not route** → the
+  longshore client routes; relays are counted so the cost shows.
+- **A write that falls back goes around the cache** → the writer reads
+  its own keys from the origin and tells the owner; a restarted shard
+  confirms what it kept; what is left is the window for other clients
+  during a partition, stated in the mode's documentation and exercised by
+  the equivalence fuzzer.
+- **Scaling moves keys, and moved keys are cold** → rendezvous hashing
+  moves only the departing or arriving node's share; scale in steps.
+- **Drive tails under demotion** → demotions are batched off the read
+  path and capped; measured with fills and hits together.
+
+## Migration Plan
+Additive. Nothing existing changes behaviour: the client's routing is off
+unless shards are given. Built in the order of `tasks.md`, each group
+ending green in the simulator before the next.
+
+## Later
+- Objects below a block packed into log-structured chunks.
+- Blocks sealed once at fill, for end-to-end encryption at plain cost (the
+  draft's 3.8, case 2).
+- One origin response received into several chunks with progress, for
+  larger GETs and for sending a block on before it is whole.
+- A second owner for hot keys, and reads raced across the two.
+- Google Cloud Storage as an origin; presigned URLs; `aws-chunked` bodies.
+- Invalidation from the origin's event notifications.
+
+## Open Questions
+- None open. Settled by the user on 2026-11-30: no trace gate; reads and
+  writes both matter, a write filling the cache; a headless service for
+  membership; writes fall back to the origin as reads do.

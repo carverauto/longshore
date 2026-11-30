@@ -1,0 +1,78 @@
+## ADDED Requirements
+### Requirement: A block is fetched once
+The system SHALL fetch a block that no tier holds with one request to the origin however many client requests need it at that moment, the later ones waiting for the first one's fetch.
+
+#### Scenario: Many readers of one cold block
+- **WHEN** a hundred requests for the same uncached block arrive before any fetch of it ends
+- **THEN** the origin receives one GET for the block, apart from a race, and all hundred are answered from its chunk
+
+#### Scenario: A fetch that fails
+- **WHEN** the one fetch of a block fails
+- **THEN** every request waiting for it is answered with the origin's failure, and the next request for the block starts a new fetch
+
+### Requirement: Fetched into the chunk it is served from
+The system SHALL fetch a block through the S3 store on the same backend, as a ranged GET of exactly the block's bytes, into the memory chunk the block will occupy.
+
+#### Scenario: No staging buffer
+- **WHEN** a block is filled and then served
+- **THEN** the buffer the store received into is the buffer the client's send reads
+
+#### Scenario: A read of several cold blocks
+- **WHEN** a request spans four uncached blocks
+- **THEN** four fetches are in flight at once, within the cap, and the response's bytes go out in order as each block is whole
+
+### Requirement: Every fetch names the version
+The system SHALL send each fetch of a block of a known version with `If-Match` on that version's ETag, and on a refusal SHALL forget the path, serve no block of the old version for it again, and answer the request from the object as it now is.
+
+#### Scenario: The object changed behind the cache
+- **WHEN** a fetch is answered 412
+- **THEN** the path is forgotten, the request is restarted against the origin's current version, and no response mixes bytes of two versions
+
+#### Scenario: A path met for the first time
+- **WHEN** a request names a path the cache does not know
+- **THEN** the cache learns the ETag and size from the origin before it caches any block of it
+
+#### Scenario: The object is gone
+- **WHEN** the origin answers 404 for a path
+- **THEN** the client is answered 404 and the path is forgotten
+
+### Requirement: Checked before it is cached
+The system SHALL enter a fetched block in the index only when the origin's answer is a success for exactly the range asked and of the block's length, and when the origin's checksum, where the answer carries one that covers the bytes fetched, matches; and SHALL never run a block through a cryptographic hash.
+
+#### Scenario: A short body
+- **WHEN** a fetch ends with fewer bytes than the block has
+- **THEN** nothing is cached and the waiting requests are answered with an error
+
+#### Scenario: The wrong range
+- **WHEN** the origin answers a ranged fetch with the whole object or another range
+- **THEN** nothing is cached from that answer
+
+#### Scenario: A whole object in one block
+- **WHEN** an object fits one block and the origin returns its CRC-64/NVME
+- **THEN** the block is cached only if the bytes match it
+
+### Requirement: A slow fetch is raced once
+The system SHALL start one second fetch of a block whose first fetch has run longer than a delay the cache chooses from its own recent fill times (the p90 of the latest 64, and 500 ms until 64 were seen), cache the first to end well, and release the other's chunk when it ends.
+
+#### Scenario: A straggler
+- **WHEN** a fetch is still running at the delay
+- **THEN** a second fetch of the same block starts, and the requests are answered by whichever ends first
+
+#### Scenario: Never more than two
+- **WHEN** both fetches of a block are slow
+- **THEN** no third is started
+
+#### Scenario: The delay is the cache's
+- **WHEN** the origin suggests a retry time or sends none
+- **THEN** the delay is computed from the cache's own measurements only
+
+### Requirement: Fetches in flight are capped
+The system SHALL bound the fetches in flight to a number set at build, make a block that would exceed it wait in arrival order, and let a raced second fetch go beside the bound.
+
+#### Scenario: A burst of misses
+- **WHEN** more blocks miss at once than the bound allows
+- **THEN** the bound's number are in flight, the rest start as others end, in the order they arrived
+
+#### Scenario: Waiting room is bounded too
+- **WHEN** the blocks waiting reach the number planned for
+- **THEN** further requests that would wait are answered 503 with a retry hint

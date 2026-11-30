@@ -1,0 +1,140 @@
+## ADDED Requirements
+### Requirement: An S3 endpoint for reads
+The system SHALL serve, over HTTP/1.1 on kept-alive connections, S3's GET of an object (whole, or one byte range, including a suffix range and an open-ended one) and HEAD of an object, with the status, `Content-Length`, `Content-Range`, `ETag`, `Last-Modified` and `Accept-Ranges` S3 would send, so that an S3 client pointed at the cache reads through it unchanged.
+
+#### Scenario: A whole object
+- **WHEN** a client GETs an object the cache holds
+- **THEN** it receives 200 with the object's bytes, length and ETag
+
+#### Scenario: A range
+- **WHEN** a client GETs `bytes=100-199` of an object of 1,000 bytes
+- **THEN** it receives 206 with those 100 bytes and `Content-Range: bytes 100-199/1000`
+
+#### Scenario: A range past the end
+- **WHEN** a client asks for a range that starts at or after the object's size
+- **THEN** it receives 416 in S3's form
+
+#### Scenario: Conditions on a read
+- **WHEN** a GET or HEAD carries `If-Match` or `If-None-Match`
+- **THEN** it is answered 412, 304 or with the object by comparing the ETag the cache holds, as S3 would
+
+#### Scenario: Several requests on one connection
+- **WHEN** a client sends requests back to back on one connection
+- **THEN** they are answered one at a time, in order
+
+### Requirement: A hit is sent from the chunk
+The system SHALL answer a read whose blocks are in memory by sending the response head and then each block's bytes from its chunk with a zero-copy send, with no copy of the body, no allocation and no hand-off to another thread.
+
+#### Scenario: A hit in memory
+- **WHEN** a request's blocks are all in the memory tier
+- **THEN** the body is sent from their chunks and no request leaves for the origin
+
+#### Scenario: A hit on disk
+- **WHEN** a request's block is in the disk tier
+- **THEN** it is read with one direct read into a memory chunk and sent from there, and whether it stays in memory is the policy's decision
+
+#### Scenario: Blocks from three places
+- **WHEN** a request spans a block in memory, one on disk and one uncached
+- **THEN** the disk read and the fetch start at once, and the bytes go out in order
+
+### Requirement: Requests are verified by the cache
+The system SHALL accept a request only if it carries a SigV4 `Authorization` made with an access key of the cache's own table, whose signature the cache recomputes over the request's head and compares in constant time, whose date is within 15 minutes of the cache's clock, and whose key is allowed the origin and prefix for that kind of request; and SHALL reach the origin with the cache's own credentials only.
+
+#### Scenario: A good signature
+- **WHEN** a request is signed with a key allowed to read its prefix
+- **THEN** it is served
+
+#### Scenario: A bad signature
+- **WHEN** the signature does not match, or the key is unknown
+- **THEN** the request is refused 403 in S3's form and nothing of the object or its existence is revealed
+
+#### Scenario: Outside the key's prefixes
+- **WHEN** a key signs correctly for a prefix it is not allowed
+- **THEN** the request is refused 403, whether or not the object is cached
+
+#### Scenario: A stale date
+- **WHEN** a correctly signed request is replayed 20 minutes later
+- **THEN** it is refused 403
+
+#### Scenario: Keys reread
+- **WHEN** a key is removed from the key file
+- **THEN** requests signed with it are refused from the cache's next reread, without a restart
+
+#### Scenario: Signing styles not served
+- **WHEN** a request is presigned in its query, or its body is `aws-chunked`
+- **THEN** it is refused 501 in S3's form
+
+### Requirement: Writes go through to the origin
+The system SHALL relay PUT, DELETE, copy and the multipart calls to the origin with the cache's credentials after verifying them as any request, answer the client what the origin answered, and never acknowledge a write the origin has not acknowledged.
+
+#### Scenario: A PUT
+- **WHEN** a client PUTs an object whose body fits one block
+- **THEN** the origin receives the body, and the client receives the origin's status and ETag
+
+#### Scenario: The body stored becomes the cached object
+- **WHEN** a PUT whose body fits one block is acknowledged by the origin with an ETag, under a prefix whose mode caches
+- **THEN** the buffer the body was received into and stored from holds the new version's block, with no copy, and the next read of the key is a hit
+
+#### Scenario: A multipart upload in whole blocks
+- **WHEN** an upload's parts are each exactly one block, but for the last, and the origin acknowledges its completion
+- **THEN** the parts' buffers hold the new version's blocks and the next read is a hit
+
+#### Scenario: A body that cannot be kept
+- **WHEN** a write is acknowledged whose body is not laid out in whole blocks, or whose upload held more parts than the cache had room to keep
+- **THEN** the write is answered as the origin answered, the path is forgotten, and the next read fills from the origin
+
+#### Scenario: An upload abandoned
+- **WHEN** an upload is aborted, or neither completed nor aborted within a period the cache sets
+- **THEN** the buffers kept for its parts are released
+
+#### Scenario: A body too large for one request
+- **WHEN** a PUT declares a length beyond one block
+- **THEN** it is refused in S3's form before its body is read, and the same object is accepted as a multipart upload of parts that fit
+
+#### Scenario: The origin refuses
+- **WHEN** the origin answers a write with an error
+- **THEN** the client receives that status and error code
+
+#### Scenario: The outcome is unknown
+- **WHEN** a relayed write gets no answer from the origin
+- **THEN** the client is answered an error it may retry, and is not told the write succeeded
+
+### Requirement: Listing is relayed and remembered
+The system SHALL relay a listing to the origin, return its answer, and keep each listed object's ETag and size as the cache's knowledge of that path where the prefix's mode caches.
+
+#### Scenario: List, then read
+- **WHEN** a client lists a prefix and then reads a listed object for the first time
+- **THEN** the read's first request to the origin is a fetch of a block, not a HEAD
+
+### Requirement: Errors in S3's form
+The system SHALL answer every refusal of its own with an S3 XML error body and a fitting status and code, pass an origin's error on with its status and code, and close a connection only on a malformed request or one whose body it will not read.
+
+#### Scenario: A malformed head
+- **WHEN** a request's head does not parse or exceeds the head limit
+- **THEN** the connection is answered 400 and closed, and no other connection is affected
+
+#### Scenario: Too busy
+- **WHEN** the cache has no slot for a request
+- **THEN** it answers 503 `SlowDown` at once and keeps the connection
+
+### Requirement: Plain or TLS
+The system SHALL serve plain HTTP, and TLS 1.3 when built with the `tls` feature and given a certificate, and SHALL document that a body sent over TLS is sealed into the connection's buffer, which is the one copy on the serving path.
+
+#### Scenario: Over TLS
+- **WHEN** a client reads an object over TLS
+- **THEN** it receives the same bytes and headers as in the clear
+
+#### Scenario: Built without TLS
+- **WHEN** the cache is built without the `tls` feature and told to serve TLS
+- **THEN** building it fails with an error naming `tls`
+
+### Requirement: A slow or silent client cannot hold the cache
+The system SHALL bound the time a connection may take to send a request's head and to accept a response's bytes, by timers the cache sets, and close a connection that exceeds them, releasing everything held for it.
+
+#### Scenario: A client that stops reading
+- **WHEN** a client stops accepting bytes in the middle of a response
+- **THEN** its connection is closed at the bound and its chunks are released
+
+#### Scenario: A client that never finishes its head
+- **WHEN** a connection sends part of a head and no more
+- **THEN** it is closed at the bound
