@@ -1,0 +1,201 @@
+docs/design.md
+  s_86dd7e895d1527::t_e68d36fa796716 39,53-54
+crates/longshore_cache/src/listen.rs
+  s_86dd7e895d1527::t_b40b3b67f24c32 97-100
+  s_86dd7e895d1527::t_569cbdfb72f79f 125
+  s_86dd7e895d1527::t_38ecb6b91ea4f5 1-96,101-124,126-179
+crates/longshore_cache/tests/sim/main.rs
+  s_86dd7e895d1527::t_efad1ab6df84ee 16-19,23-26
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-5
+  s_86dd7e895d1527::t_73548000370a1a 6-15,20-22,27-31
+crates/longshore_cache/src/cache.rs
+  s_86dd7e895d1527::t_569cbdfb72f79f 253-255
+  s_86dd7e895d1527::t_452ae8ced24c99 46
+  s_86dd7e895d1527::t_38ecb6b91ea4f5 1-45,47-252,256-274
+crates/longshore_cache/src/stop.rs
+  s_86dd7e895d1527::t_63f74f7e12af89 1-10,20-55,57-77,79-80
+  s_86dd7e895d1527::t_c3c755cfa83f18 12-19
+  s_86dd7e895d1527::t_0e3b26c0d81923 11,56,78
+crates/longshore_cache/tests/units/serving.rs
+  s_86dd7e895d1527::t_169cba445b16e5 197-200,205,209-210
+  s_86dd7e895d1527::t_c3c755cfa83f18 44-47,127-130,153-157,171-174
+  s_86dd7e895d1527::t_1ed45978ff535b 1-33,40-41,43,48-61,63-64,66-78,80-126,131-152,158-170,175-186
+  s_86dd7e895d1527::t_d8be850313a9ed 34-39,42,62,65,79
+  s_86dd7e895d1527::t_8ba88c3514af91 187-196,201-204,206-208,211
+crates/longshore_cache/src/counts.rs
+  s_86dd7e895d1527::t_63f74f7e12af89 1-67
+crates/longshore_cache/tests/units/answers.rs
+  s_86dd7e895d1527::t_8ba88c3514af91 10,78-87
+  s_86dd7e895d1527::t_c3c755cfa83f18 18-21,50-53
+  s_86dd7e895d1527::t_1ed45978ff535b 1-9,11-17,22-49,54-77,88
+crates/longshore_cache/tests/common/rig.rs
+  s_86dd7e895d1527::t_5cd0d1b68555c6 12,96
+  s_86dd7e895d1527::t_73548000370a1a 27,51-52,65-66,82-85,105,139-140
+  s_86dd7e895d1527::t_c3c755cfa83f18 32-33,89-92,142-145
+  s_86dd7e895d1527::t_bb175feded31d5 1-11,13-26,28-31,34-50,53-64,67-74,76-80,86-87,93-95,97-104,106-138,141,146-179
+  s_86dd7e895d1527::t_01eae462372434 75,81,88
+crates/longshore_cache/tests/sim/faults.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 56-60,91-94
+  s_86dd7e895d1527::t_73548000370a1a 1-55,61-90,95
+scripts/test-model.sh
+  s_86dd7e895d1527::t_c741b8ec4f6b8b 8,10-11,27-30
+docs/testing.md
+  s_86dd7e895d1527::t_e68d36fa796716 58-99
+crates/longshore_cache/tests/alloc/main.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 88-97
+  s_86dd7e895d1527::t_efad1ab6df84ee 6-87,98-131
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-5
+crates/longshore_cache/tests/model/main.rs
+  s_86dd7e895d1527::t_a48264f9dab732 6-11,18-64,73-134,140,146-183
+  s_86dd7e895d1527::t_c3c755cfa83f18 12-17,65-72,135-139,141-145
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-5
+crates/longshore/Cargo.toml
+  s_86dd7e895d1527::t_f3af750f248974 37
+scripts/test-mutants.sh
+  s_86dd7e895d1527::t_c741b8ec4f6b8b 1-16,19-38,40-48,54,56-86,88-100
+  s_86dd7e895d1527::t_49bab1b93be059 17-18,39,49-53,55,87,101
+scripts/test-explore.sh
+  s_86dd7e895d1527::t_c741b8ec4f6b8b 70,121-122
+crates/longshore_cache/src/event.rs
+  s_86dd7e895d1527::t_63f74f7e12af89 1-16
+crates/longshore_cache/src/lib.rs
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-65
+crates/longshore_cache/Cargo.toml
+  s_86dd7e895d1527::t_63f74f7e12af89 1-66
+crates/longshore_cache/tests/sim/shared.rs
+  s_86dd7e895d1527::t_54a24e05777699 1-92,105-130,168,172,176,179-181,183-184,186-187,189-190,193,196-197,203-204,206-210,219
+  s_86dd7e895d1527::t_282850dd56225e 93-104,131-167,169-171,173-174,177-178,182,185,188,191-192,194-195,198-202,205,211-213,218
+  s_86dd7e895d1527::t_c3c755cfa83f18 175,214-217
+crates/longshore_cache/tests/sim/stop.rs
+  s_86dd7e895d1527::t_73548000370a1a 1-28,33-58
+  s_86dd7e895d1527::t_c3c755cfa83f18 29-32
+crates/longshore_cache/tests/units/plan.rs
+  s_86dd7e895d1527::t_9269f40bcd2033 1-21,27-54,61-62,64-141,146-148
+  s_86dd7e895d1527::t_d8be850313a9ed 55-60,63
+  s_86dd7e895d1527::t_c3c755cfa83f18 22-26,142-145
+crates/longshore_cache/tests/units/bench.rs
+  s_86dd7e895d1527::t_282850dd56225e 125
+  s_86dd7e895d1527::t_50f90df655747c 1-47,53-59,61,63-67,72-81,83-114,117-124,129-138,141-163,168-169,171-174,183-191,193-201,216-220
+  s_86dd7e895d1527::t_2bb8856e231799 202-204,211-215
+  s_86dd7e895d1527::t_c3c755cfa83f18 48-52,68-71,126-128,164-167,175-182
+  s_86dd7e895d1527::t_d8be850313a9ed 170,192
+  s_86dd7e895d1527::t_a8fb66b9df88e6 60,62,82,115-116,139-140
+  s_86dd7e895d1527::t_b11f08de18c9d1 205-210
+crates/longshore_cache/src/audit.rs
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-11,13-34,36-84,87-92
+  s_86dd7e895d1527::t_634ca0f9549ba8 12,35,85-86
+crates/longshore_cache/tests/units/closing.rs
+  s_86dd7e895d1527::t_1ed45978ff535b 1-70,80-104
+  s_86dd7e895d1527::t_c3c755cfa83f18 71-79
+.cargo/mutants.toml
+  s_86dd7e895d1527::t_c741b8ec4f6b8b 1-31
+crates/longshore_cache/tests/units/listening.rs
+  s_86dd7e895d1527::t_0f3bb8d17ffb2f 1-60,65-87,92-149
+  s_86dd7e895d1527::t_c3c755cfa83f18 61-64,88-91
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_b8c404e9e715f9 7-11,14-20
+  s_86dd7e895d1527::t_26e88e03bd4b84 21
+openspec/project.md
+  s_86dd7e895d1527::t_e68d36fa796716 9,67,74-76,109-110,134-140
+crates/longshore_cache/src/sizes.rs
+  s_86dd7e895d1527::t_63f74f7e12af89 1-32
+.github/workflows/ci.yml
+  s_86dd7e895d1527::t_80681644b11fdb 127-128,133-153
+  s_86dd7e895d1527::t_6d89179b65847d 154
+crates/longshore_cache/tests/units/digest.rs
+  s_86dd7e895d1527::t_73c281c6d803b8 114-116,118-119
+  s_86dd7e895d1527::t_2bb8856e231799 1-45,47-113,117,120-136
+  s_86dd7e895d1527::t_169cba445b16e5 46
+crates/longshore_cache/src/config.rs
+  s_86dd7e895d1527::t_63f74f7e12af89 1-133
+crates/longshore/src/lib.rs
+  s_86dd7e895d1527::t_f3af750f248974 320-322,331
+README.md
+  s_86dd7e895d1527::t_e68d36fa796716 138,148,342
+.gitignore
+  s_86dd7e895d1527::t_c741b8ec4f6b8b 16-18
+crates/longshore_cache/src/conn.rs
+  s_86dd7e895d1527::t_38ecb6b91ea4f5 1-27,29-30,32-84
+  s_86dd7e895d1527::t_b40b3b67f24c32 28,31
+crates/longshore_cache/tests/explore/main.rs
+  s_86dd7e895d1527::t_c9dacb01443e8c 46-48,54
+  s_86dd7e895d1527::t_3ff7fbb6213b23 97-98,100
+  s_86dd7e895d1527::t_d517ae430d544c 6-45,49-53,55-96,99,101-109
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-5
+crates/longshore_cache/src/audit_tests.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 63-67,72-75,104-108,135-139,163-167,170-174
+  s_86dd7e895d1527::t_b40b3b67f24c32 5
+  s_86dd7e895d1527::t_c3f4905295f1c8 1-4,6-62,68-71,76-103,109-134,140-162,168-169,175-216
+crates/longshore_cache/tests/units/stopping.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 31-35,53-57,69-72,95-98,213-216
+  s_86dd7e895d1527::t_0f3bb8d17ffb2f 1-8,10-30,36-52,58-68,73-94,99-212,217-229
+  s_86dd7e895d1527::t_634ca0f9549ba8 9
+crates/longshore_cache/tests/common/peer.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 27-29
+  s_86dd7e895d1527::t_a8fb66b9df88e6 49-54,56,58,162,172
+  s_86dd7e895d1527::t_bb175feded31d5 1-26,30-48,55,57,59-161,163-171,173-186
+crates/longshore_cache/tests/explore/serving.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 92-96,210-214
+  s_86dd7e895d1527::t_ce2215e73c14be 256
+  s_86dd7e895d1527::t_d517ae430d544c 1-91,97-158,160,164-209,215-223,225-255
+  s_86dd7e895d1527::t_a00a8a5cbc3b04 159,161,163,224
+  s_86dd7e895d1527::t_a8fb66b9df88e6 162
+crates/longshore_cache/tests/common/fake.rs
+  s_86dd7e895d1527::t_50f90df655747c 1-11,13-17,20-25,27-36,38-42,44-48,50-53,55-101
+  s_86dd7e895d1527::t_a8fb66b9df88e6 18-19,26,37,43,49,54
+  s_86dd7e895d1527::t_c3c755cfa83f18 12
+crates/longshore_cache/tests/units/routing.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 18-24,27-31,40-47
+  s_86dd7e895d1527::t_1ed45978ff535b 1-17,25-26,32-39,48-83
+  s_86dd7e895d1527::t_8ba88c3514af91 84-111
+crates/longshore_cache/tests/units/room.rs
+  s_86dd7e895d1527::t_c3c755cfa83f18 94-97
+  s_86dd7e895d1527::t_0f3bb8d17ffb2f 1-93,98
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_38da052a553f7b 157-181,286-299
+Cargo.toml
+  s_86dd7e895d1527::t_569cbdfb72f79f 7,34
+  s_86dd7e895d1527::t_3ff7fbb6213b23 82
+crates/longshore_cache/src/serve.rs
+  s_86dd7e895d1527::t_8ba88c3514af91 67-68,117-118,120
+  s_86dd7e895d1527::t_38ecb6b91ea4f5 1-29,31-66,69-75,84-90,95,108-116,119,121-146
+  s_86dd7e895d1527::t_3ff7fbb6213b23 99-107
+  s_86dd7e895d1527::t_b40b3b67f24c32 76-83
+  s_86dd7e895d1527::t_569cbdfb72f79f 30,91-94,96-98
+crates/longshore_cache/tests/sim/exchanges.rs
+  s_86dd7e895d1527::t_73548000370a1a 1-10,12-14,20-78,83,88-102,107-111,115-125
+  s_86dd7e895d1527::t_01eae462372434 11
+  s_86dd7e895d1527::t_c3c755cfa83f18 15-19,79-82,84-87,103-106,112-114
+crates/longshore_cache/src/refusal.rs
+  s_86dd7e895d1527::t_63f74f7e12af89 1-28,30-33,35-54,59-73
+  s_86dd7e895d1527::t_38ecb6b91ea4f5 29,34
+  s_86dd7e895d1527::t_8ba88c3514af91 55-58
+crates/longshore_cache/src/digest.rs
+  s_86dd7e895d1527::t_452ae8ced24c99 57-58
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-14,20,39-56,59-67
+  s_86dd7e895d1527::t_c3c755cfa83f18 15-19,21-38
+crates/longshore_cache/tests/units/main.rs
+  s_86dd7e895d1527::t_2bb8856e231799 17-18
+  s_86dd7e895d1527::t_569cbdfb72f79f 1-5
+  s_86dd7e895d1527::t_9269f40bcd2033 6-16,19-32
+crates/longshore_cache/README.md
+  s_86dd7e895d1527::t_63f74f7e12af89 1-16
+Cargo.lock
+  s_86dd7e895d1527::t_966c96b8370652 843,876-889
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3807bb08754c62c85b0d421376e9807009ce1463",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
