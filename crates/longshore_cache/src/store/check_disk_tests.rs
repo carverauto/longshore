@@ -7,7 +7,7 @@
 //! disagreement: books no call of the store leaves behind, so they are
 //! written here by hand.
 
-use super::{COUNTS, DISK, DISK_FREE, ENTRY, FREE, PATH};
+use super::{COUNTS, DISK, DISK_FREE, ENTRY, FREE, PATH, RESERVE};
 use crate::store::blocks::Place;
 use crate::store::disk::Use;
 use crate::store::key::block_key;
@@ -160,4 +160,20 @@ fn a_chunk_the_files_read_into_is_answered_for_once() {
     let taken = s.take(&mut x).unwrap();
     assert_eq!(s.audit(&x, &[]).err().map(|b| b.what()), Some(FREE));
     assert_eq!(s.audit(&x, &[taken]), Ok(()));
+}
+
+#[test]
+fn a_store_that_keeps_room_for_a_save_caches_no_more_than_its_disk_holds() {
+    // Two blocks cached, one in each tier. A store whose disk tier had
+    // two chunks, or one, and kept room for its memory tier, would have
+    // as many as it may, or one too many.
+    let (mut s, x, _io) = store();
+    s.cfg.sizes.save = true;
+    assert_eq!(s.audit(&x, &[]), Ok(()), "four chunks on disk");
+    s.cfg.sizes.disk = 2;
+    assert_eq!(s.audit(&x, &[]), Ok(()), "as many as it has chunks");
+    s.cfg.sizes.disk = 1;
+    assert_eq!(s.audit(&x, &[]).err().map(|b| b.what()), Some(RESERVE));
+    s.cfg.sizes.save = false;
+    assert_eq!(s.audit(&x, &[]), Ok(()), "no room is kept");
 }

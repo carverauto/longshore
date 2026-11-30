@@ -318,6 +318,17 @@ of it, so it comes first.
     of one post, a reader never goes back, and a reader ordered after a
     post sees it; a reader that nothing orders after a post may still be
     given the one before.
+- **As built (task 1.9): the reserve.** A store planned `with_save`
+  caches, in both tiers together, no more blocks than its disk tier has
+  chunks. That is the whole rule, and it is kept at the one place a block
+  is added: a fetched block that would be one too many first costs a
+  batch of the policy's victims on disk, and is not cached if the policy
+  gives none up. A block that moves between the tiers changes nothing.
+  Counted in blocks and not in free chunks, the rule does not waver with
+  what is in flight: a chunk being written, or waiting for the log to
+  free it, is room that is on its way, and a stop waits for it. The plan
+  refuses the setting without a log, and with a disk tier smaller than
+  the memory tier. The check at rest has the rule.
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

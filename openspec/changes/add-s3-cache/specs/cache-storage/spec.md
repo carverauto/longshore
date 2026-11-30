@@ -174,7 +174,15 @@ The system SHALL offer a setting, off unless set, under which a cache that is to
 
 #### Scenario: Room is always there
 - **WHEN** blocks are filled into memory with the setting on
-- **THEN** disk victims are dropped as needed so that the disk tier's free chunks never number fewer than the memory tier's blocks
+- **THEN** disk victims are dropped as needed so that the blocks cached, in both tiers together, never number more than the disk tier's chunks: every block in memory has a chunk on disk to go to, once the writes and the freeings in flight have ended
+
+#### Scenario: No victim is given up
+- **WHEN** one more block would be one too many and the policy gives up no block on disk
+- **THEN** the block is served and not cached, and nothing that was cached is dropped
+
+#### Scenario: A block that moves between the tiers
+- **WHEN** a block is written to disk as a victim, or read back and moved to memory
+- **THEN** no block is dropped to make room for it: as many are cached as before
 
 #### Scenario: The bound passes first
 - **WHEN** the time bound passes before every block is written
@@ -193,7 +201,7 @@ The system SHALL offer a setting, off unless set, under which a cache that is to
 - **THEN** it stops without writing its memory tier, which starts empty at the next start
 
 #### Scenario: A disk tier too small for it
-- **WHEN** a cache is planned with the setting on and a disk tier of fewer chunks than its memory tier
+- **WHEN** a cache is planned with the setting on and a disk tier of fewer chunks than its memory tier, or one that keeps no log to find the saved blocks by
 - **THEN** the plan is refused with a typed error
 
 ### Requirement: Saved blocks are restored at the next start

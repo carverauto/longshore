@@ -35,6 +35,8 @@ mod props;
 #[cfg(test)]
 mod reading;
 #[cfg(test)]
+mod reserve;
+#[cfg(test)]
 mod restarts;
 #[cfg(test)]
 mod scripted;

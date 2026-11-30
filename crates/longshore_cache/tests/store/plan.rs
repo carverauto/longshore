@@ -203,3 +203,32 @@ fn a_log_adds_two_chunks_two_files_and_an_operation_of_its_own() {
     let none = StoreSizes::new(4, 4).with_block(BLOCK_MIN).with_log();
     assert_eq!(plan(with_small(), none), Some(ConfigError::Disk));
 }
+
+#[test]
+fn a_memory_tier_is_saved_only_where_it_fits_and_is_found_again() {
+    let sizes = |memory, disk| {
+        StoreSizes::new(memory, 4)
+            .with_block(BLOCK_MIN)
+            .with_disk(disk, 1)
+    };
+    let (_, plain) = StoreConfig::plan(with_small(), sizes(4, 4).with_log()).unwrap();
+    assert!(!plain.save());
+    let (_, saved) = StoreConfig::plan(with_small(), sizes(4, 4).with_log().with_save()).unwrap();
+    assert!(saved.save());
+    assert_eq!(plan(with_small(), sizes(4, 9).with_log().with_save()), None);
+    // A disk tier with fewer chunks than the memory tier has no room for
+    // all of it; one that keeps no log would not find it again.
+    assert_eq!(
+        plan(with_small(), sizes(5, 4).with_log().with_save()),
+        Some(ConfigError::Save)
+    );
+    assert_eq!(
+        plan(with_small(), sizes(4, 4).with_save()),
+        Some(ConfigError::Save)
+    );
+    assert_eq!(
+        plan(with_small(), sizes(5, 4).with_log()),
+        None,
+        "nothing to save"
+    );
+}

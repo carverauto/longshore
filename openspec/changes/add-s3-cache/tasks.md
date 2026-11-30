@@ -77,7 +77,12 @@ two deliberate bugs found, each by the property it breaks; `board`, the
 counts for another thread, with two loom models, which fail when the
 board is broken on purpose. 290 tests. No mutation run.
 
-- [ ] 1.9 The reserve: with the save setting on, blocks in memory and on disk together never exceed the disk tier's chunks; the plan's refusal of a disk tier smaller than the memory tier
+- [x] 1.9 The reserve: with the save setting on, blocks in memory and on disk together never exceed the disk tier's chunks; the plan's refusal of a disk tier smaller than the memory tier
+
+Task 1.9 as done on 2026-11-30: `StoreSizes::with_save`, the plan's two
+refusals, and the rule kept where a block is added and checked at rest.
+298 tests. No mutation run.
+
 - [ ] 1.10 The save at a planned stop: the policy's order, batches and log records marked as saved from memory with their rank, the time bound, fills in flight; then the sync and the synced mark
 - [ ] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read
 - [ ] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again)

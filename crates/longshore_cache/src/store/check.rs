@@ -23,6 +23,7 @@ pub(crate) const FREE: &str = "the tier's free chunks are not those that hold no
 pub(crate) const DISK: &str =
     "a disk chunk is not what the index and the tier's reads and writes say";
 pub(crate) const DISK_FREE: &str = "the disk tier's free chunks are not those that hold nothing";
+pub(crate) const RESERVE: &str = "more blocks are cached than the disk tier could hold at a stop";
 
 impl<P: Placement> Store<P> {
     /// Whether the store's books agree, with `x` the hold counts of its
@@ -67,6 +68,9 @@ impl<P: Placement> Store<P> {
         }
         if owned != self.in_memory {
             return Some(COUNTS);
+        }
+        if self.cfg.sizes.save && self.blocks.len() > self.cfg.sizes.disk as usize {
+            return Some(RESERVE);
         }
         // Chunks that hold no block and are not free: each is held by
         // someone, once however many hold it, or by the files for a read

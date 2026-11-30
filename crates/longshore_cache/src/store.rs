@@ -103,7 +103,8 @@ pub enum StoreError {
     /// The object has more than [`BLOCKS_MOST`] blocks.
     TooLarge,
     /// Every path the store may know is known, and each has a block in
-    /// memory.
+    /// memory; or a store that keeps room on disk for its memory tier has
+    /// none for one block more.
     Full,
     /// The store has named [`VERSIONS_MOST`] versions.
     Versions,

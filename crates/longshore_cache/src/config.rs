@@ -41,6 +41,10 @@ pub enum ConfigError {
     /// A store's disk tier has no drive, more drives than chunks, or no
     /// read or no write in flight at once.
     Disk,
+    /// A store is to save its memory tier at a planned stop, and its
+    /// disk tier keeps no log or has fewer chunks than the memory tier:
+    /// there would not be room for all of it.
+    Save,
 }
 
 /// A cache's share of the backend: what [`CacheConfig::plan`] added.

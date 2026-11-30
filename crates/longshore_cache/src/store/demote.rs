@@ -93,13 +93,39 @@ impl<P: Placement> Store<P> {
         if let Some(d) = tier.disk.take(block) {
             return Some(d);
         }
+        self.drop_disk_victims();
+        self.tier.as_mut()?.disk.take(block)
+    }
+
+    /// Drop the blocks of a batch of the policy's victims of the disk
+    /// tier.
+    fn drop_disk_victims(&mut self) {
+        let Some(tier) = self.tier.as_mut() else {
+            return;
+        };
         let batch = (tier.disk.len() / 16).clamp(1, BATCH_MOST);
         let named = self.policy.disk_victims(&mut tier.victims[..batch]);
         for k in 0..named.min(batch) {
             let d = self.tier.as_ref().map_or(0, |t| t.victims[k]);
             self.drop_disk_if_kept(d);
         }
-        self.tier.as_mut()?.disk.take(block)
+    }
+
+    /// Whether one more block may be cached.
+    ///
+    /// A store that saves its memory tier at a planned stop keeps, in
+    /// both tiers together, no more blocks than the disk tier has chunks:
+    /// then every block in memory has a chunk on disk to go to, and a
+    /// stop never has to choose what to drop. When the next block would
+    /// be one too many, a batch of the policy's victims on disk goes
+    /// first; if it gives none up, the block is not cached.
+    pub(super) fn room(&mut self) -> bool {
+        let most = self.cfg.sizes.disk as usize;
+        if !self.cfg.sizes.save || self.blocks.len() < most {
+            return true;
+        }
+        self.drop_disk_victims();
+        self.blocks.len() < most
     }
 
     fn drop_disk_if_kept(&mut self, d: u32) {

@@ -96,7 +96,8 @@ impl<P: Placement> Store<P> {
     /// version, the version has no such block, the block is cached
     /// already, or the chunk is not a live chunk of the tier that holds
     /// no block and that the disk tier is neither reading into nor still
-    /// writing from.
+    /// writing from; or, in a store that keeps room on disk for its
+    /// memory tier, if there is none for one block more.
     pub fn insert(
         &mut self,
         x: &mut Extents,
@@ -117,7 +118,13 @@ impl<P: Placement> Store<P> {
             return Err(StoreError::Present);
         }
         let at = self.chunk_of(x, chunk).ok_or(StoreError::Chunk)?;
-        if self.owners[at].key != 0 || self.flying(chunk) || x.hold(chunk).is_err() {
+        if self.owners[at].key != 0 || self.flying(chunk) {
+            return Err(StoreError::Chunk);
+        }
+        if !self.room() {
+            return Err(StoreError::Full);
+        }
+        if x.hold(chunk).is_err() {
             return Err(StoreError::Chunk);
         }
         let _: bool = self.blocks.insert(key, Place::Memory(chunk));

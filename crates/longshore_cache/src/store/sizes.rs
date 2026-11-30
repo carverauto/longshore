@@ -43,6 +43,7 @@ pub struct StoreSizes {
     pub(crate) reads: u32,
     pub(crate) writes: u32,
     pub(crate) log: bool,
+    pub(crate) save: bool,
     pub(crate) token_base: u64,
 }
 
@@ -63,6 +64,7 @@ impl StoreSizes {
             reads: DISK_READS_DEFAULT,
             writes: DISK_WRITES_DEFAULT,
             log: false,
+            save: false,
             token_base: 0,
         }
     }
@@ -92,6 +94,18 @@ impl StoreSizes {
     #[must_use]
     pub const fn with_log(mut self) -> StoreSizes {
         self.log = true;
+        self
+    }
+
+    /// Keep room on disk for the memory tier, so that a planned stop can
+    /// write all of it there and the next start has it back: the store
+    /// then caches no more blocks, in both tiers together, than the disk
+    /// tier has chunks, and gives up a block on disk for one that comes
+    /// when it would. For a disk tier that keeps a log and has at least
+    /// as many chunks as the memory tier.
+    #[must_use]
+    pub const fn with_save(mut self) -> StoreSizes {
+        self.save = true;
         self
     }
 
@@ -199,6 +213,9 @@ impl StoreConfig {
         if s.log && s.disk == 0 {
             return Err(ConfigError::Disk);
         }
+        if s.save && (!s.log || s.disk < s.memory) {
+            return Err(ConfigError::Save);
+        }
         let own = if s.log { LOG_CHUNKS } else { 0 };
         let chunks = limits
             .aligned_buffers()
@@ -240,6 +257,12 @@ impl StoreConfig {
     #[must_use]
     pub const fn log(&self) -> bool {
         self.sizes.log
+    }
+
+    /// Whether the store keeps room on disk for its memory tier.
+    #[must_use]
+    pub const fn save(&self) -> bool {
+        self.sizes.save
     }
 
     /// Chunks of the disk tier; 0 when there is none.
