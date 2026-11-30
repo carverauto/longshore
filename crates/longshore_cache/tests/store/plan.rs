@@ -6,7 +6,8 @@
 //! What a store's plan adds to `Limits`, and what it refuses.
 
 use longshore_cache::store::{
-    StoreConfig, StoreSizes, BLOCK_DEFAULT, BLOCK_MIN, BLOCK_MOST, KEY_MOST,
+    StoreConfig, StoreSizes, BLOCK_DEFAULT, BLOCK_MIN, BLOCK_MOST, DISK_READS_DEFAULT,
+    DISK_WRITES_DEFAULT, KEY_MOST,
 };
 use longshore_cache::ConfigError;
 use longshore_common::io::Limits;
@@ -113,4 +114,67 @@ fn chunks_that_overflow_are_refused() {
         plan(taken(most - 3).with_small_buffers(1), sizes(3)),
         Some(ConfigError::ClassSize)
     );
+}
+
+/// Limits a disk tier's files fit: small buffers that hold a path.
+fn with_small() -> Limits {
+    Limits::BASE.with_small_buffer_size(1024)
+}
+
+#[test]
+fn a_disk_tier_adds_a_file_a_drive_and_an_operation_for_every_read_and_write() {
+    let none = StoreSizes::new(4, 4).with_block(BLOCK_MIN);
+    let (plain, config) = StoreConfig::plan(with_small(), none).unwrap();
+    assert_eq!((plain.files_max(), plain.ops_max()), (0, 0));
+    assert_eq!((config.disk(), config.tokens()), (0, 0));
+    assert_eq!((DISK_READS_DEFAULT, DISK_WRITES_DEFAULT), (16, 8));
+    // Three drives, five reads and two writes at once: a file slot and an
+    // operation of its own a drive, and one for each read and write.
+    let sizes = none
+        .with_disk(9, 3)
+        .with_disk_ops(5, 2)
+        .with_token_base(1 << 40);
+    let (limits, tiered) = StoreConfig::plan(with_small(), sizes).unwrap();
+    assert_eq!((tiered.disk(), tiered.drives()), (9, 3));
+    assert_eq!((limits.files_max(), limits.ops_max()), (3, 3 + 5 + 2));
+    // A token an operation, and one a file for its open and close.
+    assert_eq!((tiered.token_base(), tiered.tokens()), (1 << 40, 13));
+    assert_eq!(limits.aligned_buffers(), 4, "the memory tier's, as before");
+    // Unless set, sixteen reads and eight writes.
+    let (unset, _) = StoreConfig::plan(with_small(), none.with_disk(9, 3)).unwrap();
+    assert_eq!(unset.ops_max(), 3 + 16 + 8);
+}
+
+#[test]
+fn a_disk_tier_has_a_drive_a_chunk_a_drive_and_room_to_read_and_write() {
+    let sizes = |disk, drives| {
+        StoreSizes::new(4, 4)
+            .with_block(BLOCK_MIN)
+            .with_disk(disk, drives)
+    };
+    assert_eq!(plan(with_small(), sizes(4, 0)), Some(ConfigError::Disk));
+    assert_eq!(plan(with_small(), sizes(4, 5)), Some(ConfigError::Disk));
+    assert_eq!(plan(with_small(), sizes(4, 4)), None, "a chunk a drive");
+    assert_eq!(plan(with_small(), sizes(1, 1)), None);
+    for (reads, writes) in [(0, 1), (1, 0), (0, 0)] {
+        let no_room = sizes(4, 1).with_disk_ops(reads, writes);
+        assert_eq!(plan(with_small(), no_room), Some(ConfigError::Disk));
+    }
+    assert_eq!(plan(with_small(), sizes(4, 1).with_disk_ops(1, 1)), None);
+    // With no disk tier none of it is looked at.
+    assert_eq!(plan(with_small(), sizes(0, 0).with_disk_ops(0, 0)), None);
+}
+
+#[test]
+fn a_disk_tier_that_does_not_fit_the_backend_is_refused() {
+    let sizes = StoreSizes::new(4, 4).with_block(BLOCK_MIN).with_disk(4, 2);
+    // Operations and tokens are counted in what holds them.
+    let many = sizes.with_disk_ops(u32::MAX, 1);
+    assert_eq!(plan(with_small(), many), Some(ConfigError::Tokens));
+    let high = sizes.with_token_base(u64::MAX - 3);
+    assert_eq!(plan(with_small(), high), Some(ConfigError::Tokens));
+    // A small buffer holds a file's path: the base limits have none.
+    assert_eq!(plan(Limits::BASE, sizes), Some(ConfigError::ClassSize));
+    let full = with_small().with_small_buffers(u32::MAX - 3);
+    assert_eq!(plan(full, sizes), Some(ConfigError::ClassSize));
 }

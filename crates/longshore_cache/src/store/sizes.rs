@@ -8,6 +8,7 @@
 use crate::ConfigError;
 use longshore_common::io::extents::Extents;
 use longshore_common::io::Limits;
+use longshore_file::{FileConfig, FileSizes};
 
 /// The smallest and the largest block, and the block unless set.
 pub const BLOCK_MIN: u32 = 64 << 10;
@@ -19,6 +20,11 @@ pub const BLOCK_DEFAULT: u32 = 1 << 20;
 /// The longest object key a store keeps, in bytes: S3's own limit.
 pub const KEY_MOST: u32 = 1024;
 
+/// Reads of the disk tier in flight at once, unless set.
+pub const DISK_READS_DEFAULT: u32 = 16;
+/// Writes to the disk tier in flight at once, unless set.
+pub const DISK_WRITES_DEFAULT: u32 = 8;
+
 /// The counts a store is planned with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct StoreSizes {
@@ -27,12 +33,18 @@ pub struct StoreSizes {
     pub(crate) key_max: u32,
     pub(crate) block: u32,
     pub(crate) seed: u64,
+    /// Chunks of the disk tier; 0 for none.
+    pub(crate) disk: u32,
+    pub(crate) drives: u32,
+    pub(crate) reads: u32,
+    pub(crate) writes: u32,
+    pub(crate) token_base: u64,
 }
 
 impl StoreSizes {
     /// A memory tier of `memory` chunks, and `paths` objects known at
     /// once. Blocks of [`BLOCK_DEFAULT`] bytes, keys of up to [`KEY_MOST`]
-    /// bytes.
+    /// bytes, no disk tier.
     #[must_use]
     pub const fn new(memory: u32, paths: u32) -> StoreSizes {
         StoreSizes {
@@ -41,7 +53,38 @@ impl StoreSizes {
             key_max: KEY_MOST,
             block: BLOCK_DEFAULT,
             seed: 0,
+            disk: 0,
+            drives: 1,
+            reads: DISK_READS_DEFAULT,
+            writes: DISK_WRITES_DEFAULT,
+            token_base: 0,
         }
+    }
+
+    /// A disk tier of `chunks` chunks over `drives` cache files, one a
+    /// drive: chunk `c` is place `c / drives` of file `c % drives`, so
+    /// that blocks demoted together are read from every drive at once.
+    #[must_use]
+    pub const fn with_disk(mut self, chunks: u32, drives: u32) -> StoreSizes {
+        (self.disk, self.drives) = (chunks, drives);
+        self
+    }
+
+    /// Reads of the disk tier in flight at once, and writes to it: what
+    /// the tier asks of its drives at most.
+    #[must_use]
+    pub const fn with_disk_ops(mut self, reads: u32, writes: u32) -> StoreSizes {
+        (self.reads, self.writes) = (reads, writes);
+        self
+    }
+
+    /// The first backend token of the disk tier's files; they take
+    /// [`StoreConfig::tokens`] from there. A store with no disk tier uses
+    /// none.
+    #[must_use]
+    pub const fn with_token_base(mut self, base: u64) -> StoreSizes {
+        self.token_base = base;
+        self
     }
 
     /// The bytes of a block, and so of a chunk: a power of two from
@@ -76,6 +119,32 @@ pub struct StoreConfig {
     pub(crate) sizes: StoreSizes,
     /// Position of the first memory chunk in the block-aligned class.
     pub(crate) aligned_base: u32,
+    /// The disk tier's set of files, when there is a disk tier.
+    pub(crate) files: Option<FileConfig>,
+    /// What direct I/O wants a length to be a multiple of.
+    pub(crate) direct: u32,
+}
+
+/// The files of a disk tier of `s`, planned into `limits`: one a drive,
+/// with an operation slot for every read and write in flight.
+fn plan_disk(limits: Limits, s: &StoreSizes) -> Result<(Limits, FileConfig), ConfigError> {
+    if s.drives == 0 || s.drives > s.disk || s.reads == 0 || s.writes == 0 {
+        return Err(ConfigError::Disk);
+    }
+    let ops = s.reads.checked_add(s.writes).ok_or(ConfigError::Tokens)?;
+    let sizes = FileSizes::new(s.drives, ops)
+        .with_shared(ops)
+        .with_paths(0)
+        .with_sequence_max(1)
+        .with_spans_max(1)
+        .with_token_base(s.token_base);
+    FileConfig::plan(limits, sizes).map_err(|why| match why {
+        longshore_file::ConfigError::ClassSize => ConfigError::ClassSize,
+        longshore_file::ConfigError::Tokens => ConfigError::Tokens,
+        longshore_file::ConfigError::Ops
+        | longshore_file::ConfigError::Sequence
+        | longshore_file::ConfigError::Spans => ConfigError::Disk,
+    })
 }
 
 impl StoreConfig {
@@ -84,7 +153,9 @@ impl StoreConfig {
     /// The memory tier is `memory` buffers of the block-aligned class, of
     /// one block each: what a socket sends from and a direct write takes.
     /// The class has one size, so a backend whose class is taken at
-    /// another size is refused.
+    /// another size is refused. A disk tier adds a set of files of its
+    /// own: a file slot a drive, and an operation for every read and
+    /// write the tier has in flight at once.
     pub fn plan(limits: Limits, sizes: StoreSizes) -> Result<(Limits, StoreConfig), ConfigError> {
         let s = sizes;
         if s.memory == 0 {
@@ -108,7 +179,14 @@ impl StoreConfig {
             .aligned_buffers()
             .checked_add(s.memory)
             .ok_or(ConfigError::ClassSize)?;
-        let out = limits
+        let (with_files, files) = match s.disk {
+            0 => (limits, None),
+            _ => {
+                let (planned, files) = plan_disk(limits, &s)?;
+                (planned, Some(files))
+            }
+        };
+        let out = with_files
             .with_block_size(direct)
             .with_aligned_buffer_size(s.block)
             .with_aligned_buffers(chunks);
@@ -118,8 +196,35 @@ impl StoreConfig {
         let config = StoreConfig {
             sizes,
             aligned_base: limits.aligned_buffers(),
+            files,
+            direct,
         };
         Ok((out, config))
+    }
+
+    /// Chunks of the disk tier; 0 when there is none.
+    #[must_use]
+    pub const fn disk(&self) -> u32 {
+        self.sizes.disk
+    }
+
+    /// Cache files of the disk tier: one a drive.
+    #[must_use]
+    pub const fn drives(&self) -> u32 {
+        self.sizes.drives
+    }
+
+    /// The first backend token of the disk tier's files.
+    #[must_use]
+    pub const fn token_base(&self) -> u64 {
+        self.sizes.token_base
+    }
+
+    /// How many backend tokens the disk tier's files use, from
+    /// [`StoreConfig::token_base`]; 0 with no disk tier.
+    #[must_use]
+    pub fn tokens(&self) -> u64 {
+        self.files.map_or(0, |files| files.tokens())
     }
 
     /// Chunks of the memory tier.

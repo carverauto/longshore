@@ -11,13 +11,27 @@
 #[cfg(test)]
 mod clock;
 #[cfg(test)]
+mod deck;
+#[cfg(test)]
+mod demoting;
+#[cfg(test)]
+mod drives;
+#[cfg(test)]
+mod evicting;
+#[cfg(test)]
 mod knowing;
+#[cfg(test)]
+mod opening;
 #[cfg(test)]
 mod plan;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
 mod props;
+#[cfg(test)]
+mod reading;
+#[cfg(test)]
+mod scripted;
 #[cfg(test)]
 mod shelf;
 #[cfg(test)]

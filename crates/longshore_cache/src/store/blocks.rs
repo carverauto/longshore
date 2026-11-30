@@ -13,6 +13,8 @@ use longshore_common::io::extents::Extent;
 pub(crate) enum Place {
     /// In this chunk of the memory tier, held by the store.
     Memory(Extent),
+    /// In the chunk of this number of the disk tier.
+    Disk(u32),
 }
 
 /// No key: a block's key is never 0, its version being 1 at least.
@@ -32,8 +34,8 @@ pub(crate) struct Blocks {
 
 impl Blocks {
     /// Room for `chunks` blocks: one a chunk.
-    pub(crate) fn new(chunks: u32, seed: u64) -> Blocks {
-        let slots = (chunks as usize * 2).next_power_of_two().max(8);
+    pub(crate) fn new(chunks: usize, seed: u64) -> Blocks {
+        let slots = (chunks * 2).next_power_of_two().max(8);
         Blocks {
             keys: vec![EMPTY; slots].into_boxed_slice(),
             places: vec![None; slots].into_boxed_slice(),
@@ -83,6 +85,17 @@ impl Blocks {
         }
         (self.keys[at], self.places[at]) = (key, Some(place));
         self.len += 1;
+        true
+    }
+
+    /// The block of `key` is at `place` now. `false`, and nothing changed,
+    /// if the table does not hold it.
+    pub(crate) fn put(&mut self, key: u64, place: Place) -> bool {
+        let at = self.slot(key);
+        if self.keys[at] != key {
+            return false;
+        }
+        self.places[at] = Some(place);
         true
     }
 

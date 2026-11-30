@@ -6,52 +6,8 @@
 //! A policy of the test's own: what a store tells a policy, and what it
 //! does with the victims one names.
 
+use crate::scripted::{Scripted, Told};
 use crate::shelf::Shelf;
-use longshore_cache::store::{Fate, MemoryVictim, Placement};
-
-/// What the store told the policy.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Told {
-    Hit(u32),
-    Admit(u32),
-    Leave(u32),
-    /// Asked for this many victims.
-    Victims(usize),
-}
-
-/// Records what it is told, and names the victims the test wrote down.
-#[derive(Default)]
-struct Scripted {
-    told: Vec<Told>,
-    /// The chunks to name at the next request.
-    next: Vec<u32>,
-    /// How many to say were named, if not as many as there are.
-    claim: Option<usize>,
-}
-
-impl Placement for Scripted {
-    fn on_memory_hit(&mut self, chunk: u32) {
-        self.told.push(Told::Hit(chunk));
-    }
-
-    fn on_memory_admit(&mut self, chunk: u32) {
-        self.told.push(Told::Admit(chunk));
-    }
-
-    fn on_memory_leave(&mut self, chunk: u32) {
-        self.told.push(Told::Leave(chunk));
-    }
-
-    fn memory_victims(&mut self, out: &mut [MemoryVictim]) -> usize {
-        self.told.push(Told::Victims(out.len()));
-        let named = self.next.len().min(out.len());
-        for (slot, chunk) in out.iter_mut().zip(&self.next) {
-            *slot = MemoryVictim::new(*chunk, Fate::Demote);
-        }
-        self.next.clear();
-        self.claim.take().unwrap_or(named)
-    }
-}
 
 fn shelf(memory: u32) -> Shelf<Scripted> {
     Shelf::with(memory, 4, Scripted::default())

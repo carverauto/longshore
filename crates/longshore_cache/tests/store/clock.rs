@@ -127,3 +127,72 @@ fn chunks_the_tier_does_not_have_are_ignored() {
     assert_eq!(victims(&mut full(2), 0), []);
     assert_eq!(victims(&mut Clock::new(0), 3), [], "a tier of no chunk");
 }
+
+/// The disk victims the policy names when asked for up to `most`.
+fn disk_victims(clock: &mut Clock, most: usize) -> Vec<u32> {
+    let mut out = vec![99; most];
+    let named = clock.disk_victims(&mut out);
+    out[..named].to_vec()
+}
+
+fn full_disk(disk: u32) -> Clock {
+    let mut clock = Clock::with_disk(2, disk);
+    for chunk in 0..disk {
+        clock.on_disk_admit(chunk);
+    }
+    clock
+}
+
+#[test]
+fn the_disk_tier_has_a_hand_of_its_own() {
+    let mut clock = full_disk(4);
+    assert_eq!(disk_victims(&mut clock, 2), [0, 1]);
+    assert_eq!(
+        disk_victims(&mut clock, 4),
+        [2, 3],
+        "on from where it stopped"
+    );
+    assert_eq!(disk_victims(&mut clock, 4), [], "each named once");
+    // The memory tier's marks are its own: nothing of it was admitted.
+    assert_eq!(victims(&mut clock, 2), []);
+    clock.on_memory_admit(1);
+    assert_eq!(victims(&mut clock, 2), [(1, Fate::Drop)]);
+    assert_eq!(disk_victims(&mut clock, 4), []);
+}
+
+#[test]
+fn a_block_read_on_disk_is_spared_once_and_moves_the_second_time() {
+    let mut clock = full_disk(3);
+    assert!(!clock.on_disk_hit(1), "the first read leaves it on disk");
+    // Read since the hand passed: spared this round, named the next.
+    assert_eq!(disk_victims(&mut clock, 2), [0, 2]);
+    assert_eq!(disk_victims(&mut clock, 2), [1]);
+    let mut twice = full_disk(3);
+    assert!(!twice.on_disk_hit(1));
+    assert!(twice.on_disk_hit(1), "the second moves it to memory");
+    assert!(!twice.on_disk_hit(2), "each block by its own reads");
+    // A chunk that took another block starts unread.
+    twice.on_disk_leave(1);
+    twice.on_disk_admit(1);
+    assert!(!twice.on_disk_hit(1));
+    assert!(twice.on_disk_hit(1));
+}
+
+#[test]
+fn a_disk_chunk_that_holds_nothing_is_never_named() {
+    let mut clock = full_disk(3);
+    clock.on_disk_leave(0);
+    assert_eq!(disk_victims(&mut clock, 3), [1, 2]);
+    // Chunks the tier does not have are ignored, and never moved.
+    let mut small = full_disk(2);
+    for chunk in [2, u32::MAX] {
+        assert!(!small.on_disk_hit(chunk));
+        assert!(!small.on_disk_hit(chunk));
+        small.on_disk_admit(chunk);
+        small.on_disk_leave(chunk);
+    }
+    assert_eq!(disk_victims(&mut small, 4), [0, 1]);
+    // A policy with no disk tier names no disk victim.
+    assert_eq!(disk_victims(&mut Clock::new(2), 3), []);
+    assert!(!Clock::new(2).on_disk_hit(0));
+}

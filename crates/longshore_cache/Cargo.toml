@@ -16,6 +16,10 @@ sim = ["longshore_common/sim"]
 
 [dependencies]
 longshore_common.workspace = true
+# CRC-32C of a block written to the disk tier, checked when it is read.
+longshore_crc.workspace = true
+# The disk tier's files.
+longshore_file.workspace = true
 # Request heads, parsed in place.
 longshore_http_client.workspace = true
 # The atomics a stop is asked through, which `--cfg longshore_model` swaps
@@ -36,9 +40,8 @@ longshore_cache = { path = ".", features = ["sim"] }
 stateright.workspace = true
 # Turns the simulator on for this crate's own tests.
 longshore_common = { workspace = true, features = ["sim"] }
-# What shares the ring with a cache: the disk tier's files, the origin's
+# What shares the ring with a cache: another set's files, the origin's
 # store and the simulated origin itself.
-longshore_file.workspace = true
 longshore_http_client = { workspace = true, features = ["sim"] }
 longshore_s3.workspace = true
 hegeltest.workspace = true

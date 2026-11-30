@@ -60,4 +60,21 @@ pub trait Placement {
     /// start; how many were named. The store evicts those that hold a
     /// block and tells of each with [`Placement::on_memory_leave`].
     fn memory_victims(&mut self, out: &mut [MemoryVictim]) -> usize;
+
+    /// The block in disk chunk `chunk` was read, and its bytes checked.
+    /// Whether it moves to the memory tier: into the chunk it was read
+    /// into, its disk chunk free again.
+    fn on_disk_hit(&mut self, chunk: u32) -> bool;
+
+    /// Disk chunk `chunk` took a block: a memory victim's.
+    fn on_disk_admit(&mut self, chunk: u32);
+
+    /// Disk chunk `chunk` no longer holds a block: it was evicted, moved
+    /// to memory, could not be read back, or its object changed.
+    fn on_disk_leave(&mut self, chunk: u32);
+
+    /// Name up to `out.len()` disk chunks to evict, into `out` from its
+    /// start; how many were named. The store drops the blocks of those
+    /// that hold one and tells of each with [`Placement::on_disk_leave`].
+    fn disk_victims(&mut self, out: &mut [u32]) -> usize;
 }

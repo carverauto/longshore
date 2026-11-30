@@ -139,8 +139,61 @@ of it, so it comes first.
   measured against it before the default is called settled.
 - **The disk tier is `Files`, direct, striped.** One cache file a drive a
   shard; chunk `c` is place `c / n` of file `c mod n`, so that a read of
-  adjacent blocks reads every drive at once. Demotions go in sequences of
-  up to 16 writes, off the read path.
+  adjacent blocks reads every drive at once. Demotions are written off
+  the read path, a bounded number at once.
+- **As built (task 1.5): the store owns its tier's files.** A store
+  planned with a disk tier plans a `Files` set of its own (a file slot a
+  drive, an operation for every read and write in flight, tokens from a
+  base the program gives) and is driven like any set: `on_completion`,
+  `poll`, `next_event`. Only those, `open_disk` and `read` do I/O; `take`,
+  `insert`, `find`, `learn` and `forget` stay as they were.
+  - **Single writes, not sequences.** A sequence runs its writes one
+    after another on whatever drives they fall, and a write that fails
+    cancels those behind it. A demotion is one write, at most
+    `disk_writes` (8) in flight: the drives work side by side, and one
+    block's failure is its own.
+  - **A victim never makes a fill wait for a drive.** A victim sent to
+    disk is marked and written at the next `poll`; its chunk is free when
+    its write has ended. Past the bound a victim is dropped instead. And
+    with a disk tier the store evicts a batch ahead: whenever its free
+    chunks and the victims on their way are fewer than a batch, so that
+    the fill that comes next finds a chunk free.
+  - **Every block on disk has a CRC-32C** (`longshore_crc`), taken from
+    the chunk when the write starts, kept in the chunk table (and, from
+    task 1.6, in the log record), checked when the block is read. The
+    simulated drive tears, loses and misdirects writes without saying so
+    and flips bits on reads; without a check each of those is another
+    object's bytes or garbage served as a hit. With it they all end as a
+    failed read does: the entry removed, the block fetched again. First
+    principle 4 rules out cryptographic hashes of bodies, not this; the
+    cost is one pass of `longshore_crc`'s kernel over a block at each end
+    (its rates are in `bench/results/m24-crc-kernels.md`), on a path that
+    does a disk I/O anyway. To be measured with the tier's benchmark.
+  - **Only the block's sectors are written.** A last block shorter than
+    a chunk is written and read up to a whole sector, not a whole chunk:
+    an object of 1 KiB costs a 4 KiB write.
+  - **A disk chunk is free, being written, kept, or doomed.** Doomed:
+    its block was dropped while a read of it was in flight; it takes no
+    other block until that read has ended, so the read cannot return
+    another block's bytes under the old name.
+  - **A read fills a memory chunk, and promotion keeps it.** `read`
+    takes a chunk, reads the block into it, and the reader holds it. If
+    the policy promotes, that chunk becomes the block's and the disk
+    chunk is free: no copy, and the tiers stay exclusive. A second
+    request for a block being read gets the same chunk. The default
+    promotes at the second read on disk.
+  - **A chunk the files are using takes no block.** `insert` refuses a
+    chunk a read is filling or a write is still reading, whoever holds
+    it: the read would write over the new block, and the write, ending
+    later, would be taken for the new block's and leave the old one's
+    bytes on disk under its name.
+  - **Files that cannot be had turn the tier off**, not the cache: an
+    open or a reserve that fails closes what was opened and reports why.
+    The whole size is reserved at the open, so that a drive too small
+    says so at the start and not as writes that fail one by one.
+  - Still open: where a fetched block goes (memory, disk or nowhere) is
+    the policy's to say and is asked with the fills (group 2); a store
+    that counts failing writes and gives a dying drive up (task 1.7).
 - **A log keeps the disk tier across a restart of the process, not across
   a reboot** (T4 `doc/13`). Records of blocks added and chunks freed, each
   with a CRC-32C, appended with no sync; an add is appended only after its

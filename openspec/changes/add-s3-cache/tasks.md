@@ -3,6 +3,11 @@ exploration and deliberate bug, its loom model where a second thread can
 reach what it adds, and a clean full mutation run; a group is not closed
 while any of the four fails (`cache-verification`).
 
+The full mutation run is made once a group, when its last task is done
+(the user, 2026-11-30: a run after each task takes too long), and what it
+finds is fixed before the group is closed. Until then a task is done when
+its tests, lints and the other checks pass.
+
 ## 0. The four checks, before the code (`cache-verification`, `model-checking`)
 - [x] 0.1 Crate `longshore_cache`, re-exported as `longshore::cache`, with `CacheConfig::plan` and `Cache::new` beside `Net` and `Files` on one `Limits`, and nothing else; `Cache` checked at compile time to be neither `Send` nor `Sync`; license headers, `docs/design.md` layout table
 - [x] 0.2 Simulator rig: a `Cache`, its `Files`, a simulated origin (the in-tree server) with the store that reaches it, and hand-driven clients on one `SimIo` (a resolver joins with the first name resolved, 5.1); seeds, trace hashes, the check at rest called after every step, `alloc_guard::sealed`
@@ -31,10 +36,20 @@ with no exclusion listed. Its first run left 22 survivors and 9 hangs, and
 one of them was a fault: a block number past the highest named a block of
 the next version (`design.md`, "A probe ends whatever the table holds").
 
-- [ ] 1.5 Disk tier over `Files`: striping, demotion batches as sequences, one direct read a block, promotion; every `DiskFaults` rate and placed fault run against it
+- [x] 1.5 Disk tier over `Files`: striping, demotions as single writes with a bound in flight, one direct read a block checked against its CRC-32C, promotion; every `DiskFaults` rate and placed fault run against it
+
+Task 1.5 as done on 2026-11-30: 223 tests in the crate on macOS and in the
+Linux container, the disk tier's among them on the simulated drives under
+every fault they have, and the allocation guard over demotions, reads and
+promotions. A full mutation run of 874 mutants caught 784, 89 do not
+build, none hung, and one survived (a field written twice in
+`Disk::take`); the field is gone and a test pins what it set, and that
+fix has not been run against the mutants again: the user stopped the
+mutation runs for this group.
+
 - [ ] 1.6 The log: format with CRC-32C, append order, strict replay, boot identifier; `power_loss` and kills at every point of a batch
 - [ ] 1.7 Counters; `alloc_guard::sealed` over hits, fills, demotions, promotions and evictions
-- [ ] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread; full mutation run clean
+- [ ] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread
 - [ ] 1.9 The reserve: with the save setting on, blocks in memory and on disk together never exceed the disk tier's chunks; the plan's refusal of a disk tier smaller than the memory tier
 - [ ] 1.10 The save at a planned stop: the policy's order, batches and log records marked as saved from memory with their rank, the time bound, fills in flight; then the sync and the synced mark
 - [ ] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read

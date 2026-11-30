@@ -14,9 +14,12 @@ check of its own books; and its tests in the simulator, under the model
 checker, under loom and under `cargo-mutants`.
 
 `longshore_cache::store` is the storage half, built next: what the cache
-knows of each object, the block table, and a memory tier whose chunks are
-buffers of the backend's block-aligned class, with eviction by a
-replaceable policy (CLOCK unless given another). It has a memory tier
-only so far, and the cache does not use it yet.
+knows of each object, the block table, a memory tier whose chunks are
+buffers of the backend's block-aligned class, and a disk tier of cache
+files opened for direct I/O, one a drive, with eviction and promotion by
+a replaceable policy (CLOCK unless given another). A block read from a
+drive is checked against the CRC-32C taken when it was written. The disk
+tier does not yet survive a restart, and the cache does not use the store
+yet.
 
 See `docs/testing.md` for how to run each check.

@@ -91,12 +91,16 @@ The system SHALL evict at insertion, in batches, by a `Placement` policy the bui
 - **WHEN** every chunk the policy names is held
 - **THEN** the block is served to its request and not cached
 
+#### Scenario: Room ahead of a fill
+- **WHEN** a cache has a disk tier, and its free memory chunks and the victims on their way to disk together are fewer than a batch
+- **THEN** the next batch of victims is evicted then, so that a fill finds a free chunk without waiting for a write
+
 #### Scenario: A scan read once
 - **WHEN** blocks are fetched, served once and evicted from memory without another hit
 - **THEN** the default policy drops them and writes none to disk
 
 ### Requirement: A disk tier of direct I/O
-The system SHALL keep the disk tier in cache files opened for direct I/O through `longshore_file`, one file a drive, with chunks striped over the files by chunk number, written off the request path in bounded batches and read with one read a block.
+The system SHALL keep the disk tier in cache files opened for direct I/O through `longshore_file`, one file a drive, reserved when the tier is opened, with chunks striped over the files by chunk number, written off the request path with a bounded number of writes in flight and read with one read a block; and SHALL check the bytes of every block it reads from a drive against a CRC-32C taken when they were written, so that no fault of a drive is served.
 
 #### Scenario: Adjacent blocks on several drives
 - **WHEN** blocks fetched together are demoted to a tier of three drives and later read by one request
@@ -109,6 +113,22 @@ The system SHALL keep the disk tier in cache files opened for direct I/O through
 #### Scenario: A failed read
 - **WHEN** a read of a block from the disk tier fails
 - **THEN** the block's entry is removed and the block is fetched from the origin for the request
+
+#### Scenario: Bytes that are not the block's
+- **WHEN** a write was torn, lost or misdirected without an error, or a drive returns bytes with a flipped bit
+- **THEN** the read of that block does not check, the block's entry is removed, and the block is fetched from the origin: the bytes are served to nobody
+
+#### Scenario: A drive busy with writes
+- **WHEN** more memory victims are sent to disk than the tier writes at once
+- **THEN** those beyond the bound are dropped, and no fill waits for a drive
+
+#### Scenario: A file that cannot be had
+- **WHEN** a cache file cannot be opened or its bytes reserved
+- **THEN** the disk tier is off, every file it opened is closed, the cache is told why, and it serves from its memory tier alone
+
+#### Scenario: Dropped while it is read
+- **WHEN** a block on disk is evicted, or its object changes, while a read of it is in flight
+- **THEN** the read gives nothing, and the block's disk chunk takes no other block until that read has ended
 
 ### Requirement: The disk tier survives a restart of the process
 The system SHALL, when a log file is configured, keep the disk half of the index in a log appended without sync, so that a cache built on the same files after the process ended finds the blocks it had written, and SHALL start the disk tier cold after a reboot or when the log does not check.

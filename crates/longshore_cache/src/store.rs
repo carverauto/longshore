@@ -14,30 +14,63 @@
 //! while it keeps the block and by everyone who reads or writes it, and is
 //! free again only when the last of them lets go.
 //!
-//! A store does no I/O and allocates nothing after it is built. So far it
-//! has a memory tier only.
+//! [`Extents`]: crate::io::extents::Extents
+//!
+//! A disk tier, when the store is planned with one, is a set of cache
+//! files of its own, opened for direct I/O through `longshore_file`: a
+//! memory victim the policy sends there is written from its chunk, and a
+//! block read back is read into a chunk and checked against the CRC-32C
+//! taken when it was written, so that no fault of a drive is served. A
+//! block is in one tier, never both.
+//!
+//! A store allocates nothing after it is built. Without a disk tier it
+//! does no I/O; with one, only [`Store::open_disk`], [`Store::read`],
+//! [`Store::on_completion`] and [`Store::poll`] do.
+//!
+//! ```text
+//! store.open_disk(&mut io, &paths)          once: open the cache files
+//! io.tick(wait, &mut out)                   collect
+//! store.on_completion(&mut io, &mut x, c)   route: false means "not mine"
+//! store.poll(&mut io, &mut x)               start the writes that wait
+//! store.next_event()                        pull events until None
+//! ```
 
 mod blocks;
 mod check;
 mod clock;
+mod demote;
+mod disk;
+mod drive;
+mod fifo;
 mod key;
+mod learn;
+mod memory;
 mod paths;
 mod policy;
+mod promote;
 mod sizes;
 mod span;
+mod tier;
 
 pub use clock::Clock;
+pub use drive::StoreEvent;
 pub use key::{Version, BLOCKS_MOST, VERSIONS_MOST};
 pub use paths::ETAG_MOST;
 pub use policy::{Fate, MemoryVictim, Placement};
-pub use sizes::{StoreConfig, StoreSizes, BLOCK_DEFAULT, BLOCK_MIN, BLOCK_MOST, KEY_MOST};
+pub use sizes::{
+    StoreConfig, StoreSizes, BLOCK_DEFAULT, BLOCK_MIN, BLOCK_MOST, DISK_READS_DEFAULT,
+    DISK_WRITES_DEFAULT, KEY_MOST,
+};
 pub use span::{block_count, block_len, pieces, Piece, Pieces};
+pub use tier::DiskState;
 
-use blocks::{Blocks, Place};
-use key::block_key;
-use longshore_common::io::extents::{Extent, Extents};
+use blocks::Blocks;
 use longshore_common::io::Limits;
 use paths::Paths;
+use tier::Tier;
+
+/// What a cache file of the disk tier failed with, from `longshore_file`.
+pub use longshore_file::FileError;
 
 /// The most victims one eviction takes.
 const BATCH_MOST: usize = 8;
@@ -68,6 +101,16 @@ pub enum StoreError {
     Present,
     /// The chunk is not a live chunk of the memory tier.
     Chunk,
+    /// The store has no disk tier, or its files were opened before.
+    NoDisk,
+    /// The cache files given are not one a drive, each its own, or one
+    /// has a path the files cannot take.
+    Drives,
+    /// The block is not on disk: it is in memory, or not cached.
+    NotOnDisk,
+    /// As many reads of the disk tier are in flight as it was planned
+    /// for.
+    Busy,
 }
 
 /// An object, as a request names it: the origin it is of, by a number the
@@ -128,9 +171,26 @@ struct Owner {
     key: u64,
     /// The slot of the block's path.
     path: u32,
+    /// Whether the block is on its way to disk.
+    moving: Moving,
 }
 
-const NOBODY: Owner = Owner { key: 0, path: 0 };
+/// How far a memory victim is on its way to disk.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Moving {
+    /// It is not going.
+    No,
+    /// It waits for the next [`Store::poll`] to start its write.
+    Queued,
+    /// Its write is in flight.
+    Writing,
+}
+
+const NOBODY: Owner = Owner {
+    key: 0,
+    path: 0,
+    moving: Moving::No,
+};
 
 /// The storage half of a cache. See the [module](self).
 pub struct Store<P: Placement = Clock> {
@@ -140,10 +200,14 @@ pub struct Store<P: Placement = Clock> {
     paths: Paths,
     blocks: Blocks,
     owners: Box<[Owner]>,
+    /// Blocks in the memory tier.
+    in_memory: usize,
     next_version: u64,
     policy: P,
     /// Where a policy names its victims.
     victims: [MemoryVictim; BATCH_MOST],
+    /// The disk tier, when the store was planned with one.
+    tier: Option<Tier>,
 }
 
 impl Store<Clock> {
@@ -151,7 +215,8 @@ impl Store<Clock> {
     /// built from `limits`. Allocates everything the store will use.
     #[must_use]
     pub fn new(config: StoreConfig, limits: &Limits) -> Store<Clock> {
-        Store::with_policy(config, limits, Clock::new(config.memory()))
+        let policy = Clock::with_disk(config.memory(), config.disk());
+        Store::with_policy(config, limits, policy)
     }
 }
 
@@ -164,223 +229,43 @@ impl<P: Placement> Store<P> {
             cfg: config,
             first: limits.aligned(config.aligned_base).get(),
             paths: Paths::new(s.paths, s.key_max, s.seed),
-            blocks: Blocks::new(s.memory, s.seed),
+            blocks: Blocks::new(s.memory as usize + s.disk as usize, s.seed),
             owners: vec![NOBODY; s.memory as usize].into_boxed_slice(),
+            in_memory: 0,
             next_version: 1,
             policy,
             victims: [MemoryVictim::new(0, Fate::Drop); BATCH_MOST],
+            tier: config.files.map(|files| Tier::new(&config, files, limits)),
         }
-    }
-
-    /// What the store knows of `path`.
-    #[must_use]
-    pub fn known(&self, path: Path<'_>) -> Option<Known<'_>> {
-        let slot = self.paths.get(self.paths.find(path.origin, path.key)?);
-        Some(Known {
-            version: Version(slot.version),
-            etag: slot.etag(),
-            size: slot.size,
-            confirmed_ns: slot.confirmed_ns,
-        })
-    }
-
-    /// The origin says `path` is `size` bytes at `etag`, at `now_ns`.
-    ///
-    /// A path the store knows at that ETag and size is confirmed, and
-    /// keeps its version. At another, or new to the store, it gets a
-    /// version no object ever had, and what was cached of the old one is
-    /// dropped. A new path that finds every slot used takes that of a path
-    /// with no block in memory.
-    pub fn learn(
-        &mut self,
-        x: &mut Extents,
-        path: Path<'_>,
-        (etag, size): (&[u8], u64),
-        now_ns: u64,
-    ) -> Result<Version, StoreError> {
-        if path.key.is_empty() || path.key.len() > self.cfg.sizes.key_max as usize {
-            return Err(StoreError::Key);
-        }
-        if etag.is_empty() {
-            return Err(StoreError::NoEtag);
-        }
-        if etag.len() > ETAG_MOST {
-            return Err(StoreError::Etag);
-        }
-        if block_count(size, self.cfg.block()) > BLOCKS_MOST {
-            return Err(StoreError::TooLarge);
-        }
-        let found = self.paths.find(path.origin, path.key);
-        if let Some(slot) = found {
-            let known = self.paths.get_mut(slot);
-            if known.etag() == etag && known.size == size {
-                known.confirmed_ns = now_ns;
-                return Ok(Version(known.version));
-            }
-        }
-        if self.next_version >= VERSIONS_MOST {
-            return Err(StoreError::Versions);
-        }
-        let slot = match found {
-            Some(slot) => {
-                self.drop_blocks(x, slot);
-                slot
-            }
-            None => self.new_path(x, path)?,
-        };
-        let version = self.next_version;
-        self.next_version += 1;
-        let known = self.paths.get_mut(slot);
-        known.etag[..etag.len()].copy_from_slice(etag);
-        known.etag_len = etag.len() as u8;
-        (known.version, known.size, known.confirmed_ns) = (version, size, now_ns);
-        Ok(Version(version))
-    }
-
-    /// A slot for `path`, which the store does not know: a free one, or
-    /// that of a path with no block in memory, forgotten for it.
-    fn new_path(&mut self, x: &mut Extents, path: Path<'_>) -> Result<u32, StoreError> {
-        if let Some(slot) = self.paths.insert(path.origin, path.key) {
-            return Ok(slot);
-        }
-        let victim = self.paths.victim().ok_or(StoreError::Full)?;
-        self.drop_blocks(x, victim);
-        self.paths.remove(victim);
-        self.paths
-            .insert(path.origin, path.key)
-            .ok_or(StoreError::Full)
-    }
-
-    /// Forget `path` and drop what is cached of it. Whether it was known.
-    pub fn forget(&mut self, x: &mut Extents, path: Path<'_>) -> bool {
-        let Some(slot) = self.paths.find(path.origin, path.key) else {
-            return false;
-        };
-        self.drop_blocks(x, slot);
-        self.paths.remove(slot);
-        true
-    }
-
-    /// Drop every cached block of the path in `slot`: a walk of its block
-    /// numbers that ends at the last one cached, so an object with nothing
-    /// cached costs nothing.
-    fn drop_blocks(&mut self, x: &mut Extents, slot: u32) {
-        let known = *self.paths.get(slot);
-        let count = block_count(known.size, self.cfg.block());
-        for n in 0..count {
-            if self.paths.get(slot).blocks == 0 {
-                break;
-            }
-            let key = block_key(Version(known.version), n as u32);
-            if let Some(Place::Memory(chunk)) = self.blocks.get(key) {
-                self.evict(x, chunk);
-            }
-        }
-    }
-
-    /// The memory chunk that holds block `block` of `version`, held once
-    /// more for the caller, who releases it with [`Store::release`] when
-    /// done; `None` if the block is not cached. A read: the policy hears
-    /// of it.
-    pub fn find(&mut self, x: &mut Extents, version: Version, block: u32) -> Option<Extent> {
-        if u64::from(block) >= BLOCKS_MOST {
-            return None;
-        }
-        let Place::Memory(chunk) = self.blocks.get(block_key(version, block))?;
-        x.hold(chunk).ok()?;
-        self.policy.on_memory_hit(chunk.buf().get() - self.first);
-        Some(chunk)
-    }
-
-    /// A free memory chunk to fetch a block into, held for the caller.
-    /// When the tier is full a batch of the policy's victims is evicted
-    /// first; `None` if that frees none, as when every victim is being
-    /// read: the block is then served without being cached.
-    pub fn take(&mut self, x: &mut Extents) -> Option<Extent> {
-        if let Some(chunk) = x.take() {
-            return Some(chunk);
-        }
-        // Up to eight, and never more than a sixteenth of the tier, so
-        // that a small tier is not emptied for one block.
-        let batch = (self.owners.len() / 16).clamp(1, BATCH_MOST);
-        let named = self.policy.memory_victims(&mut self.victims[..batch]);
-        for k in 0..named.min(batch) {
-            let chunk = self.victims[k].chunk() as usize;
-            let held = self.owners.get(chunk).map_or(0, |o| o.key);
-            if let Some(Place::Memory(extent)) = self.blocks.get(held).filter(|_| held != 0) {
-                self.evict(x, extent);
-            }
-        }
-        x.take()
-    }
-
-    /// The block `block` of `version` of `path` was fetched whole into
-    /// `chunk`, which the caller holds: keep it. The store takes a hold of
-    /// its own; the caller's stays the caller's.
-    ///
-    /// Refused, and nothing kept, if the path is no longer at that
-    /// version, the version has no such block, the block is cached
-    /// already, or the chunk is not a live chunk of the tier.
-    pub fn insert(
-        &mut self,
-        x: &mut Extents,
-        path: Path<'_>,
-        (version, block): (Version, u32),
-        chunk: Extent,
-    ) -> Result<(), StoreError> {
-        let slot = self
-            .paths
-            .find(path.origin, path.key)
-            .filter(|slot| self.paths.get(*slot).version == version.0)
-            .ok_or(StoreError::Stale)?;
-        if u64::from(block) >= block_count(self.paths.get(slot).size, self.cfg.block()) {
-            return Err(StoreError::NoSuchBlock);
-        }
-        let key = block_key(version, block);
-        if self.blocks.get(key).is_some() {
-            return Err(StoreError::Present);
-        }
-        let at = self.chunk_of(x, chunk).ok_or(StoreError::Chunk)?;
-        if self.owners[at].key != 0 || x.hold(chunk).is_err() {
-            return Err(StoreError::Chunk);
-        }
-        let _: bool = self.blocks.insert(key, Place::Memory(chunk));
-        self.owners[at] = Owner { key, path: slot };
-        let known = self.paths.get_mut(slot);
-        (known.blocks, known.in_memory) = (known.blocks + 1, known.in_memory + 1);
-        self.policy.on_memory_admit(at as u32);
-        Ok(())
-    }
-
-    /// Let go of a hold [`Store::find`] or [`Store::take`] gave. Whether
-    /// the chunk is free again.
-    pub fn release(&mut self, x: &mut Extents, chunk: Extent) -> bool {
-        x.release(chunk).unwrap_or(false)
-    }
-
-    /// The number of the live chunk `chunk` in the memory tier.
-    fn chunk_of(&self, x: &Extents, chunk: Extent) -> Option<usize> {
-        let at = chunk.buf().get().checked_sub(self.first)? as usize;
-        (at < self.owners.len() && x.is_live(chunk)).then_some(at)
-    }
-
-    /// Take the block out of memory chunk `chunk`, which holds one, and
-    /// let go of the store's hold: the chunk is free once its readers are
-    /// done.
-    fn evict(&mut self, x: &mut Extents, chunk: Extent) {
-        let at = (chunk.buf().get() - self.first) as usize;
-        let owner = core::mem::replace(&mut self.owners[at], NOBODY);
-        let _: Option<Place> = self.blocks.remove(owner.key);
-        let known = self.paths.get_mut(owner.path);
-        (known.blocks, known.in_memory) = (known.blocks - 1, known.in_memory - 1);
-        self.policy.on_memory_leave(at as u32);
-        let _: bool = self.release(x, chunk);
     }
 
     /// Blocks in the memory tier.
     #[must_use]
     pub const fn memory_blocks(&self) -> usize {
-        self.blocks.len()
+        self.in_memory
+    }
+
+    /// Blocks in the disk tier.
+    #[must_use]
+    pub const fn disk_blocks(&self) -> usize {
+        self.blocks.len() - self.in_memory
+    }
+
+    /// Cache files of the disk tier that are open, or being opened or
+    /// closed: one a drive once the tier is ready, none once a tier that
+    /// is off has come to rest.
+    #[must_use]
+    pub fn disk_files(&self) -> u32 {
+        let open = |tier: &Tier| tier.files.usage().files();
+        self.tier.as_ref().map_or(0, open)
+    }
+
+    /// What the disk tier is doing.
+    #[must_use]
+    pub fn disk_state(&self) -> DiskState {
+        self.tier
+            .as_ref()
+            .map_or(DiskState::None, |tier| tier.state)
     }
 
     /// Paths the store knows.

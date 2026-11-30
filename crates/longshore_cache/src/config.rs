@@ -38,6 +38,9 @@ pub enum ConfigError {
     /// A store was asked to know no path, or keys of no byte or of more
     /// than 1,024.
     Paths,
+    /// A store's disk tier has no drive, more drives than chunks, or no
+    /// read or no write in flight at once.
+    Disk,
 }
 
 /// A cache's share of the backend: what [`CacheConfig::plan`] added.

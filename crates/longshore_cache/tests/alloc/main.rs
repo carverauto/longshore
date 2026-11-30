@@ -172,3 +172,106 @@ fn a_store_allocates_nothing_after_it_is_built() {
     assert!(ok.is_ok_and(|found| found > 0), "{ok:?}");
     assert!(store.memory_blocks() > 0);
 }
+
+/// A store of four chunks with a disk tier of eight over two drives, the
+/// hold counts of its chunks and the simulator its files are on.
+#[cfg(test)]
+fn tiered() -> (
+    longshore_cache::store::Store,
+    longshore_common::io::extents::Extents,
+    SimIo,
+) {
+    use longshore_cache::store::{Store, StoreConfig, StoreSizes, BLOCK_MIN};
+    use longshore_common::io::Limits;
+    use longshore_common::sim::DiskConfig;
+    let sizes = StoreSizes::new(4, 4)
+        .with_block(BLOCK_MIN)
+        .with_key_max(16)
+        .with_disk(8, 2)
+        .with_disk_ops(2, 2);
+    let before = Limits::BASE.with_small_buffer_size(1024);
+    let (limits, config) = StoreConfig::plan(before, sizes).unwrap();
+    let mut io = SimIo::new(limits, 3, Faults::NONE);
+    io.setup_disk(
+        DiskConfig::BASE
+            .with_max_files(4)
+            .with_max_dirs(1)
+            .with_max_bytes_per_file(1 << 20)
+            .with_max_name_len(32)
+            .with_sector_size(4096),
+    );
+    (Store::new(config, &limits), config.extents(&limits), io)
+}
+
+#[test]
+fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
+    use longshore_cache::store::{DiskState, Path, StoreEvent, BLOCK_MIN};
+    use longshore_common::io::{Completions, Io};
+    let (mut store, mut x, mut io) = tiered();
+    let mut out = Completions::new(32);
+    let size = 6 * u64::from(BLOCK_MIN);
+    // The files opened, then objects learned anew, blocks fetched, read
+    // from memory and from disk, sent to disk, moved back and evicted, in
+    // tiers too small for them.
+    let ok = sealed(|| {
+        if store
+            .open_disk(&mut io, &["one.cache", "two.cache"])
+            .is_err()
+        {
+            return Err((0, "the files were not opened"));
+        }
+        let keys: [&[u8]; 3] = [b"a", b"b", b"c"];
+        // The chunk a read is filling, held here until its event.
+        let mut reading = None;
+        let (mut found, mut read) = (0u32, 0u32);
+        let mut dice = 0x2545_f491_4f6c_dd1du64;
+        for round in 0..3_000u32 {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            // A few blocks asked for again and again, the rest now and
+            // then: some stay in memory, some go to disk and come back.
+            let pick = (dice % 18) as u32;
+            let pick = if dice >> 32 & 3 == 0 { pick } else { pick % 5 };
+            let path = Path::new(0, keys[(pick % 3) as usize]);
+            let etag: &[u8] = if round % 997 < 900 { b"one" } else { b"two" };
+            let Ok(version) = store.learn(&mut x, path, (etag, size), u64::from(round)) else {
+                continue;
+            };
+            let block = pick / 3;
+            if let Some(chunk) = store.find(&mut x, version, block) {
+                found += 1;
+                let _: bool = store.release(&mut x, chunk);
+            } else if reading.is_none() && store.disk_blocks() > 0 {
+                reading = store.read(&mut io, &mut x, version, block).ok();
+            } else if let Some(chunk) = store.take(&mut x) {
+                let _: Option<()> = store.insert(&mut x, path, (version, block), chunk).ok();
+                let _: bool = store.release(&mut x, chunk);
+            }
+            // What the round sent on its way to disk starts, then a tick.
+            store.poll(&mut io, &mut x);
+            if !store.at_rest() && io.tick(true, &mut out).is_err() {
+                return Err((round, "the simulator can go no further"));
+            }
+            while let Some(c) = out.pop() {
+                let _: bool = store.on_completion(&mut io, &mut x, c);
+            }
+            store.poll(&mut io, &mut x);
+            while let Some(event) = store.next_event() {
+                if let (StoreEvent::Read { ok, .. }, Some(chunk)) = (event, reading.take()) {
+                    read += u32::from(ok);
+                    let _: bool = store.release(&mut x, chunk);
+                }
+            }
+            if let Err(broken) = store.audit(&x, reading.as_slice()) {
+                return Err((round, broken.what()));
+            }
+        }
+        Ok((found, read))
+    });
+    assert!(
+        ok.is_ok_and(|(found, read)| found > 100 && read > 20),
+        "{ok:?}"
+    );
+    assert_eq!(store.disk_state(), DiskState::Ready);
+}

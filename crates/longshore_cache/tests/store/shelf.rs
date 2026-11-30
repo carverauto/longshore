@@ -20,6 +20,11 @@ pub const KEY_MAX: u32 = 32;
 /// before the store: a chunk's number is not its buffer's.
 pub const AHEAD: u32 = 3;
 
+/// The object at `key` of origin 0.
+pub fn path(key: &str) -> Path<'_> {
+    Path::new(0, key.as_bytes())
+}
+
 pub struct Shelf<P: Placement = Clock> {
     pub store: Store<P>,
     pub x: Extents,
@@ -34,18 +39,19 @@ pub fn sizes(memory: u32, paths: u32) -> StoreSizes {
         .with_key_max(KEY_MAX)
 }
 
-/// The plan of a shelf: a store behind [`AHEAD`] buffers of another set.
-fn plan(memory: u32, paths: u32) -> (Limits, StoreConfig) {
-    let before = Limits::BASE
+/// What a shelf is planned onto: [`AHEAD`] buffers of another set, and
+/// small buffers a disk tier's files can keep a path in.
+pub fn before() -> Limits {
+    Limits::BASE
+        .with_small_buffer_size(1024)
         .with_aligned_buffer_size(BLOCK)
-        .with_aligned_buffers(AHEAD);
-    StoreConfig::plan(before, sizes(memory, paths)).unwrap()
+        .with_aligned_buffers(AHEAD)
 }
 
 impl Shelf<Clock> {
     /// A store of `memory` chunks that knows up to `paths` objects.
     pub fn new(memory: u32, paths: u32) -> Shelf<Clock> {
-        let (limits, config) = plan(memory, paths);
+        let (limits, config) = StoreConfig::plan(before(), sizes(memory, paths)).unwrap();
         Shelf {
             store: Store::new(config, &limits),
             x: config.extents(&limits),
@@ -58,7 +64,12 @@ impl Shelf<Clock> {
 impl<P: Placement> Shelf<P> {
     /// As [`Shelf::new`], with `policy`.
     pub fn with(memory: u32, paths: u32, policy: P) -> Shelf<P> {
-        let (limits, config) = plan(memory, paths);
+        Shelf::of(sizes(memory, paths), policy)
+    }
+
+    /// A store of `sizes`, with `policy`.
+    pub fn of(sizes: StoreSizes, policy: P) -> Shelf<P> {
+        let (limits, config) = StoreConfig::plan(before(), sizes).unwrap();
         Shelf {
             store: Store::with_policy(config, &limits, policy),
             x: config.extents(&limits),
