@@ -204,6 +204,40 @@ The same counts in the Linux container (4 threads): the four CI explorations tog
 
 **Not explored yet.** Multipart's parts and completion, and Google Cloud Storage.
 
+### As built (group 6): TLS
+**The seeded handshake** (`longshore_tls::seeded`, feature `seeded-tls`). rustls holds `secure_random` and its key-exchange groups as `&'static`, so a generator per provider would have to be leaked once per replay. Instead both are statics that draw from a splitmix64 state per thread, and `seed(n)` sets the calling thread's: a run that seeds its thread before its handshakes gets the same bytes at every replay, whatever ran on the thread before. The one group is X25519, its key built from the draws through aws-lc-rs `PrivateKey::from_private_key` (aws-lc-rs becomes a direct, optional dependency; it was already in the tree under `aws-lc`). `ClientSetup::seeded` and `ServerSetup::seeded` restrict the suites as the others do; the server sends no tickets and keeps no session store. As the setups then hold no state of their own, one pair is built per process, not per replay as planned. The stream exploration's certificate is a fixed Ed25519 one compiled in (`seeded::{CERT, KEY, NAME}`); `Net` over TLS seeds the model's own fixed Ed25519 certificate, so the seeded model's baseline is untouched.
+
+**Where the feature lives.** `seeded-tls` is a feature of `longshore_tls`, `longshore_stream` and `longshore_tcp`, and the explorations over TLS require it (`required-features`, or `cfg`), instead of the planned dev-dependency: a dev-dependency on `longshore_tls/seeded-tls` would pull AWS-LC into the TLS-off and single-provider lint builds, which exist to check the code without it. The facade forwards it nowhere. CI reads `cargo tree -p longshore -e features -i longshore_tls` under the default, `sim` and all-features builds and fails if `seeded-tls` is on; forwarding it from the facade's `sim` was checked to fail it.
+
+**The digest.** A TLS stream now has one (`longshore_stream/src/digest.rs`): every field of its TLS state, each direction by its provider and sequence number, and a fold of every byte its handshake wrote and read (`heard`), since rustls cannot be looked into and its state, with seeded randomness, is a function of those bytes; after the handshake the keys are too, so the fold stays. The TLS buffers leave the simulator's digest, and only what a stream will read again goes in (`Stream::live`, read through `SimIo::peek`): the ciphertext still to send, the ciphertext received and not opened, the content opened and not handed out.
+
+**Incidental state, measured** (two faults, one departure from the first order):
+
+| Digest | States | Time (macOS, 16 threads) |
+|---|---|---|
+| every byte of every buffer | 25,329 | 4.0 s |
+| the TLS buffers by their live bytes (kept) | 24,813 | 2.9 s |
+| the TLS buffers left out entirely | the merge audit fails | |
+| the streams' state left out entirely (unsound, an upper bound) | 23,838 | 4.1 s |
+
+Spent ciphertext and opened records were the incidental state, and taking only live bytes is a third faster as well. Leaving the streams' fields out altogether merges only 6% (and the audit does not see it), so the fields left from the last send or receive, a part of that, are kept rather than split by whether an operation is in flight. Time stays, as before.
+
+**The stream exploration** (`longshore_stream/tests/stream/tls_explore`). A client and a server stream on the simulator, each on a fixed course: both handshake, the client sends two records of 100 bytes and a close, the server reads in pieces of 64 (so each record is opened where it lies and handed out in two). No palette: what the explorer chooses is the network's faults (flipped bits, resets, short sends, partial receives, completions held back) and the order of completions; each step is one tick. A side that ends closes its socket, as an owner would; a timer gives each run a patience, so a side left waiting for bytes that never come ends as stalled instead of the simulator spinning to a deadlock.
+
+**The properties.** At every receive, the server's bytes are the next the client sent, and no more than it has handed to its stream; a close comes after all 200 bytes. At the end: with no fault that changes bytes or ends the connection, both sides finish; a flip after the handshake keeps the server from finishing. Two first versions of the end property were the oracle's mistakes, each shown by a replay: a flip during the handshake may change nothing (the bit was in a plaintext record's `legacy_record_version`, which RFC 8446 says to ignore, and both sides rightly finished), so there only the per-byte check holds; and a flip in a record's length leaves the server waiting for a record that never completes, so it ends with the connection, not with a TLS error. Coverage: both finished, a flip during the handshake, one in a record, a reset.
+
+| Exploration | States | macOS, 16 threads | Linux, 4 threads |
+|---|---|---|---|
+| stream pair, 2 faults, 1 departure | 24,813 | 3.5 s | 5.9 s |
+| stream pair, 3 faults | 31,841 | 3.6 s | 6.5 s |
+| stream pair, 3 faults, 1 departure (`--full`) | 270,795 | 16 s | not run |
+| `Net` over TLS, ring delivery, 1 fault | 36,875 | 7.2 s | 49 s |
+| `Net` over TLS, direct delivery, 1 fault | 28,709 | 7.2 s | 50 s |
+
+**`Net` over TLS.** Group 4's delivery exploration with `Nets::tls()`: the explored world built with `World::new_tls` and seeded setups, the thread seeded at each build. It fits in CI.
+
+**The mutant.** `tls_flip_delivered` hands out a record that fails authentication as if it had not (`records.rs`). The stream exploration finds it with one fault.
+
 ### Digests: `sim` features, nothing incidental
 - **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
 - **What enters differently, by target** (diagnostics are already gone; see above):
@@ -271,4 +305,4 @@ None: tests and test support only, behind features and cfgs. Rollback is reverti
 ## Open Questions
 
 - The bounds above are starting points and will be measured in each group.
-- Whether `Net` over TLS fits in CI time, or goes under `--full` only.
+- Whether `Net` over TLS fits in CI time, or goes under `--full` only. (Settled in group 6: it fits.)

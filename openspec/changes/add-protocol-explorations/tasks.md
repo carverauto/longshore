@@ -39,15 +39,15 @@
 - [ ] 5.7 Multipart's parts and completion explored
 
 ## 6. TLS streams
-- [ ] 6.1 `seeded-tls` feature on `longshore_tls` (AWS-LC only): `seeded_provider(seed)` with seeded `secure_random` and a seeded X25519 group, and seeded constructors of `ClientSetup` and `ServerSetup`; tests "same seed, same handshake" and "two seeds, two handshakes"; each replay builds its own setups
-- [ ] 6.2 CI step: `cargo tree -e features` for `longshore` under its default, `sim` and all-features builds shows `longshore_tls` without `seeded-tls`; checked to fail when the feature is forwarded
-- [ ] 6.3 Fixed Ed25519 certificate for the explorations, built once per process; session tickets off
-- [ ] 6.4 Digest of the TLS state under `sim`: the phase and a running digest of the bytes fed to and taken from rustls during the handshake, the record layer's own state after it; digest tests
-- [ ] 6.5 The exploration of a `Stream` pair under short sends, partial receives, delays, resets and flipped bits: the three properties of "TLS streams explored", and coverage of a flip during and after the handshake
-- [ ] 6.6 `Net` over TLS-secured connections: group 4's scenario with TLS on; in CI or under `--full`, by what the measurement shows
-- [ ] 6.7 Bounds measured and recorded
-- [ ] 6.8 Mutant `tls_flip_delivered`, found
-- [ ] 6.9 Run in the Linux container
+- [x] 6.1 `seeded-tls` feature on `longshore_tls` (AWS-LC only): `seeded_provider()` with `secure_random` and an X25519 group drawing from a seeded sequence per thread (`seed(n)`), and seeded constructors of `ClientSetup` and `ServerSetup`; tests "same seed, same handshake" and "two seeds, two handshakes"; the setups hold no state, so one pair serves every replay and each replay seeds its thread
+- [x] 6.2 CI step: `cargo tree -e features` for `longshore` under its default, `sim` and all-features builds shows `longshore_tls` without `seeded-tls`; checked to fail when the feature is forwarded
+- [x] 6.3 Fixed Ed25519 certificate for the explorations, compiled in (`seeded::CERT`); `Net` uses the model's own fixed one; session tickets and the session store off
+- [x] 6.4 Digest of the TLS state under `sim`: the phase and a running digest of the bytes fed to and taken from rustls during the handshake, the record layer's own state after it, the TLS buffers by their live bytes (measured); a digest test
+- [x] 6.5 The exploration of a `Stream` pair under short sends, partial receives, delays, resets and flipped bits: the three properties of "TLS streams explored", and coverage of a flip during and after the handshake
+- [x] 6.6 `Net` over TLS-secured connections: group 4's delivery scenario with TLS on, ring and direct, in CI
+- [x] 6.7 Bounds measured and recorded
+- [x] 6.8 Mutant `tls_flip_delivered`, found by the stream exploration
+- [x] 6.9 Run in the Linux container: the same states as on macOS; the stream pair's two in 12 s and `Net` over TLS's two in 100 s on 4 threads; the mutant found
 
 ## 7. Wiring and checks
 - [ ] 7.1 `scripts/test-explore.sh`: the new explorations, their mutants under `--mutants`, the wide runs under `--full`; the `unexpected_cfgs` check-cfg lists the new mutants
