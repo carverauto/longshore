@@ -1,0 +1,42 @@
+crates/longshore_common/src/sim/digest.rs
+  s_bf21f2d0fd98b1::t_0485d2b8ec6b27 159-166
+crates/longshore_stream/src/handshake.rs
+  s_bf21f2d0fd98b1::t_3f555204a27059 25-28,44-45,73-78
+crates/longshore_stream/src/digest.rs
+  s_bf21f2d0fd98b1::t_ff8129ac8028ca 100-108
+  s_bf21f2d0fd98b1::t_dc8c1f0cb5a773 1-99,109-111
+  s_bf21f2d0fd98b1::t_0485d2b8ec6b27 112-131
+crates/longshore_tcp/src/kernel/secure.rs
+  s_bf21f2d0fd98b1::t_1261afd9df6106 349-352
+crates/longshore_stream/src/records.rs
+  s_bf21f2d0fd98b1::t_8f9e00301a9c81 110-114
+crates/longshore_stream/src/lib.rs
+  s_bf21f2d0fd98b1::t_dc8c1f0cb5a773 14-15
+crates/longshore_stream/Cargo.toml
+  s_bf21f2d0fd98b1::t_2c82fc31eca41b 46-47,57-60
+  s_bf21f2d0fd98b1::t_20a5a03d87bb12 31
+  s_bf21f2d0fd98b1::t_dc8c1f0cb5a773 29,32-36
+  s_bf21f2d0fd98b1::t_f17487f6894194 61
+Cargo.toml
+  s_bf21f2d0fd98b1::t_8f9e00301a9c81 80
+crates/longshore_stream/src/stream.rs
+  s_bf21f2d0fd98b1::t_3f555204a27059 77-80,151-152
+Cargo.lock
+  s_bf21f2d0fd98b1::t_bd9b65fb54cf35 962
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26706a64ef0ee31f16d98507ab160d2b7b86951e",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
