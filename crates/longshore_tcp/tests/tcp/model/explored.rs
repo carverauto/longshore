@@ -65,6 +65,7 @@ pub struct Nets {
     rx: u32,
     palette: &'static [Kind],
     sends_max: u32,
+    tls: bool,
     cases: &'static [&'static str],
 }
 
@@ -83,8 +84,16 @@ impl Nets {
             rx,
             palette,
             sends_max: u32::MAX,
+            tls: false,
             cases: &[],
         }
+    }
+
+    /// Connections secured by seeded handshakes.
+    #[cfg(feature = "seeded-tls")]
+    pub fn tls(mut self) -> Nets {
+        self.tls = true;
+        self
     }
 
     /// At most `n` frames sent in a run: once they are, the calls left turn
@@ -118,10 +127,10 @@ impl Explored {
 
 /// The run as every exploration starts it: the server listening, the
 /// client connected in mode `rx`, each side holding its connection.
-fn begun(campaign: Campaign, rx: u32, chooser: Chooser) -> Result<Run, String> {
+fn begun(campaign: Campaign, rx: u32, tls: bool, chooser: Chooser) -> Result<Run, String> {
     let mut run = Run {
-        w: explored_world(chooser),
-        tls: false,
+        w: explored_world(chooser, tls),
+        tls,
         flips: false,
         drained: None,
         sides: Default::default(),
@@ -192,7 +201,7 @@ impl Scenario for Nets {
     type Run = Explored;
 
     fn build(&self, chooser: Chooser) -> Explored {
-        let (run, broken) = match begun(self.campaign, self.rx, chooser) {
+        let (run, broken) = match begun(self.campaign, self.rx, self.tls, chooser) {
             Ok(run) => (run, None),
             Err(why) => panic!("the start of every exploration failed: {why}"),
         };

@@ -158,3 +158,35 @@ fn one_list_gives_one_digest_and_another_list_another() {
     assert_eq!(send, digest(&[1, 0, 4]));
     assert_ne!(turn, send);
 }
+
+/// Frames sent, turned through, pulled and released on a connection
+/// secured by a seeded handshake, receiving in mode `rx`.
+#[cfg(feature = "seeded-tls")]
+fn delivery_tls(rx: u32, faults: u32) -> Nets {
+    Nets::new(Campaign::Usual, rx, &DELIVERY, 4, bounds(faults))
+        .tls()
+        .sends_max(2)
+        .cases(&[RECEIVED])
+}
+
+#[test]
+#[cfg(feature = "seeded-tls")]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn frames_over_tls_through_the_ring_arrive_whole_and_in_order() {
+    let report = explore(&delivery_tls(RING, 1));
+    assert!(report.states > 10_000, "{report}");
+}
+
+#[test]
+#[cfg(feature = "seeded-tls")]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn frames_over_tls_received_directly_arrive_whole_and_in_order() {
+    let report = explore(&delivery_tls(DIRECT, 1));
+    assert!(report.states > 10_000, "{report}");
+}

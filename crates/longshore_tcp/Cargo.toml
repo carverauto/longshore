@@ -26,6 +26,10 @@ tls-core = ["longshore_stream/tls-core", "dep:longshore_tls"]
 # Digests of the sets and the check world, for the model checker's
 # explorations. Not for production builds.
 sim = ["longshore_common/sim", "longshore_stream/sim"]
+# Connections secured by seeded handshakes (`longshore_tls::seeded`), for
+# the simulator's explorations only. A predictable handshake is a
+# vulnerability: no feature of the facade forwards this, and CI checks.
+seeded-tls = ["aws-lc", "longshore_stream/seeded-tls", "longshore_tls/seeded-tls"]
 
 [dependencies]
 longshore_common.workspace = true

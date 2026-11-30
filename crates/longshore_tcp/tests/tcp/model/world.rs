@@ -125,12 +125,13 @@ const KEY: [u8; 48] = [
     0x64, 0x65, 0x6c, 0x20, 0x74, 0x65, 0x73, 0x74, 0x20, 0x6b, 0x65, 0x79, 0x20, 0x30, 0x30, 0x31,
 ];
 
+/// The model's certificate for [`NAME`], made from [`KEY`]: the same in
+/// every run.
 #[cfg(feature = "tls-core")]
-fn certs() -> &'static longshore_tcp::check::Certs {
+fn cert() -> &'static [u8] {
     use longshore_tcp::check::must;
-    use longshore_tls::handshake::{ClientSetup, ServerSetup};
-    static CERTS: std::sync::OnceLock<longshore_tcp::check::Certs> = std::sync::OnceLock::new();
-    CERTS.get_or_init(|| {
+    static CERT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    CERT.get_or_init(|| {
         let pair = rcgen::KeyPair::from_pkcs8_der_and_sign_algo(
             &KEY.as_slice().into(),
             &rcgen::PKCS_ED25519,
@@ -141,27 +142,61 @@ fn certs() -> &'static longshore_tcp::check::Certs {
             "certificate",
         );
         params.serial_number = Some(rcgen::SerialNumber::from(1u64));
-        let cert = must(params.self_signed(&pair), "certificate")
+        must(params.self_signed(&pair), "certificate")
             .der()
-            .to_vec();
-        let client = must(ClientSetup::with_roots(&[&cert]), "client setup");
-        let server = must(ServerSetup::new(&[&cert], &KEY), "server setup");
+            .to_vec()
+    })
+}
+
+#[cfg(feature = "tls-core")]
+fn certs() -> &'static longshore_tcp::check::Certs {
+    use longshore_tcp::check::must;
+    use longshore_tls::handshake::{ClientSetup, ServerSetup};
+    static CERTS: std::sync::OnceLock<longshore_tcp::check::Certs> = std::sync::OnceLock::new();
+    CERTS.get_or_init(|| {
+        let client = must(ClientSetup::with_roots(&[cert()]), "client setup");
+        let server = must(ServerSetup::new(&[cert()], &KEY), "server setup");
         longshore_tcp::check::Certs::new(client, server, NAME)
     })
 }
 
 /// The world of the run of `seed` in `campaign`.
-/// A world for an exploration: plain connections, every decision answered
-/// by `chooser`, and no faults until `faults_on` turns the campaign's on.
+/// A world for an exploration: connections plain or, with `tls`, secured
+/// by seeded handshakes; every decision answered by `chooser`, and no
+/// faults until `faults_on` turns the campaign's on.
 #[cfg(test)]
-pub(crate) fn explored_world(chooser: longshore_common::sim::choose::Chooser) -> World<SimIo> {
-    let (client, server) = (sizes(3, 0, 0, false), sizes(0, 3, 2, false));
+pub(crate) fn explored_world(
+    chooser: longshore_common::sim::choose::Chooser,
+    tls: bool,
+) -> World<SimIo> {
+    let (client, server) = (sizes(3, 0, 0, tls), sizes(0, 3, 2, tls));
     let mut chooser = Some(chooser);
     let mut make = |limits| {
         let chooser = chooser.take().expect("the world is made once");
         SimIo::with_chooser(limits, 1, Faults::NONE, chooser)
     };
+    #[cfg(feature = "seeded-tls")]
+    if tls {
+        // Every replay of a run handshakes alike.
+        longshore_tls::seeded::seed(1);
+        return World::new_tls(&mut make, Limits::BASE, client, server, seeded_certs());
+    }
+    assert!(!tls, "an exploration over TLS needs the feature seeded-tls");
     World::new(&mut make, Limits::BASE, client, server)
+}
+
+/// The seeded setups: they keep no state of their own (the seed's
+/// sequence is the thread's), so one pair serves every run.
+#[cfg(all(test, feature = "seeded-tls"))]
+fn seeded_certs() -> &'static longshore_tcp::check::Certs {
+    use longshore_tcp::check::must;
+    use longshore_tls::handshake::{ClientSetup, ServerSetup};
+    static CERTS: std::sync::OnceLock<longshore_tcp::check::Certs> = std::sync::OnceLock::new();
+    CERTS.get_or_init(|| {
+        let client = must(ClientSetup::seeded(&[cert()]), "client setup");
+        let server = must(ServerSetup::seeded(&[cert()], &KEY), "server setup");
+        longshore_tcp::check::Certs::new(client, server, NAME)
+    })
 }
 
 #[cfg(test)]
