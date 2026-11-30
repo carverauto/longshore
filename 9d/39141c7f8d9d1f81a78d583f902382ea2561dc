@@ -1,0 +1,205 @@
+crates/longshore_http_client/src/client/digest.rs
+  s_bf21f2d0fd98b1::t_2e918950963c69 82-83,104,107-108
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 12
+  s_bf21f2d0fd98b1::t_feefdfbe421255 106
+crates/longshore_common/src/sim/digest.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 15-21
+  s_bf21f2d0fd98b1::t_20e04162ebc802 152-198
+  s_bf21f2d0fd98b1::t_d2e1a0981367f2 250,253
+crates/longshore_stream/src/error.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 16
+crates/longshore_file/src/digest.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 11
+  s_bf21f2d0fd98b1::t_ecdfd1665baaa9 15-16,36,39,41,44-49
+crates/longshore_common/src/io/op.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 13
+crates/longshore_tcp/src/addr.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 27,68,105
+crates/longshore_http_client/src/server/behavior.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 9
+crates/longshore_s3/src/s3/exact.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 18
+crates/longshore_file/src/check/rig_digest.rs
+  s_bf21f2d0fd98b1::t_ecdfd1665baaa9 34,36
+  s_bf21f2d0fd98b1::t_088030779f0433 10
+crates/longshore_common/src/sim/simio/area_digest.rs
+  s_bf21f2d0fd98b1::t_20e04162ebc802 9-10,14-15,35-43,47-48,52-55
+crates/longshore_mailbox/Cargo.toml
+  s_bf21f2d0fd98b1::t_a11bebb57c7d45 15
+  s_bf21f2d0fd98b1::t_aeebaa8fe83203 13
+crates/longshore_common/src/sim/simio/disk_digest.rs
+  s_bf21f2d0fd98b1::t_d4837eb6beaa75 19
+  s_bf21f2d0fd98b1::t_20e04162ebc802 21-22,58-60,66-67,70-71,74-78,80,83,86-92
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 18
+crates/longshore_common/src/io.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 57,111
+crates/longshore_tcp/src/net/frames.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 18,36
+crates/longshore_tcp/src/net/runs.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 26,54,63,82
+crates/longshore_mailbox/tests/mailbox/explore/world.rs
+  s_bf21f2d0fd98b1::t_ecba03a7077bb4 244
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 20
+crates/longshore_http_client/src/server/digest.rs
+  s_bf21f2d0fd98b1::t_feefdfbe421255 70
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 12
+  s_bf21f2d0fd98b1::t_2e918950963c69 29-30,69,71-88,95-96,109,113-119
+crates/longshore_common/src/diag.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 17
+crates/longshore_tcp/tests/tcp/model/received.rs
+  s_bf21f2d0fd98b1::t_9c7f27fdf04b45 204-205,207
+crates/longshore_file/tests/model/explored.rs
+  s_bf21f2d0fd98b1::t_ac2e7dfe994c62 219
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 22
+crates/longshore_http_client/Cargo.toml
+  s_bf21f2d0fd98b1::t_aeebaa8fe83203 29
+crates/longshore_file/src/event.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 11,27
+crates/longshore_file/src/span.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 14
+crates/longshore_s3/src/s3/state.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 8
+crates/longshore_file/tests/model/state.rs
+  s_bf21f2d0fd98b1::t_ac2e7dfe994c62 263-282
+  s_bf21f2d0fd98b1::t_6ea23b209c47ae 283-284
+crates/longshore_s3/src/s3/slot.rs
+  s_bf21f2d0fd98b1::t_feefdfbe421255 56-57,79,90-91
+  s_bf21f2d0fd98b1::t_535f8bacf90c57 83,89
+crates/longshore_tcp/src/net/state.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 46,72,85,94,103,111,304,313
+crates/longshore_http_client/src/client/state.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 8
+crates/longshore_stream/Cargo.toml
+  s_bf21f2d0fd98b1::t_aeebaa8fe83203 29
+crates/longshore_tcp/src/kernel/digest.rs
+  s_bf21f2d0fd98b1::t_e598231691e0f1 11
+  s_bf21f2d0fd98b1::t_f53417bf416118 14-15,33-38
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 10
+crates/longshore_tcp/src/framing.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 37,182
+crates/longshore_stream/src/digest.rs
+  s_bf21f2d0fd98b1::t_a11bebb57c7d45 45-46,54-56,58,63-64,95-96,98-99,108
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 20,100,107
+crates/longshore_file/src/check/spy.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 24
+crates/longshore_tcp/src/config/opts.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 12,31,53,191
+crates/longshore_tcp/src/deadline.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 16
+crates/longshore_tcp/src/net/digest.rs
+  s_bf21f2d0fd98b1::t_f53417bf416118 17-18,67-81
+  s_bf21f2d0fd98b1::t_e598231691e0f1 65-66
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 13
+crates/longshore_tcp/tests/tcp/model/explored.rs
+  s_bf21f2d0fd98b1::t_9c7f27fdf04b45 275
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 25
+crates/longshore_common/src/io/extents.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 24,49
+crates/longshore_mailbox/src/mailbox.rs
+  s_bf21f2d0fd98b1::t_e3f735655e4a6e 289-292,294-296
+crates/longshore_file/src/state.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 19,28,54,65,113
+crates/longshore_http_client/src/chunked.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 15,50
+crates/longshore_tcp/src/check/digest.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 10
+  s_bf21f2d0fd98b1::t_f53417bf416118 31-33
+crates/longshore_s3/src/creds.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 18
+crates/longshore_tcp/src/handle.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 51
+crates/longshore_tcp/src/backoff.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 13
+crates/longshore_s3/src/options.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 42,61,69
+crates/longshore_common/src/sim/simio/digest.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 11
+  s_bf21f2d0fd98b1::t_d2e1a0981367f2 46,48,50,60
+  s_bf21f2d0fd98b1::t_20e04162ebc802 14-15,45,47,49,51-56,58-59,61-67,71-72,90-92,95-96,98-108
+  s_bf21f2d0fd98b1::t_d4837eb6beaa75 12
+crates/longshore_tcp/src/kernel/plain.rs
+  s_bf21f2d0fd98b1::t_0efbcab51b7a30 16-20
+  s_bf21f2d0fd98b1::t_bf6344218afc11 21
+crates/longshore_s3/src/s3/kind.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 8
+crates/longshore_file/src/error.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 10,81
+crates/longshore_tcp/src/event.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 11
+crates/longshore_stream/tests/stream/tls_explore/scenario.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 18
+  s_bf21f2d0fd98b1::t_ecba03a7077bb4 116-118
+crates/longshore_s3/src/s3/types.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 148,211,236
+crates/longshore_s3/tests/store/s3_explore/scenario.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 27
+  s_bf21f2d0fd98b1::t_ecba03a7077bb4 380-382
+crates/longshore_common/src/io/completion.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 12
+  s_bf21f2d0fd98b1::t_20e04162ebc802 99-101
+crates/longshore_common/src/io/ids.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 9,27,45,63
+crates/longshore_tcp/src/kernel/secure.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 59
+  s_bf21f2d0fd98b1::t_f53417bf416118 353-354,366-367
+crates/longshore_common/src/io/files.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 15,33,77,115
+crates/longshore_http_client/src/head.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 17,35,54
+crates/longshore_s3/src/multipart.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 22
+crates/longshore_http_client/tests/http/explore/pool.rs
+  s_bf21f2d0fd98b1::t_ecba03a7077bb4 228-229
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 12
+crates/longshore_s3/src/report.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 42,49,93,106,120,133,150,186
+crates/longshore_s3/tests/store/s3_explore/multipart.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 26
+  s_bf21f2d0fd98b1::t_ecba03a7077bb4 351-353
+crates/longshore_http_client/src/server/state.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 9
+crates/longshore_common/src/io/engine.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 190
+crates/longshore_s3/src/s3/provider.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 8
+crates/longshore_common/src/io/segment.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 9
+crates/longshore_common/src/sim/choose/traits.rs
+  s_bf21f2d0fd98b1::t_20e04162ebc802 9-10,16-17,20-21,24-28
+crates/longshore_http_client/src/server/identity.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 22,88
+crates/longshore_file/src/handle.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 10,29
+crates/longshore_http_client/src/server/conn.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 13
+crates/longshore_s3/src/stat.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 11
+crates/longshore_file/src/state_digest.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 12
+  s_bf21f2d0fd98b1::t_ecdfd1665baaa9 14-15,17,19,24-25,27,31-32,49-50,54-65
+crates/longshore_http_client/src/client/error.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 12
+crates/longshore_s3/src/s3/digest.rs
+  s_bf21f2d0fd98b1::t_4fbedea19993d0 10
+  s_bf21f2d0fd98b1::t_feefdfbe421255 14-15,34-39
+crates/longshore_http_client/src/client/conn.rs
+  s_bf21f2d0fd98b1::t_711383623f4064 14
+crates/longshore_file/tests/model/book.rs
+  s_bf21f2d0fd98b1::t_9c7f27fdf04b45 179-180,196-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d39141c7f8d9d1f81a78d583f902382ea2561dc",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
