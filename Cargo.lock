@@ -978,6 +978,7 @@ dependencies = [
 name = "longshore_tls"
 version = "0.2.0"
 dependencies = [
+ "aws-lc-rs",
  "aws-lc-sys",
  "hegeltest",
  "longshore_common",

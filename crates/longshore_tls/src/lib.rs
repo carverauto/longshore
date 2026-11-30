@@ -16,5 +16,7 @@
 pub mod handshake;
 pub mod provider;
 pub mod record;
+#[cfg(feature = "seeded-tls")]
+pub mod seeded;
 #[cfg(feature = "aws-lc")]
 pub mod wide_gcm;

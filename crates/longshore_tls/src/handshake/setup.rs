@@ -37,19 +37,25 @@ fn ring() -> Option<CryptoProvider> {
 /// rustls's provider for `provider`: AWS-LC's, or ring's for both the ring
 /// and the rustls record layers. With `aes128_only`, just the suite every
 /// TLS 1.3 peer must implement. Fails when the provider is not compiled in.
-#[expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "rustls::CipherSuite is foreign and non_exhaustive: every other suite is dropped"
-)]
 fn crypto(provider: Provider, aes128_only: bool) -> Result<Arc<CryptoProvider>, TlsError> {
     if !provider.compiled() {
         return Err(TlsError::Setup);
     }
-    let mut p = match provider {
+    let p = match provider {
         Provider::AwsLc => aws_lc(),
         Provider::Ring | Provider::Rustls => ring(),
     }
     .ok_or(TlsError::Setup)?;
+    Ok(restrict(p, aes128_only))
+}
+
+/// `p` with the two AES-GCM suites and nothing else, AES-128 first; with
+/// `aes128_only`, just AES-128.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "rustls::CipherSuite is foreign and non_exhaustive: every other suite is dropped"
+)]
+fn restrict(mut p: CryptoProvider, aes128_only: bool) -> Arc<CryptoProvider> {
     p.cipher_suites.retain(|s| match s.suite() {
         rustls::CipherSuite::TLS13_AES_128_GCM_SHA256 => true,
         rustls::CipherSuite::TLS13_AES_256_GCM_SHA384 => !aes128_only,
@@ -57,7 +63,7 @@ fn crypto(provider: Provider, aes128_only: bool) -> Result<Arc<CryptoProvider>, 
     });
     p.cipher_suites
         .sort_by_key(|s| s.suite() != rustls::CipherSuite::TLS13_AES_128_GCM_SHA256);
-    Ok(Arc::new(p))
+    Arc::new(p)
 }
 
 fn public_roots() -> RootCertStore {
@@ -134,7 +140,30 @@ impl ClientSetup {
         roots: RootCertStore,
         aes128_only: bool,
     ) -> Result<ClientSetup, TlsError> {
-        let mut config = ClientConfig::builder_with_provider(crypto(provider, aes128_only)?)
+        Self::build_from(crypto(provider, aes128_only)?, provider, roots)
+    }
+
+    /// These DER-encoded certificates as roots, every random of the
+    /// handshake drawn from the calling thread's seeded sequence
+    /// ([`crate::seeded::seed`]). For the simulator's explorations only.
+    #[cfg(feature = "seeded-tls")]
+    pub fn seeded(der: &[&[u8]]) -> Result<ClientSetup, TlsError> {
+        let mut roots = RootCertStore::empty();
+        for cert in der {
+            roots
+                .add(CertificateDer::from(cert.to_vec()))
+                .map_err(|_| TlsError::Setup)?;
+        }
+        let crypto = restrict(crate::seeded::seeded_provider(), false);
+        Self::build_from(crypto, Provider::AwsLc, roots)
+    }
+
+    fn build_from(
+        crypto: Arc<CryptoProvider>,
+        provider: Provider,
+        roots: RootCertStore,
+    ) -> Result<ClientSetup, TlsError> {
+        let mut config = ClientConfig::builder_with_provider(crypto)
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| TlsError::Setup)?
             .with_root_certificates(roots)
@@ -169,14 +198,41 @@ impl ServerSetup {
             .map(|c| CertificateDer::from(c.to_vec()))
             .collect();
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec()));
-        let mut config = ServerConfig::builder_with_provider(crypto(provider, false)?)
+        let config = Self::config_from(crypto(provider, false)?, chain, key)?;
+        Ok(ServerSetup(Arc::new(config), provider))
+    }
+
+    /// As [`ServerSetup::new`], every random of the handshake drawn from
+    /// the calling thread's seeded sequence ([`crate::seeded::seed`]), and
+    /// nothing kept from one connection to the next: no tickets, no
+    /// session store. For the simulator's explorations only.
+    #[cfg(feature = "seeded-tls")]
+    pub fn seeded(chain: &[&[u8]], key: &[u8]) -> Result<ServerSetup, TlsError> {
+        let chain: Vec<CertificateDer<'static>> = chain
+            .iter()
+            .map(|c| CertificateDer::from(c.to_vec()))
+            .collect();
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec()));
+        let crypto = restrict(crate::seeded::seeded_provider(), false);
+        let mut config = Self::config_from(crypto, chain, key)?;
+        config.send_tls13_tickets = 0;
+        config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+        Ok(ServerSetup(Arc::new(config), Provider::AwsLc))
+    }
+
+    fn config_from(
+        crypto: Arc<CryptoProvider>,
+        chain: Vec<CertificateDer<'static>>,
+        key: PrivateKeyDer<'static>,
+    ) -> Result<ServerConfig, TlsError> {
+        let mut config = ServerConfig::builder_with_provider(crypto)
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| TlsError::Setup)?
             .with_no_client_auth()
             .with_single_cert(chain, key)
             .map_err(|_| TlsError::Setup)?;
         config.enable_secret_extraction = true;
-        Ok(ServerSetup(Arc::new(config), provider))
+        Ok(config)
     }
 
     /// The provider whose handshake and records this configuration uses.
