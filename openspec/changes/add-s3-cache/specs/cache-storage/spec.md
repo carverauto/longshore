@@ -157,6 +157,10 @@ The system SHALL, when a log file is configured, keep the disk half of the index
 - **WHEN** a cache that keeps a log is asked about an object before its disk tier is ready or off
 - **THEN** it learns nothing and caches nothing: what the log holds is known first
 
+#### Scenario: A log that has grown
+- **WHEN** the log has grown past the bound the cache is configured with while the cache runs
+- **THEN** the cache writes a new log that holds only what the disk tier keeps and puts it in the old one's place, without a read or a write to the tier waiting for it; killed at any point of that, the next start finds a log that is whole and true, the old one or the new
+
 #### Scenario: A log that cannot be appended to
 - **WHEN** an append to the log fails while the cache runs
 - **THEN** the disk tier gives back the blocks it keeps and takes no more, no chunk the log names is written again, and the cache is told why
@@ -236,3 +240,11 @@ The system SHALL count, without allocating, hits a tier, misses, fills started, 
 #### Scenario: A hit and a miss
 - **WHEN** one request is served from memory and another is filled from the origin
 - **THEN** the memory-hit count and the miss count each rise by the blocks involved
+
+#### Scenario: A read from a drive, by how it ended
+- **WHEN** a read of the disk tier ends
+- **THEN** exactly one count rises: the block's bytes given, the read failed, the bytes not the ones written, or the block dropped while it was read; and bytes that were not the ones written are counted apart from a read that failed, so that a drive that returns wrong bytes can be told from one that returns errors
+
+#### Scenario: A victim, by what became of it
+- **WHEN** a block leaves the memory tier as a victim
+- **THEN** exactly one count rises: dropped, written to disk, or its write failed; and a block that goes because its object changed or was forgotten is counted as that, in either tier

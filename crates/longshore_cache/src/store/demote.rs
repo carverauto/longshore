@@ -52,6 +52,7 @@ impl<P: Placement> Store<P> {
                 self.owners[at].moving = Moving::Writing;
             } else {
                 self.evict(x, chunk);
+                self.counts.dropped += 1;
             }
         }
     }
@@ -105,6 +106,7 @@ impl<P: Placement> Store<P> {
         let kept = |tier: &super::Tier| tier.disk.get(d).is_some_and(|c| c.state == Use::Kept);
         if self.tier.as_ref().is_some_and(kept) {
             self.drop_disk(d);
+            self.counts.disk_dropped += 1;
         }
     }
 
@@ -144,6 +146,7 @@ impl<P: Placement> Store<P> {
             tier.disk.give(d);
             if mine {
                 self.evict(x, chunk);
+                self.counts.demote_failed += 1;
             }
             return;
         }
@@ -154,6 +157,7 @@ impl<P: Placement> Store<P> {
         self.in_memory -= 1;
         self.policy.on_memory_leave(at as u32);
         self.policy.on_disk_admit(d);
+        self.counts.demoted += 1;
         let _: bool = self.release(x, chunk);
     }
 }

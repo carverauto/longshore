@@ -29,6 +29,7 @@ impl<P: Placement> Store<P> {
         };
         x.hold(chunk).ok()?;
         self.policy.on_memory_hit(chunk.buf().get() - self.first);
+        self.counts.memory_hits += 1;
         Some(chunk)
     }
 
@@ -42,7 +43,11 @@ impl<P: Placement> Store<P> {
         if got.is_none() || self.runs_low(x) {
             self.evict_batch(x);
         }
-        got.or_else(|| x.take())
+        let chunk = got.or_else(|| x.take());
+        if chunk.is_none() {
+            self.counts.uncached += 1;
+        }
+        chunk
     }
 
     /// The most victims one eviction takes: up to eight, and never more
@@ -79,6 +84,7 @@ impl<P: Placement> Store<P> {
                 continue;
             }
             self.evict(x, extent);
+            self.counts.dropped += 1;
         }
     }
 
@@ -124,6 +130,7 @@ impl<P: Placement> Store<P> {
         let known = self.paths.get_mut(slot);
         (known.blocks, known.in_memory) = (known.blocks + 1, known.in_memory + 1);
         self.policy.on_memory_admit(at as u32);
+        self.counts.kept += 1;
         Ok(())
     }
 

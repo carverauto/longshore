@@ -58,12 +58,21 @@ cut in a record, and longer than a block are each taken back or not as
 they should be. No mutation run: one is made for the group at its end,
 if the user asks for it.
 
-- [ ] 1.7 Counters; `alloc_guard::sealed` over hits, fills, demotions, promotions and evictions
+- [x] 1.7 Counters; `alloc_guard::sealed` over hits, fills, demotions, promotions and evictions
+
+Task 1.7 as done on 2026-11-30: `Store::counts`, eighteen counts, each
+pinned by a test to the one thing it is of; the allocation guard's test
+of a store with a disk tier and a log now says that hits in memory and
+on disk, fills, demotions, promotions, evictions, changed objects and
+appends each happened at least ten times under the seal. 285 tests. No
+mutation run.
+
 - [ ] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread
 - [ ] 1.9 The reserve: with the save setting on, blocks in memory and on disk together never exceed the disk tier's chunks; the plan's refusal of a disk tier smaller than the memory tier
 - [ ] 1.10 The save at a planned stop: the policy's order, batches and log records marked as saved from memory with their rank, the time bound, fills in flight; then the sync and the synced mark
 - [ ] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read
-- [ ] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again); full mutation run clean
+- [ ] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again)
+- [ ] 1.13 The log rewritten while the cache runs (the user, 2026-11-30): past a bound on its length the tier writes a new log under the temporary name, holding what it keeps, from a cursor over the chunk table and a bounded amount a poll, while entries go on being appended to the old log and, for chunks the cursor has passed, to the new; renamed over the old when whole; reads and demotions never wait for it; kills at every point of it, and a rewrite that fails leaves the old log in use; full mutation run clean
 
 ## 2. Filling (`cache-filling`)
 - [ ] 2.1 Claims: one fetch a block, waiters, failure answered to all

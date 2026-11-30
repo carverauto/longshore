@@ -58,6 +58,7 @@ impl<P: Placement> Store<P> {
             let _: bool = self.release(x, chunk);
             return Err(StoreError::Busy);
         }
+        self.counts.disk_reads += 1;
         Ok(chunk)
     }
 
@@ -82,9 +83,18 @@ impl<P: Placement> Store<P> {
         };
         tier.disk.read_done(d);
         let there = was.state == Use::Kept;
-        let ok = there
-            && result == Ok(u64::from(was.len))
-            && longshore_crc::crc32c(&io.buf(chunk.buf())[..was.len as usize]) == was.crc;
+        let whole = result == Ok(u64::from(was.len));
+        let checks = longshore_crc::crc32c(&io.buf(chunk.buf())[..was.len as usize]) == was.crc;
+        let ok = there && whole && checks;
+        // How it ended: its block dropped meanwhile, the read failed,
+        // bytes that are not the ones written, or the block's bytes.
+        let ended = match (there, whole, checks) {
+            (false, _, _) => &mut self.counts.disk_read_lost,
+            (true, false, _) => &mut self.counts.disk_read_failed,
+            (true, true, false) => &mut self.counts.disk_corrupt,
+            (true, true, true) => &mut self.counts.disk_hits,
+        };
+        *ended += 1;
         if there && !ok {
             self.drop_disk(d);
         }
@@ -116,5 +126,6 @@ impl<P: Placement> Store<P> {
         }
         self.policy.on_memory_admit(at as u32);
         self.policy.on_memory_hit(at as u32);
+        self.counts.promoted += 1;
     }
 }

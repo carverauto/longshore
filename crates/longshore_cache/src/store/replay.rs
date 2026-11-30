@@ -149,6 +149,7 @@ impl<P: Placement> Store<P> {
         if let Some(tier) = self.tier.as_mut() {
             tier.disk.restored();
         }
+        self.counts.restored += self.disk_blocks() as u64;
     }
 }
 

@@ -192,8 +192,10 @@ of it, so it comes first.
     The whole size is reserved at the open, so that a drive too small
     says so at the start and not as writes that fail one by one.
   - Still open: where a fetched block goes (memory, disk or nowhere) is
-    the policy's to say and is asked with the fills (group 2); a store
-    that counts failing writes and gives a dying drive up (task 1.7).
+    the policy's to say and is asked with the fills (group 2). A drive
+    that fails every write costs a write for each victim and loses no
+    data; the store counts those (task 1.7) and does not yet give such a
+    drive up on its own.
 - **A log keeps the disk tier across a restart of the process, not across
   a reboot** (T4 `doc/13`). Records of blocks added and chunks freed, each
   with a CRC-32C, appended with no sync; an add is appended only after its
@@ -257,7 +259,25 @@ of it, so it comes first.
     block that goes to disk and is later freed, and 18 bytes, an ETag
     and a key for each object first named there, behind 8 bytes a
     record) and is short again only at the next start. `Store::log_bytes`
-    says how long it is. Rewriting it while the store runs is not built.
+    says how long it is. Rewriting it while the store runs is task 1.13
+    (the user, 2026-11-30): the new log is written under the temporary
+    name from a cursor over the chunk table, a bounded amount a poll;
+    meanwhile every entry goes to the old log, and to the new one too if
+    its chunk is behind the cursor, so that the new log is whole the
+    moment the cursor reaches the end and is renamed over the old. A
+    kill before the rename leaves the old log, which missed nothing.
+- **As built (task 1.7): the store's counts.** `Store::counts` gives
+  what the store counted since it was built, as `Cache::counts` does:
+  hits in memory; blocks kept; times no chunk was to be had; victims by
+  what became of them (dropped, written to disk, write failed); reads of
+  the disk tier started and by how each ended (the block's bytes, failed,
+  not the bytes written, the block dropped meanwhile); promotions; blocks
+  dropped from a full disk tier; blocks that went with their object;
+  versions named; paths given up; blocks taken back from a log; appends
+  to it. Plain numbers the shard's own thread reads; how another thread
+  reads them is task 1.8's, with its loom model. Misses, fills, relays,
+  refusals and bytes served are the cache's to count, with the code that
+  does them (groups 2 and 3).
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

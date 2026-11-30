@@ -142,6 +142,7 @@ impl<P: Placement> Store<P> {
             return self.log_failed(io, why);
         }
         log.off += len as u64;
+        self.counts.log_appends += 1;
         // The buffer that was appended is the one not being filled.
         tier.disk.appended(1 - log.filling);
         self.log_pump(io, x);

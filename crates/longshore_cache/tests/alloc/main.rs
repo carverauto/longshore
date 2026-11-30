@@ -205,9 +205,54 @@ fn tiered() -> (
     (Store::new(config, &limits), config.extents(&limits), io)
 }
 
+/// Each of these happened, many times: hits in memory and on disk,
+/// fills, demotions, promotions, evictions, objects that changed, and
+/// appends to the log; and every read from disk that was started ended.
+#[cfg(test)]
+fn happened(c: longshore_cache::store::StoreCounts) {
+    let counts = [
+        ("memory_hits", c.memory_hits()),
+        ("kept", c.kept()),
+        ("dropped", c.dropped()),
+        ("demoted", c.demoted()),
+        ("disk_hits", c.disk_hits()),
+        ("promoted", c.promoted()),
+        ("invalidated", c.invalidated()),
+        ("versions", c.versions()),
+        ("log_appends", c.log_appends()),
+    ];
+    for (what, times) in counts {
+        assert!(times >= 10, "{what}: {times}, of {c:?}");
+    }
+    let ended = c.disk_hits() + c.disk_read_failed() + c.disk_corrupt() + c.disk_read_lost();
+    assert!(c.disk_reads() - ended <= 1, "{c:?}");
+}
+
+/// Run a store whose cache files are being opened until its tier is
+/// ready; whether it got there.
+#[cfg(test)]
+fn ready(
+    store: &mut longshore_cache::store::Store,
+    x: &mut longshore_common::io::extents::Extents,
+    (io, out): (&mut SimIo, &mut longshore_common::io::Completions),
+) -> bool {
+    use longshore_cache::store::DiskState;
+    use longshore_common::io::Io;
+    while store.disk_state() == DiskState::Opening {
+        if io.tick(true, out).is_err() {
+            return false;
+        }
+        while let Some(c) = out.pop() {
+            let _: bool = store.on_completion(io, x, c);
+        }
+        store.poll(io, x);
+    }
+    store.disk_state() == DiskState::Ready
+}
+
 #[test]
 fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
-    use longshore_cache::store::{DiskFiles, DiskState, Path, StoreEvent, BLOCK_MIN};
+    use longshore_cache::store::{DiskFiles, Path, StoreEvent, BLOCK_MIN};
     use longshore_common::io::{Completions, Io};
     let (mut store, mut x, mut io) = tiered();
     let mut out = Completions::new(32);
@@ -223,14 +268,8 @@ fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
             return Err((0, "the files were not opened"));
         }
         // The log is this store's to start before it learns anything.
-        while store.disk_state() == DiskState::Opening {
-            if io.tick(true, &mut out).is_err() {
-                return Err((0, "the tier was never ready"));
-            }
-            while let Some(c) = out.pop() {
-                let _: bool = store.on_completion(&mut io, &mut x, c);
-            }
-            store.poll(&mut io, &mut x);
+        if !ready(&mut store, &mut x, (&mut io, &mut out)) {
+            return Err((0, "the tier was never ready"));
         }
         let keys: [&[u8]; 3] = [b"a", b"b", b"c"];
         // The chunk a read is filling, held here until its event.
@@ -285,5 +324,5 @@ fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
         ok.is_ok_and(|(found, read)| found > 100 && read > 20),
         "{ok:?}"
     );
-    assert_eq!(store.disk_state(), DiskState::Ready);
+    happened(store.counts());
 }

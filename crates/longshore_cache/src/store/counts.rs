@@ -1,0 +1,157 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a store counts for the program that drives it. Read to report,
+//! never to decide: under `--cfg longshore_explore` every count is 0.
+
+use longshore_common::diag::Count;
+
+/// A store's counts since it was built. Each is of blocks unless it says
+/// otherwise.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct StoreCounts {
+    pub(crate) memory_hits: Count,
+    pub(crate) kept: Count,
+    pub(crate) uncached: Count,
+    pub(crate) dropped: Count,
+    pub(crate) demoted: Count,
+    pub(crate) demote_failed: Count,
+    pub(crate) disk_reads: Count,
+    pub(crate) disk_hits: Count,
+    pub(crate) disk_read_failed: Count,
+    pub(crate) disk_corrupt: Count,
+    pub(crate) disk_read_lost: Count,
+    pub(crate) promoted: Count,
+    pub(crate) disk_dropped: Count,
+    pub(crate) invalidated: Count,
+    pub(crate) versions: Count,
+    pub(crate) paths_given_up: Count,
+    pub(crate) restored: Count,
+    pub(crate) log_appends: Count,
+}
+
+impl StoreCounts {
+    /// Blocks found in the memory tier: [`super::Store::find`] gave a
+    /// chunk.
+    #[must_use]
+    pub const fn memory_hits(&self) -> u64 {
+        self.memory_hits.get()
+    }
+
+    /// Blocks kept in the memory tier after they were fetched.
+    #[must_use]
+    pub const fn kept(&self) -> u64 {
+        self.kept.get()
+    }
+
+    /// Times no chunk could be had, for a fetch or for a read from disk:
+    /// every victim was being read or written. The block is then served
+    /// without being cached.
+    #[must_use]
+    pub const fn uncached(&self) -> u64 {
+        self.uncached.get()
+    }
+
+    /// Memory victims dropped: those the policy said to drop, and those
+    /// it sent to disk that could not go, the tier not being ready, full
+    /// with nothing to give up, or writing as much as it writes at once.
+    #[must_use]
+    pub const fn dropped(&self) -> u64 {
+        self.dropped.get()
+    }
+
+    /// Memory victims written to the disk tier.
+    #[must_use]
+    pub const fn demoted(&self) -> u64 {
+        self.demoted.get()
+    }
+
+    /// Memory victims whose write to the disk tier failed: dropped.
+    #[must_use]
+    pub const fn demote_failed(&self) -> u64 {
+        self.demote_failed.get()
+    }
+
+    /// Reads of the disk tier started. Each ends as one of
+    /// [`StoreCounts::disk_hits`], [`StoreCounts::disk_read_failed`],
+    /// [`StoreCounts::disk_corrupt`] and [`StoreCounts::disk_read_lost`].
+    #[must_use]
+    pub const fn disk_reads(&self) -> u64 {
+        self.disk_reads.get()
+    }
+
+    /// Reads of the disk tier that gave the block's bytes.
+    #[must_use]
+    pub const fn disk_hits(&self) -> u64 {
+        self.disk_hits.get()
+    }
+
+    /// Reads of the disk tier that failed or came back short: the block
+    /// was dropped.
+    #[must_use]
+    pub const fn disk_read_failed(&self) -> u64 {
+        self.disk_read_failed.get()
+    }
+
+    /// Reads of the disk tier whose bytes were not the ones written, by
+    /// their CRC-32C: a write the drive tore, lost or misdirected without
+    /// saying so, or a bit it flipped. The block was dropped, and its
+    /// bytes served to nobody.
+    #[must_use]
+    pub const fn disk_corrupt(&self) -> u64 {
+        self.disk_corrupt.get()
+    }
+
+    /// Reads of the disk tier whose block was dropped while they were in
+    /// flight.
+    #[must_use]
+    pub const fn disk_read_lost(&self) -> u64 {
+        self.disk_read_lost.get()
+    }
+
+    /// Blocks moved from the disk tier back to memory.
+    #[must_use]
+    pub const fn promoted(&self) -> u64 {
+        self.promoted.get()
+    }
+
+    /// Blocks dropped from a full disk tier as the policy's victims.
+    #[must_use]
+    pub const fn disk_dropped(&self) -> u64 {
+        self.disk_dropped.get()
+    }
+
+    /// Blocks dropped, from either tier, because their object changed,
+    /// was forgotten, or was given up for another.
+    #[must_use]
+    pub const fn invalidated(&self) -> u64 {
+        self.invalidated.get()
+    }
+
+    /// Versions named: objects learned for the first time, or found
+    /// changed.
+    #[must_use]
+    pub const fn versions(&self) -> u64 {
+        self.versions.get()
+    }
+
+    /// Paths forgotten to make room for another in a full table.
+    #[must_use]
+    pub const fn paths_given_up(&self) -> u64 {
+        self.paths_given_up.get()
+    }
+
+    /// Blocks of the disk tier taken back from a log at the start.
+    #[must_use]
+    pub const fn restored(&self) -> u64 {
+        self.restored.get()
+    }
+
+    /// Records appended to the disk tier's log.
+    #[must_use]
+    pub const fn log_appends(&self) -> u64 {
+        self.log_appends.get()
+    }
+}

@@ -77,6 +77,7 @@ impl<P: Placement> Store<P> {
         };
         let version = self.next_version;
         self.next_version += 1;
+        self.counts.versions += 1;
         let known = self.paths.get_mut(slot);
         known.etag[..etag.len()].copy_from_slice(etag);
         known.etag_len = etag.len() as u8;
@@ -104,6 +105,7 @@ impl<P: Placement> Store<P> {
         let victim = self.paths.victim().ok_or(StoreError::Full)?;
         self.drop_blocks(x, victim);
         self.paths.remove(victim);
+        self.counts.paths_given_up += 1;
         self.paths
             .insert(path.origin, path.key)
             .ok_or(StoreError::Full)
@@ -132,8 +134,9 @@ impl<P: Placement> Store<P> {
             match self.blocks.get(block_key(Version(known.version), n as u32)) {
                 Some(Place::Memory(chunk)) => self.evict(x, chunk),
                 Some(Place::Disk(d)) => self.drop_disk(d),
-                None => {}
+                None => continue,
             }
+            self.counts.invalidated += 1;
         }
     }
 }

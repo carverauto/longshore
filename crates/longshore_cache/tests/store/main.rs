@@ -11,6 +11,8 @@
 #[cfg(test)]
 mod clock;
 #[cfg(test)]
+mod counting;
+#[cfg(test)]
 mod deck;
 #[cfg(test)]
 mod demoting;

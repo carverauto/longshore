@@ -44,6 +44,7 @@ mod blocks;
 mod boot;
 mod check;
 mod clock;
+mod counts;
 mod demote;
 mod disk;
 mod drive;
@@ -63,6 +64,7 @@ mod span;
 mod tier;
 
 pub use clock::Clock;
+pub use counts::StoreCounts;
 pub use drive::StoreEvent;
 pub use key::{Version, BLOCKS_MOST, VERSIONS_MOST};
 pub use logfile::DiskFiles;
@@ -222,6 +224,7 @@ pub struct Store<P: Placement = Clock> {
     victims: [MemoryVictim; BATCH_MOST],
     /// The disk tier, when the store was planned with one.
     tier: Option<Tier>,
+    counts: StoreCounts,
 }
 
 impl Store<Clock> {
@@ -250,7 +253,14 @@ impl<P: Placement> Store<P> {
             policy,
             victims: [MemoryVictim::new(0, Fate::Drop); BATCH_MOST],
             tier: config.files.map(|files| Tier::new(&config, files, limits)),
+            counts: StoreCounts::default(),
         }
+    }
+
+    /// The store's counts since it was built.
+    #[must_use]
+    pub const fn counts(&self) -> StoreCounts {
+        self.counts
     }
 
     /// Blocks in the memory tier.
