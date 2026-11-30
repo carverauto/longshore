@@ -42,13 +42,36 @@ mod rig;
 #[cfg(test)]
 mod serving;
 #[cfg(test)]
+mod stage;
+#[cfg(test)]
+mod stops;
+#[cfg(test)]
+mod stops_world;
+#[cfg(test)]
 mod tiers;
 
 use explore::{check, explore, replay_broken, Bounds, Failure};
 use longshore_common::sim::Faults;
 use serving::Serving;
 use std::time::Duration;
+use stops::{End, Stops};
 use tiers::Tiers;
+
+/// The store's scenario across a planned stop, with up to `ends`
+/// unplanned ends of the process, each a fault, as `crash` says, the
+/// machine going on after the stop as `restart` says, and `orders`
+/// departures from the first order of completions and of what a power
+/// loss leaves.
+#[cfg(test)]
+fn stops(ends: u8, (crash, restart): (End, End), orders: u32) -> Stops {
+    let bounds = Bounds::new()
+        .faults(u32::from(ends))
+        .orders(orders)
+        .steps(600)
+        .timeout(Duration::from_secs(900))
+        .states(200_000_000);
+    Stops::new(bounds, ends, (crash, restart))
+}
 
 /// The store's scenario with up to `kills` kills of the process and
 /// `holds` operations held back, each a fault, and `orders` departures
@@ -216,4 +239,60 @@ fn a_block_said_to_the_log_before_it_is_written_is_found() {
     };
     assert_eq!(*property, tiers::TRUE, "{failure}");
     assert!(replay_broken(&scenario, answers).contains(&tiers::TRUE));
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn a_stop_and_the_start_after_it_in_either_boot_keep_the_invariants() {
+    let scenario = stops(0, (End::Kill, End::Either), 3).cases(&stops::CASES[..3]);
+    let report = explore(&scenario);
+    assert!(report.states > 100, "{report}");
+}
+
+#[test]
+fn a_list_of_answers_that_breaks_nothing_of_a_stop_replays_clean() {
+    assert!(replay_broken(&stops(1, (End::Either, End::Either), 1), &[]).is_empty());
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn a_stop_with_the_process_ended_anywhere_either_way_reaches_its_cases() {
+    let scenario = stops(1, (End::Either, End::Either), 1).cases(&stops::CASES);
+    let report = explore(&scenario);
+    assert!(report.states > 1_000, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn a_stop_with_power_lost_twice_anywhere_keeps_the_invariants() {
+    // The second may fall in the start that follows the first, or after
+    // the start that took the mark back has written its chunks again.
+    let report = explore(&stops(2, (End::Power, End::Either), 0));
+    assert!(report.states > 1_000, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    not(longshore_mutant = "cache_mark_not_retracted"),
+    ignore = "needs --cfg longshore_mutant=\"cache_mark_not_retracted\""
+)]
+fn a_mark_left_to_stand_while_chunks_are_written_again_is_found() {
+    // A stop, a start that takes its log back and writes chunks again,
+    // and power lost: the log of the stop is there again, mark and all.
+    let scenario = stops(1, (End::Power, End::Kill), 1);
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, stops::TRUE, "{failure}");
+    assert!(replay_broken(&scenario, answers).contains(&stops::TRUE));
 }

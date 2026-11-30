@@ -25,7 +25,7 @@
 
 use super::format::{record, seal, Entry, Header, Owner, Record, RECORD_HEAD};
 use super::logfile::Step;
-use super::tier::Job;
+use super::tier::{DiskState, Job};
 use super::{Placement, Store};
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{Io, OpenFlags};
@@ -65,6 +65,10 @@ impl<P: Placement> Store<P> {
         let Some(log) = tier.log.as_mut() else {
             return;
         };
+        // A step that ends after the tier went off is nobody's.
+        if tier.state != DiskState::Opening {
+            return;
+        }
         let drives = tier.shape.drives;
         match (log.step, result) {
             (Step::OldOpen, Ok(_)) => {
@@ -238,12 +242,18 @@ impl<P: Placement> Store<P> {
                 // The read reached the log's end: what is cut is the
                 // last append of a process that was killed.
                 Record::Cut if got < block => {
-                    // A log of another boot must end in its mark, and
-                    // with nothing behind it.
-                    if log.foreign && !(log.marked && at == got) {
+                    // A log of another boot must end in its mark, or in
+                    // what a start of this boot wrote over it, and with
+                    // nothing behind that.
+                    if log.foreign && !((log.marked || log.retracted) && at == got) {
                         return self.cold(io, x);
                     }
                     let marked = log.marked;
+                    // A deliberate bug the explorations must find: the
+                    // mark is left to stand while chunks are written
+                    // again.
+                    #[cfg(longshore_mutant = "cache_mark_not_retracted")]
+                    let marked = marked && false;
                     self.replayed();
                     return if marked {
                         self.retract(io, x)
@@ -274,9 +284,10 @@ impl<P: Placement> Store<P> {
         let (Some(old), Some(buffer)) = (log.old, log.buffers[1]) else {
             return;
         };
-        let len = RECORD_HEAD + Entry::Retracted.len();
+        let over = Entry::Retracted { boot: log.boot };
+        let len = RECORD_HEAD + over.len();
         let record = &mut io.buf(buffer.buf())[..len];
-        Entry::Retracted.put(&mut record[RECORD_HEAD..]);
+        over.put(&mut record[RECORD_HEAD..]);
         seal(record);
         match tier
             .files

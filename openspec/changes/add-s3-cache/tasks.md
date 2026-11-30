@@ -105,7 +105,22 @@ it finds every saved block or none. That found a store that never came
 to rest once its tier was off with entries still owed to the log. The
 allocation guard holds over such a start. 328 tests. No mutation run.
 
-- [ ] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again)
+- [x] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again)
+
+Task 1.12 as done on 2026-11-30: sweeps over every point of a stop and
+of the start after it (power lost, killed, an operation failed; across
+a reboot and within one boot), a campaign of lives ended six ways on
+drives that work and drives that fail, and an exploration of a stop,
+the start after it and the chunks written again, with kills and power
+losses anywhere; its deliberate bug, `cache_mark_not_retracted`, is
+found. They found four defects, all fixed with a test each: a stop with
+nothing in memory and a full disk tier never ended; a log that named an
+object again in another slot was refused whole; a tier that went off
+while it wrote its new log renamed it, unfinished, over the old; and a
+start killed between the retraction and its own log, after a reboot,
+left the next start cold. For the last the record written over a mark
+now names its boot. 337 tests. No mutation run.
+
 - [ ] 1.13 The log rewritten while the cache runs (the user, 2026-11-30): past a bound on its length the tier writes a new log under the temporary name, holding what it keeps, from a cursor over the chunk table and a bounded amount a poll, while entries go on being appended to the old log and, for chunks the cursor has passed, to the new; renamed over the old when whole; reads and demotions never wait for it; kills at every point of it, and a rewrite that fails leaves the old log in use; full mutation run clean
 
 ## 2. Filling (`cache-filling`)

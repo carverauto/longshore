@@ -364,13 +364,13 @@ of it, so it comes first.
     must end in its mark with nothing behind it; a log of this boot is
     taken back as before, mark or no mark.
   - **The mark is written over where it lies.** A stop writes its mark
-    as a record of its own, so the start that takes it back writes a
-    `Retracted` record of the same length over it and syncs the old log,
-    before it closes that log, starts its own or writes a chunk. Power
-    lost before that sync leaves the mark and chunks nobody has touched;
-    after it, no mark, and the start after a reboot is cold. The test
-    loses power after each tick of such a start and finds all four
-    blocks or none.
+    as a record of its own, the last of its log, so the start that
+    takes it back writes a `Retracted` record over it and syncs the old
+    log, before it closes that log, starts its own or writes a chunk.
+    Power lost before that sync leaves the mark, or half a record that
+    is none, and chunks nobody has touched; after it, no mark, and the
+    start after a reboot is cold. The test loses power after each tick
+    of such a start and finds all four blocks or none.
   - **A cold start syncs its claim.** Until here a claim was written and
     not synced, which was enough while no log outlasted a boot. A marked
     log does. A start that cannot read it starts cold and writes chunks;
@@ -411,6 +411,46 @@ of it, so it comes first.
   - Confirming a restored block's path under a mode that asks is task
     4.2: the store has no modes, and a path taken back is one not yet
     confirmed.
+- **As built (task 1.12): stops and starts simulated and explored.**
+  - **Three kinds of test.** Sweeps (`tests/store/points.rs`, beside
+    those of `saving` and `marked`): power lost, the process killed, an
+    operation failed, at each point in turn of a stop and of the start
+    after it, across a reboot and within one boot. A campaign
+    (`cycles.rs`): twelve lives a seed on the same drives, each a
+    workload ended one of six ways and followed by a start that is cut
+    short one time in four, on drives that work and on drives with every
+    fault at a rate. An exploration (`tests/explore/stops.rs`): a run
+    that fills memory, stops, starts again in the same boot or the next
+    and writes the stop's chunks again, with the process ended anywhere
+    and, at a power loss, all, none or a part of each unsynced write
+    kept.
+  - **What a start names is there.** The exploration's check counts: a
+    block the store named when it came to be ready and then found amiss
+    and dropped on its own is as much missing as one a request found
+    amiss. Without that the deliberate bug hid behind the CRC: the
+    store's own read of a saved block caught the wrong bytes first.
+  - **The deliberate bug**, `cache_mark_not_retracted`: the mark left
+    to stand. Found as a start in the next boot that names a block
+    whose chunk was written again.
+  - **What they found.** A stop with nothing in memory and no chunk
+    free on disk never ended: it waited for a chunk before it asked
+    whether there was a block. A log that named an object, freed its
+    blocks, and named it again in another slot of the path table was
+    refused whole, so a store whose objects came and went started
+    cold. A tier that went off while it wrote its new log went on to
+    rename that log, unfinished, over the old one, and came back
+    "ready" with no file to append to. And the loss below.
+  - **Killed between the retraction and the new log.** After a reboot,
+    a start that had written over the mark and was killed before its
+    own log was in place left a log of another boot with no mark: the
+    next start was cold, though no chunk had been touched. The record
+    written over the mark now names the boot it is written in. A start
+    in that boot that finds the log still in place takes it back: the
+    start that wrote the record never came to be ready, or its own log
+    would be there instead. A start in a later boot does not: the
+    name may have gone back to this log after chunks were written.
+  - The explorations' driver is one stage both scenarios stand on
+    (`tests/explore/stage.rs`).
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

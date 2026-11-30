@@ -11,14 +11,14 @@ use crate::store::{Clock, DiskState, Path, Store, StoreConfig, StoreSizes, BLOCK
 use longshore_common::io::extents::Extents;
 use longshore_common::io::Limits;
 
-const B: u64 = BLOCK_MIN as u64;
+pub(super) const B: u64 = BLOCK_MIN as u64;
 /// What a whole block is written with, and a block of 100 bytes.
-const WHOLE: u32 = BLOCK_MIN;
+pub(super) const WHOLE: u32 = BLOCK_MIN;
 const SECTOR: u32 = 4096;
 
 /// A store of four path slots with keys of eight bytes, and a disk tier
 /// of four chunks that keeps a log; it holds nothing.
-fn store() -> (Store<Clock>, Extents) {
+pub(super) fn store() -> (Store<Clock>, Extents) {
     let sizes = StoreSizes::new(4, 4)
         .with_block(BLOCK_MIN)
         .with_key_max(8)
@@ -35,7 +35,7 @@ fn ready(s: &mut Store<Clock>) {
     s.tier.as_mut().unwrap().state = DiskState::Ready;
 }
 
-fn path(slot: u32, key: &'static [u8], size: u64) -> Entry<'static> {
+pub(super) fn path(slot: u32, key: &'static [u8], size: u64) -> Entry<'static> {
     Entry::Path {
         slot,
         size,
@@ -45,7 +45,7 @@ fn path(slot: u32, key: &'static [u8], size: u64) -> Entry<'static> {
     }
 }
 
-fn add(slot: u32, block: u32, chunk: u32) -> Entry<'static> {
+pub(super) fn add(slot: u32, block: u32, chunk: u32) -> Entry<'static> {
     Entry::Add {
         slot,
         block,
@@ -56,7 +56,7 @@ fn add(slot: u32, block: u32, chunk: u32) -> Entry<'static> {
 }
 
 /// The bytes of `entries`, one behind the other.
-fn bytes(entries: &[Entry<'_>]) -> Vec<u8> {
+pub(super) fn bytes(entries: &[Entry<'_>]) -> Vec<u8> {
     let mut out = Vec::new();
     for entry in entries {
         let at = out.len();
@@ -67,13 +67,13 @@ fn bytes(entries: &[Entry<'_>]) -> Vec<u8> {
 }
 
 /// Whether a store that holds nothing takes `entries`.
-fn takes(entries: &[Entry<'_>]) -> bool {
+pub(super) fn takes(entries: &[Entry<'_>]) -> bool {
     store().0.replay(&bytes(entries))
 }
 
 /// Two objects: `a` in slot 2 with blocks 0 and 1 in chunks 3 and 0, and
 /// `b` in slot 0 with its last, short block in chunk 1.
-fn true_log() -> Vec<Entry<'static>> {
+pub(super) fn true_log() -> Vec<Entry<'static>> {
     vec![
         path(2, b"a", 2 * B),
         add(2, 0, 3),
@@ -173,8 +173,9 @@ fn a_path_entry_that_cannot_be_so_is_refused() {
     };
     assert!(!named(etag(b"")), "no ETag");
     assert!(named(etag(&[b'e'; 96])) && !named(etag(&[b'e'; 97])));
-    // One path in two slots.
-    assert!(!takes(&[path(0, b"a", B), path(1, b"a", B)]));
+    // One path in two slots, while a block of it is left in the first.
+    assert!(!takes(&[path(0, b"a", B), add(0, 0, 0), path(1, b"a", B)]));
+    assert!(takes(&[path(0, b"a", B), path(1, b"a", B)]), "none left");
     // A slot named again while a block of what it was of is left.
     assert!(!takes(&[path(0, b"a", B), add(0, 0, 0), path(0, b"b", B)]));
     assert!(takes(&[path(0, b"a", B), path(0, b"b", B)]), "none left");
@@ -254,123 +255,27 @@ fn a_store_that_forgets_all_holds_nothing() {
 }
 
 #[test]
-fn a_block_a_stop_saved_comes_back_with_its_place_in_the_order() {
-    let (mut s, x) = store();
-    let saved = |chunk, rank| Entry::Saved {
-        slot: 2,
-        block: chunk,
-        chunk,
-        len: WHOLE,
-        crc: 7,
-        rank,
-    };
-    let log = [path(2, b"a", 2 * B), saved(1, 2), saved(0, 1), add(2, 0, 3)];
-    // Block 0 twice: the last entry names a block that is in a chunk.
-    assert!(!takes(&log));
-    assert!(s.replay(&bytes(&log[..3])));
-    s.replayed();
-    assert_eq!((s.paths(), s.disk_blocks()), (1, 2));
-    let rank = |d: u32| s.tier.as_ref().unwrap().disk.get(d).unwrap().rank;
-    assert_eq!((rank(0), rank(1), rank(2)), (1, 2, 0));
-    assert_eq!(s.audit(&x, &[]), Ok(()));
-    let tier = s.tier.as_ref().unwrap();
-    assert_eq!((tier.saved, &tier.by_rank[..2]), (2, &[0, 1][..]));
-    // A store that keeps no room for a save brings none back: the block
-    // is one on disk like any other. So is one with a place past what
-    // its memory tier holds.
-    let sizes = StoreSizes::new(4, 4)
-        .with_block(BLOCK_MIN)
-        .with_key_max(8)
-        .with_disk(4, 1)
-        .with_log();
-    let (limits, config) =
-        StoreConfig::plan(Limits::BASE.with_small_buffer_size(1024), sizes).unwrap();
-    let mut plain = Store::new(config, &limits);
-    assert!(plain.replay(&bytes(&log[..3])));
-    let plain_tier = plain.tier.as_ref().unwrap();
-    assert_eq!(
-        (plain_tier.saved, plain_tier.disk.get(0).unwrap().rank),
-        (0, 0)
-    );
-    let (mut far, _) = store();
-    assert!(far.replay(&bytes(&[log[0], saved(1, 7)])));
-    assert_eq!(far.tier.as_ref().unwrap().disk.get(1).unwrap().rank, 0);
-    // A saved block with no place in the order is no saved block; and
-    // what an add must be, a saved block must be.
-    assert!(!takes(&[log[0], saved(1, 0)]));
-    assert!(!takes(&[saved(1, 1)]), "a slot of no path");
-    assert!(!takes(&[log[0], saved(2, 1)]), "no such block");
-}
-
-#[test]
-fn a_stop_that_begins_ends_the_places_an_earlier_stop_gave() {
-    let saved = |chunk, rank| Entry::Saved {
-        slot: 2,
-        block: chunk,
-        chunk,
-        len: WHOLE,
-        crc: 7,
-        rank,
-    };
-    // What a start wrote of the stop before it, both blocks of `a`; then
-    // the first went, a stop began, and saved it again.
+fn an_object_that_went_and_came_again_in_another_slot_is_taken_back() {
+    // `a` in slot 2 with a block; the block freed and `a` forgotten;
+    // `a` learned again, into slot 0, with a block.
     let log = [
         path(2, b"a", 2 * B),
-        saved(0, 1),
-        saved(1, 2),
-        Entry::Free { chunk: 0 },
-        Entry::Saving,
-        saved(0, 1),
+        add(2, 0, 3),
+        Entry::Free { chunk: 3 },
+        path(0, b"a", B),
+        add(0, 0, 1),
     ];
-    let (mut s, x) = store();
-    assert!(s.replay(&bytes(&log[..4])));
-    assert_eq!(s.tier.as_ref().unwrap().saved, 2);
-    assert!(s.replay(&bytes(&log[4..])));
-    s.replayed();
-    let tier = s.tier.as_ref().unwrap();
-    let rank = |d: u32| tier.disk.get(d).unwrap().rank;
-    // The block the earlier stop saved second is one on disk like any
-    // other; the one the later stop saved is the only one to bring back.
-    assert_eq!((rank(0), rank(1)), (1, 0));
-    assert_eq!((tier.saved, tier.by_rank[0]), (1, 0));
-    assert_eq!((s.paths(), s.disk_blocks()), (1, 2));
-    assert_eq!(s.audit(&x, &[]), Ok(()));
-    // With no block saved behind it, none is brought back.
-    let (mut none, _) = store();
-    assert!(none.replay(&bytes(&log[..5])));
-    let after = none.tier.as_ref().unwrap();
-    assert_eq!((after.saved, after.disk.get(1).unwrap().rank), (0, 0));
-    assert!(takes(&[Entry::Saving]));
-}
-
-#[test]
-fn the_mark_of_a_planned_stop_ends_a_log() {
-    let marked = |s: &Store<Clock>| s.tier.as_ref().unwrap().log.as_ref().unwrap().marked;
-    let (mut s, _) = store();
-    let mut log = true_log();
+    let (mut s, mut x) = store();
     assert!(s.replay(&bytes(&log)));
-    assert!(!marked(&s));
-    assert!(s.replay(&bytes(&[Entry::Mark])));
-    assert!(marked(&s));
-    // Nothing follows it: in its record, or in another.
-    assert!(!s.replay(&bytes(&[Entry::Free { chunk: 1 }])));
-    assert!(!s.replay(&bytes(&[Entry::Mark])));
-    assert!(s.replay(&[]), "a record of nothing says nothing");
-    // A mark is a record of its own: among other entries it is none.
-    log.push(Entry::Mark);
-    assert!(!takes(&log));
-    assert!(!takes(&[Entry::Mark, Entry::Free { chunk: 1 }]));
-    assert!(takes(&[Entry::Mark]));
-    // What a start wrote over a mark says nothing.
-    assert!(takes(&[Entry::Retracted]));
-    let mut retracted = true_log();
-    retracted.push(Entry::Retracted);
-    retracted.push(Entry::Free { chunk: 1 });
-    let (mut again, _) = store();
-    assert!(again.replay(&bytes(&retracted)));
-    assert!(!marked(&again));
-    // A store that forgets all forgets the mark.
-    s.forget_all();
-    assert!(!marked(&s));
-    assert!(s.replay(&bytes(&true_log())));
+    s.replayed();
+    assert_eq!((s.paths(), s.disk_blocks()), (1, 1));
+    assert_eq!(s.audit(&x, &[]), Ok(()));
+    ready(&mut s);
+    let known = s.known(Path::new(0, b"a")).unwrap();
+    assert_eq!(known.size(), B);
+    let version = known.version();
+    assert!(
+        s.find(&mut x, version, 0).is_none(),
+        "on disk, not in memory"
+    );
 }

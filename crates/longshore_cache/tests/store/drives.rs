@@ -19,7 +19,13 @@ const KEYS: [&str; 4] = ["a", "b", "c", "d"];
 
 /// CLOCK, but every memory victim goes to disk whether it was read or
 /// not, so that the drives see every block the workload makes.
-struct Eager(Clock);
+pub struct Eager(Clock);
+
+impl Eager {
+    pub fn new(clock: Clock) -> Eager {
+        Eager(clock)
+    }
+}
 
 impl Placement for Eager {
     fn on_memory_hit(&mut self, chunk: u32) {
@@ -92,10 +98,14 @@ fn campaigns() -> Vec<(&'static str, DiskFaults)> {
 }
 
 /// A stream of numbers, the same each run.
-struct Dice(u64);
+pub struct Dice(u64);
 
 impl Dice {
-    fn below(&mut self, n: u64) -> u64 {
+    pub fn new(seed: u64) -> Dice {
+        Dice(seed)
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;

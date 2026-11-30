@@ -231,7 +231,10 @@ pub(crate) enum Entry<'a> {
     Mark,
     /// Where a mark was, and is no more: the start that found the mark
     /// wrote this over it, and synced it, before it wrote anything else.
-    Retracted,
+    /// It names the boot it was written in: until that boot ends, and
+    /// while this log is still the one in place, no chunk has been
+    /// written since the mark, and the log is as true as it was.
+    Retracted { boot: Id },
     /// A planned stop begins: the places an earlier stop gave its blocks
     /// end here, and the saved blocks that follow are this stop's.
     Saving,
@@ -253,7 +256,8 @@ impl<'a> Entry<'a> {
             Entry::Add { .. } => 21,
             Entry::Free { .. } => 5,
             Entry::Saved { .. } => 25,
-            Entry::Mark | Entry::Retracted | Entry::Saving => 1,
+            Entry::Retracted { .. } => 17,
+            Entry::Mark | Entry::Saving => 1,
         }
     }
 
@@ -307,7 +311,10 @@ impl<'a> Entry<'a> {
                 }
             }
             Entry::Mark => w.bytes(&[MARK]),
-            Entry::Retracted => w.bytes(&[RETRACTED]),
+            Entry::Retracted { boot } => {
+                w.bytes(&[RETRACTED]);
+                w.bytes(&boot);
+            }
             Entry::Saving => w.bytes(&[SAVING]),
         }
     }
@@ -345,7 +352,7 @@ impl<'a> Entry<'a> {
                 rank: r.u32()?,
             },
             MARK => Entry::Mark,
-            RETRACTED => Entry::Retracted,
+            RETRACTED => Entry::Retracted { boot: r.id()? },
             SAVING => Entry::Saving,
             _ => return None,
         };

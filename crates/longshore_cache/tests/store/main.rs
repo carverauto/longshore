@@ -13,6 +13,8 @@ mod clock;
 #[cfg(test)]
 mod counting;
 #[cfg(test)]
+mod cycles;
+#[cfg(test)]
 mod deck;
 #[cfg(test)]
 mod demoting;
@@ -23,6 +25,8 @@ mod evicting;
 #[cfg(test)]
 mod knowing;
 #[cfg(test)]
+mod lives;
+#[cfg(test)]
 mod logging;
 #[cfg(test)]
 mod marked;
@@ -30,6 +34,8 @@ mod marked;
 mod opening;
 #[cfg(test)]
 mod plan;
+#[cfg(test)]
+mod points;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]

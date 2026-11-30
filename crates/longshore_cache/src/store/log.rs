@@ -16,7 +16,7 @@
 //! Entries are written into one of two chunks while the other is being
 //! appended: one write in flight, and each write one record.
 
-use super::disk::Due;
+use super::disk::{DiskChunk, Due};
 use super::format::{seal, Entry, RECORD_HEAD};
 use super::logfile::Step;
 use super::tier::{DiskState, Job};
@@ -37,7 +37,10 @@ impl<P: Placement> Store<P> {
         let Some(log) = tier.log.as_mut() else {
             return;
         };
-        if log.flying > 0 || !matches!(log.step, Step::Base | Step::Run) {
+        // A tier that went off while it wrote its new log leaves it
+        // unfinished, under its temporary name: the old one stays.
+        let off = tier.state == DiskState::Off;
+        if off || log.flying > 0 || !matches!(log.step, Step::Base | Step::Run) {
             return;
         }
         if log.fill == 0 {
@@ -78,8 +81,11 @@ impl<P: Placement> Store<P> {
                 return;
             };
             // A log that failed, or that a planned stop has marked, is said
-            // nothing more.
-            let frozen = matches!(tier.state, DiskState::ReadOnly | DiskState::Stopped);
+            // nothing more; nor is one of a tier that is off.
+            let frozen = matches!(
+                tier.state,
+                DiskState::Off | DiskState::ReadOnly | DiskState::Stopped
+            );
             if !matches!(log.step, Step::Base | Step::Run) || frozen {
                 return;
             }
@@ -110,24 +116,7 @@ impl<P: Placement> Store<P> {
                         etag: path.etag(),
                         key: self.paths.key(chunk.path),
                     };
-                    let block = (chunk.key & (BLOCKS_MOST - 1)) as u32;
-                    let added = match chunk.rank {
-                        0 => Entry::Add {
-                            slot: chunk.path,
-                            block,
-                            chunk: d,
-                            len: chunk.len,
-                            crc: chunk.crc,
-                        },
-                        rank => Entry::Saved {
-                            slot: chunk.path,
-                            block,
-                            chunk: d,
-                            len: chunk.len,
-                            crc: chunk.crc,
-                            rank,
-                        },
-                    };
+                    let added = added(d, &chunk);
                     // The object the slot is of goes before the first
                     // block of it.
                     let entries = [named, added];
@@ -185,6 +174,29 @@ impl<P: Placement> Store<P> {
         }
         tier.state = DiskState::ReadOnly;
         let _: bool = tier.events.push(StoreEvent::DiskReadOnly { why });
+    }
+}
+
+/// What the log is told of the block disk chunk `d` keeps: that it is
+/// there, or, for a block a planned stop saved, that and its place.
+fn added(d: u32, chunk: &DiskChunk) -> Entry<'static> {
+    let block = (chunk.key & (BLOCKS_MOST - 1)) as u32;
+    match chunk.rank {
+        0 => Entry::Add {
+            slot: chunk.path,
+            block,
+            chunk: d,
+            len: chunk.len,
+            crc: chunk.crc,
+        },
+        rank => Entry::Saved {
+            slot: chunk.path,
+            block,
+            chunk: d,
+            len: chunk.len,
+            crc: chunk.crc,
+            rank,
+        },
     }
 }
 

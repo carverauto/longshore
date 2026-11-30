@@ -65,7 +65,12 @@ pub fn sizes(memory: u32, paths: u32, (disk, drives): (u32, u32)) -> StoreSizes 
 /// and no two sectors of a block. A run of bytes that says which block,
 /// repeated, with each sector's number at its start.
 pub fn pattern(version: Version, block: u32, len: usize) -> Vec<u8> {
-    let seed = version.get() * 1_000_003 + u64::from(block);
+    bytes_of(version.get() * 1_000_003 + u64::from(block), len)
+}
+
+/// `len` bytes from `seed`: no two seeds give the same, and no two
+/// sectors are the same.
+pub fn bytes_of(seed: u64, len: usize) -> Vec<u8> {
     let unit: Vec<u8> = (0..256u64)
         .map(|i| ((seed + i).wrapping_mul(0x9e37_79b9) >> 13) as u8)
         .collect();

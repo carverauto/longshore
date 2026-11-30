@@ -21,6 +21,14 @@ Every path of the cache SHALL run on `SimIo` with a simulated origin, clients, a
 - **WHEN** any step of a simulation test ends with no operation in flight
 - **THEN** the index and both tiers agree, no chunk is leaked or doubly owned, and every hold has an owner
 
+#### Scenario: Lives that end every way
+- **WHEN** a seeded run takes a store through many lives on the same drives, each ended by a planned stop, a stop cut short, a kill or a power loss and followed by a start in the same boot or the next that may itself be cut short, on drives that work and on drives with every fault at a rate
+- **THEN** no block is ever given with bytes that are not its own, the books agree after every step, and on drives that work every block a start names is there and every block a stop that ended left on disk the start after it has
+
+#### Scenario: Every point of a stop and of the start after it
+- **WHEN** power is lost, the process is killed, or an operation fails at each point in turn of a planned stop, of the mark, and of the start that takes the mark back, across a reboot and within one boot
+- **THEN** the start that follows finds what the rules of the log and the mark say it finds, each block as itself, and the store comes to rest
+
 #### Scenario: Equivalence with the origin
 - **WHEN** the equivalence fuzzer interleaves reads, writes through and around the cache, evictions, restarts and faults
 - **THEN** every read's answer is one the origin's history and the prefix's mode allow

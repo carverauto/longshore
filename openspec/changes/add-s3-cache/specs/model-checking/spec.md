@@ -18,6 +18,10 @@ The model checker SHALL explore `longshore_cache`'s `Cache` on one simulated `Io
 - **WHEN** the process is killed at each point of a stop that saves the memory tier, and at each point of the start that follows, the retraction of the mark included
 - **THEN** the cache rebuilt on the same files serves only bytes of the right blocks, whether or not the machine was rebooted in between
 
+#### Scenario: Power lost at any point of a planned stop and after it
+- **WHEN** the machine loses power at each point of a stop, of the start that follows it in the same boot or the next, and of that start's writes to chunks the stop wrote, with all, none or a part of each write that was not synced left on the drive
+- **THEN** every block the start after it names is there with its own bytes, and what a stop that ended left on disk the start that follows it undisturbed has
+
 #### Scenario: Through mode, write against read
 - **WHEN** a write through the cache and reads of the same key are interleaved in every order within the bounds
 - **THEN** no read that starts after the write was answered returns the object as it was before
@@ -31,7 +35,7 @@ The model checker SHALL explore `longshore_cache`'s `Cache` on one simulated `Io
 - **THEN** the exploration reaches the kill with either one done and the other not, the backend holding an operation back being one of the faults it places, since a tick of the simulator otherwise completes all that is in flight
 
 #### Scenario: Each deliberate bug is found
-- **WHEN** `scripts/test-explore.sh --mutants` builds the mutant of each cache exploration (a write to disk believed after its block was dropped, a fill without `If-Match`, a block said to the log before its write has ended, a path not forgotten before a write is answered)
+- **WHEN** `scripts/test-explore.sh --mutants` builds the mutant of each cache exploration (a write to disk believed after its block was dropped, a fill without `If-Match`, a block said to the log before its write has ended, the mark of a planned stop left to stand while chunks are written again, a path not forgotten before a write is answered)
 - **THEN** that exploration reports a broken property, and the run fails if it does not
 
 #### Scenario: A failure replays

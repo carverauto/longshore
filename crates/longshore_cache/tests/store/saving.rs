@@ -180,6 +180,28 @@ fn a_stop_that_has_run_out_of_blocks_keeps_none_that_comes() {
 }
 
 #[test]
+fn a_stop_with_nothing_in_memory_and_no_chunk_free_on_disk_ends() {
+    // As many chunks on disk as in memory, and every block on disk: the
+    // stop has nothing to write, and no chunk to wait for.
+    let small = deck::sizes(4, 8, (4, 2)).with_log().with_save();
+    let mut d = Deck::ready(small, Scripted::default());
+    let v = d.s.learn("a", "etag-a", 4).unwrap();
+    for block in 0..4 {
+        let _: Extent = d.keep("a", v, block);
+        d.demote(v, block);
+    }
+    assert_eq!((d.s.store.memory_blocks(), d.s.store.disk_blocks()), (0, 4));
+    let _: Vec<StoreEvent> = d.take();
+    assert_eq!(d.save(), Ok(()));
+    d.settle();
+    assert_eq!(d.take(), [StoreEvent::Saved { blocks: 0 }]);
+    assert_eq!(d.s.store.disk_state(), DiskState::Stopped);
+    let mut next = d.rebooted(small, Scripted::default());
+    next.open();
+    assert_eq!(cached(&mut next, v), [0, 1, 2, 3]);
+}
+
+#[test]
 fn a_stop_is_begun_once_by_a_store_that_keeps_room_for_it() {
     // No room kept; no disk tier at all; a tier that is not ready.
     let mut plain = Deck::ready(deck::sizes(4, 8, (8, 2)).with_log(), Scripted::default());

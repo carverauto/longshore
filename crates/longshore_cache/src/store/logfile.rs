@@ -144,6 +144,9 @@ pub(crate) struct Log {
     /// and where in the log the record of the mark starts.
     pub(crate) marked: bool,
     pub(crate) mark_at: u64,
+    /// The log taken back ends where a start of this boot wrote over
+    /// such a mark: no chunk has been written since.
+    pub(crate) retracted: bool,
     /// The old log was written in another boot: it is taken back only
     /// if it ends in a mark.
     pub(crate) foreign: bool,
@@ -182,6 +185,7 @@ impl Log {
             names: vec![0; path_max as usize].into_boxed_slice(),
             name_len: 0,
             marked: false,
+            retracted: false,
             mark_at: 0,
             foreign: false,
             stop: Stop::No,

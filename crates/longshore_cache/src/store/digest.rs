@@ -280,6 +280,7 @@ impl Digest for Log {
             name_len,
             marked,
             mark_at,
+            retracted,
             foreign,
             stop,
             owes_saving,
@@ -288,7 +289,7 @@ impl Digest for Log {
             dirs,
             dir_lens,
         } = self;
-        d.add(&(marked, stop, owes_saving, rank, dir));
+        d.add(&(marked, retracted, stop, owes_saving, rank, dir));
         d.add(&dir_lens);
         for (i, len) in dir_lens.iter().enumerate() {
             let from = i * names.len();

@@ -144,7 +144,7 @@ fn a_start_that_fails_comes_to_rest_and_leaves_the_stop_whole_or_nothing() {
     // that is off wrote no chunk: the start after it finds every block
     // the stop saved while the mark stands, and none once it is written
     // over, whatever the log was still owed when the tier went off.
-    let (mut failed, mut whole, mut cold) = (0, 0, 0);
+    let (mut failed, mut whole, mut cold, mut working) = (0, 0, 0, 0);
     for failing in 1..400 {
         let (d, v) = stopped();
         let mut second = d.rebooted(sizes(), Scripted::default());
@@ -159,14 +159,35 @@ fn a_start_that_fails_comes_to_rest_and_leaves_the_stop_whole_or_nothing() {
             break;
         }
         failed += 1;
-        if second.s.store.disk_state() != DiskState::Off {
+        let events = second.take();
+        // An append that failed once the tier was ready: it takes no
+        // more, as when any append fails.
+        if second.s.store.disk_state() == DiskState::ReadOnly {
             continue;
         }
-        let events = second.take();
+        if second.s.store.disk_state() != DiskState::Off {
+            // A tier that is ready is ready for good: it takes a block,
+            // and its log hears of it.
+            assert_eq!(events, [StoreEvent::DiskReady], "operation {failing}");
+            let (said, w) = (
+                second.s.store.log_bytes(),
+                second.s.learn("b", "etag-b", 1).unwrap(),
+            );
+            let _: Extent = second.keep("b", w, 0);
+            second.demote(w, 0);
+            assert!(second.s.store.at_rest() && second.s.store.log_bytes() > said);
+            working += 1;
+            continue;
+        }
+        // And one that is off stays off, with one event to say so.
         assert!(
             matches!(events[..], [StoreEvent::DiskOff { .. }]),
             "{events:?}"
         );
+        second.poll();
+        second.settle();
+        assert_eq!(second.s.store.disk_state(), DiskState::Off);
+        assert!(second.take().is_empty(), "operation {failing}");
         let mut third = second.rebooted(sizes(), Scripted::default());
         third.open();
         match cached(&mut third, v).len() {
@@ -175,7 +196,39 @@ fn a_start_that_fails_comes_to_rest_and_leaves_the_stop_whole_or_nothing() {
             some => panic!("operation {failing}: {some} blocks"),
         }
     }
-    assert!(whole >= 4 && cold >= 2, "{whole} whole, {cold} cold");
+    assert!(whole >= 4 && cold >= 4, "{whole} whole, {cold} cold");
+    assert!(working >= 4, "{working} starts that went on");
+}
+
+#[test]
+fn a_start_that_fails_in_the_boot_of_the_stop_leaves_the_old_log_in_its_place() {
+    // Within one boot a log is taken back mark or no mark. A start whose
+    // tier goes off, wherever it had come to, leaves the log it found:
+    // its own, unfinished, is not put in that one's place, and the start
+    // after it has every block.
+    let (mut failed, mut off) = (0, 0);
+    for failing in 1..400 {
+        let (d, v) = stopped();
+        let mut second = d.killed(sizes(), Scripted::default());
+        second.io.place_disk_fault(failing, PlacedFault::Fail);
+        second.start_open().unwrap();
+        second.settle();
+        if second.io.disk_fault_counters().placed_fail() == 0 {
+            if failed == 0 {
+                continue;
+            }
+            break;
+        }
+        failed += 1;
+        if second.s.store.disk_state() != DiskState::Off {
+            continue;
+        }
+        off += 1;
+        let mut third = second.killed(sizes(), Scripted::default());
+        third.open();
+        assert_eq!(cached(&mut third, v), [0, 1, 2, 3], "operation {failing}");
+    }
+    assert!(off >= 8, "{off} starts whose tier went off");
 }
 
 #[test]

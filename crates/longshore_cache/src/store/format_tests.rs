@@ -190,11 +190,13 @@ fn entries_are_laid_out_as_written_down() {
     kept.extend_from_slice(&[0, 0, 1, 0, 0xef, 0xbe, 0xad, 0xde, 2, 1, 0, 0]);
     assert_eq!(bytes(&saved), kept);
     assert_eq!((saved.len(), bytes(&mark), mark.len()), (25, vec![5], 1));
-    assert_eq!(
-        (bytes(&Entry::Retracted), Entry::Retracted.len()),
-        (vec![6], 1)
-    );
-    assert_eq!(Entry::get(&[6, 9]), Some((Entry::Retracted, &[9][..])));
+    let over = Entry::Retracted { boot: [0xb7; 16] };
+    let mut written = vec![6];
+    written.extend_from_slice(&[0xb7; 16]);
+    assert_eq!((bytes(&over), over.len()), (written.clone(), 17));
+    written.push(9);
+    assert_eq!(Entry::get(&written), Some((over, &[9][..])));
+    assert_eq!(Entry::get(&written[..16]), None, "cut short");
     assert_eq!((bytes(&Entry::Saving), Entry::Saving.len()), (vec![7], 1));
     assert_eq!(Entry::get(&[7, 9]), Some((Entry::Saving, &[9][..])));
     let mut laid = vec![1, 7, 0, 0, 0x0a];

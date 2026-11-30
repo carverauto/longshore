@@ -153,6 +153,14 @@ The system SHALL, when a log file is configured, keep the disk half of the index
 - **WHEN** the process is killed at any point while a cache takes a log back and writes its own
 - **THEN** the next start finds a log that is whole and true, the old one or the new, and loses no block the old one held
 
+#### Scenario: A start whose tier goes off
+- **WHEN** an operation fails while a cache takes a log back or writes its own, so that the disk tier is off
+- **THEN** the log it found stays in its place: its own, unfinished, is not renamed over it, the tier stays off, and the next start in that boot loses no block the old log held
+
+#### Scenario: An object that went and came again
+- **WHEN** an object was forgotten with all its blocks freed and learned again, and the log is taken back
+- **THEN** the log is taken back whole, whichever place in the path table the object came into the second time
+
 #### Scenario: Nothing learned before the log is taken back
 - **WHEN** a cache that keeps a log is asked about an object before its disk tier is ready or off
 - **THEN** it learns nothing and caches nothing: what the log holds is known first
@@ -199,6 +207,10 @@ The system SHALL offer a setting, off unless set, under which a cache that is to
 #### Scenario: The setting off
 - **WHEN** a cache with the setting off is told to stop
 - **THEN** it stops without writing its memory tier, which starts empty at the next start
+
+#### Scenario: Nothing in memory
+- **WHEN** a cache is told to stop while its memory tier holds no block, whether or not a chunk of the disk tier is free
+- **THEN** the stop writes nothing, syncs and marks, and reports itself stopped
 
 #### Scenario: A sync or the mark fails
 - **WHEN** a sync of a cache file, of the log or of a directory fails during the stop, or the mark cannot be appended
@@ -256,7 +268,7 @@ The system SHALL, at a start that takes the log back, serve at once from the blo
 - **THEN** it takes the log back if it reads that format, and otherwise starts cold; it never guesses
 
 ### Requirement: A planned stop survives a reboot
-The system SHALL end a planned stop by syncing the cache files, the log and the directory each of them lies in, and then appending a mark to the log and syncing it; SHALL take back after a reboot a log that ends in that mark, with nothing behind it; SHALL retract the mark with a sync at the next start before any chunk the log names is written again; and SHALL, at a start that takes no log back, write its name into each cache file and sync it before it writes a chunk.
+The system SHALL end a planned stop by syncing the cache files, the log and the directory each of them lies in, and then appending a mark to the log and syncing it; SHALL take back after a reboot a log that ends in that mark, with nothing behind it; SHALL retract the mark with a sync at the next start before any chunk the log names is written again, with a record that names the boot it is written in, and SHALL take back in that boot a log that ends in that record; and SHALL, at a start that takes no log back, write its name into each cache file and sync it before it writes a chunk.
 
 #### Scenario: A reboot after a planned stop
 - **WHEN** a cache is stopped as planned, its machine is rebooted and a cache is built on the same files
@@ -273,6 +285,10 @@ The system SHALL end a planned stop by syncing the cache files, the log and the 
 #### Scenario: A kill after the next start
 - **WHEN** a cache has started on a marked log and its process is then killed, and a cache is built on the same files in the same boot
 - **THEN** the log is taken back as that start left it, mark or no mark
+
+#### Scenario: Killed between the retraction and its own log
+- **WHEN** a cache starts after a reboot on a marked log, writes over the mark, and is killed before its own log is in the old one's place, and a cache is built on the same files in that boot
+- **THEN** the old log is taken back, every block of it: what was written over the mark names this boot, no chunk has been written since the mark while that log is the one in place, and after another reboot the same log is not taken back
 
 #### Scenario: A marked log of files another start has written since
 - **WHEN** the start after a planned stop cannot read the log, starts cold and writes chunks, and power is then lost so that the marked log is found again

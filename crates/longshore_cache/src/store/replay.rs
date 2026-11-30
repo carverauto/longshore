@@ -26,7 +26,7 @@ impl<P: Placement> Store<P> {
             tier.disk.clear();
             (tier.saved, tier.restored) = (0, 0);
             if let Some(log) = tier.log.as_mut() {
-                log.marked = false;
+                (log.marked, log.retracted) = (false, false);
             }
         }
     }
@@ -36,9 +36,10 @@ impl<P: Placement> Store<P> {
     pub(super) fn replay(&mut self, mut entries: &[u8]) -> bool {
         let whole = entries.len();
         while !entries.is_empty() {
-            // The mark of a planned stop ends a log: nothing follows it.
-            let marked = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
-            if marked.is_some_and(|log| log.marked) {
+            // The mark of a planned stop ends a log, and so does what a
+            // start of this boot wrote over it: nothing follows.
+            let ended = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
+            if ended.is_some_and(|log| log.marked || log.retracted) {
                 return false;
             }
             let Some((entry, rest)) = Entry::get(entries) else {
@@ -79,7 +80,18 @@ impl<P: Placement> Store<P> {
                             true
                         })
                 }
-                Entry::Retracted => true,
+                // Written over a mark, and so a record of its own. By a
+                // start of another boot it says nothing: chunks may have
+                // been written since.
+                Entry::Retracted { boot } => {
+                    let alone = entries.len() == whole && rest.is_empty();
+                    let log = self.tier.as_mut().and_then(|tier| tier.log.as_mut());
+                    alone
+                        && log.is_some_and(|log| {
+                            log.retracted = boot == log.boot;
+                            true
+                        })
+                }
                 Entry::Saving => self.tier.as_mut().is_some_and(|tier| {
                     tier.disk.unrank();
                     tier.saved = 0;
@@ -96,8 +108,9 @@ impl<P: Placement> Store<P> {
 
     /// Path slot `slot` is of the object of `origin` and `key`, `size`
     /// bytes at `etag`. The object it was of before, if any, has no block
-    /// left: the log freed each before it named the slot again. The
-    /// object gets a version of this store's own.
+    /// left: the log freed each before it named the slot again. Nor has
+    /// the object, if it was in another slot. The object gets a version
+    /// of this store's own.
     fn replay_path(
         &mut self,
         slot: u32,
@@ -116,6 +129,14 @@ impl<P: Placement> Store<P> {
         }
         if left.is_some() {
             let _: bool = self.paths.unput(slot);
+        }
+        // An object that went and came again may have come into another
+        // slot: the one it was in holds none of its blocks any more.
+        if let Some(was) = self.paths.find(origin, key) {
+            if self.paths.get(was).blocks != 0 {
+                return false;
+            }
+            let _: bool = self.paths.unput(was);
         }
         if !self.paths.put(slot, origin, key) {
             return false;
@@ -216,3 +237,7 @@ impl<P: Placement> Store<P> {
 #[cfg(test)]
 #[path = "replay_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "replay_stop_tests.rs"]
+mod stop_tests;

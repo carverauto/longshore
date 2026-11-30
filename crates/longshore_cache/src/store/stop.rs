@@ -88,6 +88,12 @@ impl<P: Placement> Store<P> {
             let Some(log) = tier.log.as_mut().filter(|log| log.stop == Stop::Saving) else {
                 return;
             };
+            // Nothing is left in memory: the stop does not wait for a
+            // chunk it has no block for.
+            if self.in_memory == 0 {
+                log.stop = Stop::Draining;
+                return;
+            }
             if !room {
                 return;
             }
