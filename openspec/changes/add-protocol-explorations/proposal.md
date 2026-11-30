@@ -41,11 +41,12 @@ cases; it cannot say that every case within a bound was tried.
   - no corrupt plaintext is ever delivered;
   - a flipped bit ends the stream with an error;
   - close is seen in order on both sides.
-- **Digests** for `S3`, `Net`, `Files` and the TLS state, all under `sim`,
+- **Digests** for `S3`, `Net`, `Files` and the TLS state, all under `sim`
+  (states implement `Digest`; plain values derive `Hash` in every build),
   with incidental state left out:
-  - absolute times enter as time remaining;
   - counters read only by getters are left out;
-  - ids enter as ranks.
+  - times, ids and generations enter as they are, as measured: leaving
+    them out moved nothing or broke the merge audit.
   The TLS layer's own state is digested in the same way. rustls's state
   is not hashable, so it is identified by the bytes fed to it so far,
   which with seeded randomness determine it.
@@ -74,9 +75,10 @@ cases; it cannot say that every case within a bound was tried.
     under `sim`, tests, or `--cfg longshore_mutant`; the seeded provider
     only under `seeded-tls`.
   - **The seeded provider never reaches a production build.** A
-    predictable handshake is a security hole, so `seeded-tls` is enabled
-    only by the exploration tests' dev-dependencies, and CI checks that
-    no build of the facade has it on.
+    predictable handshake is a security hole, so `seeded-tls` is turned
+    on only by the explorations' own builds (`--features seeded-tls`),
+    never by a dev-dependency, and CI checks that no build of the facade
+    has it on.
   - **Seeded runs keep their streams.** The models' seeded runs draw
     exactly as before, so every existing seed and saved failure
     (`found/`) replays unchanged.

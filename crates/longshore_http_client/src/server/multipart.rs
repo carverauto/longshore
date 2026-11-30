@@ -261,6 +261,8 @@ impl Server {
         o.len = total as u32;
         o.tag = tag(&o.data[..total]);
         o.used = true;
+        o.describing_len = 0;
+        o.kept = Default::default();
         // A store that keeps checksums has one for the assembled object
         // whether or not the request claimed it.
         o.checksum = self.cfg.checksum().map(|sum| sum(&o.data[..total]));

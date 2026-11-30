@@ -10,11 +10,14 @@
 //! credentials file rewritten with a new key; that key allowed at the
 //! server; the old one is never revoked). With each operation the server's
 //! answer to the next request is drawn: as it should be, or, at most so
-//! often, slow down, a server error, or the connection closed.
+//! often, slow down, a server error, the connection closed, or a fetched
+//! body with one bit flipped. Every store sends its CRC-64/NVME and the
+//! server keeps it.
 //!
 //! The properties, judged after every call: every operation ends exactly
 //! once; one reported stored is what the server holds; bytes reported
-//! fetched are the server's; no operation takes more attempts than
+//! fetched are the server's and were checked against its checksum (a body
+//! with a wrong checksum is never accepted); no operation takes more attempts than
 //! allowed; no caller's request is refused for its signature (the store
 //! signs with a new key only once the server has accepted it). At the end
 //! every operation has ended.
@@ -28,7 +31,7 @@ use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server};
-use longshore_s3::s3::{Checksum, Done, Fatal, Outcome, S3};
+use longshore_s3::s3::{Checksum, Done, Outcome, S3};
 
 pub const HOLDS: &str = "the store keeps its promises at every call and at the end";
 const INVARIANTS: [&str; 1] = [HOLDS];
@@ -69,11 +72,12 @@ pub const OPERATIONS: [Call; 4] = [Call::Store, Call::Fetch, Call::Erase, Call::
 pub const ROTATION: [Call; 4] = [Call::Store, Call::Settle, Call::Rotate, Call::Allow];
 
 /// The server's answers to draw from: the first as it should be.
-const ANSWERS: [Behavior; 4] = [
+const ANSWERS: [Behavior; 5] = [
     Behavior::Normal,
     Behavior::Status(503),
     Behavior::Status(500),
     Behavior::CloseBeforeResponse,
+    Behavior::FlipBit(10),
 ];
 
 /// An exploration of `calls` calls drawn from `palette`, with at most
@@ -156,7 +160,7 @@ impl World {
     }
 
     fn new(chooser: Chooser, attempts_max: u32) -> World {
-        let (mut io, s3, server, creds) = store(chooser, attempts_max, false);
+        let (mut io, s3, server, creds) = store(chooser, attempts_max, true);
         for (i, b) in io.buf(TX)[..LEN as usize].iter_mut().enumerate() {
             *b = (i as u8).wrapping_mul(29) ^ 0x5a;
         }
@@ -185,53 +189,6 @@ impl World {
         while let Some(d) = self.s3.poll() {
             self.ended(&d)?;
             self.done.push(d);
-        }
-        Ok(())
-    }
-
-    /// An operation's end, judged.
-    fn ended(&mut self, d: &Done) -> Result<(), String> {
-        let t = d.token() as usize;
-        let Some(op) = self.submitted.get(t) else {
-            return Err(format!("{d:?} for no operation"));
-        };
-        if self.done.iter().any(|e| e.token() == d.token()) {
-            return Err(format!("{d:?} ended twice"));
-        }
-        if d.attempts() > self.attempts_max {
-            return Err(format!(
-                "{d:?} took more than {} attempts",
-                self.attempts_max
-            ));
-        }
-        let op = *op;
-        // Every store writes the same bytes, so what the server holds and
-        // what a fetch returns are those bytes or nothing, whatever the
-        // order of operations on a key.
-        let sent = self.io.buf(TX)[..LEN as usize].to_vec();
-        let held = self
-            .server
-            .object(&format!("/{}", KEYS[op.key]))
-            .map(<[u8]>::to_vec);
-        let erased = self
-            .submitted
-            .iter()
-            .any(|o| o.key == op.key && o.call == Call::Erase);
-        match (op.call, d.outcome()) {
-            (Call::Store, Outcome::Stored) if !erased && held.as_deref() != Some(&sent[..]) => {
-                return Err(format!("{d:?}: stored, and the server holds {held:?}"));
-            }
-            (Call::Fetch, Outcome::Fetched { len, .. }) => {
-                if self.io.buf(RX)[..len as usize] != sent[..] {
-                    return Err(format!("{d:?}: fetched other bytes than were stored"));
-                }
-            }
-            (_, Outcome::Fatal(Fatal::Status(403))) => {
-                return Err(format!(
-                    "{d:?}: a caller's request refused for its signature"
-                ));
-            }
-            _ => {}
         }
         Ok(())
     }
@@ -273,7 +230,7 @@ fn call(w: &mut World, s: &Stores, call: Call) -> Result<(), String> {
             let token = w.submitted.len() as u64;
             let k = KEYS[key];
             let submitted = match call {
-                Call::Store => w.s3.store(&mut w.io, token, k, TX, LEN, Checksum::None),
+                Call::Store => w.s3.store(&mut w.io, token, k, TX, LEN, Checksum::Compute),
                 Call::Fetch => w.s3.fetch(&mut w.io, token, k, None, RX),
                 Call::Erase | Call::Settle | Call::Rotate | Call::Allow => {
                     w.s3.erase(&mut w.io, token, k)
@@ -418,6 +375,9 @@ impl Scenario for Stores {
         self.bounds
     }
 }
+
+#[path = "ended.rs"]
+mod ended;
 
 #[cfg(test)]
 #[path = "tests.rs"]

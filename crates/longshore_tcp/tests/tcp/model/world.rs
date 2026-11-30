@@ -160,7 +160,6 @@ fn certs() -> &'static longshore_tcp::check::Certs {
     })
 }
 
-/// The world of the run of `seed` in `campaign`.
 /// A world for an exploration: connections plain or, with `tls`, secured
 /// by seeded handshakes; every decision answered by `chooser`, and no
 /// faults until `faults_on` turns the campaign's on.
@@ -207,6 +206,7 @@ impl Campaign {
     }
 }
 
+/// The world of the run of `seed` in `campaign`.
 pub(crate) fn world(campaign: Campaign, seed: u64) -> World<SimIo> {
     let (tls, faults) = (campaign.protected(seed), campaign.faults(seed));
     let (client, server) = (sizes(3, 0, 0, tls), sizes(0, 3, 2, tls));

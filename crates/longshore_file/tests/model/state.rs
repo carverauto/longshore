@@ -260,28 +260,6 @@ pub struct State {
     pub epoch: u32,
 }
 
-/// Every field, the inodes by the part of them a run has touched.
-impl longshore_common::sim::digest::Digest for State {
-    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
-        let State {
-            inodes,
-            names,
-            sub,
-            handles,
-            stale,
-            pending,
-            seqs,
-            ours,
-            last_gen,
-            clock,
-            epoch,
-        } = self;
-        inodes.digest(d);
-        d.add(&(names, sub, handles, stale, pending, seqs, ours));
-        d.add(&(last_gen, clock, epoch));
-    }
-}
-
 impl State {
     pub fn new() -> State {
         let mut s = State {
@@ -423,3 +401,6 @@ impl State {
         }
     }
 }
+
+#[path = "state_digest.rs"]
+mod digest;

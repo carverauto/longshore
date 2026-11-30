@@ -306,10 +306,10 @@ fn where_a_byte_lies_in_the_pool_counts_and_zeros_do_not_hide_it() {
 }
 
 /// A file "/f" holding `bytes`, synced or not, on a disk with room for
-/// more than it holds; the buffers cleared after, so that only the disk
-/// differs.
+/// `room` bytes a file, more than it holds; the buffers cleared after, so
+/// that only the disk differs.
 #[cfg(test)]
-fn on_disk(bytes: &[u8], synced: bool) -> u128 {
+fn on_disk(bytes: &[u8], synced: bool, room: usize) -> u128 {
     let limits = Limits::BASE
         .with_sockets_max(1)
         .with_files_max(1)
@@ -321,7 +321,7 @@ fn on_disk(bytes: &[u8], synced: bool) -> u128 {
         DiskConfig::BASE
             .with_max_files(4)
             .with_max_dirs(2)
-            .with_max_bytes_per_file(16 << 10)
+            .with_max_bytes_per_file(room)
             .with_max_name_len(32),
     );
     io.buf(BufId::new(0))[..3].copy_from_slice(b"/f\0");
@@ -374,13 +374,19 @@ fn a_files_bytes_count_on_the_disk_and_its_empty_room_does_not() {
     let bytes = pattern(None)[..600].to_vec();
     let mut other = bytes.clone();
     other[599] ^= 1;
+    let room = 16 << 10;
     for synced in [true, false] {
-        assert_eq!(on_disk(&bytes, synced), on_disk(&bytes, synced));
+        assert_eq!(on_disk(&bytes, synced, room), on_disk(&bytes, synced, room));
+        assert_eq!(
+            on_disk(&bytes, synced, room),
+            on_disk(&bytes, synced, 2 * room),
+            "synced {synced}"
+        );
         assert_ne!(
-            on_disk(&bytes, synced),
-            on_disk(&other, synced),
+            on_disk(&bytes, synced, room),
+            on_disk(&other, synced, room),
             "synced {synced}"
         );
     }
-    assert_ne!(on_disk(&bytes, true), on_disk(&bytes, false));
+    assert_ne!(on_disk(&bytes, true, room), on_disk(&bytes, false, room));
 }

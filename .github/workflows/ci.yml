@@ -76,8 +76,8 @@ jobs:
         # even with sim or every feature on, may turn it on.
         run: |
           for features in "" "--features sim" "--all-features"; do
-            if cargo tree -p longshore $features -e features -i longshore_tls --prefix none \
-              | grep -q '^longshore_tls feature "seeded-tls"'; then
+            tree=$(cargo tree -p longshore $features -e features -i longshore_tls --prefix none)
+            if echo "$tree" | grep -q '^longshore_tls feature "seeded-tls"'; then
               echo "ERROR: longshore $features turns on longshore_tls/seeded-tls" >&2
               exit 1
             fi

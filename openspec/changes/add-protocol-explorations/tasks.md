@@ -31,7 +31,7 @@
 
 ## 5. The S3 store
 - [x] 5.1 `sim` feature on `longshore_s3`; its four counters on `Count`; digest of `S3`, its slots (a free one by its being free) and credentials (times kept: leaving them out moved nothing), with a digest test
-- [x] 5.2 The in-tree server's answer to the next request drawn with each operation (as it should be, slow down, server error, close before response), at most so many not as they should be
+- [x] 5.2 The in-tree server's answer to the next request drawn with each operation (as it should be, slow down, server error, close before response, a fetched body with a bit flipped, every store sending its checksum), at most so many not as they should be
 - [x] 5.3 The exploration scenario: store, fetch and erase in flight, retries and backoff, a credential change through the file and the server while operations run; the five properties and coverage cases. Multipart's parts and completion are not explored (5.7)
 - [x] 5.4 Bounds measured and recorded: calls, operations, bad answers, one fault, two attempts
 - [x] 5.5 Mutant `s3_retry_past_limit`, found by the operations exploration

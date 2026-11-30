@@ -71,6 +71,9 @@ explore longshore_s3 store_s3_explore
 FEATURES=seeded-tls,sim
 explore longshore_stream stream_tls_explore scenario::
 FEATURES=
+# Not an exploration: one seed gives the same handshake bytes, which every
+# exploration over TLS relies on.
+cargo test -p longshore_tls --features seeded-tls --test tls_seeded
 
 if [ "$full" -eq 1 ]; then
     explore longshore_http_client http_explore --ignored --exact \

@@ -6,9 +6,8 @@
 //! A table of counts, a row for each state and a column for each event:
 //! what the coverage of each state table is kept in.
 
-/// How often each of `C` events came in each of `R` states. Counted in
-/// debug builds only.
-/// A table of counts kept for diagnostics: none under `--cfg
+/// How often each of `C` events came in each of `R` states, kept for
+/// diagnostics: counted in debug builds only, and not at all under `--cfg
 /// longshore_explore`, where it holds nothing and reads as 0
 /// (`longshore_common::diag`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

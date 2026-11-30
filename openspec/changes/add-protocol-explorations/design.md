@@ -186,18 +186,18 @@ The same counts in the Linux container (4 threads): the four CI explorations tog
 **The mutant.** `tcp_frame_tail_dropped` drops the last byte of the piece that completes a frame which came in several (`spill.rs`, `fill_assembly`). Ring delivery finds it: the model checks every frame's bytes.
 
 ### As built (group 5): the S3 store
-**The world.** The store, the in-tree server and a credentials file the store rereads, on one simulated `Io` (`tests/store/s3_explore`). A run makes a few calls from the exploration's palette: an operation (store, fetch or erase, on one of two keys), letting time pass until an operation ends (or 300 ms), or an operator's move (the credentials file rewritten with a new key; that key allowed at the server; the old key is never revoked). With each operation the server's answer to the next request is drawn: as it should be, or slow down, a server error, the connection closed. The network's faults (resets, short sends, partial receives) come on once the world is up.
+**The world.** The store, the in-tree server and a credentials file the store rereads, on one simulated `Io` (`tests/store/s3_explore`). A run makes a few calls from the exploration's palette: an operation (store, fetch or erase, on one of two keys), letting time pass until an operation ends (or 300 ms), or an operator's move (the credentials file rewritten with a new key; that key allowed at the server; the old key is never revoked). With each operation the server's answer to the next request is drawn: as it should be, or slow down, a server error, the connection closed, or a fetched body with one bit flipped (`FlipBit`; to a store or an erase it is as it should be). Every store sends its CRC-64/NVME and the server keeps it, so every fetch of a stored object can be checked. The network's faults (resets, short sends, partial receives) come on once the world is up.
 
-**The properties**, judged as each operation ends: it ends once; one reported stored is what the server holds, unless an erase of the same key was in the run; bytes reported fetched are the bytes stored (every store writes the same bytes, so that holds whatever the order of operations on a key); no operation takes more attempts than the store's limit; no caller's request is refused for its signature (a 403, which signing with the new key before the server accepts it would bring). At the end every operation has ended. The first version of the store's property ignored a concurrent erase of the same key, and the exploration showed it: a store retried after a server error, an erase in between, `Stored` reported with nothing on the server. That was the oracle's mistake, not the store's.
+**The properties**, judged as each operation ends: it ends once; one reported stored is what the server holds, unless an erase of the same key was in the run; bytes reported fetched are the bytes stored (every store writes the same bytes, so that holds whatever the order of operations on a key) and were checked against the server's checksum, so a body with a wrong checksum is retried or fails, never accepted (a store that accepted one is found with one flipped answer); no operation takes more attempts than the store's limit; no caller's request is refused for its signature (a 403, which signing with the new key before the server accepts it would bring). At the end every operation has ended. The first version of the store's property ignored a concurrent erase of the same key, and the exploration showed it: a store retried after a server error, an erase in between, `Stored` reported with nothing on the server. That was the oracle's mistake, not the store's.
 
-**Incidental state, measured.** Leaving the simulator's time out changes 59,933 states to 58,289: not where the space is, so it stays. A free slot is written in full when it is taken, so only its being free goes in now, and a busy one by its path and query up to their lengths; at these bounds no state merged that had not before (a free slot is seldom taken again in a run), but none can be kept apart by what a finished operation left. The store's counters are `Count`s.
+**Incidental state, measured.** Leaving the simulator's time out changes 59,933 states to 58,289 (measured before the flipped body was drawn): not where the space is, so it stays. A free slot is written in full when it is taken, so only its being free goes in now, and a busy one by its path and query up to their lengths; at these bounds no state merged that had not before (a free slot is seldom taken again in a run), but none can be kept apart by what a finished operation left. The store's counters are `Count`s.
 
 **Bounding**, as for `Net`: a palette of calls, at most so many operations in a run (the counterpart of frames sent), at most so many of the server's answers not as they should be, one fault of the network, and the store's limit of attempts at two, so that one bad answer and one fault use it up.
 
 | Exploration (macOS, 16 threads) | States | Time |
 |---|---|---|
-| operations: 4 calls, up to 2 operations, 1 bad answer, 1 fault | 59,951 | 3.1 s |
-| rotation: store, time, rewrite the file, allow the key; 5 calls, 1 operation, 1 bad answer, 1 fault | 17,048 | 3.8 s |
+| operations: 4 calls, up to 2 operations, 1 bad answer, 1 fault | 70,653 | 6.0 s |
+| rotation: store, time, rewrite the file, allow the key; 5 calls, 1 operation, 1 bad answer, 1 fault | 19,726 | 6.4 s |
 | operations over 5 calls, up to 3 (`--full`) | not run | |
 
 **The mutant.** `s3_retry_past_limit` allows one attempt more than the limit (`outcome.rs`). The operations exploration finds it: an operation failed by the server and the network, then a third attempt.
@@ -254,11 +254,11 @@ Spent ciphertext and opened records were the incidental state, and taking only l
 
 ### Digests: `sim` features, nothing incidental
 - **Values hash, states digest** (after group 7). A plain value (an id, an error, an outcome, a configuration) derives `Hash` in every build. A state whose digest leaves something out (the simulator and its parts, `Files`, the HTTP client and server, the mailbox, the store and its slots, a stream, `Net` and its transport, the models' books) implements `longshore_common::sim::digest::Digest` instead, only with `sim`, so that its partial view is never taken for an ordinary hash; `Digest` covers slices, vectors, arrays, boxes and options of such states. Every exploration covers the same states as before, on macOS and Linux.
-- **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
-- **What enters differently, by target** (diagnostics are already gone; see above):
-  - **`Files`:** ticket and operation ids enter as ranks.
-  - **`Net`:** deadlines enter as time remaining, and connection generations as ranks.
-  - **`S3`:** `State::Waiting { until }` and the credential reread time enter as time remaining. `resolver_cycles` enters as whether the resolver's current answer has been acted on.
+- **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. Plain values derive `Hash` in every build, as the first bullet says.
+- **What enters raw, by target** (diagnostics are already gone; see above). Times, ids and generations were planned to enter as time remaining and as ranks; each was measured, and none is rewritten:
+  - **`Files`:** ticket and operation ids and generations enter as they are; ranks were not needed.
+  - **`Net`:** deadlines and connection generations enter as they are: leaving them out breaks the merge audit.
+  - **`S3`:** `State::Waiting { until }` and the credential reread time enter as they are: leaving them out moved nothing. `resolver_cycles` enters as it is, a count that drives behaviour.
   - **The models' books** (the file model's `State`, the TCP model's `Side`s and `Paged`) are part of the state.
 - **Memory is read through the view the code uses.** Every offset is relative to the base the code indexes from, never the raw allocation. Each target is explored in the Linux container before its tasks are marked done, because macOS hides address-dependent digests.
 
@@ -268,14 +268,14 @@ Spent ciphertext and opened records were the incidental state, and taking only l
   - `kx_groups` is a single X25519 group whose private key comes from the same generator, through aws-lc-rs `PrivateKey::from_private_key`.
 - **The certificate.** Explorations use one fixed Ed25519 key and certificate, built once per process, because Ed25519 signatures are deterministic. Session tickets are off.
 - **Why a feature of its own.** A predictable handshake is a vulnerability.
-  - No facade feature forwards `seeded-tls`, not even `longshore/sim` (which the documentation build turns on). Only the dev-dependencies of the exploration tests do.
+  - No facade feature forwards `seeded-tls`, not even `longshore/sim` (which the documentation build turns on). Only the explorations' own builds do (`--features seeded-tls`); a dev-dependency would pull AWS-LC into TLS-off and single-provider lint builds.
   - A CI step reads `cargo tree -e features` for the facade under its default, `sim` and all-features builds, and fails if `longshore_tls` has `seeded-tls` on.
   - Alternative considered: explore only the record layer, with the handshake done outside the explorer. Rejected, because it leaves the handshake's short transfers, resets and flips unexplored, and that is where the stream's error paths are.
 - **AWS-LC only.** Under `ring` or `rustls`-only builds the seeded provider does not exist and the TLS explorations are compiled out.
-- **Seeded setups, built per replay.**
-  - `ClientSetup` and `ServerSetup` build their provider internally, so `seeded-tls` adds constructors that take a seed.
-  - The generator's state lives in the provider. A setup is meant to be built once and shared, but a seeded one must be built afresh for each replay, or one replay's draws carry into the next.
-  - The Ed25519 certificate is the one thing shared across replays; it holds no state.
+- **Seeded setups, built once per process.**
+  - `ClientSetup` and `ServerSetup` build their provider internally, so `seeded-tls` adds constructors, `ClientSetup::seeded` and `ServerSetup::seeded`.
+  - rustls holds the provider's parts as `&'static`, so the generator's state is not in the provider but a seeded sequence per thread, set by `seeded::seed(n)`. The setups then hold no state of their own: one pair serves every replay, and each replay seeds its thread before its handshakes, so one replay's draws never carry into the next.
+  - The Ed25519 certificate is shared across replays too; it holds no state.
 - **The TLS digest.**
   - During the handshake, rustls is opaque. It is identified by the phase and a running digest of the bytes fed to it and taken from it. With seeded randomness its state is a function of those bytes.
   - After the extraction, rustls is gone, and the digest is the record layer's own state: sequence numbers, buffered partial records, close state. The handshake's running digest stays, so states from different handshakes are not merged.
@@ -283,7 +283,7 @@ Spent ciphertext and opened records were the incidental state, and taking only l
 ### Properties
 - **`Files`:** F1–F10 after every step, and every accepted operation reported exactly once. After a power loss, each file holds what the book says survived.
 - **`Net`:** the model's checks. Every frame sent is received whole and in order, or the connection ends with an error both sides see. Lent buffers come back.
-- **`S3`:** the five properties in the spec. "Stored only if the server stored it" reads the in-tree server's objects. "Never signed with an unvalidated credential" reads the access key in each request the server received.
+- **`S3`:** the five properties in the spec. "Stored only if the server stored it" reads the in-tree server's objects. "Never signed with an unvalidated credential" checks that no operation ends refused for its signature (a 403), which a request signed with a key the server has not accepted would bring.
 - **TLS:** the reader never delivers plaintext the peer did not send, compared against what the peer's test driver sent. A flipped bit ends the reading side with an error. A close arrives after every byte sent before it.
 - **Coverage cases (`sometimes`)** for each: at least one of each fault kind fired, one of each outcome, and for TLS a flip during the handshake and one after it.
 
