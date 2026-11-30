@@ -13,7 +13,7 @@ pub const KEY_RECORDS_RETIRE: u64 = 1 << 23;
 const _: () = assert!(KEY_RECORDS_RETIRE == longshore_tls::record::KEY_RECORDS_RETIRE);
 
 /// Failure from the TLS handshake or record layer.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum TlsError {
     /// The peer's certificate chain or name did not validate.
     BadCertificate,

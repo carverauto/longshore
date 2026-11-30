@@ -5,7 +5,7 @@
 
 //! Where an operation's slot is in its life.
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Hash)]
 pub(super) enum State {
     Free,
     InFlight,

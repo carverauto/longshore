@@ -8,6 +8,7 @@
 use super::book::{fill, Handle, Sender, Side, BODY_MIN};
 use super::steps::{Kind, Step};
 use super::world::{in_pages, opts, opts_with, world, Campaign, ACROSS_RECORDS, NAME};
+use longshore_common::diag::Count;
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::sim::SimIo;
 use longshore_tcp::check::World;
@@ -21,7 +22,7 @@ pub(crate) type SimNet = Net<KernelTransport<SimIo>>;
 const ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7)), 7000);
 /// The longest frame, length prefix included: a send segment.
 pub(crate) const FRAME_MAX: usize = 4096;
-const LENGTHS: [usize; 5] = [BODY_MIN, 64, 700, 2000, FRAME_MAX - 4];
+pub(crate) const LENGTHS: [usize; 5] = [BODY_MIN, 64, 700, 2000, FRAME_MAX - 4];
 /// Frames the caller keeps at most, of the three each set has.
 const HELD_MAX: usize = 2;
 
@@ -33,24 +34,25 @@ pub struct Failure {
     pub why: String,
 }
 
-/// What a run did, for a report of what the steps reached.
+/// What a run did, for a report of what the steps reached: counts kept for
+/// diagnostics, none under `--cfg longshore_explore`.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Stats {
-    pub connects: u32,
-    pub accepted: u32,
-    pub refused: u32,
-    pub frames: u32,
+    pub connects: Count,
+    pub accepted: Count,
+    pub refused: Count,
+    pub frames: Count,
     /// Those of them that came over TLS.
-    pub protected_frames: u32,
+    pub protected_frames: Count,
     /// Those of them that came in their pages.
-    pub paged_frames: u32,
-    pub relayed: u32,
-    pub finished: u32,
-    pub closed_orderly: u32,
-    pub closed_otherwise: u32,
-    pub went_down: u32,
-    pub full: u32,
-    pub stale_calls: u32,
+    pub paged_frames: Count,
+    pub relayed: Count,
+    pub finished: Count,
+    pub closed_orderly: Count,
+    pub closed_otherwise: Count,
+    pub went_down: Count,
+    pub full: Count,
+    pub stale_calls: Count,
     /// A hash of the run: the same for the same seed, every time.
     pub trace: u64,
     /// The cells of the state table both sets were in.
@@ -124,7 +126,7 @@ pub fn run_in(
         run.stats.phases.add(&phases);
     }
     // Every completion the backend delivered, and what the run counted.
-    let counted = u64::from(run.stats.frames) << 32 | u64::from(run.stats.accepted);
+    let counted = run.stats.frames.get() << 32 | run.stats.accepted.get();
     run.stats.trace = run.w.io().trace_hash() ^ counted.wrapping_mul(0x9e37_79b9_7f4a_7c15);
     Ok(run.stats)
 }
@@ -145,7 +147,7 @@ impl Run {
         }
     }
 
-    fn step(&mut self, step: Step) -> Result<(), String> {
+    pub(crate) fn step(&mut self, step: Step) -> Result<(), String> {
         let server = step.server;
         match step.kind {
             Kind::Turn => {

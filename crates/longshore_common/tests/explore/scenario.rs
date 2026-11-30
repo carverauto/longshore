@@ -165,6 +165,7 @@ pub struct Bounds {
     sampling: bool,
     orders: Option<u32>,
     repeats: bool,
+    usual: &'static [longshore_common::sim::choose::Kind],
 }
 
 impl Default for Bounds {
@@ -188,7 +189,17 @@ impl Bounds {
             sampling: false,
             orders: None,
             repeats: false,
+            usual: &[],
         }
+    }
+
+    /// Draws of these kinds take their usual outcome without being asked
+    /// (`Script::usual`): what the simulator does on its own, such as how a
+    /// card cuts its pages, is left at its common course.
+    #[must_use]
+    pub fn usual(mut self, kinds: &'static [longshore_common::sim::choose::Kind]) -> Bounds {
+        self.usual = kinds;
+        self
     }
 
     /// A run may come back to a state it passed without failing: for a
@@ -220,7 +231,10 @@ impl Bounds {
 
     /// The script a run of these bounds answers from.
     pub fn script(&self, answers: &[u16]) -> longshore_common::sim::choose::Script {
-        let script = longshore_common::sim::choose::Script::new(answers, self.faults);
+        let mut script = longshore_common::sim::choose::Script::new(answers, self.faults);
+        for kind in self.usual {
+            script = script.usual(*kind);
+        }
         match self.orders {
             Some(n) => script.orders(n),
             None => script,

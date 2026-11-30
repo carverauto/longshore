@@ -48,3 +48,46 @@ pub(super) struct Slot {
     /// Set for `put`, `head` and `get`, which end with a [`Report`](crate::report::Report).
     pub(super) exact: Option<exact::Exact>,
 }
+
+/// A slot in a model checker's digest. A free one is written in full when it
+/// is taken, so only its being free goes in; a busy one goes in by what it
+/// holds, its path and query up to their lengths.
+#[cfg(feature = "sim")]
+impl longshore_common::sim::digest::Digest for Slot {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+        let Slot {
+            state,
+            outcome,
+            token,
+            kind,
+            path,
+            path_len,
+            query,
+            query_len,
+            options,
+            body,
+            response_buf,
+            attempts,
+            delays,
+            address_waits,
+            candidate,
+            comparing,
+            crc,
+            sha256,
+            exact,
+        } = self;
+        d.add(&state);
+        if *state == State::Free {
+            return;
+        }
+        d.add(&(
+            outcome,
+            token,
+            kind,
+            &path[..*path_len],
+            &query[..*query_len],
+        ));
+        d.add(&(options, body, response_buf, attempts, delays, address_waits));
+        d.add(&(candidate, comparing, crc, sha256, exact));
+    }
+}

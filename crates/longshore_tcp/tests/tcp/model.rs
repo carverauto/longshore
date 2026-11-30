@@ -7,6 +7,17 @@
 //! the step it failed at; `cargo run -p longshore_tcp --example tcp_model
 //! -- --seed N --steps M --shrink` replays it and cuts it down.
 
+#[cfg(test)]
+#[path = "../../../longshore_common/tests/explore/mod.rs"]
+#[expect(
+    dead_code,
+    unused_imports,
+    reason = "the explorer is shared by every exploration; this one uses part of it"
+)]
+mod explore;
+#[cfg(test)]
+#[path = "model/explored.rs"]
+mod explored;
 #[path = "model/mod.rs"]
 mod model;
 
@@ -112,6 +123,13 @@ fn held(
 
 /// What the three tables hold against what was counted.
 #[cfg(test)]
+#[cfg_attr(
+    longshore_explore,
+    expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "zero-sized under --cfg longshore_explore, tables of counts otherwise"
+    )
+)]
 fn report(cover: &Coverage, phases: &PhaseCoverage) -> Vec<String> {
     let mut wrong = Vec::new();
     let conns = ("connection", &Coverage::STATES[..], &Coverage::EVENTS[..]);
@@ -151,19 +169,19 @@ fn campaign(campaign: Campaign, seeds: core::ops::Range<u64>) -> Stats {
             ),
             Err(_) => panic!("{campaign:?}, seed {seed} of {STEPS} steps panicked"),
         };
-        total.connects += stats.connects;
-        total.accepted += stats.accepted;
-        total.refused += stats.refused;
-        total.frames += stats.frames;
-        total.protected_frames += stats.protected_frames;
-        total.paged_frames += stats.paged_frames;
-        total.relayed += stats.relayed;
-        total.finished += stats.finished;
-        total.closed_orderly += stats.closed_orderly;
-        total.closed_otherwise += stats.closed_otherwise;
-        total.went_down += stats.went_down;
-        total.full += stats.full;
-        total.stale_calls += stats.stale_calls;
+        total.connects += stats.connects.get();
+        total.accepted += stats.accepted.get();
+        total.refused += stats.refused.get();
+        total.frames += stats.frames.get();
+        total.protected_frames += stats.protected_frames.get();
+        total.paged_frames += stats.paged_frames.get();
+        total.relayed += stats.relayed.get();
+        total.finished += stats.finished.get();
+        total.closed_orderly += stats.closed_orderly.get();
+        total.closed_otherwise += stats.closed_otherwise.get();
+        total.went_down += stats.went_down.get();
+        total.full += stats.full.get();
+        total.stale_calls += stats.stale_calls.get();
         total.cover.add(&stats.cover);
         total.phases.add(&stats.phases);
     }
@@ -173,6 +191,13 @@ fn campaign(campaign: Campaign, seeds: core::ops::Range<u64>) -> Stats {
 /// The cells of the three tables that `total` reached though its table
 /// excludes them.
 #[cfg(test)]
+#[cfg_attr(
+    longshore_explore,
+    expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "zero-sized under --cfg longshore_explore, tables of counts otherwise"
+    )
+)]
 fn excluded(total: &Stats) -> Vec<String> {
     let mut wrong = report(&total.cover, &total.phases);
     wrong.retain(|cell| cell.contains(": reached "));
@@ -183,17 +208,20 @@ fn excluded(total: &Stats) -> Vec<String> {
 fn random_operations_keep_what_a_caller_relies_on() {
     let total = campaign(Campaign::Usual, 0..SEEDS);
     // The runs did what they are for.
-    assert!(total.accepted > 100 && total.frames > 1000, "{total:?}");
     assert!(
-        !cfg!(feature = "tls-core") || total.protected_frames > 300,
+        total.accepted.get() > 100 && total.frames.get() > 1000,
         "{total:?}"
     );
     assert!(
-        total.finished > 0 && total.relayed > 0 && total.full > 0,
+        !cfg!(feature = "tls-core") || total.protected_frames.get() > 300,
+        "{total:?}"
+    );
+    assert!(
+        total.finished.get() > 0 && total.relayed.get() > 0 && total.full.get() > 0,
         "{total:?}"
     );
     // Some frames came in their pages.
-    assert!(total.paged_frames > 50, "{total:?}");
+    assert!(total.paged_frames.get() > 50, "{total:?}");
     // And were where the state table says a connection can be, and
     // nowhere it says one cannot.
     // (The cells are counted in debug builds only.)
@@ -205,9 +233,12 @@ fn random_operations_keep_what_a_caller_relies_on() {
 fn every_fault_campaign_keeps_what_a_caller_relies_on() {
     for named in Campaign::all().iter().filter(|c| **c != Campaign::Usual) {
         let total = campaign(*named, 0..40);
-        assert!(total.frames > 100, "{named:?}: {total:?}");
+        assert!(total.frames.get() > 100, "{named:?}: {total:?}");
         let paged = *named == Campaign::Area || *named == Campaign::Slow;
-        assert!(!paged || total.paged_frames > 0, "{named:?}: {total:?}");
+        assert!(
+            !paged || total.paged_frames.get() > 0,
+            "{named:?}: {total:?}"
+        );
         let wrong = excluded(&total);
         assert!(
             !cfg!(debug_assertions) || wrong.is_empty(),

@@ -11,6 +11,7 @@
 //! on one simulated `Io`, or on real sockets.
 
 use crate::head::{parse_request, Fields, HeadWriter, RequestHead};
+use longshore_common::diag::Count;
 use longshore_common::io::{BufId, Completion, Io, Op, Sock, Token};
 use longshore_stream::{Step, Stream};
 #[cfg(feature = "tls-core")]
@@ -56,11 +57,11 @@ pub struct Server {
     /// With `Some`, the SHA-256 header value a stored body must carry.
     sha256: Option<identity::Sha256Fn>,
     /// Connections accepted so far.
-    accepted: u64,
+    accepted: Count,
     /// Complete requests received so far.
     requests: u64,
     /// Connections closed so far.
-    closed: u64,
+    closed: Count,
 }
 
 mod behavior;
@@ -188,7 +189,7 @@ impl Server {
 
     /// Connections accepted so far.
     pub fn accepted(&self) -> u64 {
-        self.accepted
+        self.accepted.get()
     }
 
     /// Complete requests received so far.
@@ -198,7 +199,7 @@ impl Server {
 
     /// Connections closed so far.
     pub fn closed(&self) -> u64 {
-        self.closed
+        self.closed.get()
     }
 
     /// Multipart uploads begun and neither completed nor aborted.

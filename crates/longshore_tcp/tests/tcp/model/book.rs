@@ -17,7 +17,7 @@ use longshore_tcp::{Conn, Frame, Listener};
 pub(crate) const BODY_MIN: usize = 8;
 
 /// What one end has sent, by the number its frames carry.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub(crate) struct Sender {
     /// On the server set.
     pub(crate) server: bool,
@@ -34,7 +34,7 @@ pub(crate) struct Sender {
 }
 
 /// A stream that ended in order, as its receiver saw it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub(crate) struct Ended {
     /// The sender at the other end.
     pub(crate) peer: u32,
@@ -46,7 +46,7 @@ pub(crate) struct Ended {
 }
 
 /// A connection handle the caller was given.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub(crate) struct Handle {
     pub(crate) conn: Conn,
     /// The number its own frames carry.
@@ -90,7 +90,7 @@ impl Handle {
 }
 
 /// What one set's caller holds.
-#[derive(Default)]
+#[derive(Default, Hash)]
 pub(crate) struct Side {
     pub(crate) handles: Vec<Handle>,
     /// Listeners, whether still open, and whether their connections are

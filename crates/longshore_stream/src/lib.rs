@@ -11,6 +11,8 @@
 //! send buffer and open received records into the destination buffer; the
 //! owner sees plaintext lengths either way.
 
+#[cfg(feature = "sim")]
+mod digest;
 mod error;
 #[cfg(feature = "tls-core")]
 mod handshake;

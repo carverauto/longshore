@@ -6,8 +6,7 @@
 //! How the server treats a request: normally, or scripted to misbehave.
 
 /// How to treat the next request. Queued with [`super::Server::script`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Behavior {
     /// Treat the request as the server ordinarily would.
     Normal,

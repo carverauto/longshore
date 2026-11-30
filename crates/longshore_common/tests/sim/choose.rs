@@ -338,3 +338,56 @@ fn an_order_budget_bounds_departures_from_the_first_order() {
         "a spent order budget asks no pick"
     );
 }
+
+/// A driver's acts are each tried and spend nothing: not the fault budget,
+/// and not the departures from the first order.
+#[test]
+fn an_act_asks_every_outcome_and_spends_neither_budget() {
+    let mut c = Chooser::scripted(Script::new(&[2, 1], 0).orders(0));
+    assert_eq!(c.below(Kind::Act, 3), 2);
+    assert_eq!(c.below(Kind::Act, 5), 1);
+    let s = script(&c);
+    assert_eq!(s.budget(), 0);
+    assert_eq!(s.orders_left(), Some(0));
+    let asked: Vec<(Asked, u16)> = s.asked().iter().map(|d| (d.asked(), d.answers())).collect();
+    assert_eq!(
+        asked,
+        [(Asked::Draw(Kind::Act), 3), (Asked::Draw(Kind::Act), 5)]
+    );
+    // An act with one outcome is not asked; seeded, an act draws as any
+    // other draw does.
+    assert_eq!(c.below(Kind::Act, 1), 0);
+    assert_eq!(script(&c).asked().len(), 2);
+    let (mut a, mut b) = (Chooser::seeded(9), Prng::new(9));
+    for n in [3, 7, 100] {
+        assert_eq!(a.below(Kind::Act, n), b.below(n));
+    }
+}
+
+/// A driver's power loss and placed faults spend the fault budget like
+/// the simulator's own.
+#[test]
+fn a_drivers_faults_spend_the_budget() {
+    let mut c = scripted(&[1, 1], 1);
+    assert!(c.chance(Fault::PowerLoss, 10_000));
+    assert!(!c.chance(Fault::Placed, 10_000), "the budget is spent");
+    assert_eq!(script(&c).asked().len(), 1);
+}
+
+/// A draw of a kind a script takes as usual is not asked, and gives the
+/// common side of odds, the middle of a wait; other kinds are asked still.
+#[test]
+fn a_kind_taken_as_usual_is_not_asked() {
+    let mut c = Chooser::scripted(Script::new(&[1], 0).usual(Kind::Odds).usual(Kind::Wait));
+    assert_ne!(c.below(Kind::Odds, 8), 0, "the common side of one in eight");
+    assert_eq!(c.below(Kind::Wait, 48), 24);
+    assert!(script(&c).asked().is_empty());
+    assert_eq!(c.below(Kind::Size, 48), 47);
+    assert_eq!(script(&c).asked().len(), 1);
+    let (mut a, mut b) = (Chooser::seeded(5), Prng::new(5));
+    assert_eq!(
+        a.below(Kind::Wait, 48),
+        b.below(48),
+        "seeded, a wait draws as before"
+    );
+}

@@ -23,7 +23,7 @@ use longshore_common::io::{BufId, Limits};
 /// A frame in pages, for a hold by something outside the `Net`: what
 /// [`super::Frame::run`] gives, and [`Pages::hold`] and
 /// [`Pages::release`] take.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Run {
     index: u32,
     generation: u32,
@@ -51,7 +51,7 @@ impl WriteHold {
 }
 
 /// One piece of a run: `len` bytes of `page` from `off`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) struct Rec {
     pub(super) page: BufId,
     pub(super) off: u32,
@@ -60,7 +60,7 @@ pub(super) struct Rec {
     next: u32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 struct RunState {
     generation: u32,
     live: bool,
@@ -79,6 +79,7 @@ struct RunState {
 }
 
 /// The runs of a `Net`, and what goes with them.
+#[derive(Hash)]
 pub struct Pages {
     runs: Box<[RunState]>,
     run_free: Box<[u32]>,

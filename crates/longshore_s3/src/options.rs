@@ -39,7 +39,7 @@ const RESERVED: [&str; 17] = [
     "x-goog-if-generation-match",
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum Naming {
     /// The name is sent as stored.
     Plain,
@@ -58,7 +58,7 @@ fn vendor_part(naming: Naming, name: &[u8]) -> Option<&[u8]> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 struct Entry {
     naming: Naming,
     name: (u16, u16),
@@ -66,7 +66,7 @@ struct Entry {
 }
 
 /// Optional request headers, held without allocation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Options {
     bytes: [u8; OPTIONS_BYTES],
     used: u16,

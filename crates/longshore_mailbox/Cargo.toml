@@ -10,9 +10,9 @@ readme = "README.md"
 autotests = false
 
 [features]
-# `Hash` on a mailbox's `Receiver`, for a model checker's digest: the
+# `Digest` on a mailbox's `Receiver`, for a model checker's digest: the
 # queue, free slots and answer cells. For tests and model checking only.
-sim = []
+sim = ["longshore_common/sim"]
 
 [dependencies]
 longshore_common.workspace = true

@@ -24,7 +24,7 @@ pub enum PathError {
 
 /// The path of a Unix-domain socket, kept inline so that naming one
 /// allocates nothing.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct UnixPath {
     /// The path followed by a NUL.
     bytes: [u8; SUN_PATH],
@@ -65,7 +65,7 @@ impl UnixPath {
 }
 
 /// An address for `Net::connect` and `Net::listen`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Addr {
     /// TCP, at an IP address and port.
     Ip(SocketAddr),
@@ -102,7 +102,7 @@ impl From<UnixPath> for Addr {
 
 /// The name a TLS peer's certificate must match, kept inline so that
 /// naming one allocates nothing.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct ServerName {
     bytes: [u8; ServerName::MAX],
     len: u8,

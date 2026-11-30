@@ -22,6 +22,8 @@ use longshore_common::io::{Completion, Completions, Io, Limits, Op, Token};
 use std::collections::VecDeque;
 
 pub mod conformance;
+#[cfg(feature = "sim")]
+mod digest;
 mod ending;
 mod exchange;
 pub mod storage;
@@ -157,6 +159,11 @@ impl<IO: Io> World<IO> {
     /// The backend.
     pub fn io(&mut self) -> &mut IO {
         &mut self.io
+    }
+
+    /// The backend, to look at.
+    pub fn backend(&self) -> &IO {
+        &self.io
     }
 
     /// The backend alone: what is left when the sets are done with, as

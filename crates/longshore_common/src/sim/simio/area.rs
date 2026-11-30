@@ -26,7 +26,6 @@ use crate::io::{ENOMEM, ENOSPC};
 pub(in crate::sim) const RETURNED: u8 = 0xDD;
 
 /// The pages of the area and the pieces out of them.
-#[derive(Hash)]
 pub(in crate::sim) struct Area {
     /// The first buffer id of the area's pages.
     base: u32,
@@ -296,7 +295,7 @@ impl Virtual {
         } else {
             48
         };
-        let wait = STEP_NS * (16 + self.rng.below(Kind::Size, most));
+        let wait = STEP_NS * (16 + self.rng.below(Kind::Wait, most));
         // A packet that begins here starts a page, unless, one time in
         // eight, it was joined to the one before; no piece runs from one
         // packet into the next.
@@ -360,3 +359,6 @@ impl Virtual {
         pool[limits.range(id, off, len)].fill(RETURNED);
     }
 }
+
+#[path = "area_digest.rs"]
+mod digest;

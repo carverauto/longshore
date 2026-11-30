@@ -21,6 +21,7 @@ use super::*;
 /// to the one before.
 const MARKS: usize = 32;
 /// Lengths of the last packets that are kept.
+#[cfg(not(longshore_explore))]
 const LOG: usize = 256;
 
 /// Where the packets waiting in each socket begin, and how long the last
@@ -35,8 +36,7 @@ pub(in crate::sim) struct Packets {
     queued: Box<[u64]>,
     /// The lengths of the last packets sent, a ring, and how many were
     /// ever sent.
-    lens: Box<[u32]>,
-    sent: u64,
+    log: Log,
     /// For each socket, whether its sends each end a buffer: a packet that
     /// follows one is never joined to it.
     ends: Box<[bool]>,
@@ -53,8 +53,7 @@ impl Packets {
             head: vec![0; socks].into_boxed_slice(),
             len: vec![0; socks].into_boxed_slice(),
             queued: vec![0; socks].into_boxed_slice(),
-            lens: vec![0; LOG].into_boxed_slice(),
-            sent: 0,
+            log: Log::new(),
             ends: vec![false; socks].into_boxed_slice(),
         }
     }
@@ -64,7 +63,7 @@ impl Packets {
         self.head.fill(0);
         self.len.fill(0);
         self.queued.fill(0);
-        self.sent = 0;
+        self.log.reset();
         self.ends.fill(false);
     }
 
@@ -84,8 +83,7 @@ impl Packets {
     /// `waiting` bytes that were in its queue before.
     pub(super) fn sent(&mut self, (from, sock): (u32, u32), waiting: usize, n: usize) {
         let firm = if self.ends[from as usize] { FIRM } else { 0 };
-        self.lens[(self.sent % LOG as u64) as usize] = n as u32;
-        self.sent += 1;
+        self.log.record(n as u32);
         let s = sock as usize;
         let at = self.queued[s];
         self.queued[s] += n as u64;
@@ -167,11 +165,64 @@ impl Packets {
     /// The lengths of the last packets sent, oldest first, into `into`:
     /// how many, and how many were ever sent.
     pub(super) fn last(&self, into: &mut [u32]) -> (usize, u64) {
-        let have = (self.sent.min(LOG as u64) as usize).min(into.len());
-        for (i, slot) in into[..have].iter_mut().enumerate() {
-            let at = self.sent - have as u64 + i as u64;
-            *slot = self.lens[(at % LOG as u64) as usize];
+        self.log.last(into)
+    }
+}
+
+/// The lengths of the last [`LOG`] packets sent, for a test that asks: a
+/// diagnostic, zero-sized under `--cfg longshore_explore` (see
+/// [`crate::diag`]), and then it holds none.
+struct Log {
+    #[cfg(not(longshore_explore))]
+    lens: Box<[u32]>,
+    #[cfg(not(longshore_explore))]
+    sent: u64,
+}
+
+impl Log {
+    fn new() -> Log {
+        Log {
+            #[cfg(not(longshore_explore))]
+            lens: vec![0; LOG].into_boxed_slice(),
+            #[cfg(not(longshore_explore))]
+            sent: 0,
         }
-        (have, self.sent)
+    }
+
+    fn reset(&mut self) {
+        #[cfg(not(longshore_explore))]
+        {
+            self.sent = 0;
+        }
+    }
+
+    #[inline]
+    fn record(&mut self, n: u32) {
+        #[cfg(not(longshore_explore))]
+        {
+            self.lens[(self.sent % LOG as u64) as usize] = n;
+            self.sent += 1;
+        }
+        #[cfg(longshore_explore)]
+        let _: u32 = n;
+    }
+
+    /// The last packets' lengths into `into`, oldest first: how many, and
+    /// how many were sent in all.
+    fn last(&self, into: &mut [u32]) -> (usize, u64) {
+        #[cfg(not(longshore_explore))]
+        {
+            let have = (self.sent.min(LOG as u64) as usize).min(into.len());
+            for (i, slot) in into[..have].iter_mut().enumerate() {
+                let at = self.sent - have as u64 + i as u64;
+                *slot = self.lens[(at % LOG as u64) as usize];
+            }
+            (have, self.sent)
+        }
+        #[cfg(longshore_explore)]
+        {
+            let _: &mut [u32] = into;
+            (0, 0)
+        }
     }
 }

@@ -7,7 +7,7 @@
 //! one kept past its slot's reuse is refused (contract C3, C4).
 
 /// An open file of a [`crate::Files`] set.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct File {
     pub(crate) slot: u32,
     pub(crate) generation: u32,
@@ -26,7 +26,7 @@ impl File {
 }
 
 /// An accepted operation, named again by its event.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Ticket {
     pub(crate) index: u32,
     pub(crate) generation: u32,

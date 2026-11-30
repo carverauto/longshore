@@ -22,11 +22,23 @@
 static ALLOC: longshore_common::io::alloc_guard::Guard = longshore_common::io::alloc_guard::Guard;
 
 #[cfg(test)]
+mod baseline;
+#[cfg(test)]
 mod book;
 #[cfg(test)]
 mod checks;
 #[cfg(test)]
 mod events;
+#[cfg(test)]
+#[path = "../../../longshore_common/tests/explore/mod.rs"]
+#[expect(
+    dead_code,
+    unused_imports,
+    reason = "the explorer is shared by every exploration; this one uses part of it"
+)]
+mod explore;
+#[cfg(test)]
+mod explored;
 #[cfg(test)]
 mod lives;
 #[cfg(test)]
@@ -48,6 +60,7 @@ mod world;
 mod campaigns {
     use super::run::{Run, Stats};
     use super::world::Campaign;
+    use longshore_common::sim::choose::Fault;
 
     /// Steps of a run.
     const STEPS: usize = 600;
@@ -55,43 +68,45 @@ mod campaigns {
     const SEEDS: u64 = if cfg!(debug_assertions) { 60 } else { 2000 };
 
     /// One step of a run, drawn from its generator.
-    fn one(r: &mut Run) {
+    pub fn one(r: &mut Run) {
         if r.squeeze > 0 {
             r.squeeze -= 1;
             if r.squeeze == 0 {
                 r.rig.io().set_room(None);
             }
         }
-        if r.chance(r.campaign.power_losses()) {
+        if r.fault(Fault::PowerLoss, r.campaign.power_losses()) {
             return r.power_loss();
         }
-        match r.below(100) {
-            0..=15 => r.write(),
-            16..=22 => r.write_spans(),
-            23..=36 => r.read(),
-            37..=44 => r.sync(),
-            45..=47 => r.space(false),
-            48..=50 => r.space(true),
-            51..=57 => r.sequence(),
-            58..=62 => r.close(),
-            63..=70 => r.open(),
-            71..=73 => r.status(),
-            74..=75 => r.path_op(0),
-            76 => r.path_op(1),
-            77 => r.path_op(2),
-            78..=80 => r.dir_sync(),
-            81..=95 => {
-                for _ in 0..=r.below(3) {
+        // Out of a hundred seeded draws, as often as each is listed.
+        const WEIGHTS: [u64; 18] = [16, 7, 14, 8, 3, 3, 7, 5, 8, 3, 2, 1, 1, 3, 15, 2, 1, 1];
+        match r.op(&WEIGHTS) {
+            0 => r.write(),
+            1 => r.write_spans(),
+            2 => r.read(),
+            3 => r.sync(),
+            4 => r.space(false),
+            5 => r.space(true),
+            6 => r.sequence(),
+            7 => r.close(),
+            8 => r.open(),
+            9 => r.status(),
+            10 => r.path_op(0),
+            11 => r.path_op(1),
+            12 => r.path_op(2),
+            13 => r.dir_sync(),
+            14 => {
+                for _ in 0..=r.size(3) {
                     r.turn();
                 }
             }
-            96 | 97 => r.use_stale(),
-            98 => r.stale_extent(),
+            15 => r.use_stale(),
+            16 => r.stale_extent(),
             _ => {
                 // Squeeze the backend's room for a few steps: work waits.
-                let room = r.below(3) as u32;
+                let room = r.which(3) as u32;
                 r.rig.io().set_room(Some(room));
-                r.squeeze = 1 + r.below(5) as u32;
+                r.squeeze = 1 + r.size(5) as u32;
             }
         }
     }
@@ -120,7 +135,7 @@ mod campaigns {
         for seed in 0..seeds {
             let outcome = std::panic::catch_unwind(|| run(campaign, seed, false));
             match outcome {
-                Ok(stats) => total.add(&stats),
+                Ok(stats) => total.add(stats),
                 Err(_) => panic!(
                     "{campaign:?}, seed {seed} failed; replay with FILE_MODEL={campaign:?}:{seed}"
                 ),
@@ -133,10 +148,13 @@ mod campaigns {
     #[test]
     fn clean() {
         let t = campaign(Campaign::Clean);
-        assert!(t.accepted > 1000 && t.read_bytes > 0, "{t:?}");
-        assert!(t.full > 0 && t.waited > 0 && t.sequences > 0, "{t:?}");
+        assert!(t.accepted.get() > 1000 && t.read_bytes.get() > 0, "{t:?}");
         assert!(
-            t.closes_held > 0 && t.refused > 0 && t.poisoned == 0,
+            t.full.get() > 0 && t.waited.get() > 0 && t.sequences.get() > 0,
+            "{t:?}"
+        );
+        assert!(
+            t.closes_held.get() > 0 && t.refused.get() > 0 && t.poisoned.get() == 0,
             "{t:?}"
         );
     }
@@ -144,31 +162,31 @@ mod campaigns {
     #[test]
     fn reported_faults() {
         let t = campaign(Campaign::Reported);
-        assert!(t.failed > 0 && t.cancelled > 0, "{t:?}");
+        assert!(t.failed.get() > 0 && t.cancelled.get() > 0, "{t:?}");
     }
 
     #[test]
     fn failed_syncs() {
         let t = campaign(Campaign::SyncFails);
-        assert!(t.poisoned > 0, "{t:?}");
+        assert!(t.poisoned.get() > 0, "{t:?}");
     }
 
     #[test]
     fn torn_writes_and_power_loss() {
         let t = campaign(Campaign::Torn);
-        assert!(t.failed > 0 && t.power_losses > 0, "{t:?}");
+        assert!(t.failed.get() > 0 && t.power_losses.get() > 0, "{t:?}");
     }
 
     #[test]
     fn power_loss() {
         let t = campaign(Campaign::PowerLoss);
-        assert!(t.power_losses > 0 && t.kept_bytes > 0, "{t:?}");
+        assert!(t.power_losses.get() > 0 && t.kept_bytes.get() > 0, "{t:?}");
     }
 
     #[test]
     fn silent_faults() {
         let t = campaign(Campaign::Silent);
-        assert!(t.power_losses > 0, "{t:?}");
+        assert!(t.power_losses.get() > 0, "{t:?}");
     }
 
     /// `FILE_MODEL=<campaign>:<seed>` replays one run, printing each step.

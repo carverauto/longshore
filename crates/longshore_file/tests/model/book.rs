@@ -33,6 +33,9 @@ pub struct Inode {
     /// Another change of it was in flight, or ended, while one was: which
     /// came first at the disk, and so its size, cannot be said.
     pub raced: bool,
+    /// One past the last byte any array has changed at: past it every
+    /// array holds what `new` gave it.
+    pub touched: usize,
 }
 
 impl Inode {
@@ -50,6 +53,7 @@ impl Inode {
             size_busy: 0,
             emptying: 0,
             raced: false,
+            touched: 0,
         }
     }
 
@@ -88,6 +92,7 @@ impl Inode {
     /// them.
     pub fn begin(&mut self, lo: usize, hi: usize) {
         self.raced |= self.emptying > 0;
+        self.touched = self.touched.max(hi.min(SPAN));
         for b in lo..hi.min(SPAN) {
             if self.taint[b] > 0 {
                 self.conflicted[b] = true;
@@ -111,6 +116,7 @@ impl Inode {
         durable: bool,
     ) {
         self.raced |= self.emptying > 0;
+        self.touched = self.touched.max(hi.min(SPAN));
         for b in lo..hi.min(SPAN) {
             self.taint[b] -= 1;
             match put(b) {
@@ -165,5 +171,38 @@ impl Inode {
             .iter()
             .rposition(Option::is_some)
             .map_or(0, |b| b + 1)
+    }
+}
+
+/// An inode by its bytes up to where any changed: past that every array is
+/// as `new` made it, so only the part a run has touched goes in.
+impl longshore_common::sim::digest::Digest for Inode {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+        let Inode {
+            content,
+            known,
+            taint,
+            conflicted,
+            durable,
+            dirty,
+            dirty_val,
+            size,
+            size_busy,
+            emptying,
+            raced,
+            touched,
+        } = self;
+        let t = *touched;
+        d.add(&content[..t]);
+        d.add(&known[..t]);
+        d.add(&taint[..t]);
+        d.add(&conflicted[..t]);
+        d.add(&durable[..t]);
+        d.add(&dirty[..t]);
+        d.add(&dirty_val[..t]);
+        d.add(&size);
+        d.add(&size_busy);
+        d.add(&emptying);
+        d.add(&raced);
     }
 }

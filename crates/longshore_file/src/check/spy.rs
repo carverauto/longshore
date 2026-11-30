@@ -21,7 +21,7 @@ use std::sync::Arc;
 pub const STAGED: usize = 64;
 
 /// One operation given to the backend.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub struct Submitted {
     number: u64,
     token: Token,
@@ -362,3 +362,7 @@ impl<IO: Io> Io for Spy<IO> {
         Ok(())
     }
 }
+
+#[cfg(feature = "sim")]
+#[path = "spy_digest.rs"]
+mod digest;

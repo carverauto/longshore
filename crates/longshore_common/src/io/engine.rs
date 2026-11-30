@@ -187,8 +187,7 @@ pub trait World {
     }
 }
 
-#[derive(Clone, Copy)]
-#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
+#[derive(Clone, Copy, Hash)]
 pub(crate) struct Pending {
     pub(crate) token: Token,
     pub(crate) op: Op,
@@ -227,7 +226,7 @@ pub struct Engine<W> {
     pub(crate) next_op_id: u64,
     pub(crate) next_chain_id: u64,
     pub(crate) step_seq: u64,
-    pub(crate) trace: u64,
+    pub(crate) trace: super::trace::Trace,
     pub(crate) woken: Arc<AtomicBool>,
 }
 
@@ -248,14 +247,14 @@ impl<W: World> Engine<W> {
             next_op_id: 0,
             next_chain_id: 0,
             step_seq: 0,
-            trace: super::trace::START,
+            trace: super::trace::Trace::NEW,
             woken: Arc::new(AtomicBool::new(false)),
         }
     }
 
     /// Hash of every completion delivered so far (token, result, time).
     pub fn trace_hash(&self) -> u64 {
-        self.trace
+        self.trace.get()
     }
 
     /// Immutable access to the underlying world.

@@ -16,7 +16,7 @@ pub(crate) const NONE: u32 = u32::MAX;
 /// The state of a file slot (contract C3). Poisoned is `Open` with
 /// [`FileRec::poisoned`] set, so that a sync failing while the file closes
 /// still poisons what remains of it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum FState {
     Free,
     Opening,
@@ -25,7 +25,7 @@ pub(crate) enum FState {
 }
 
 /// A file slot.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub(crate) struct FileRec {
     pub(crate) state: FState,
     pub(crate) generation: u32,
@@ -51,7 +51,7 @@ impl FileRec {
 
 /// The state of an operation record (contract C4). `Held` is a close held
 /// back until the file's other operations have reported.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum OState {
     Free,
     Waiting,
@@ -62,7 +62,7 @@ pub(crate) enum OState {
 }
 
 /// What an operation does, with what it needs to be submitted again.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub(crate) enum Work {
     /// The path is in the file slot's own buffer, `len` bytes with its NUL.
     Open {
@@ -110,7 +110,7 @@ pub(crate) enum Work {
 }
 
 /// Which path operation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum PathKind {
     Status,
     Rename,
@@ -299,3 +299,7 @@ impl Stack {
         Some(self.items[top])
     }
 }
+
+#[cfg(feature = "sim")]
+#[path = "state_digest.rs"]
+mod digest;

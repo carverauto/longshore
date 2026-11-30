@@ -1,0 +1,269 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! The file model explored: every decision of a short run (which
+//! operation, on which file or name, the order of completions, the
+//! backend's room, and where a fault or a power loss falls) answered in
+//! every way the bounds allow, with the model's own checks, F1 to F10 and
+//! C12, judged after every step and at the end.
+//!
+//! The model checks by asserting. A step that fails one is caught, and the
+//! run counts as having broken the contract; its message is kept, and the
+//! list of answers that led to it replays as an ordinary run.
+
+use super::campaigns::one;
+use super::explore::{Bounds, Scenario, Seen, Stepped};
+use super::run::{Draws, Explore, Run};
+use super::state::HState;
+use super::world::Campaign;
+use longshore_common::sim::choose::Chooser;
+use longshore_common::sim::digest::Digest;
+use longshore_common::sim::digest::Digester;
+use std::cell::{Cell, RefCell};
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::Once;
+
+pub const CONTRACT: &str = "the file contract (F1 to F10, C12) holds at every step and at the end";
+const INVARIANTS: [&str; 1] = [CONTRACT];
+
+pub const POWER: &str = "power was lost";
+pub const WAITED: &str = "work waited for room";
+pub const POISONED: &str = "a file was poisoned";
+pub const SEQUENCE: &str = "a sequence was under way";
+const CASES: [&str; 4] = [POWER, WAITED, POISONED, SEQUENCE];
+
+/// An exploration of the file model: `ops` operations of `campaign`, then
+/// the end of the run, within `bounds`.
+#[derive(Clone)]
+pub struct Files {
+    bounds: Bounds,
+    campaign: Campaign,
+    ops: usize,
+    how: Explore,
+    cases: &'static [&'static str],
+    settle_each: bool,
+    power_at_end: bool,
+    trace: bool,
+}
+
+/// The operations, by their index in the model's dispatch (`one`).
+pub const OPEN: usize = 8;
+pub const WRITE: usize = 0;
+pub const READ: usize = 2;
+pub const SYNC: usize = 3;
+pub const CLOSE: usize = 7;
+pub const TURNS: usize = 14;
+pub const SEQUENCE_OP: usize = 6;
+pub const SQUEEZE: usize = 17;
+pub const DIR_SYNC: usize = 13;
+
+/// What durability rests on: files and directories opened, written, read,
+/// synced and closed.
+pub const DURABILITY: [usize; 6] = [OPEN, WRITE, READ, SYNC, DIR_SYNC, CLOSE];
+
+/// Operations in flight together: files opened, written, read, synced and
+/// closed, sequences, the backend turned and its room squeezed.
+pub const IN_FLIGHT: [usize; 8] = [OPEN, WRITE, READ, SYNC, CLOSE, SEQUENCE_OP, TURNS, SQUEEZE];
+
+/// What durability rests on, with operations in flight together: files and
+/// directories opened, written and synced, and the backend turned.
+pub const DURABLE_IN_FLIGHT: [usize; 5] = [OPEN, WRITE, SYNC, DIR_SYNC, TURNS];
+
+impl Files {
+    pub fn new(campaign: Campaign, ops: usize, bounds: Bounds) -> Files {
+        Files {
+            bounds: bounds.steps(ops as u32 + 2),
+            campaign,
+            ops,
+            how: Explore {
+                wide: false,
+                palette: &[],
+            },
+            cases: &[],
+            settle_each: false,
+            power_at_end: false,
+            trace: false,
+        }
+    }
+
+    /// Print every step of a run, to replay one.
+    pub fn traced(mut self) -> Files {
+        self.trace = true;
+        self
+    }
+
+    /// Each operation run to its end before the next: sequences of
+    /// operations, deeper, rather than operations in flight together.
+    pub fn settle_each(mut self) -> Files {
+        self.settle_each = true;
+        self
+    }
+
+    /// Every run ends with the power lost, outside the fault budget, so that
+    /// whatever was promised durable is checked (F8).
+    pub fn power_at_end(mut self) -> Files {
+        self.power_at_end = true;
+        self
+    }
+
+    /// Sizes and options explored too.
+    pub fn wide(mut self) -> Files {
+        self.how.wide = true;
+        self
+    }
+
+    /// Only these operations, by their index in the dispatch.
+    pub fn palette(mut self, palette: &'static [usize]) -> Files {
+        self.how.palette = palette;
+        self
+    }
+
+    /// Require these cases to be reached.
+    pub fn cases(mut self, cases: &'static [&'static str]) -> Files {
+        self.cases = cases;
+        self
+    }
+}
+
+/// One run, and how it went.
+pub struct World {
+    run: Run,
+    broken: bool,
+    ended: bool,
+}
+
+std::thread_local! {
+    static QUIET: Cell<bool> = const { Cell::new(false) };
+    static LAST: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Panics during a step are the model's checks failing: kept, not printed.
+/// Panics anywhere else print as they always have.
+fn quiet_steps() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let printing = panic::take_hook();
+        panic::set_hook(Box::new(move |info| {
+            if QUIET.with(Cell::get) {
+                LAST.with(|l| *l.borrow_mut() = Some(info.to_string()));
+            } else {
+                printing(info);
+            }
+        }));
+    });
+}
+
+/// What the last step that failed a check said, on this thread.
+pub fn last_failure() -> Option<String> {
+    LAST.with(|l| l.borrow_mut().take())
+}
+
+impl Scenario for Files {
+    type Run = World;
+
+    fn build(&self, chooser: Chooser) -> World {
+        quiet_steps();
+        let mut run = Run::explored(self.campaign, chooser, self.how);
+        run.trace = self.trace;
+        World {
+            run,
+            broken: false,
+            ended: false,
+        }
+    }
+
+    fn chooser<'r>(&self, w: &'r World) -> &'r Chooser {
+        w.run.rig.spy().inner().chooser()
+    }
+
+    fn step(&self, w: &mut World) -> Stepped {
+        let (ops, settle, power) = (self.ops, self.settle_each, self.power_at_end);
+        let r = &mut w.run;
+        QUIET.with(|q| q.set(true));
+        let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+            if r.step == ops {
+                if power {
+                    r.settle();
+                    r.power_loss();
+                }
+                r.finish();
+                return true;
+            }
+            one(r);
+            if settle {
+                r.settle();
+            }
+            r.check();
+            r.step += 1;
+            false
+        }));
+        QUIET.with(|q| q.set(false));
+        match outcome {
+            Ok(false) => Stepped::Going,
+            Ok(true) => {
+                w.ended = true;
+                Stepped::Ended
+            }
+            Err(_) => {
+                w.broken = true;
+                Stepped::Ended
+            }
+        }
+    }
+
+    fn digest(&self, w: &World, d: &mut Digester) {
+        let r = &w.run;
+        r.rig.digest(r.mark, d);
+        r.st.digest(d);
+        if let Draws::Explored { written, .. } = r.draws {
+            d.add(&written);
+        }
+        d.add(&r.step);
+        d.add(&r.lost);
+        d.add(&r.poison_due);
+        d.add(&r.squeeze);
+        d.add(&r.pages_busy);
+        d.add(&w.broken);
+        d.add(&w.ended);
+    }
+
+    fn seen(&self, w: &World) -> Seen {
+        let r = &w.run;
+        let mut seen = Seen::new().settled(w.ended);
+        if w.broken {
+            seen = seen.broken(0);
+        }
+        let reached = [
+            r.st.epoch > 1,
+            r.rig.usage().waiting() > 0,
+            r.st.handles
+                .iter()
+                .any(|h| matches!(h.state, HState::Poisoned(_))),
+            !r.st.seqs.is_empty(),
+        ];
+        for (i, name) in CASES.iter().enumerate() {
+            if reached[i] && self.cases.contains(name) {
+                seen = seen.reached(self.cases.iter().position(|c| c == name).unwrap_or(0));
+            }
+        }
+        seen
+    }
+
+    fn invariants(&self) -> &'static [&'static str] {
+        &INVARIANTS
+    }
+
+    fn cases(&self) -> &'static [&'static str] {
+        self.cases
+    }
+
+    fn bounds(&self) -> Bounds {
+        self.bounds
+    }
+}
+
+#[cfg(test)]
+#[path = "explored/tests.rs"]
+mod tests;

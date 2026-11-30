@@ -19,6 +19,9 @@ use std::time::{Duration, Instant};
 pub struct Report {
     /// Distinct states visited.
     pub states: usize,
+    /// States generated, those merged away included: what the bound on
+    /// states counts.
+    pub generated: usize,
     /// The longest list of answers.
     pub deepest: usize,
     /// How long it took.
@@ -37,11 +40,12 @@ impl fmt::Display for Report {
         let collision = (self.states as f64).powi(2) / 2f64.powi(65);
         write!(
             f,
-            "{} {} states, deepest {} answers, in {:.2?}; within {} faults, {} departures \
-             from the first order, {} steps, sizes tried at 0, n - 1 and n / 2; {} threads; \
-             fingerprint collision chance {collision:.1e}",
+            "{} {} states ({} generated), deepest {} answers, in {:.2?}; within {} faults, {} \
+             departures from the first order, {} steps, sizes tried at 0, n - 1 and n / 2; {} \
+             threads; fingerprint collision chance {collision:.1e}",
             if self.sampled { "sampled" } else { "covered" },
             self.states,
+            self.generated,
             self.deepest,
             self.elapsed,
             b.fault_budget(),
@@ -56,8 +60,13 @@ impl fmt::Display for Report {
 /// Why an exploration failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// It stopped at its time or state limit before visiting every state.
-    NotCovered { states: usize },
+    /// It stopped at a limit before visiting every state: `states` distinct,
+    /// `generated` in all.
+    NotCovered {
+        states: usize,
+        generated: usize,
+        limit: Limit,
+    },
     /// Two lists merged into one state behaved differently later.
     Audit(Vec<String>),
     /// A property broke; the shortest list of answers that breaks it.
@@ -72,9 +81,14 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Failure::NotCovered { states } => write!(
+            Failure::NotCovered {
+                states,
+                generated,
+                limit,
+            } => write!(
                 f,
-                "space not covered: stopped after {states} states at its time or state limit"
+                "space not covered: stopped after {states} distinct states ({generated} \
+                 generated) at {limit}"
             ),
             Failure::Audit(found) => write!(f, "merge audit: {}", found.join("; ")),
             Failure::Broken { property, answers } => write!(
@@ -82,6 +96,24 @@ impl fmt::Display for Failure {
                 "\"{property}\" broken; replay with the answers {answers:?}"
             ),
             Failure::NeverReached(case) => write!(f, "case never reached: \"{case}\""),
+        }
+    }
+}
+
+/// The limit an exploration stopped at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limit {
+    /// Its time.
+    Time(Duration),
+    /// Its count of generated states, those merged away included.
+    States(usize),
+}
+
+impl fmt::Display for Limit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Limit::Time(t) => write!(f, "its time limit of {t:.0?}"),
+            Limit::States(n) => write!(f, "its limit of {n} generated states"),
         }
     }
 }
@@ -124,6 +156,7 @@ fn judge<S: Scenario, C: Checker<Explorer<S>>>(
     let bounds = scenario.bounds();
     let report = Report {
         states: checker.unique_state_count(),
+        generated: checker.state_count(),
         deepest: checker.max_depth(),
         elapsed: start.elapsed(),
         bounds,
@@ -148,8 +181,15 @@ fn judge<S: Scenario, C: Checker<Explorer<S>>>(
         return Ok(report);
     }
     if !checker.is_done() {
+        let limit = if report.generated >= bounds.states_max() {
+            Limit::States(bounds.states_max())
+        } else {
+            Limit::Time(bounds.time_limit())
+        };
         return Err(Failure::NotCovered {
             states: report.states,
+            generated: report.generated,
+            limit,
         });
     }
     for property in &properties {

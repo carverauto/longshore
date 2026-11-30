@@ -89,8 +89,8 @@ impl Run {
             .get(uid as usize)
             .ok_or_else(|| format!("no sender has the number {uid}"))?;
         self.stats.frames += 1;
-        self.stats.protected_frames += u32::from(self.tls);
-        self.stats.paged_frames += u32::from(frame.run().is_some());
+        self.stats.protected_frames += u64::from(self.tls);
+        self.stats.paged_frames += u64::from(frame.run().is_some());
         let h = &mut self.sides[side].handles[at];
         h.got += 1;
         let own = sender.server != server;
@@ -196,5 +196,14 @@ impl Run {
             (0, 0) => Ok(()),
             out => Err(format!("{out:?} pieces and pages out at rest")),
         }
+    }
+}
+
+/// What the copies were checked against goes in; the scratch it reads
+/// into is filled before every use.
+impl longshore_common::sim::digest::Digest for Paged {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+        let Paged { scratch: _, copied } = self;
+        d.add(&copied);
     }
 }

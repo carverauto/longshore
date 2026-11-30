@@ -15,6 +15,9 @@ use super::state::{Pending, Target, What};
 use longshore_common::io::Io;
 use longshore_file::{ErrorKind, Event, FileError};
 
+/// A change no sync can make durable: the clock never reaches it.
+const NEVER: u64 = u64::MAX;
+
 impl Run {
     pub fn on_event(&mut self, e: Event) {
         let Event::Done {
@@ -366,13 +369,20 @@ impl Run {
                 if let Target::Inode(i) = t {
                     self.st.inodes[i].sync_failed();
                 } else {
-                    // Nothing it was to make durable is promised now.
-                    let now = self.st.clock;
+                    // Nothing it was to make durable is promised now, nor
+                    // by any later sync: what a failed sync covered never
+                    // becomes durable (the simulated disk's "Failed sync";
+                    // file-io's "One error type and failed syncs"). A name
+                    // is promised again only once it changes again.
                     let dirs = [t == Target::Root, t == Target::Sub];
                     for n in &mut self.st.names {
                         if n.need != [0, 0] || n.sure.is_some() {
-                            n.change(now, dirs);
+                            n.change(NEVER, dirs);
                         }
+                    }
+                    let sub = &mut self.st.sub;
+                    if t == Target::Root && sub.made && !sub.sure {
+                        sub.changed = NEVER;
                     }
                 }
                 assert!(self.campaign.faulty(), "a sync failed on a good disk");

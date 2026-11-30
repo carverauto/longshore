@@ -10,8 +10,7 @@ use std::net::SocketAddr;
 
 /// One operation for an [`Io`](super::Io) to run, submitted under a [`Token`]
 /// that its completions carry.
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
+#[derive(Clone, Copy, Debug, Hash)]
 pub enum Op {
     /// Open a TCP socket in slot `sock` and connect it. A connect that fails
     /// leaves the slot free; the caller need not close it. A connect that

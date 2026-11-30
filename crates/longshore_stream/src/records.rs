@@ -107,6 +107,11 @@ impl Tls {
             }
             let (ctype, n) = match opened {
                 Ok(v) => v,
+                // A deliberate bug the explorations must find: a record that
+                // fails authentication handed out as if it had not.
+                Err(_) if cfg!(longshore_mutant = "tls_flip_delivered") => {
+                    (CONTENT_APPLICATION_DATA, len - OVERHEAD)
+                }
                 Err(_) => return Step::Tls(TlsError::Record),
             };
             // An alert is two bytes: level, then description.

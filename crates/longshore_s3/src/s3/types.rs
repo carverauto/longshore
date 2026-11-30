@@ -145,7 +145,7 @@ pub enum Endpoint {
     clippy::large_enum_variant,
     reason = "held in slots that exist whether or not they are used, and passed by value: boxing the large variant would allocate on every operation"
 )]
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum Outcome {
     /// The object is stored.
     Stored,
@@ -208,7 +208,7 @@ pub enum Outcome {
 }
 
 /// Why an operation failed for good.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum Fatal {
     /// The store answered with a status that will not improve on retry.
     Status(u16),
@@ -233,7 +233,7 @@ pub enum Fatal {
 }
 
 /// An operation that ended, and how.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub struct Done {
     pub(crate) token: u64,
     pub(crate) outcome: Outcome,

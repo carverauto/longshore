@@ -17,6 +17,7 @@
 
 use crate::chunked::Chunked;
 use crate::head::{parse_response, HeadWriter, HttpError, ResponseHead};
+use longshore_common::diag::Count;
 #[cfg(feature = "tls-core")]
 use longshore_common::io::ECANCELED;
 use longshore_common::io::{BufId, Completion, Io, Op, Segment, Sock, Token};
@@ -34,11 +35,11 @@ pub struct Client {
     #[cfg(feature = "tls-core")]
     tls: Option<ClientSetup>,
     /// Connections opened so far.
-    connects: u64,
+    connects: Count,
     /// Idle connections found closed by the peer and replaced before use.
-    idle_closed: u64,
+    idle_closed: Count,
     /// Idle connections found holding bytes nobody asked for, and replaced.
-    idle_dirty: u64,
+    idle_dirty: Count,
     /// The address of the last connection that failed or timed out before it
     /// opened. The owner takes it to learn that an address is unreachable.
     connect_failure: Option<SocketAddr>,
@@ -154,9 +155,9 @@ impl Client {
             streams,
             #[cfg(feature = "tls-core")]
             tls: tls.map(|t| t.0),
-            connects: 0,
-            idle_closed: 0,
-            idle_dirty: 0,
+            connects: Count::ZERO,
+            idle_closed: Count::ZERO,
+            idle_dirty: Count::ZERO,
             connect_failure: None,
             connected: None,
         }
@@ -194,21 +195,21 @@ impl Client {
     #[inline]
     #[must_use]
     pub const fn connects(&self) -> u64 {
-        self.connects
+        self.connects.get()
     }
 
     /// Idle connections found closed by the peer and replaced before use.
     #[inline]
     #[must_use]
     pub const fn idle_closed(&self) -> u64 {
-        self.idle_closed
+        self.idle_closed.get()
     }
 
     /// Idle connections found holding bytes nobody asked for, and replaced.
     #[inline]
     #[must_use]
     pub const fn idle_dirty(&self) -> u64 {
-        self.idle_dirty
+        self.idle_dirty.get()
     }
 
     /// The address of the last connection that failed or timed out before

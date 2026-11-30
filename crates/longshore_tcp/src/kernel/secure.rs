@@ -56,7 +56,7 @@ impl Tls {
 }
 
 /// Where a slot's stream is.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Phase {
     /// Not protected.
     Plain,
@@ -342,5 +342,28 @@ impl Secure {
             Phase::Plain
         };
         Happened::Secured { slot, result }
+    }
+}
+
+/// The TLS layer in a model checker's digest: each slot's stream (where it
+/// stands, and the bytes its handshake wrote and read) and phase. The
+/// setups are left out: an exploration over TLS builds them seeded
+/// (`longshore_tls::seeded`), so that every replay handshakes alike.
+#[cfg(feature = "sim")]
+impl longshore_common::sim::digest::Digest for Secure {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+        let Secure {
+            // The setups, fixed when the transport is built.
+            tls: _,
+            streams,
+            phase,
+            // Counts for reports.
+            cover: _,
+            // Fixed when the slots are attached.
+            first: _,
+            cap: _,
+        } = self;
+        streams.digest(d);
+        d.add(&phase);
     }
 }
