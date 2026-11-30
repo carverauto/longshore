@@ -82,7 +82,9 @@ properties SHALL be that no plaintext a peer did not send is ever
 delivered; that a flipped bit in a record ends the stream with an error
 on the side that reads it; and that a close is seen by the peer after
 every byte sent before it. `Net`'s TLS-secured connections SHALL be
-explored the same way.
+explored by `Net`'s delivery exploration, with seeded handshakes and its
+own faults and properties; flipped bits on them stay with the seeded TCP
+model's flip campaign.
 
 #### Scenario: A flipped bit never reaches the reader
 - **WHEN** a bit of a record is flipped in transit
