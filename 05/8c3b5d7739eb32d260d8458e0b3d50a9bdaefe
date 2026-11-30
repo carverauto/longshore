@@ -1,0 +1,23 @@
+openspec/specs/tls-providers/spec.md
+  s_bf21f2d0fd98b1::t_48f8348a171573 75-95
+openspec/changes/archive/2026-11-30-add-protocol-explorations/tasks.md
+  s_bf21f2d0fd98b1::t_48f8348a171573 1-57
+openspec/specs/model-checking/spec.md
+  s_bf21f2d0fd98b1::t_48f8348a171573 135-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "058c3b5d7739eb32d260d8458e0b3d50a9bdaefe",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
