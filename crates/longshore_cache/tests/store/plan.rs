@@ -178,3 +178,28 @@ fn a_disk_tier_that_does_not_fit_the_backend_is_refused() {
     let full = with_small().with_small_buffers(u32::MAX - 3);
     assert_eq!(plan(full, sizes), Some(ConfigError::ClassSize));
 }
+
+#[test]
+fn a_log_adds_two_chunks_two_files_and_an_operation_of_its_own() {
+    let sizes = StoreSizes::new(4, 4)
+        .with_block(BLOCK_MIN)
+        .with_disk(9, 3)
+        .with_disk_ops(5, 2);
+    let (plain, without) = StoreConfig::plan(with_small(), sizes).unwrap();
+    assert!(!without.log());
+    assert_eq!((without.memory(), without.chunks()), (4, 4));
+    let (limits, logged) = StoreConfig::plan(with_small(), sizes.with_log()).unwrap();
+    assert!(logged.log());
+    // Two chunks of the memory tier's class are the log's own.
+    assert_eq!((logged.memory(), logged.chunks()), (4, 6));
+    assert_eq!(limits.aligned_buffers(), plain.aligned_buffers() + 2);
+    assert_eq!(logged.extents(&limits).count(), 6);
+    // The old log and the new are open together while one is taken back;
+    // one read or write of a log is in flight, and one rename.
+    assert_eq!(limits.files_max(), plain.files_max() + 2);
+    assert_eq!(limits.ops_max(), plain.ops_max() + 2 + 1 + 1);
+    assert_eq!(logged.tokens(), without.tokens() + 2 * 2 + 1 + 1);
+    // A log is of a disk tier.
+    let none = StoreSizes::new(4, 4).with_block(BLOCK_MIN).with_log();
+    assert_eq!(plan(with_small(), none), Some(ConfigError::Disk));
+}

@@ -9,6 +9,8 @@
 use super::disk::Disk;
 use super::drive::StoreEvent;
 use super::fifo::Fifo;
+use super::format::Shape;
+use super::logfile::{DiskFiles, Log};
 use super::{StoreConfig, StoreError, BATCH_MOST};
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::{Io, Limits, OpenFlags};
@@ -28,6 +30,10 @@ pub enum DiskState {
     /// A cache file could not be opened or reserved: the store goes on
     /// with its memory tier alone.
     Off,
+    /// The log could not be appended to: the tier gives back the blocks
+    /// it keeps and takes no more, so that the log names no chunk that
+    /// is written again.
+    ReadOnly,
 }
 
 /// What an operation of the tier's files is for, by its record.
@@ -41,6 +47,10 @@ pub(crate) enum Job {
     Reserve,
     /// The close of a file of a tier that is off.
     Close,
+    /// A step of taking the old log back and starting the new.
+    Boot,
+    /// An append to the log.
+    Log,
     /// The write of the block in memory chunk `chunk` to disk chunk
     /// `disk`.
     Write { disk: u32, chunk: Extent },
@@ -70,18 +80,25 @@ pub(crate) struct Tier {
     pub(crate) events: Fifo<StoreEvent>,
     /// Where a policy names its victims.
     pub(crate) victims: [u32; BATCH_MOST],
+    /// The tier's log, when it keeps one.
+    pub(crate) log: Option<Log>,
+    pub(crate) shape: Shape,
 }
 
 impl Tier {
     /// The disk tier `config` plans, its files `files`.
     pub(crate) fn new(config: &StoreConfig, files: FileConfig, limits: &Limits) -> Tier {
         let s = config.sizes;
+        let mut disk = Disk::new(s.disk, s.drives, (s.block, config.direct));
+        if s.log {
+            disk.log();
+        }
         Tier {
             files: Files::new(files, limits),
             handles: vec![None; s.drives as usize].into_boxed_slice(),
             state: DiskState::Closed,
             left: 0,
-            disk: Disk::new(s.disk, s.drives, s.block),
+            disk,
             jobs: vec![Job::None; files.tokens() as usize].into_boxed_slice(),
             wanted: Fifo::new(s.writes as usize, 0),
             writes: 0,
@@ -91,6 +108,13 @@ impl Tier {
             // Every read's event, and the tier ready or off.
             events: Fifo::new(s.reads as usize + 1, StoreEvent::DiskReady),
             victims: [0; BATCH_MOST],
+            log: s.log.then(|| Log::new(files.path_max())),
+            shape: Shape {
+                block: s.block,
+                head: config.direct,
+                chunks: s.disk,
+                drives: s.drives,
+            },
         }
     }
 
@@ -98,7 +122,7 @@ impl Tier {
     pub(crate) fn flying(&self) -> impl Iterator<Item = Extent> + '_ {
         self.jobs.iter().filter_map(|job| match job {
             Job::Write { chunk, .. } | Job::Read { chunk, .. } => Some(*chunk),
-            Job::None | Job::Open { .. } | Job::Reserve | Job::Close => None,
+            Job::None | Job::Open { .. } | Job::Reserve | Job::Close | Job::Boot | Job::Log => None,
         })
     }
 
@@ -108,15 +132,23 @@ impl Tier {
         self.wanted.len() + self.writes as usize
     }
 
-    /// Open the cache files at `paths`, one a drive.
-    pub(crate) fn open<IO: Io>(&mut self, io: &mut IO, paths: &[&str]) -> Result<(), StoreError> {
+    /// Open the cache files of `files`, one a drive, and remember its
+    /// log.
+    pub(crate) fn open<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        x: &mut Extents,
+        files: &DiskFiles<'_>,
+    ) -> Result<(), StoreError> {
         if self.state != DiskState::Closed {
             return Err(StoreError::NoDisk);
         }
+        let paths = files.drives;
         let own = |(k, path): (usize, &&str)| !paths[..k].contains(path);
         if paths.len() != self.handles.len() || !paths.iter().enumerate().all(own) {
             return Err(StoreError::Drives);
         }
+        self.log_at(x, files)?;
         let flags = OpenFlags::NONE
             .with_read(true)
             .with_write(true)
@@ -139,9 +171,40 @@ impl Tier {
         Ok(())
     }
 
-    /// A cache file failed with `why` before the tier was ready: the tier
-    /// is off, and every file opened so far is closed.
-    fn fail<IO: Io>(&mut self, io: &mut IO, why: FileError) {
+    /// The log `files` names, for a tier that keeps one, with two chunks
+    /// taken for its writes. Refused if the tier keeps a log and is given
+    /// none, or the other way round; if the log is one of the cache
+    /// files, or its path longer than the files take; or if no two
+    /// chunks are free.
+    fn log_at(&mut self, x: &mut Extents, files: &DiskFiles<'_>) -> Result<(), StoreError> {
+        let (Some(log), Some((path, boot, run))) = (self.log.as_mut(), files.log) else {
+            let neither = self.log.is_none() && files.log.is_none();
+            return if neither {
+                Ok(())
+            } else {
+                Err(StoreError::Drives)
+            };
+        };
+        if files.drives.contains(&path) || !log.name(path) {
+            return Err(StoreError::Drives);
+        }
+        if x.free_count() < log.buffers.len() {
+            return Err(StoreError::Full);
+        }
+        (log.boot, log.run) = (boot, run);
+        log.buffers = [x.take(), x.take()];
+        Ok(())
+    }
+
+    /// The tier is ready: victims go to disk from here.
+    pub(crate) fn ready(&mut self) {
+        self.state = DiskState::Ready;
+        let _: bool = self.events.push(StoreEvent::DiskReady);
+    }
+
+    /// A cache file or the log failed with `why` before the tier was
+    /// ready: the tier is off, and every file opened so far is closed.
+    pub(crate) fn fail<IO: Io>(&mut self, io: &mut IO, why: FileError) {
         if self.state == DiskState::Off {
             return;
         }
@@ -151,6 +214,13 @@ impl Tier {
             if let Some(file) = self.handles[drive].take() {
                 self.close(io, file);
             }
+        }
+        let logs = self
+            .log
+            .as_mut()
+            .map(|log| [log.file.take(), log.old.take()]);
+        for file in logs.into_iter().flatten().flatten() {
+            self.close(io, file);
         }
     }
 
@@ -187,20 +257,23 @@ impl Tier {
         }
     }
 
-    /// The reserving of a file's bytes ended: the tier is ready once
-    /// every file's has.
-    pub(crate) fn reserved<IO: Io>(&mut self, io: &mut IO, result: Result<u64, FileError>) {
+    /// The reserving of a file's bytes ended. Whether every file is open
+    /// and reserved from here.
+    pub(crate) fn reserved<IO: Io>(&mut self, io: &mut IO, result: Result<u64, FileError>) -> bool {
         if self.state != DiskState::Opening {
-            return;
+            return false;
         }
         if let Err(why) = result {
-            return self.fail(io, why);
+            self.fail(io, why);
+            return false;
         }
         self.left -= 1;
-        if self.left == 0 {
-            self.state = DiskState::Ready;
-            let _: bool = self.events.push(StoreEvent::DiskReady);
-        }
+        self.left == 0
+    }
+
+    /// The open file of `drive`.
+    pub(crate) fn drive(&self, drive: u32) -> Option<File> {
+        self.handles.get(drive as usize).copied().flatten()
     }
 
     /// Start the write of memory chunk `chunk` into disk chunk `d`, which

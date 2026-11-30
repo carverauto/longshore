@@ -66,6 +66,13 @@ impl Blocks {
         at
     }
 
+    /// No block, as when the table was made.
+    pub(crate) fn clear(&mut self) {
+        self.keys.fill(EMPTY);
+        self.places.fill(None);
+        self.len = 0;
+    }
+
     /// Blocks in the table.
     pub(crate) const fn len(&self) -> usize {
         self.len

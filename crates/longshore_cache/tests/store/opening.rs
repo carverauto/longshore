@@ -10,7 +10,7 @@
 use crate::deck::{self, Deck};
 use crate::scripted::{Scripted, Told};
 use crate::shelf::Shelf;
-use longshore_cache::store::{DiskState, FileError, StoreError, StoreEvent};
+use longshore_cache::store::{DiskFiles, DiskState, FileError, StoreError, StoreEvent};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::{Completion, Token};
 use longshore_common::sim::{DiskFaults, Faults, PlacedFault, SimIo};
@@ -58,8 +58,9 @@ fn a_store_planned_with_no_disk_tier_has_none() {
     let mut s: Shelf = Shelf::new(2, 2);
     let mut io = SimIo::new(s.limits, 1, Faults::NONE);
     assert_eq!(s.store.disk_state(), DiskState::None);
+    let files = DiskFiles::new(&["tier.cache"]);
     assert_eq!(
-        s.store.open_disk(&mut io, &["tier.cache"]),
+        s.store.open_disk(&mut io, &mut s.x, &files),
         Err(StoreError::NoDisk)
     );
     let stray = Completion::new(Token::new(0), 0);
@@ -96,7 +97,9 @@ fn a_tier_takes_one_file_a_drive_each_its_own() {
         &["same.cache", "same.cache"],
     ];
     for paths in refused {
-        let opened = d.s.store.open_disk(&mut d.io, paths);
+        let opened =
+            d.s.store
+                .open_disk(&mut d.io, &mut d.s.x, &DiskFiles::new(paths));
         assert_eq!(opened, Err(StoreError::Drives), "{paths:?}");
         assert_eq!(d.s.store.disk_state(), DiskState::Closed);
         assert!(d.s.store.at_rest());
@@ -110,7 +113,10 @@ fn a_tier_takes_one_file_a_drive_each_its_own() {
 fn a_path_the_files_cannot_take_turns_the_tier_off() {
     let mut d = closed(2);
     let long = "x".repeat(4000);
-    let opened = d.s.store.open_disk(&mut d.io, &["good.cache", &long]);
+    let files = ["good.cache", &long];
+    let opened =
+        d.s.store
+            .open_disk(&mut d.io, &mut d.s.x, &DiskFiles::new(&files));
     assert_eq!(opened, Err(StoreError::Drives));
     // The first file was being opened: it is closed when it has opened.
     assert_eq!(d.s.store.disk_state(), DiskState::Off);

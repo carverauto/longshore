@@ -6,7 +6,8 @@
 //! Driving a store's disk tier from the caller's loop: its completions
 //! taken, its waiting writes started, its events given.
 
-use super::tier::Job;
+use super::logfile::DiskFiles;
+use super::tier::{DiskState, Job};
 use super::{Placement, Store, StoreError};
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::{Completion, Io};
@@ -24,6 +25,13 @@ pub enum StoreEvent {
         /// What the file failed with.
         why: FileError,
     },
+    /// The log could not be appended to. The tier gives back the blocks
+    /// it keeps and takes no more: the next start finds what the log
+    /// said up to here, or starts cold.
+    DiskReadOnly {
+        /// What the log failed with.
+        why: FileError,
+    },
     /// A read [`Store::read`] started has ended.
     Read {
         /// The chunk it read into, as `read` returned it.
@@ -35,12 +43,22 @@ pub enum StoreEvent {
 }
 
 impl<P: Placement> Store<P> {
-    /// Open the cache files of the disk tier at `paths`, one a drive,
-    /// made if they are not there, and reserve their bytes.
-    /// [`StoreEvent::DiskReady`] follows, or [`StoreEvent::DiskOff`].
-    pub fn open_disk<IO: Io>(&mut self, io: &mut IO, paths: &[&str]) -> Result<(), StoreError> {
+    /// Open the cache files of the disk tier, one a drive, made if they
+    /// are not there, and reserve their bytes. A tier that keeps a log
+    /// then takes back the one `files` names, if it is this tier's and of
+    /// this boot, and starts its own. [`StoreEvent::DiskReady`] follows,
+    /// or [`StoreEvent::DiskOff`].
+    ///
+    /// A store that keeps a log learns nothing until one of the two has
+    /// come: what the log holds is its to say first.
+    pub fn open_disk<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        x: &mut Extents,
+        files: &DiskFiles<'_>,
+    ) -> Result<(), StoreError> {
         let tier = self.tier.as_mut().ok_or(StoreError::NoDisk)?;
-        tier.open(io, paths)
+        tier.open(io, x, files)
     }
 
     /// Take `c` if it is the disk tier's; whether it was.
@@ -64,15 +82,20 @@ impl<P: Placement> Store<P> {
         tier.files.poll(io, x);
         self.drain(io, x);
         self.start_demotions(io, x);
+        self.log_pump(io, x);
     }
 
     /// Whether the disk tier has nothing in flight and nothing waiting to
-    /// start: no file being opened, no read, no write. A store with no
-    /// disk tier always is.
+    /// start: no file being opened, no read, no write, nothing its log is
+    /// still owed. A store with no disk tier always is.
     #[must_use]
     pub fn at_rest(&self) -> bool {
         let idle = |tier: &super::Tier| {
-            tier.wanted.len() == 0 && tier.jobs.iter().all(|job| *job == Job::None)
+            tier.wanted.len() == 0
+                && tier.jobs.iter().all(|job| *job == Job::None)
+                && (tier.state == DiskState::ReadOnly
+                    || tier.log.as_ref().is_none_or(|log| log.fill == 0)
+                        && tier.disk.due().is_none())
         };
         self.tier.as_ref().is_none_or(idle)
     }
@@ -104,7 +127,13 @@ impl<P: Placement> Store<P> {
             match core::mem::replace(job, Job::None) {
                 Job::None | Job::Close => {}
                 Job::Open { drive } => tier.opened(io, drive, (file, result)),
-                Job::Reserve => tier.reserved(io, result),
+                Job::Reserve => {
+                    if tier.reserved(io, result) {
+                        self.files_ready(io);
+                    }
+                }
+                Job::Boot => self.booted(io, x, (file, result)),
+                Job::Log => self.log_appended(io, x, result),
                 Job::Write { disk, chunk } => self.wrote(x, (disk, chunk), result.is_ok()),
                 Job::Read { disk, chunk } => self.read_done(io, x, (disk, chunk), result),
             }

@@ -211,6 +211,22 @@ impl Virtual {
     }
 
     pub(super) fn power_loss(&mut self) {
+        self.drop_process();
+        if let Some(disk) = self.disk.as_mut() {
+            disk.power_loss(&mut self.rng);
+        }
+    }
+
+    pub(super) fn process_exit(&mut self) {
+        self.drop_process();
+        if let Some(disk) = self.disk.as_mut() {
+            disk.process_exit();
+        }
+    }
+
+    /// What a process takes with it when it ends: its sockets, and the
+    /// buffers and pages the backend lent it.
+    fn drop_process(&mut self) {
         for s in self.socks.iter_mut() {
             s.state = SockState::Free;
             s.addr = None;
@@ -231,9 +247,6 @@ impl Virtual {
         self.ring_in_free.fill(true);
         self.area.reset();
         self.packets.reset();
-        if let Some(disk) = self.disk.as_mut() {
-            disk.power_loss(&mut self.rng);
-        }
     }
 }
 
@@ -343,6 +356,17 @@ impl SimIo {
     pub fn power_loss(&mut self) {
         self.reset_for_power_loss();
         self.world_mut().power_loss();
+    }
+
+    /// Simulate the process being killed and started again on the same
+    /// machine: drop all in-flight socket and file ops with no completions,
+    /// free all sockets and file slots, clear timers and the waker flag.
+    /// The disk keeps everything that was written, synced or not, and
+    /// every name: the kernel holds what a process wrote when it dies. An
+    /// operation that was in flight had no effect.
+    pub fn process_exit(&mut self) {
+        self.reset_for_power_loss();
+        self.world_mut().process_exit();
     }
 
     /// Set or remove the contents of a registered file, as an operator

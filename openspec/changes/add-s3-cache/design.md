@@ -202,6 +202,62 @@ of it, so it comes first.
   does not check. A boot identifier in the header makes a log from before
   a reboot start the tier cold. The object store holds the truth: the tier
   promises warmth, never durability.
+- **As built (task 1.6): the log.** A store planned `with_log` appends to
+  a file of its own, buffered and never synced, through the tier's set of
+  files.
+  - **The chunk table keeps the order.** A chunk whose write ended well
+    owes the log an add; a chunk the log names whose block is dropped
+    owes it a free, and is free itself only when the write that carries
+    that entry has ended. A block dropped before the log heard of it owes
+    nothing and frees its chunk at once. What is owed waits in one queue
+    through the table, first in first out, so the log reads in the order
+    things happened.
+  - **One write in flight, a record a write.** Entries are written into
+    one of two chunks of the memory tier's class, the store's own, while
+    the other is appended; a record is the entries of one write behind
+    their length and CRC-32C. A kill loses whole records from the end,
+    never half of one that counts.
+  - **A log names no version.** A version is a number a store gives while
+    it runs. Entries tie a block to its object by the slot of the path
+    table the object was in; the store that takes the log back gives the
+    object that slot again and a version of its own. So no two paths can
+    come back at one version, whatever a log says, and nothing has to be
+    carried over but the tables' contents.
+  - **Each cache file starts with whose it is.** A sector before the
+    first chunk holds the name of the start that claimed the file, its
+    place among the tier's files and the tier's shape. A log is taken
+    back only if it is of this boot, of this shape, and names the start
+    every file names. A start that takes no log back writes its own name
+    into every file before it writes a chunk: found in T4 as decision 13,
+    a log beside files another cache has since written.
+  - **A new log each start, renamed into place.** Whether the old log
+    was taken back or not, the start writes a new one under a temporary
+    name, holding exactly what the tier keeps, and renames it over the
+    old. This is the log's only compaction. Killed at any point of it,
+    the next start finds the old log or the new, both true.
+  - **Replay believes nothing it can check.** A slot that is used and
+    still has blocks, a chunk that is not free, a block the object does
+    not have, a length that is not what such a block is written with, a
+    free of a chunk that keeps nothing: each starts the tier cold, as a
+    record that does not check does. Only a record cut by the log's end
+    ends replay with what came before it.
+  - **A store that keeps a log learns nothing until it has taken it
+    back**, or given the tier up: the path slots are the log's to fill
+    first.
+  - **A log that fails.** While the store runs, the tier goes read-only:
+    it gives back what it keeps and takes no more, so the log, which may
+    end in half a record, names no chunk that is written again. While
+    the new log is still being written at a start, the tier is off and
+    the old log stays the true one.
+  - **The simulator can end a process.** `SimIo::process_exit` drops
+    what was in flight and closes every file, and keeps all that was
+    written; `power_loss` loses what was not synced, which here is
+    everything, and a reboot starts the tier cold by the boot's name.
+  - Still open: the log grows while the store runs (26 bytes for a
+    block that goes to disk and is later freed, and 18 bytes, an ETag
+    and a key for each object first named there, behind 8 bytes a
+    record) and is short again only at the next start. `Store::log_bytes`
+    says how long it is. Rewriting it while the store runs is not built.
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

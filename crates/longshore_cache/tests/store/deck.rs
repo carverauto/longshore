@@ -10,9 +10,11 @@
 
 use crate::scripted::Scripted;
 use crate::shelf::{self, Shelf, BLOCK};
-use longshore_cache::store::{Clock, Placement, StoreError, StoreEvent, StoreSizes, Version};
+use longshore_cache::store::{
+    Clock, DiskFiles, Placement, StoreError, StoreEvent, StoreSizes, Version,
+};
 use longshore_common::io::extents::Extent;
-use longshore_common::io::{Completions, Io};
+use longshore_common::io::{Completions, FileSlot, Io, Op, OpenFlags, Token};
 use longshore_common::sim::{DiskConfig, Faults, SimIo};
 
 /// Where the disk tier's tokens start.
@@ -22,6 +24,9 @@ pub const READS: u32 = 4;
 pub const WRITES: u32 = 2;
 /// The sector of the simulated drives.
 pub const SECTOR: u32 = 4096;
+/// Bytes at the start of a cache file before its first chunk: a sector,
+/// which says whose file it is.
+pub const HEAD: u32 = SECTOR;
 
 pub struct Deck<P: Placement = Clock> {
     pub s: Shelf<P>,
@@ -31,8 +36,21 @@ pub struct Deck<P: Placement = Clock> {
     /// Whether a step takes the tier's events.
     pub take_events: bool,
     pub out: Completions,
-    pub drives: u32,
+    /// Which boot of the machine this is, and which start of the program:
+    /// what a tier that keeps a log is told.
+    pub boot: [u8; 16],
+    pub run: [u8; 16],
+    /// The cache files, one a drive, and the log of a tier that keeps
+    /// one.
+    pub names: Vec<String>,
+    pub log: String,
+    /// Ticks the deck may still take: a test that kills the process
+    /// part of the way through gives it only so many.
+    pub ticks: usize,
 }
+
+/// The log of a deck whose tier keeps one.
+pub const LOG: &str = "tier.log";
 
 /// A store of `memory` chunks and `paths` objects with a disk tier of
 /// `disk` chunks over `drives` files.
@@ -90,14 +108,35 @@ impl<P: Placement> Deck<P> {
                 .with_read_error_sectors(8)
                 .with_sector_size(SECTOR),
         );
+        Deck::on(io, s, 1)
+    }
+
+    /// A deck of the store of `s` on the backend `io`, as the program's
+    /// start number `run` in the machine's first boot.
+    pub fn on(io: SimIo, s: Shelf<P>, run: u8) -> Deck<P> {
+        let drives = s.store.config().drives();
         Deck {
-            drives: s.store.config().drives(),
             s,
             io,
             events: Vec::new(),
             take_events: true,
             out: Completions::new(64),
+            boot: [0xb0; 16],
+            run: [run; 16],
+            names: (0..drives).map(path).collect(),
+            log: LOG.to_string(),
+            ticks: usize::MAX,
         }
+    }
+
+    /// The process is killed, and started again with a store of `sizes`
+    /// and `policy` on the same drives: the deck of that start, its
+    /// cache files not yet opened.
+    pub fn killed(mut self, sizes: StoreSizes, policy: P) -> Deck<P> {
+        self.io.process_exit();
+        let mut next = Deck::on(self.io, Shelf::of(sizes, policy), self.run[0] + 1);
+        next.boot = self.boot;
+        next
     }
 
     /// A deck of `sizes` with `policy`, its disk tier ready.
@@ -111,14 +150,19 @@ impl<P: Placement> Deck<P> {
     pub fn open(&mut self) {
         self.start_open().unwrap();
         self.settle();
-        assert_eq!(self.take(), [StoreEvent::DiskReady]);
+        if self.ticks > 0 {
+            assert_eq!(self.take(), [StoreEvent::DiskReady]);
+        }
     }
 
     /// Ask for the cache files to be opened: one a drive.
     pub fn start_open(&mut self) -> Result<(), StoreError> {
-        let paths: Vec<String> = (0..self.drives).map(path).collect();
-        let names: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let opened = self.s.store.open_disk(&mut self.io, &names);
+        let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
+        let mut files = DiskFiles::new(&names);
+        if self.s.store.config().log() {
+            files = files.with_log(&self.log, self.boot, self.run);
+        }
+        let opened = self.s.store.open_disk(&mut self.io, &mut self.s.x, &files);
         self.s.audit();
         opened
     }
@@ -143,9 +187,10 @@ impl<P: Placement> Deck<P> {
     /// One tick, its completions handed to the store, then a poll.
     /// `false` when the simulator can go no further.
     pub fn step(&mut self) -> bool {
-        if self.io.tick(true, &mut self.out).is_err() {
+        if self.ticks == 0 || self.io.tick(true, &mut self.out).is_err() {
             return false;
         }
+        self.ticks -= 1;
         while let Some(c) = self.out.pop() {
             let taken = self.s.store.on_completion(&mut self.io, &mut self.s.x, c);
             assert!(taken, "a completion that is not the store's");
@@ -160,7 +205,10 @@ impl<P: Placement> Deck<P> {
         self.poll();
         let mut steps = 0;
         while !self.s.store.at_rest() {
-            assert!(self.step(), "the simulator can go no further");
+            if !self.step() {
+                assert_eq!(self.ticks, 0, "the simulator can go no further");
+                return;
+            }
             steps += 1;
             assert!(steps < 10_000, "a tier that never comes to rest");
         }
@@ -214,9 +262,10 @@ impl<P: Placement> Deck<P> {
             .iter()
             .filter_map(|event| match event {
                 StoreEvent::Read { chunk: of, ok } if *of == chunk => Some(*ok),
-                StoreEvent::Read { .. } | StoreEvent::DiskReady | StoreEvent::DiskOff { .. } => {
-                    None
-                }
+                StoreEvent::Read { .. }
+                | StoreEvent::DiskReady
+                | StoreEvent::DiskOff { .. }
+                | StoreEvent::DiskReadOnly { .. } => None,
             })
             .collect();
         assert_eq!(ended.len(), 1, "one event a read");
@@ -240,5 +289,41 @@ impl Deck<Scripted> {
         for taken in spare {
             assert!(self.s.release(taken));
         }
+    }
+}
+
+impl<P: Placement> Deck<P> {
+    /// Write `bytes` into the file at `path` at `at`, as nothing of the
+    /// store's does: for a test that damages a file between two starts.
+    /// The process must not be running: every file slot is free.
+    pub fn scribble(&mut self, path: &str, at: u64, bytes: &[u8]) {
+        let (name, data) = (self.s.limits.small(0), self.s.limits.small(1));
+        self.io.buf(name)[..path.len()].copy_from_slice(path.as_bytes());
+        self.io.buf(name)[path.len()] = 0;
+        self.io.buf(data)[..bytes.len()].copy_from_slice(bytes);
+        let slot = FileSlot::new(0);
+        self.raw(Op::FileOpen {
+            slot,
+            path_buf: name,
+            path_off: 0,
+            path_len: path.len() as u32 + 1,
+            flags: OpenFlags::NONE.with_write(true),
+        });
+        self.raw(Op::FileWrite {
+            slot,
+            buf: data,
+            off: 0,
+            len: bytes.len() as u32,
+            file_off: at,
+        });
+        self.raw(Op::FileClose { slot });
+    }
+
+    /// One operation of the test's own, run to its end.
+    fn raw(&mut self, op: Op) {
+        self.io.submit(Token::new(u64::MAX - 1), op).unwrap();
+        self.io.tick(true, &mut self.out).unwrap();
+        let done = self.out.pop().unwrap();
+        assert!(done.result() >= 0, "{op:?}: {}", done.result());
     }
 }

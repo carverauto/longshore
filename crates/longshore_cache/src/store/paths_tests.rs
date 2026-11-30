@@ -142,3 +142,53 @@ fn keys_start_their_probes_apart() {
         assert!(homes.len() > 300, "seed {seed:#x}: {} places", homes.len());
     }
 }
+
+#[test]
+fn a_log_taken_back_puts_each_path_in_the_slot_it_had() {
+    let mut t = Paths::new(4, 4, 0);
+    assert!(t.put(2, 0, b"a") && t.put(0, 1, b"a"));
+    assert_eq!((t.find(0, b"a"), t.find(1, b"a")), (Some(2), Some(0)));
+    assert_eq!(t.key(2), b"a");
+    assert!(t.used(2).is_some_and(|slot| slot.origin == 0));
+    assert!(t.used(1).is_none() && t.used(4).is_none() && t.used(u32::MAX).is_none());
+    // Refused: a slot that is used, one there is not, a key too long,
+    // and a path the table knows in another slot.
+    assert!(!t.put(2, 0, b"b"));
+    assert!(!t.put(4, 0, b"b"));
+    assert!(!t.put(1, 0, b"12345"));
+    assert!(t.put(1, 0, b"1234"), "one that just fits");
+    assert!(!t.put(3, 0, b"a"));
+    assert_eq!(t.find(0, b"a"), Some(2), "and nothing changed");
+    // A slot named again: the path that was there is taken out first.
+    assert!(t.unput(2));
+    assert!(!t.unput(2) && !t.unput(3) && !t.unput(9));
+    assert_eq!(t.find(0, b"a"), None);
+    assert!(t.put(2, 0, b"c"));
+    assert_eq!(t.find(0, b"c"), Some(2));
+    // The free slots are found when the log is done: the lowest first.
+    t.restack();
+    assert_eq!(t.len(), 3);
+    assert_eq!(t.insert(0, b"d"), Some(3));
+    assert_eq!(t.insert(0, b"e"), None);
+    assert!(t.unput(0) && t.unput(1));
+    t.restack();
+    assert_eq!((t.insert(0, b"e"), t.insert(0, b"f")), (Some(0), Some(1)));
+}
+
+#[test]
+fn a_table_cleared_knows_nothing_and_gives_its_slots_again() {
+    let mut t = Paths::new(3, 4, 0);
+    for i in 0..3 {
+        assert!(t.insert(0, &key(i)).is_some());
+    }
+    t.get_mut(1).blocks = 2;
+    assert_eq!(t.victim(), Some(0));
+    t.clear();
+    assert_eq!((t.len(), t.iter().count()), (0, 0));
+    assert!((0..3).all(|i| t.find(0, &key(i)).is_none()));
+    assert_eq!(t.victim(), None);
+    let slots: Vec<u32> = (0..3).map(|i| t.insert(1, &key(i)).unwrap()).collect();
+    assert_eq!(slots, [0, 1, 2]);
+    assert_eq!(t.get(1).blocks, 0);
+    assert_eq!(t.victim(), Some(0), "the search starts over");
+}

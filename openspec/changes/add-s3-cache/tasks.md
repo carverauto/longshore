@@ -47,7 +47,17 @@ build, none hung, and one survived (a field written twice in
 fix has not been run against the mutants again: the user stopped the
 mutation runs for this group.
 
-- [ ] 1.6 The log: format with CRC-32C, append order, strict replay, boot identifier; `power_loss` and kills at every point of a batch
+- [x] 1.6 The log: format with CRC-32C, append order, strict replay, boot identifier; `power_loss` and kills at every point of a batch
+
+Task 1.6 as done on 2026-11-30: 272 tests in the crate. The process is
+killed at every tick of a run that fills, evicts, promotes and changes
+what the tier keeps, at every tick of the start that follows, and of a
+first start; each operation of a start and each append is failed in
+turn; logs of another boot, shape or set of files, with a bit changed,
+cut in a record, and longer than a block are each taken back or not as
+they should be. No mutation run: one is made for the group at its end,
+if the user asks for it.
+
 - [ ] 1.7 Counters; `alloc_guard::sealed` over hits, fills, demotions, promotions and evictions
 - [ ] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread
 - [ ] 1.9 The reserve: with the save setting on, blocks in memory and on disk together never exceed the disk tier's chunks; the plan's refusal of a disk tier smaller than the memory tier

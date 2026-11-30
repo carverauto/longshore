@@ -11,7 +11,7 @@ use super::{COUNTS, DISK, DISK_FREE, ENTRY, FREE, PATH};
 use crate::store::blocks::Place;
 use crate::store::disk::Use;
 use crate::store::key::block_key;
-use crate::store::{Clock, Path, Store, StoreConfig, StoreSizes, Version, BLOCK_MIN};
+use crate::store::{Clock, DiskFiles, Path, Store, StoreConfig, StoreSizes, Version, BLOCK_MIN};
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{Completions, Io, Limits};
 use longshore_common::sim::{DiskConfig, Faults, SimIo};
@@ -40,7 +40,8 @@ fn store() -> (Store<Clock>, Extents, SimIo) {
             .with_max_name_len(32)
             .with_sector_size(4096),
     );
-    s.open_disk(&mut io, &["tier.cache"]).unwrap();
+    let files = DiskFiles::new(&["tier.cache"]);
+    s.open_disk(&mut io, &mut x, &files).unwrap();
     rest(&mut s, &mut x, &mut io);
     for path in [A, B] {
         let version = s.learn(&mut x, path, (b"e", 1), 0).unwrap();

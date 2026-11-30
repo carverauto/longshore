@@ -71,14 +71,7 @@ impl<P: Placement> Store<P> {
         let len = block_len(size, self.cfg.block(), key & (BLOCKS_MOST - 1))
             .next_multiple_of(self.cfg.direct);
         let crc = longshore_crc::crc32c(&io.buf(chunk.buf())[..len as usize]);
-        let block = DiskChunk {
-            state: Use::Writing,
-            key,
-            path,
-            len,
-            crc,
-            reading: None,
-        };
+        let block = DiskChunk::block(key, path, (len, crc));
         let Some(d) = self.disk_chunk(block) else {
             return false;
         };

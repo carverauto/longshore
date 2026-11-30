@@ -6,7 +6,7 @@
 //! Demotion: a memory victim the policy sends to disk is written there,
 //! and is the disk tier's when its write has ended well.
 
-use crate::deck::{self, Deck, SECTOR, WRITES};
+use crate::deck::{self, Deck, HEAD, SECTOR, WRITES};
 use crate::scripted::{Scripted, Told};
 use crate::shelf::BLOCK;
 use longshore_cache::store::{Clock, StoreError, Version};
@@ -76,8 +76,9 @@ fn a_block_shorter_than_a_chunk_is_written_up_to_a_whole_sector() {
         let _: Extent = d.keep("a", v, 1);
         d.demote(v, 1);
         assert_eq!(d.s.store.disk_blocks(), 1);
-        // Disk chunk 0 starts its file.
-        d.io.corrupt_medium_bit(&deck::path(0), flipped, 3).unwrap();
+        // Disk chunk 0 is the first behind its file's head.
+        let at = u64::from(HEAD) + flipped;
+        d.io.corrupt_medium_bit(&deck::path(0), at, 3).unwrap();
         let (chunk, ok) = d.read_back(v, 1);
         assert_eq!(ok, reads, "a bit flipped at byte {flipped}");
         assert!(
@@ -109,7 +110,8 @@ fn chunks_go_round_the_drives_each_in_its_own_place() {
             admitted,
             [Told::DiskAdmit(0), Told::DiskAdmit(1), Told::DiskAdmit(2)]
         );
-        d.io.corrupt_medium_bit(&deck::path(drive), at + 7, 0)
+        let spoil = u64::from(HEAD) + at + 7;
+        d.io.corrupt_medium_bit(&deck::path(drive), spoil, 0)
             .unwrap();
         for block in 0..3 {
             let (chunk, ok) = d.read_back(v, block);

@@ -145,6 +145,22 @@ The system SHALL, when a log file is configured, keep the disk half of the index
 - **WHEN** a record fails its checksum, a field is out of range, the files are not the ones the log was written for, or the machine was rebooted
 - **THEN** replay stops at the last good record, or the tier starts cold, and nothing wrong is served
 
+#### Scenario: Files another start wrote
+- **WHEN** a cache is built on cache files that a start with another log, or with none it took back, has written since the log was written
+- **THEN** the log is not taken back: each cache file starts with the name of the start that claimed it, a start that takes no log back claims its files before it writes a chunk, and a log names the start whose files it is of
+
+#### Scenario: Killed while it starts
+- **WHEN** the process is killed at any point while a cache takes a log back and writes its own
+- **THEN** the next start finds a log that is whole and true, the old one or the new, and loses no block the old one held
+
+#### Scenario: Nothing learned before the log is taken back
+- **WHEN** a cache that keeps a log is asked about an object before its disk tier is ready or off
+- **THEN** it learns nothing and caches nothing: what the log holds is known first
+
+#### Scenario: A log that cannot be appended to
+- **WHEN** an append to the log fails while the cache runs
+- **THEN** the disk tier gives back the blocks it keeps and takes no more, no chunk the log names is written again, and the cache is told why
+
 ### Requirement: The memory tier is saved at a planned stop
 The system SHALL offer a setting, off unless set, under which a cache that is told to stop writes the blocks of its memory tier to the disk tier before it reports itself stopped: after it has stopped accepting requests and the answers in flight have ended, in the order the placement policy gives (the default: most recently hit first), in the disk tier's own batches with the disk tier's own log records, within a time bound the cache is configured with. With the setting on, the disk tier SHALL at all times keep free as many chunks as the memory tier holds blocks, so that a stop never has to choose what to drop, and a plan whose disk tier has fewer chunks than its memory tier SHALL be refused.
 

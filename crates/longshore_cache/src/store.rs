@@ -23,12 +23,17 @@
 //! taken when it was written, so that no fault of a drive is served. A
 //! block is in one tier, never both.
 //!
+//! A disk tier planned with a log says to it, as it runs, which chunk
+//! holds which block; the next store on the same files, in the same boot,
+//! takes the log back and has the tier as the last one left it. Nothing
+//! is synced: after a reboot the tier starts cold.
+//!
 //! A store allocates nothing after it is built. Without a disk tier it
 //! does no I/O; with one, only [`Store::open_disk`], [`Store::read`],
 //! [`Store::on_completion`] and [`Store::poll`] do.
 //!
 //! ```text
-//! store.open_disk(&mut io, &paths)          once: open the cache files
+//! store.open_disk(&mut io, &mut x, &files)  once: open the cache files
 //! io.tick(wait, &mut out)                   collect
 //! store.on_completion(&mut io, &mut x, c)   route: false means "not mine"
 //! store.poll(&mut io, &mut x)               start the writes that wait
@@ -36,18 +41,23 @@
 //! ```
 
 mod blocks;
+mod boot;
 mod check;
 mod clock;
 mod demote;
 mod disk;
 mod drive;
 mod fifo;
+mod format;
 mod key;
 mod learn;
+mod log;
+mod logfile;
 mod memory;
 mod paths;
 mod policy;
 mod promote;
+mod replay;
 mod sizes;
 mod span;
 mod tier;
@@ -55,6 +65,7 @@ mod tier;
 pub use clock::Clock;
 pub use drive::StoreEvent;
 pub use key::{Version, BLOCKS_MOST, VERSIONS_MOST};
+pub use logfile::DiskFiles;
 pub use paths::ETAG_MOST;
 pub use policy::{Fate, MemoryVictim, Placement};
 pub use sizes::{
@@ -111,6 +122,9 @@ pub enum StoreError {
     /// As many reads of the disk tier are in flight as it was planned
     /// for.
     Busy,
+    /// The store keeps a log of its disk tier and has not yet taken the
+    /// old one back: it learns nothing until the tier is ready or off.
+    NotReady,
 }
 
 /// An object, as a request names it: the origin it is of, by a number the
@@ -215,7 +229,7 @@ impl Store<Clock> {
     /// built from `limits`. Allocates everything the store will use.
     #[must_use]
     pub fn new(config: StoreConfig, limits: &Limits) -> Store<Clock> {
-        let policy = Clock::with_disk(config.memory(), config.disk());
+        let policy = Clock::with_disk(config.chunks(), config.disk());
         Store::with_policy(config, limits, policy)
     }
 }
@@ -229,8 +243,8 @@ impl<P: Placement> Store<P> {
             cfg: config,
             first: limits.aligned(config.aligned_base).get(),
             paths: Paths::new(s.paths, s.key_max, s.seed),
-            blocks: Blocks::new(s.memory as usize + s.disk as usize, s.seed),
-            owners: vec![NOBODY; s.memory as usize].into_boxed_slice(),
+            blocks: Blocks::new(config.chunks() as usize + s.disk as usize, s.seed),
+            owners: vec![NOBODY; config.chunks() as usize].into_boxed_slice(),
             in_memory: 0,
             next_version: 1,
             policy,
@@ -258,6 +272,15 @@ impl<P: Placement> Store<P> {
     pub fn disk_files(&self) -> u32 {
         let open = |tier: &Tier| tier.files.usage().files();
         self.tier.as_ref().map_or(0, open)
+    }
+
+    /// Bytes of the disk tier's log, as far as it is appended: 0 for a
+    /// tier that keeps none, or has not started its own yet. The log
+    /// grows while the store runs, and the next start writes it anew.
+    #[must_use]
+    pub fn log_bytes(&self) -> u64 {
+        let log = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
+        log.map_or(0, |log| log.off)
     }
 
     /// What the disk tier is doing.

@@ -8,6 +8,7 @@
 use super::blocks::Place;
 use super::disk::Use;
 use super::key::BLOCK_BITS;
+use super::tier::DiskState;
 use super::{block_count, Placement, Store};
 use crate::Broken;
 use longshore_common::io::extents::{Extent, Extents};
@@ -84,7 +85,10 @@ impl<P: Placement> Store<P> {
             .count();
         let flying = self.tier.iter().flat_map(|tier| tier.flying());
         let flying = flying.filter(|e| !of_held(e) && nobodys(e)).count();
-        if x.free_count() + owned + out + flying != self.owners.len() {
+        // And the chunks a log writes from are the store's own.
+        let logs = self.tier.iter().filter_map(|tier| tier.log.as_ref());
+        let own = logs.flat_map(|log| log.buffers).flatten().count();
+        if x.free_count() + owned + out + flying + own != self.owners.len() {
             return Some(FREE);
         }
         self.disk_broken().or_else(|| self.paths_broken())
@@ -129,9 +133,16 @@ impl<P: Placement> Store<P> {
                         return Some(DISK);
                     }
                 }
+                Use::Dropped => {
+                    if !chunk.queued && !chunk.freeing {
+                        return Some(DISK);
+                    }
+                }
             }
         }
-        if free != tier.disk.free_len() {
+        // While a log is taken back the free chunks are not kept up: they
+        // are found when the whole of it is applied.
+        if tier.state != DiskState::Opening && free != tier.disk.free_len() {
             return Some(DISK_FREE);
         }
         if writing != tier.writes as usize {

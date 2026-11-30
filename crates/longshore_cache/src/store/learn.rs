@@ -8,6 +8,7 @@
 
 use super::blocks::Place;
 use super::key::block_key;
+use super::tier::DiskState;
 use super::{
     block_count, Known, Path, Placement, Store, StoreError, Version, BLOCKS_MOST, ETAG_MOST,
     VERSIONS_MOST,
@@ -41,6 +42,9 @@ impl<P: Placement> Store<P> {
         (etag, size): (&[u8], u64),
         now_ns: u64,
     ) -> Result<Version, StoreError> {
+        if self.taking_back() {
+            return Err(StoreError::NotReady);
+        }
         if path.key.is_empty() || path.key.len() > self.cfg.sizes.key_max as usize {
             return Err(StoreError::Key);
         }
@@ -77,7 +81,18 @@ impl<P: Placement> Store<P> {
         known.etag[..etag.len()].copy_from_slice(etag);
         known.etag_len = etag.len() as u8;
         (known.version, known.size, known.confirmed_ns) = (version, size, now_ns);
+        // A log that named the slot named another object, or version.
+        known.logged = false;
         Ok(Version(version))
+    }
+
+    /// Whether the store keeps a log and has not yet taken the old one
+    /// back, or given it up: what it holds is the log's to say first.
+    fn taking_back(&self) -> bool {
+        let pending = |tier: &super::Tier| {
+            tier.log.is_some() && matches!(tier.state, DiskState::Closed | DiskState::Opening)
+        };
+        self.tier.as_ref().is_some_and(pending)
     }
 
     /// A slot for `path`, which the store does not know: a free one, or

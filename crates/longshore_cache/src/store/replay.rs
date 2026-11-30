@@ -1,0 +1,157 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! Taking a log back: each entry applied to a store that holds nothing,
+//! and every field of it checked. An entry that says what cannot be so
+//! ends the whole of it: a store that starts cold fetches again, and one
+//! that believes a wrong log serves wrong bytes.
+
+use super::blocks::Place;
+use super::disk::DiskChunk;
+use super::format::Entry;
+use super::key::block_key;
+use super::paths::ETAG_MOST;
+use super::{block_count, block_len, Placement, Store, Version, BLOCKS_MOST, VERSIONS_MOST};
+
+impl<P: Placement> Store<P> {
+    /// Forget everything: no path, no block, every disk chunk free. A
+    /// store that could not take its log back starts from here.
+    pub(super) fn forget_all(&mut self) {
+        self.paths.clear();
+        self.blocks.clear();
+        self.next_version = 1;
+        if let Some(tier) = self.tier.as_mut() {
+            tier.disk.clear();
+        }
+    }
+
+    /// Apply the entries of one record of a log. `false` if one of them
+    /// is no entry, or says what cannot be so.
+    pub(super) fn replay(&mut self, mut entries: &[u8]) -> bool {
+        while !entries.is_empty() {
+            let Some((entry, rest)) = Entry::get(entries) else {
+                return false;
+            };
+            let applied = match entry {
+                Entry::Path {
+                    slot,
+                    size,
+                    origin,
+                    etag,
+                    key,
+                } => self.replay_path(slot, (origin, key), (etag, size)),
+                Entry::Add {
+                    slot,
+                    block,
+                    chunk,
+                    len,
+                    crc,
+                } => self.replay_add(slot, block, (chunk, len, crc)),
+                Entry::Free { chunk } => self.replay_free(chunk),
+            };
+            if !applied {
+                return false;
+            }
+            entries = rest;
+        }
+        true
+    }
+
+    /// Path slot `slot` is of the object of `origin` and `key`, `size`
+    /// bytes at `etag`. The object it was of before, if any, has no block
+    /// left: the log freed each before it named the slot again. The
+    /// object gets a version of this store's own.
+    fn replay_path(
+        &mut self,
+        slot: u32,
+        (origin, key): (u16, &[u8]),
+        (etag, size): (&[u8], u64),
+    ) -> bool {
+        let fits = !key.is_empty()
+            && !etag.is_empty()
+            && etag.len() <= ETAG_MOST
+            && block_count(size, self.cfg.block()) <= BLOCKS_MOST
+            && self.next_version < VERSIONS_MOST;
+        // A slot named again: every block of what it was of is freed.
+        let left = self.paths.used(slot).map(|old| old.blocks);
+        if !fits || left.is_some_and(|blocks| blocks != 0) {
+            return false;
+        }
+        if left.is_some() {
+            let _: bool = self.paths.unput(slot);
+        }
+        if !self.paths.put(slot, origin, key) {
+            return false;
+        }
+        let known = self.paths.get_mut(slot);
+        known.etag[..etag.len()].copy_from_slice(etag);
+        known.etag_len = etag.len() as u8;
+        (known.version, known.size) = (self.next_version, size);
+        self.next_version += 1;
+        true
+    }
+
+    /// Block `block` of the object in path slot `slot` is in disk chunk
+    /// `chunk`, which is free: its first `len` bytes, and `len` is what
+    /// a block of that number of that object is written with.
+    fn replay_add(&mut self, slot: u32, block: u32, (chunk, len, crc): (u32, u32, u32)) -> bool {
+        let Some(path) = self.paths.used(slot).copied() else {
+            return false;
+        };
+        let whole = block_len(path.size, self.cfg.block(), u64::from(block));
+        if whole == 0 || len != whole.next_multiple_of(self.cfg.direct) {
+            return false;
+        }
+        let key = block_key(Version(path.version), block);
+        let Some(tier) = self.tier.as_mut() else {
+            return false;
+        };
+        if self.blocks.get(key).is_some()
+            || !tier
+                .disk
+                .restore(chunk, DiskChunk::block(key, slot, (len, crc)))
+        {
+            return false;
+        }
+        let _: bool = self.blocks.insert(key, Place::Disk(chunk));
+        self.paths.get_mut(slot).blocks += 1;
+        true
+    }
+
+    /// Disk chunk `chunk`, which keeps a block, keeps none.
+    fn replay_free(&mut self, chunk: u32) -> bool {
+        let Some(tier) = self.tier.as_mut() else {
+            return false;
+        };
+        let Some(was) = tier.disk.get(chunk).copied() else {
+            return false;
+        };
+        if !tier.disk.forget(chunk) {
+            return false;
+        }
+        let _: Option<Place> = self.blocks.remove(was.key);
+        self.paths.get_mut(was.path).blocks -= 1;
+        true
+    }
+
+    /// The log is taken back: paths that have no block left are
+    /// forgotten, the free slots and chunks are found, and every chunk
+    /// that keeps a block owes the new log that.
+    pub(super) fn replayed(&mut self) {
+        for slot in 0..self.cfg.sizes.paths {
+            if self.paths.used(slot).is_some_and(|path| path.blocks == 0) {
+                let _: bool = self.paths.unput(slot);
+            }
+        }
+        self.paths.restack();
+        if let Some(tier) = self.tier.as_mut() {
+            tier.disk.restored();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "replay_tests.rs"]
+mod tests;

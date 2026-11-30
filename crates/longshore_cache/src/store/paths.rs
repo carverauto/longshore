@@ -29,6 +29,10 @@ pub(crate) struct PathSlot {
     /// Blocks of this version cached, in any tier, and in memory.
     pub(crate) blocks: u32,
     pub(crate) in_memory: u32,
+    /// The disk tier's log, as far as it is written into a buffer, says
+    /// this slot is of this object: what an entry that adds a block of it
+    /// goes behind.
+    pub(crate) logged: bool,
 }
 
 impl PathSlot {
@@ -43,6 +47,7 @@ impl PathSlot {
         confirmed_ns: 0,
         blocks: 0,
         in_memory: 0,
+        logged: false,
     };
 
     pub(crate) fn etag(&self) -> &[u8] {
@@ -125,6 +130,11 @@ impl Paths {
         &self.slots[slot as usize]
     }
 
+    /// The path in `slot`, if there is such a slot and it holds one.
+    pub(crate) fn used(&self, slot: u32) -> Option<&PathSlot> {
+        self.slots.get(slot as usize).filter(|s| s.used)
+    }
+
     pub(crate) fn get_mut(&mut self, slot: u32) -> &mut PathSlot {
         &mut self.slots[slot as usize]
     }
@@ -143,6 +153,13 @@ impl Paths {
         let top = self.free_len.checked_sub(1)?;
         let slot = self.free[top];
         self.free_len = top;
+        self.write(slot, origin, key);
+        Some(slot)
+    }
+
+    /// Slot `slot`, which is not used, is of the path of `origin` and
+    /// `key` from here, and the index finds it.
+    fn write(&mut self, slot: u32, origin: u16, key: &[u8]) {
         let at = slot as usize * self.key_max;
         self.keys[at..at + key.len()].copy_from_slice(key);
         self.slots[slot as usize] = PathSlot {
@@ -153,27 +170,75 @@ impl Paths {
         };
         let place = self.probe(origin, key);
         self.index[place] = slot;
-        Some(slot)
     }
 
     /// Forget the path in `slot`.
     pub(crate) fn remove(&mut self, slot: u32) {
+        if self.unlink(slot) {
+            self.free[self.free_len] = slot;
+            self.free_len += 1;
+        }
+    }
+
+    /// Every slot free, as when the table was made.
+    pub(crate) fn clear(&mut self) {
+        self.slots.fill(PathSlot::FREE);
+        self.index.fill(NONE);
+        self.hand = 0;
+        self.restack();
+    }
+
+    /// The path of `origin` and `key` in slot `slot`, as a log that is
+    /// taken back says it was. `false`, and nothing changed, if there is
+    /// no such slot, it is used, the key is longer than a slot holds, or
+    /// the table knows the path already. The free slots are not kept up
+    /// meanwhile: [`Paths::restack`] finds them when the log is done.
+    pub(crate) fn put(&mut self, slot: u32, origin: u16, key: &[u8]) -> bool {
+        let free = |s: &PathSlot| !s.used;
+        if !self.slots.get(slot as usize).is_some_and(free) || key.len() > self.key_max {
+            return false;
+        }
+        if self.find(origin, key).is_some() {
+            return false;
+        }
+        self.write(slot, origin, key);
+        true
+    }
+
+    /// Take the path out of `slot`, as a log that is taken back says a
+    /// later one took its place. Whether there was one.
+    pub(crate) fn unput(&mut self, slot: u32) -> bool {
+        self.slots.get(slot as usize).is_some_and(|s| s.used) && self.unlink(slot)
+    }
+
+    /// The free slots are those that hold no path, lowest first.
+    pub(crate) fn restack(&mut self) {
+        self.free_len = 0;
+        for slot in (0..self.slots.len()).rev() {
+            if !self.slots[slot].used {
+                self.free[self.free_len] = slot as u32;
+                self.free_len += 1;
+            }
+        }
+    }
+
+    /// Take the path in `slot` out of the index and empty the slot.
+    /// Whether it was there.
+    fn unlink(&mut self, slot: u32) -> bool {
         let s = self.slots[slot as usize];
         let mut hole = self.probe(s.origin, self.key(slot));
         if self.index[hole] != slot {
-            return;
+            return false;
         }
         self.index[hole] = NONE;
         self.slots[slot as usize] = PathSlot::FREE;
-        self.free[self.free_len] = slot;
-        self.free_len += 1;
         // Close the gap, as the block table does.
         let mut at = hole;
         loop {
             at = (at + 1) & self.mask;
             let moved = self.index[at];
             if moved == NONE {
-                return;
+                return true;
             }
             let home = self.hash(self.slots[moved as usize].origin, self.key(moved));
             let reachable =

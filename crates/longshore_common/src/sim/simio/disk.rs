@@ -214,6 +214,19 @@ impl SimDisk {
         disk
     }
 
+    /// The process ended: every file it had open is closed, and a file
+    /// that was unlinked while open is gone. Everything written stays as
+    /// it is, synced or not: the kernel holds it.
+    pub(in crate::sim::simio) fn process_exit(&mut self) {
+        self.open_slots.fill(None);
+        for ino in self.inodes.iter_mut() {
+            ino.opens = 0;
+        }
+        for ii in 0..self.inodes.len() {
+            self.free_inode_if_dead(ii);
+        }
+    }
+
     pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Chooser) {
         self.open_slots.fill(None);
         for ino in self.inodes.iter_mut() {

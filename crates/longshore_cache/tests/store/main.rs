@@ -21,6 +21,8 @@ mod evicting;
 #[cfg(test)]
 mod knowing;
 #[cfg(test)]
+mod logging;
+#[cfg(test)]
 mod opening;
 #[cfg(test)]
 mod plan;
@@ -31,10 +33,14 @@ mod props;
 #[cfg(test)]
 mod reading;
 #[cfg(test)]
+mod restarts;
+#[cfg(test)]
 mod scripted;
 #[cfg(test)]
 mod shelf;
 #[cfg(test)]
 mod span;
+#[cfg(test)]
+mod starting;
 #[cfg(test)]
 mod tier;

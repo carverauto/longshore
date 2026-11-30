@@ -1,0 +1,158 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! A disk tier's files as a program names them, and the state of its
+//! log: which file it appends to, where, from which chunk, and how far a
+//! start has come in taking the old log back.
+
+use super::format::Id;
+use longshore_common::io::extents::Extent;
+use longshore_file::File;
+
+/// The files of a disk tier: its cache files, one a drive, and its log
+/// if it keeps one.
+#[derive(Clone, Copy, Debug)]
+pub struct DiskFiles<'a> {
+    pub(crate) drives: &'a [&'a str],
+    pub(crate) log: Option<(&'a str, Id, Id)>,
+}
+
+impl<'a> DiskFiles<'a> {
+    /// The cache files at `drives`, each made if it is not there.
+    #[must_use]
+    pub const fn new(drives: &'a [&'a str]) -> DiskFiles<'a> {
+        DiskFiles { drives, log: None }
+    }
+
+    /// The log at `path`, for a store planned with one.
+    ///
+    /// `boot` says which boot of the machine this is: a log written in
+    /// another is not taken back, since nothing of the tier was ever
+    /// synced. `run` tells this start of the program from every other:
+    /// 16 random bytes. A start that does not take the log back writes
+    /// its `run` into each cache file before it writes a chunk, so that
+    /// a log of other files, or of these files as another start left
+    /// them, is never taken for theirs.
+    #[must_use]
+    pub const fn with_log(mut self, path: &'a str, boot: [u8; 16], run: [u8; 16]) -> DiskFiles<'a> {
+        self.log = Some((path, boot, run));
+        self
+    }
+}
+
+/// How far a tier that keeps a log has come in taking the old one back
+/// and starting its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Step {
+    /// The cache files are not open yet.
+    Idle,
+    /// The old log is being opened.
+    OldOpen,
+    /// Its first bytes are being read.
+    OldHead,
+    /// The start of the cache file of this drive is being read.
+    Owner(u32),
+    /// More of the old log's records are being read.
+    Replay,
+    /// This start's name is being written into the cache file of this
+    /// drive.
+    Claim(u32),
+    /// The old log is being closed.
+    OldClose,
+    /// The new log is being made, under its temporary name.
+    NewOpen,
+    /// Its header is being written.
+    NewHead,
+    /// What the tier keeps is being written into it.
+    Base,
+    /// It is being renamed over the old one.
+    Rename,
+    /// The tier runs, and appends as it goes.
+    Run,
+}
+
+/// What a temporary log's name ends with.
+const NEW: &[u8] = b".new";
+
+/// A disk tier's log: the file it appends to, and the old one while it
+/// is taken back.
+pub(crate) struct Log {
+    pub(crate) step: Step,
+    /// The log appended to.
+    pub(crate) file: Option<File>,
+    /// The log of the run before.
+    pub(crate) old: Option<File>,
+    /// Where the next record goes.
+    pub(crate) off: u64,
+    /// Two chunks of the memory tier's class, the store's own: one is
+    /// filled with entries while the other is appended.
+    pub(crate) buffers: [Option<Extent>; 2],
+    pub(crate) filling: usize,
+    /// Bytes of entries in the buffer being filled.
+    pub(crate) fill: usize,
+    /// Bytes of the record being appended; 0 when none is.
+    pub(crate) flying: usize,
+    pub(crate) boot: Id,
+    pub(crate) run: Id,
+    /// The run that claimed the cache files.
+    pub(crate) owner: Id,
+    /// Where in the old log the bytes read start, how many were read,
+    /// and how many of those are done with.
+    pub(crate) pos: u64,
+    pub(crate) got: usize,
+    pub(crate) at: usize,
+    /// The log's path, and behind it what a temporary log's name ends
+    /// with.
+    names: Box<[u8]>,
+    name_len: usize,
+}
+
+impl Log {
+    /// A log not yet named, for files that take paths of up to
+    /// `path_max` bytes.
+    pub(crate) fn new(path_max: u32) -> Log {
+        Log {
+            step: Step::Idle,
+            file: None,
+            old: None,
+            off: 0,
+            buffers: [None; 2],
+            filling: 0,
+            fill: 0,
+            flying: 0,
+            boot: [0; 16],
+            run: [0; 16],
+            owner: [0; 16],
+            pos: 0,
+            got: 0,
+            at: 0,
+            names: vec![0; path_max as usize].into_boxed_slice(),
+            name_len: 0,
+        }
+    }
+
+    /// The log's path.
+    pub(crate) fn path(&self) -> &str {
+        core::str::from_utf8(&self.names[..self.name_len]).unwrap_or_default()
+    }
+
+    /// The path a new log has until it is whole.
+    pub(crate) fn new_path(&self) -> &str {
+        core::str::from_utf8(&self.names[..self.name_len + NEW.len()]).unwrap_or_default()
+    }
+
+    /// Remember `path`. `false` if it, with what a temporary name ends
+    /// with, is longer than the files take.
+    pub(crate) fn name(&mut self, path: &str) -> bool {
+        let len = path.len();
+        if path.is_empty() || len + NEW.len() > self.names.len() {
+            return false;
+        }
+        self.names[..len].copy_from_slice(path.as_bytes());
+        self.names[len..len + NEW.len()].copy_from_slice(NEW);
+        self.name_len = len;
+        true
+    }
+}

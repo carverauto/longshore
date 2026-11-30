@@ -99,7 +99,8 @@ either redesigned or left out.
   for every protocol path
 - Simulated disk fault and crash-recovery tests (`DiskFaults`, placed faults by
   submission number, `corrupt_medium_bit`, durable vs. unsynced writes and
-  directories, whole-machine `power_loss` with sector-aligned torn writes, and
+  directories, whole-machine `power_loss` with sector-aligned torn writes,
+  `process_exit` for a process killed with what it wrote kept, and
   zero-allocation WAL recovery under `alloc_guard`)
 - Shared generic `IO: Io` contract, file, chain, and server-networking tests
   across `SimIo`, `PosixIo` (`kqueue`/`epoll`), and `UringIo` (`contract_uring`,

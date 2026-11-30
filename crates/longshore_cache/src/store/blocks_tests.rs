@@ -143,3 +143,21 @@ fn keys_that_differ_in_any_part_start_their_probes_apart() {
         assert!(last_blocks > 300, "seed {seed:#x}: at {last_blocks} slots");
     }
 }
+
+#[test]
+fn a_table_cleared_holds_no_block_and_takes_them_again() {
+    let p = places(1);
+    let mut t = Blocks::new(4, 3);
+    for key in 1..=4 {
+        assert!(t.insert(key, p[0]));
+    }
+    assert!(t.put(2, Place::Disk(9)) && !t.put(5, Place::Disk(9)));
+    assert_eq!(t.get(2), Some(Place::Disk(9)));
+    t.clear();
+    assert_eq!(t.len(), 0);
+    assert!((1..=4).all(|key| t.get(key).is_none()));
+    for key in 1..=4 {
+        assert!(t.insert(key, p[0]), "key {key}");
+    }
+    assert!(!t.insert(5, p[0]));
+}

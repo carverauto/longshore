@@ -173,8 +173,9 @@ fn a_store_allocates_nothing_after_it_is_built() {
     assert!(store.memory_blocks() > 0);
 }
 
-/// A store of four chunks with a disk tier of eight over two drives, the
-/// hold counts of its chunks and the simulator its files are on.
+/// A store of four chunks with a disk tier of eight over two drives that
+/// keeps a log, the hold counts of its chunks and the simulator its files
+/// are on.
 #[cfg(test)]
 fn tiered() -> (
     longshore_cache::store::Store,
@@ -188,7 +189,8 @@ fn tiered() -> (
         .with_block(BLOCK_MIN)
         .with_key_max(16)
         .with_disk(8, 2)
-        .with_disk_ops(2, 2);
+        .with_disk_ops(2, 2)
+        .with_log();
     let before = Limits::BASE.with_small_buffer_size(1024);
     let (limits, config) = StoreConfig::plan(before, sizes).unwrap();
     let mut io = SimIo::new(limits, 3, Faults::NONE);
@@ -205,20 +207,30 @@ fn tiered() -> (
 
 #[test]
 fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
-    use longshore_cache::store::{DiskState, Path, StoreEvent, BLOCK_MIN};
+    use longshore_cache::store::{DiskFiles, DiskState, Path, StoreEvent, BLOCK_MIN};
     use longshore_common::io::{Completions, Io};
     let (mut store, mut x, mut io) = tiered();
     let mut out = Completions::new(32);
     let size = 6 * u64::from(BLOCK_MIN);
-    // The files opened, then objects learned anew, blocks fetched, read
-    // from memory and from disk, sent to disk, moved back and evicted, in
-    // tiers too small for them.
+    // The files opened and a log started, then objects learned anew,
+    // blocks fetched, read from memory and from disk, sent to disk, moved
+    // back and evicted, each said to the log, in tiers too small for
+    // them.
     let ok = sealed(|| {
-        if store
-            .open_disk(&mut io, &["one.cache", "two.cache"])
-            .is_err()
-        {
+        let files = DiskFiles::new(&["one.cache", "two.cache"]);
+        let files = files.with_log("tier.log", [1; 16], [2; 16]);
+        if store.open_disk(&mut io, &mut x, &files).is_err() {
             return Err((0, "the files were not opened"));
+        }
+        // The log is this store's to start before it learns anything.
+        while store.disk_state() == DiskState::Opening {
+            if io.tick(true, &mut out).is_err() {
+                return Err((0, "the tier was never ready"));
+            }
+            while let Some(c) = out.pop() {
+                let _: bool = store.on_completion(&mut io, &mut x, c);
+            }
+            store.poll(&mut io, &mut x);
         }
         let keys: [&[u8]; 3] = [b"a", b"b", b"c"];
         // The chunk a read is filling, held here until its event.
