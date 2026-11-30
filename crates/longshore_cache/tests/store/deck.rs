@@ -50,7 +50,7 @@ pub struct Deck<P: Placement = Clock> {
 }
 
 /// The log of a deck whose tier keeps one.
-pub const LOG: &str = "tier.log";
+pub const LOG: &str = "/tier.log";
 
 /// A store of `memory` chunks and `paths` objects with a disk tier of
 /// `disk` chunks over `drives` files.
@@ -79,7 +79,7 @@ pub fn pattern(version: Version, block: u32, len: usize) -> Vec<u8> {
 
 /// The cache file of `drive`.
 pub fn path(drive: u32) -> String {
-    format!("drive{drive}.cache")
+    format!("/drive{drive}.cache")
 }
 
 impl Deck<Clock> {
@@ -105,6 +105,9 @@ impl<P: Placement> Deck<P> {
                 .with_max_dirs(2)
                 .with_max_bytes_per_file(4 << 20)
                 .with_max_name_len(64)
+                // What is written and not synced, a power loss may lose.
+                .with_write_log_entries(256)
+                .with_write_log_bytes(2 << 20)
                 .with_read_error_sectors(8)
                 .with_sector_size(SECTOR),
         );
@@ -165,6 +168,24 @@ impl<P: Placement> Deck<P> {
         let opened = self.s.store.open_disk(&mut self.io, &mut self.s.x, &files);
         self.s.audit();
         opened
+    }
+
+    /// Begin a planned stop.
+    pub fn save(&mut self) -> Result<(), StoreError> {
+        let begun = self.s.store.save(&mut self.io, &mut self.s.x);
+        self.s.audit();
+        begun
+    }
+
+    /// The machine loses power, and the program starts again in the boot
+    /// that follows with a store of `sizes` and `policy`: the deck of
+    /// that start, its cache files not yet opened.
+    pub fn rebooted(mut self, sizes: StoreSizes, policy: P) -> Deck<P> {
+        self.io.power_loss();
+        let mut next = Deck::on(self.io, Shelf::of(sizes, policy), self.run[0] + 1);
+        next.boot = self.boot;
+        next.boot[0] += 1;
+        next
     }
 
     /// The events since the last look.
@@ -265,7 +286,8 @@ impl<P: Placement> Deck<P> {
                 StoreEvent::Read { .. }
                 | StoreEvent::DiskReady
                 | StoreEvent::DiskOff { .. }
-                | StoreEvent::DiskReadOnly { .. } => None,
+                | StoreEvent::DiskReadOnly { .. }
+                | StoreEvent::Saved { .. } => None,
             })
             .collect();
         assert_eq!(ended.len(), 1, "one event a read");

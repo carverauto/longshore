@@ -60,6 +60,9 @@ pub(crate) struct DiskChunk {
     pub(crate) len: u32,
     /// The CRC-32C of those bytes.
     pub(crate) crc: u32,
+    /// For a block a planned stop saved from memory: which it was of
+    /// those it wrote, from 1. 0 for any other.
+    pub(crate) rank: u32,
     /// The memory chunk a read in flight is filling.
     pub(crate) reading: Option<Extent>,
     /// The log, as far as it is written into a buffer, says this chunk
@@ -94,6 +97,7 @@ const FREE: DiskChunk = DiskChunk {
     path: 0,
     len: 0,
     crc: 0,
+    rank: 0,
     reading: None,
     logged: false,
     queued: false,

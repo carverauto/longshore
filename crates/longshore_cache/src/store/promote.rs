@@ -117,6 +117,7 @@ impl<P: Placement> Store<P> {
             key: was.key,
             path: was.path,
             moving: Moving::No,
+            rank: 0,
         };
         self.paths.get_mut(was.path).in_memory += 1;
         self.in_memory += 1;

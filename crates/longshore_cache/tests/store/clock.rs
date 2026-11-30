@@ -196,3 +196,61 @@ fn a_disk_chunk_that_holds_nothing_is_never_named() {
     assert_eq!(disk_victims(&mut Clock::new(2), 3), []);
     assert!(!Clock::new(2).on_disk_hit(0));
 }
+
+/// The chunks a planned stop is told to save, asked for `at_once` at a
+/// time until none is named.
+fn to_save(clock: &mut Clock, at_once: usize) -> Vec<u32> {
+    let mut all = Vec::new();
+    loop {
+        let mut out = vec![99; at_once];
+        let named = clock.memory_to_save(&mut out);
+        all.extend_from_slice(&out[..named]);
+        if named < at_once {
+            return all;
+        }
+    }
+}
+
+#[test]
+fn a_stop_saves_what_was_read_last_first_and_each_block_once() {
+    let mut clock = full(6);
+    // Chunks 1 and 4 read; then the hand passes 0 to 2, which takes the
+    // second chance of chunk 1 away; then chunk 5 read.
+    clock.on_memory_hit(1);
+    clock.on_memory_hit(4);
+    assert_eq!(victims(&mut clock, 2), [(0, Fate::Drop), (2, Fate::Drop)]);
+    clock.on_memory_leave(0);
+    clock.on_memory_leave(2);
+    clock.on_memory_hit(5);
+    // Read since the hand passed: 4 and 5. Read at all: 1. The rest: 3.
+    assert_eq!(to_save(&mut clock, 1), [4, 5, 1, 3]);
+    assert_eq!(to_save(&mut clock, 4), [], "each once");
+    // Asked for several at a time, the same order.
+    let mut again = full(4);
+    again.on_memory_hit(2);
+    assert_eq!(to_save(&mut again, 3), [2, 0, 1, 3]);
+    assert_eq!(to_save(&mut Clock::new(0), 2), [], "a tier of no chunk");
+    let mut none = [7u32; 0];
+    assert_eq!(full(2).memory_to_save(&mut none), 0);
+}
+
+#[test]
+fn a_block_that_comes_behind_the_stops_place_waits_for_the_next_round() {
+    let mut clock = Clock::new(4);
+    clock.on_memory_admit(2);
+    clock.on_memory_hit(2);
+    // The first round is past chunk 0 when a block comes into it, read at
+    // once: it is saved in the second, with what was read at all.
+    let mut one = [9u32];
+    assert_eq!((clock.memory_to_save(&mut one), one[0]), (1, 2));
+    clock.on_memory_admit(0);
+    clock.on_memory_hit(0);
+    clock.on_memory_admit(3);
+    assert_eq!(to_save(&mut clock, 1), [0, 3]);
+    // After the last round a block that comes is not saved, and one that
+    // left and came back is one that came.
+    clock.on_memory_admit(1);
+    clock.on_memory_leave(3);
+    clock.on_memory_admit(3);
+    assert_eq!(to_save(&mut clock, 2), []);
+}

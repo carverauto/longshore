@@ -164,10 +164,11 @@ fn plan_disk(limits: Limits, s: &StoreSizes) -> Result<(Limits, FileConfig), Con
     if s.drives == 0 || s.drives > s.disk || s.reads == 0 || s.writes == 0 {
         return Err(ConfigError::Disk);
     }
-    let logs = u32::from(s.log);
+    let (logs, saves) = (u32::from(s.log), u32::from(s.save));
     let more = |n: u32, by: u32| n.checked_add(by).ok_or(ConfigError::Tokens);
     let ops = more(more(s.reads, s.writes)?, logs)?;
-    let sizes = FileSizes::new(more(s.drives, 2 * logs)?, ops)
+    // And one for the directory a planned stop syncs, one at a time.
+    let sizes = FileSizes::new(more(s.drives, 2 * logs + saves)?, ops)
         .with_shared(ops)
         .with_paths(logs)
         .with_sequence_max(1)

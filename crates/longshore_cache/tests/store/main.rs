@@ -39,6 +39,8 @@ mod reserve;
 #[cfg(test)]
 mod restarts;
 #[cfg(test)]
+mod saving;
+#[cfg(test)]
 mod scripted;
 #[cfg(test)]
 mod shelf;

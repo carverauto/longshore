@@ -70,6 +70,10 @@ impl Placement for Eager {
         named
     }
 
+    fn memory_to_save(&mut self, out: &mut [u32]) -> usize {
+        self.0.memory_to_save(out)
+    }
+
     fn on_disk_hit(&mut self, chunk: u32) -> bool {
         self.0.on_disk_hit(chunk)
     }
@@ -393,7 +397,9 @@ impl World {
                         self.cases |= 1 << 2;
                     }
                 }
-                StoreEvent::DiskOff { .. } | StoreEvent::DiskReadOnly { .. } => {
+                StoreEvent::DiskOff { .. }
+                | StoreEvent::DiskReadOnly { .. }
+                | StoreEvent::Saved { .. } => {
                     self.broken[4] = true;
                 }
                 StoreEvent::Read { chunk, ok } => self.read_ended(chunk, ok),

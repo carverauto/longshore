@@ -190,7 +190,8 @@ fn tiered() -> (
         .with_key_max(16)
         .with_disk(8, 2)
         .with_disk_ops(2, 2)
-        .with_log();
+        .with_log()
+        .with_save();
     let before = Limits::BASE.with_small_buffer_size(1024);
     let (limits, config) = StoreConfig::plan(before, sizes).unwrap();
     let mut io = SimIo::new(limits, 3, Faults::NONE);
@@ -250,6 +251,35 @@ fn ready(
     store.disk_state() == DiskState::Ready
 }
 
+/// Begin a planned stop of `store` and run it to its end; whether it
+/// ended with its mark.
+#[cfg(test)]
+fn stopped(
+    store: &mut longshore_cache::store::Store,
+    x: &mut longshore_common::io::extents::Extents,
+    (io, out): (&mut SimIo, &mut longshore_common::io::Completions),
+) -> bool {
+    use longshore_cache::store::StoreEvent;
+    use longshore_common::io::Io;
+    if store.save(io, x).is_err() {
+        return false;
+    }
+    let mut saved = false;
+    while !store.at_rest() {
+        if io.tick(true, out).is_err() {
+            return false;
+        }
+        while let Some(c) = out.pop() {
+            let _: bool = store.on_completion(io, x, c);
+        }
+        store.poll(io, x);
+        while let Some(event) = store.next_event() {
+            saved |= matches!(event, StoreEvent::Saved { .. });
+        }
+    }
+    saved
+}
+
 #[test]
 fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
     use longshore_cache::store::{DiskFiles, Path, StoreEvent, BLOCK_MIN};
@@ -262,8 +292,8 @@ fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
     // back and evicted, each said to the log, in tiers too small for
     // them.
     let ok = sealed(|| {
-        let files = DiskFiles::new(&["one.cache", "two.cache"]);
-        let files = files.with_log("tier.log", [1; 16], [2; 16]);
+        let files = DiskFiles::new(&["/one.cache", "/two.cache"]);
+        let files = files.with_log("/tier.log", [1; 16], [2; 16]);
         if store.open_disk(&mut io, &mut x, &files).is_err() {
             return Err((0, "the files were not opened"));
         }
@@ -317,6 +347,14 @@ fn a_store_with_a_disk_tier_allocates_nothing_after_it_is_built() {
             if let Err(broken) = store.audit(&x, reading.as_slice()) {
                 return Err((round, broken.what()));
             }
+        }
+        // And a planned stop: what is in memory written, every file and
+        // directory synced, the log marked.
+        if let Some(chunk) = reading.take() {
+            let _: bool = store.release(&mut x, chunk);
+        }
+        if !stopped(&mut store, &mut x, (&mut io, &mut out)) {
+            return Err((0, "the stop ended with no mark"));
         }
         Ok((found, read))
     });

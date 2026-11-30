@@ -251,3 +251,53 @@ fn a_store_that_forgets_all_holds_nothing() {
     assert_eq!((s.paths(), s.disk_blocks()), (2, 3));
     assert_eq!(s.known(Path::new(0, b"a")).unwrap().version().get(), 1);
 }
+
+#[test]
+fn a_block_a_stop_saved_comes_back_with_its_place_in_the_order() {
+    let (mut s, x) = store();
+    let saved = |chunk, rank| Entry::Saved {
+        slot: 2,
+        block: chunk,
+        chunk,
+        len: WHOLE,
+        crc: 7,
+        rank,
+    };
+    let log = [path(2, b"a", 2 * B), saved(1, 2), saved(0, 1), add(2, 0, 3)];
+    // Block 0 twice: the last entry names a block that is in a chunk.
+    assert!(!takes(&log));
+    assert!(s.replay(&bytes(&log[..3])));
+    s.replayed();
+    assert_eq!((s.paths(), s.disk_blocks()), (1, 2));
+    let rank = |d: u32| s.tier.as_ref().unwrap().disk.get(d).unwrap().rank;
+    assert_eq!((rank(0), rank(1), rank(2)), (1, 2, 0));
+    assert_eq!(s.audit(&x, &[]), Ok(()));
+    // A saved block with no place in the order is no saved block; and
+    // what an add must be, a saved block must be.
+    assert!(!takes(&[log[0], saved(1, 0)]));
+    assert!(!takes(&[saved(1, 1)]), "a slot of no path");
+    assert!(!takes(&[log[0], saved(2, 1)]), "no such block");
+}
+
+#[test]
+fn the_mark_of_a_planned_stop_ends_a_log() {
+    let marked = |s: &Store<Clock>| s.tier.as_ref().unwrap().log.as_ref().unwrap().marked;
+    let (mut s, _) = store();
+    let mut log = true_log();
+    assert!(s.replay(&bytes(&log)));
+    assert!(!marked(&s));
+    assert!(s.replay(&bytes(&[Entry::Mark])));
+    assert!(marked(&s));
+    // Nothing follows it: in its record, or in another.
+    assert!(!s.replay(&bytes(&[Entry::Free { chunk: 1 }])));
+    assert!(!s.replay(&bytes(&[Entry::Mark])));
+    assert!(s.replay(&[]), "a record of nothing says nothing");
+    log.push(Entry::Mark);
+    assert!(takes(&log));
+    log.push(Entry::Free { chunk: 1 });
+    assert!(!takes(&log));
+    // A store that forgets all forgets the mark.
+    s.forget_all();
+    assert!(!marked(&s));
+    assert!(s.replay(&bytes(&true_log())));
+}

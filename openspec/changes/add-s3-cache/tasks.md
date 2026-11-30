@@ -83,7 +83,16 @@ Task 1.9 as done on 2026-11-30: `StoreSizes::with_save`, the plan's two
 refusals, and the rule kept where a block is added and checked at rest.
 298 tests. No mutation run.
 
-- [ ] 1.10 The save at a planned stop: the policy's order, batches and log records marked as saved from memory with their rank, the time bound, fills in flight; then the sync and the synced mark
+- [x] 1.10 The save at a planned stop: the policy's order, batches and log records marked as saved from memory with their rank, the time bound, fills in flight; then the sync and the synced mark
+
+Task 1.10 as done on 2026-11-30: `Store::save` and `end_save`, the
+policy's `memory_to_save`, `Saved` entries with their rank and the mark
+in the log, the syncs of files and directories. A stop is killed at
+every tick and each of its operations failed in turn; after a power loss
+the files, their names and every saved block are there, and without a
+stop they are not. The allocation guard holds over a stop. 312 tests. No
+mutation run.
+
 - [ ] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read
 - [ ] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again)
 - [ ] 1.13 The log rewritten while the cache runs (the user, 2026-11-30): past a bound on its length the tier writes a new log under the temporary name, holding what it keeps, from a cursor over the chunk table and a bounded amount a poll, while entries go on being appended to the old log and, for chunks the cursor has passed, to the new; renamed over the old when whole; reads and demotions never wait for it; kills at every point of it, and a rewrite that fails leaves the old log in use; full mutation run clean

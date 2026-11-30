@@ -6,7 +6,7 @@
 //! Driving a store's disk tier from the caller's loop: its completions
 //! taken, its waiting writes started, its events given.
 
-use super::logfile::DiskFiles;
+use super::logfile::{DiskFiles, Stop};
 use super::tier::{DiskState, Job};
 use super::{Placement, Store, StoreError};
 use longshore_common::io::extents::{Extent, Extents};
@@ -31,6 +31,14 @@ pub enum StoreEvent {
     DiskReadOnly {
         /// What the log failed with.
         why: FileError,
+    },
+    /// A planned stop has ended: the blocks it found in memory are on
+    /// disk, every file is synced and the log marked. Nothing more is
+    /// written.
+    Saved {
+        /// Blocks the stop sent to disk; those whose write failed among
+        /// them.
+        blocks: u32,
     },
     /// A read [`Store::read`] started has ended.
     Read {
@@ -81,20 +89,29 @@ impl<P: Placement> Store<P> {
         };
         tier.files.poll(io, x);
         self.drain(io, x);
+        self.save_more();
         self.start_demotions(io, x);
         self.log_pump(io, x);
+        self.save_drained(io, x);
     }
 
     /// Whether the disk tier has nothing in flight and nothing waiting to
     /// start: no file being opened, no read, no write, nothing its log is
-    /// still owed. A store with no disk tier always is.
+    /// still owed, no planned stop under way. A store with no disk tier
+    /// always is.
     #[must_use]
     pub fn at_rest(&self) -> bool {
         let idle = |tier: &super::Tier| {
+            let frozen = matches!(tier.state, DiskState::ReadOnly | DiskState::Stopped);
+            let stopping =
+                |log: &super::logfile::Log| matches!(log.stop, Stop::Saving | Stop::Draining);
             tier.wanted.len() == 0
                 && tier.jobs.iter().all(|job| *job == Job::None)
-                && (tier.state == DiskState::ReadOnly
-                    || tier.log.as_ref().is_none_or(|log| log.fill == 0)
+                && (frozen
+                    || tier
+                        .log
+                        .as_ref()
+                        .is_none_or(|log| log.fill == 0 && !stopping(log))
                         && tier.disk.due().is_none())
         };
         self.tier.as_ref().is_none_or(idle)
@@ -134,6 +151,7 @@ impl<P: Placement> Store<P> {
                 }
                 Job::Boot => self.booted(io, x, (file, result)),
                 Job::Log => self.log_appended(io, x, result),
+                Job::Stop => self.stop_stepped(io, x, (file, result)),
                 Job::Write { disk, chunk } => self.wrote(x, (disk, chunk), result.is_ok()),
                 Job::Read { disk, chunk } => self.read_done(io, x, (disk, chunk), result),
             }

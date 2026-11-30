@@ -231,4 +231,16 @@ fn a_memory_tier_is_saved_only_where_it_fits_and_is_found_again() {
         None,
         "nothing to save"
     );
+    // A stop syncs the directory each of its files lies in, one at a
+    // time: a file slot more.
+    let files = |planned| {
+        StoreConfig::plan(with_small(), planned)
+            .unwrap()
+            .0
+            .files_max()
+    };
+    assert_eq!(
+        files(sizes(4, 4).with_log().with_save()),
+        files(sizes(4, 4).with_log()) + 1
+    );
 }

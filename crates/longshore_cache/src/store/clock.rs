@@ -18,6 +18,8 @@ pub(super) struct Mark {
     referenced: bool,
     /// The block was read since it came into the chunk.
     hit: bool,
+    /// A planned stop was told of the chunk.
+    saved: bool,
 }
 
 /// The marks of one tier's chunks, and the hand that sweeps them.
@@ -25,6 +27,9 @@ pub(super) struct Mark {
 pub(super) struct Hand {
     pub(super) marks: Box<[Mark]>,
     pub(super) at: usize,
+    /// How far a planned stop has come: which of its three rounds, and
+    /// where in it.
+    pub(super) saving: (u8, usize),
 }
 
 impl Hand {
@@ -32,6 +37,7 @@ impl Hand {
         Hand {
             marks: vec![Mark::default(); chunks as usize].into_boxed_slice(),
             at: 0,
+            saving: (0, 0),
         }
     }
 
@@ -52,6 +58,7 @@ impl Hand {
                 present: true,
                 referenced: false,
                 hit: false,
+                saved: false,
             };
         }
     }
@@ -91,10 +98,39 @@ impl Hand {
     }
 }
 
+impl Hand {
+    /// The next chunk a planned stop saves: of those not told yet, first
+    /// the ones read since the hand last passed, then the ones read since
+    /// they came, then the rest. Three rounds over the chunks, each from
+    /// where it was left: a block that comes behind a round's place waits
+    /// for the next round, and after the last is not saved.
+    fn next_saved(&mut self) -> Option<u32> {
+        while self.saving.0 < 3 {
+            let (round, at) = self.saving;
+            let Some(mark) = self.marks.get_mut(at) else {
+                self.saving = (round + 1, 0);
+                continue;
+            };
+            self.saving.1 = at + 1;
+            let due = match round {
+                0 => mark.referenced,
+                1 => mark.hit,
+                _ => true,
+            };
+            if mark.present && !mark.saved && due {
+                mark.saved = true;
+                return Some(at as u32);
+            }
+        }
+        None
+    }
+}
+
 /// CLOCK over each tier. A victim of the memory tier goes to disk if it
 /// was read since it was fetched and is dropped if it was not, so that a
 /// scan read once wears no drive. A block on disk moves to memory the
-/// second time it is read there.
+/// second time it is read there. A planned stop saves first what was read
+/// since the hand last passed, then what was read at all, then the rest.
 #[derive(Clone, Debug)]
 pub struct Clock {
     pub(super) memory: Hand,
@@ -136,6 +172,18 @@ impl Placement for Clock {
             let fate = if hit { Fate::Demote } else { Fate::Drop };
             out[k] = MemoryVictim::new(chunk, fate);
         })
+    }
+
+    fn memory_to_save(&mut self, out: &mut [u32]) -> usize {
+        let mut named = 0;
+        while named < out.len() {
+            let Some(chunk) = self.memory.next_saved() else {
+                break;
+            };
+            out[named] = chunk;
+            named += 1;
+        }
+        named
     }
 
     fn on_disk_hit(&mut self, chunk: u32) -> bool {

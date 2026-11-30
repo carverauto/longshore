@@ -34,6 +34,10 @@ pub enum DiskState {
     /// it keeps and takes no more, so that the log names no chunk that
     /// is written again.
     ReadOnly,
+    /// A planned stop has ended: the memory tier is on disk, every file
+    /// synced and the log marked. The tier gives back the blocks it
+    /// keeps, and nothing more is written.
+    Stopped,
 }
 
 /// What an operation of the tier's files is for, by its record.
@@ -51,6 +55,8 @@ pub(crate) enum Job {
     Boot,
     /// An append to the log.
     Log,
+    /// A step of ending a planned stop: a sync, or the mark.
+    Stop,
     /// The write of the block in memory chunk `chunk` to disk chunk
     /// `disk`.
     Write { disk: u32, chunk: Extent },
@@ -108,7 +114,7 @@ impl Tier {
             // Every read's event, and the tier ready or off.
             events: Fifo::new(s.reads as usize + 1, StoreEvent::DiskReady),
             victims: [0; BATCH_MOST],
-            log: s.log.then(|| Log::new(files.path_max())),
+            log: s.log.then(|| Log::new(files.path_max(), s.drives)),
             shape: Shape {
                 block: s.block,
                 head: config.direct,
@@ -122,7 +128,13 @@ impl Tier {
     pub(crate) fn flying(&self) -> impl Iterator<Item = Extent> + '_ {
         self.jobs.iter().filter_map(|job| match job {
             Job::Write { chunk, .. } | Job::Read { chunk, .. } => Some(*chunk),
-            Job::None | Job::Open { .. } | Job::Reserve | Job::Close | Job::Boot | Job::Log => None,
+            Job::None
+            | Job::Open { .. }
+            | Job::Reserve
+            | Job::Close
+            | Job::Boot
+            | Job::Log
+            | Job::Stop => None,
         })
     }
 
@@ -193,6 +205,11 @@ impl Tier {
         }
         (log.boot, log.run) = (boot, run);
         log.buffers = [x.take(), x.take()];
+        // A path the files take has a directory they take.
+        for (i, drive) in files.drives.iter().enumerate() {
+            log.dir_of(i, drive);
+        }
+        log.dir_of(files.drives.len(), path);
         Ok(())
     }
 
@@ -218,7 +235,7 @@ impl Tier {
         let logs = self
             .log
             .as_mut()
-            .map(|log| [log.file.take(), log.old.take()]);
+            .map(|log| [log.file.take(), log.old.take(), log.dir.take()]);
         for file in logs.into_iter().flatten().flatten() {
             self.close(io, file);
         }

@@ -24,6 +24,9 @@ impl<P: Placement> Store<P> {
         self.next_version = 1;
         if let Some(tier) = self.tier.as_mut() {
             tier.disk.clear();
+            if let Some(log) = tier.log.as_mut() {
+                log.marked = false;
+            }
         }
     }
 
@@ -31,6 +34,11 @@ impl<P: Placement> Store<P> {
     /// is no entry, or says what cannot be so.
     pub(super) fn replay(&mut self, mut entries: &[u8]) -> bool {
         while !entries.is_empty() {
+            // The mark of a planned stop ends a log: nothing follows it.
+            let marked = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
+            if marked.is_some_and(|log| log.marked) {
+                return false;
+            }
             let Some((entry, rest)) = Entry::get(entries) else {
                 return false;
             };
@@ -48,8 +56,23 @@ impl<P: Placement> Store<P> {
                     chunk,
                     len,
                     crc,
-                } => self.replay_add(slot, block, (chunk, len, crc)),
+                } => self.replay_add(slot, block, (chunk, len, crc), 0),
+                Entry::Saved {
+                    slot,
+                    block,
+                    chunk,
+                    len,
+                    crc,
+                    rank,
+                } => rank != 0 && self.replay_add(slot, block, (chunk, len, crc), rank),
                 Entry::Free { chunk } => self.replay_free(chunk),
+                Entry::Mark => {
+                    let log = self.tier.as_mut().and_then(|tier| tier.log.as_mut());
+                    log.is_some_and(|log| {
+                        log.marked = true;
+                        true
+                    })
+                }
             };
             if !applied {
                 return false;
@@ -95,8 +118,16 @@ impl<P: Placement> Store<P> {
 
     /// Block `block` of the object in path slot `slot` is in disk chunk
     /// `chunk`, which is free: its first `len` bytes, and `len` is what
-    /// a block of that number of that object is written with.
-    fn replay_add(&mut self, slot: u32, block: u32, (chunk, len, crc): (u32, u32, u32)) -> bool {
+    /// a block of that number of that object is written with. `rank` is
+    /// its place among the blocks a planned stop saved, 0 for a block it
+    /// did not.
+    fn replay_add(
+        &mut self,
+        slot: u32,
+        block: u32,
+        (chunk, len, crc): (u32, u32, u32),
+        rank: u32,
+    ) -> bool {
         let Some(path) = self.paths.used(slot).copied() else {
             return false;
         };
@@ -109,9 +140,13 @@ impl<P: Placement> Store<P> {
             return false;
         };
         if self.blocks.get(key).is_some()
-            || !tier
-                .disk
-                .restore(chunk, DiskChunk::block(key, slot, (len, crc)))
+            || !tier.disk.restore(
+                chunk,
+                DiskChunk {
+                    rank,
+                    ..DiskChunk::block(key, slot, (len, crc))
+                },
+            )
         {
             return false;
         }

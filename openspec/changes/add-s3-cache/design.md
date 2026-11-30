@@ -329,6 +329,39 @@ of it, so it comes first.
   free it, is room that is on its way, and a stop waits for it. The plan
   refuses the setting without a log, and with a disk tier smaller than
   the memory tier. The check at rest has the rule.
+- **As built (task 1.10): the save at a planned stop.** `Store::save`
+  begins it, for a store that kept room; `StoreEvent::Saved` ends it.
+  - **The policy gives the order, a block at a time.** `Placement` has
+    one hook more, `memory_to_save`: the next chunks to write, the most
+    worth having back first, each named once, none when there is no
+    more. CLOCK has no order of last use, only its marks, so the default
+    goes three rounds over the chunks: read since the hand last passed,
+    read at all, the rest. A block that comes into a chunk behind a
+    round's place is saved in the next round, and after the last not at
+    all: "saved if its fetch ends before the save reaches it".
+  - **The tier's own writes, and no victim on disk.** A block the stop
+    names goes the way a memory victim goes, as many at once as the tier
+    writes, each with its place in the order; the log's entry for it is
+    a `Saved` entry that carries that place, which the restore reads.
+    A stop starts a write only when a chunk is free for it, and the
+    reserve says one will be: it never gives up a block on disk.
+  - **The caller owns the clock.** The store has no timer. When the
+    time a stop was given has passed, the cache says `end_save`: no more
+    writes are started, and the stop goes on with what it has.
+  - **Then the syncs, and the mark.** Each cache file, the log, and the
+    directory each of them lies in, one after another; then a record
+    that holds only a mark, and the log synced once more. The
+    directories are there because a name that was never synced is gone
+    after a power loss. The simulator loses exactly that: across a
+    power loss with no stop before it the test finds no file, and after
+    a stop every block. A sync or the mark that fails ends the stop with
+    no mark and the tier read-only.
+  - **A stopped tier writes nothing.** It still gives back what it
+    keeps; a victim named for disk is dropped, and what is dropped is
+    not said to the log, which ends in its mark.
+  - A mark is honoured only in the boot it was written in until task
+    1.11: taking a marked log back after a reboot needs the mark
+    retracted first.
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

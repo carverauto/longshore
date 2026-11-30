@@ -73,6 +73,34 @@ pub(crate) enum Step {
     Run,
 }
 
+/// How far a planned stop has come.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub(crate) enum Stop {
+    /// None was asked for.
+    No,
+    /// Blocks in memory are being written to disk, in the policy's order.
+    Saving,
+    /// No more are started: what is in flight ends, and the log says it.
+    Draining,
+    /// The cache file of this drive is being synced.
+    File(u32),
+    /// The log is being synced.
+    LogSync,
+    /// The directory of this file, the drives' and then the log's, is
+    /// being opened, synced or closed.
+    DirOpen(u32),
+    DirSync(u32),
+    DirClose(u32),
+    /// The mark is being appended to the log.
+    Mark,
+    /// The log is being synced with its mark.
+    MarkSync,
+    /// The stop has ended: nothing more is written.
+    Done,
+    /// A sync or the mark failed: the stop ended with no mark.
+    Failed,
+}
+
 /// What a temporary log's name ends with.
 const NEW: &[u8] = b".new";
 
@@ -107,12 +135,23 @@ pub(crate) struct Log {
     /// with.
     pub(super) names: Box<[u8]>,
     pub(super) name_len: usize,
+    /// Whether the log taken back ended in the mark of a planned stop.
+    pub(crate) marked: bool,
+    pub(crate) stop: Stop,
+    /// Blocks a planned stop has sent to disk so far.
+    pub(crate) rank: u32,
+    /// The directory a planned stop has open to sync.
+    pub(crate) dir: Option<File>,
+    /// The directory of each cache file, and last the log's: room for a
+    /// path each, and how long each is.
+    pub(super) dirs: Box<[u8]>,
+    pub(super) dir_lens: Box<[u16]>,
 }
 
 impl Log {
-    /// A log not yet named, for files that take paths of up to
-    /// `path_max` bytes.
-    pub(crate) fn new(path_max: u32) -> Log {
+    /// A log not yet named, for a tier of `drives` cache files, whose
+    /// files take paths of up to `path_max` bytes.
+    pub(crate) fn new(path_max: u32, drives: u32) -> Log {
         Log {
             step: Step::Idle,
             file: None,
@@ -130,6 +169,12 @@ impl Log {
             at: 0,
             names: vec![0; path_max as usize].into_boxed_slice(),
             name_len: 0,
+            marked: false,
+            stop: Stop::No,
+            rank: 0,
+            dir: None,
+            dirs: vec![0; (drives as usize + 1) * path_max as usize].into_boxed_slice(),
+            dir_lens: vec![0; drives as usize + 1].into_boxed_slice(),
         }
     }
 
@@ -141,6 +186,31 @@ impl Log {
     /// The path a new log has until it is whole.
     pub(crate) fn new_path(&self) -> &str {
         core::str::from_utf8(&self.names[..self.name_len + NEW.len()]).unwrap_or_default()
+    }
+
+    /// The directory of file `i`: the cache files', and last the log's.
+    pub(crate) fn dir_path(&self, i: u32) -> &str {
+        let room = self.names.len();
+        let at = i as usize * room;
+        let len = usize::from(self.dir_lens.get(i as usize).copied().unwrap_or(0));
+        core::str::from_utf8(&self.dirs[at..at + len]).unwrap_or_default()
+    }
+
+    /// Remember the directory `path`, a file's, lies in as that of file
+    /// `i`: what a planned stop syncs so that the file's name outlasts a
+    /// reboot.
+    pub(crate) fn dir_of(&mut self, i: usize, path: &str) {
+        let dir = match path.rfind('/') {
+            Some(0) => "/",
+            Some(slash) => &path[..slash],
+            None => ".",
+        };
+        // A path longer than the files take is refused when it is opened.
+        let (at, room) = (i * self.names.len(), self.names.len());
+        if dir.len() <= room {
+            self.dirs[at..at + dir.len()].copy_from_slice(dir.as_bytes());
+            self.dir_lens[i] = dir.len() as u16;
+        }
     }
 
     /// Remember `path`. `false` if it, with what a temporary name ends

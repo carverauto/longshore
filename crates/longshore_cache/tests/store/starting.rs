@@ -142,7 +142,8 @@ fn a_start_whose_new_log_cannot_be_written_leaves_the_old_one_true() {
             other @ (DiskState::None
             | DiskState::Closed
             | DiskState::Opening
-            | DiskState::ReadOnly) => panic!("operation {failing}: {other:?}"),
+            | DiskState::ReadOnly
+            | DiskState::Stopped) => panic!("operation {failing}: {other:?}"),
         }
         // Whatever the second start came to, the third finds a log that
         // is whole: the first one's, or the second's.

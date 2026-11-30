@@ -61,6 +61,13 @@ pub trait Placement {
     /// block and tells of each with [`Placement::on_memory_leave`].
     fn memory_victims(&mut self, out: &mut [MemoryVictim]) -> usize;
 
+    /// Name up to `out.len()` memory chunks whose blocks a planned stop
+    /// writes to disk next, the most worth having back first, into `out`
+    /// from its start; how many were named. Each chunk is named once: a
+    /// stop that is cut short has written those named first. None named
+    /// says there is no more to save.
+    fn memory_to_save(&mut self, out: &mut [u32]) -> usize;
+
     /// The block in disk chunk `chunk` was read, and its bytes checked.
     /// Whether it moves to the memory tier: into the chunk it was read
     /// into, its disk chunk free again.

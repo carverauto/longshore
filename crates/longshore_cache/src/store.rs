@@ -63,6 +63,7 @@ mod promote;
 mod replay;
 mod sizes;
 mod span;
+mod stop;
 mod tier;
 
 pub use clock::Clock;
@@ -130,6 +131,9 @@ pub enum StoreError {
     /// The store keeps a log of its disk tier and has not yet taken the
     /// old one back: it learns nothing until the tier is ready or off.
     NotReady,
+    /// The store is ending a planned stop, or has ended it: what was in
+    /// memory is written, and it takes no block more.
+    Stopping,
 }
 
 /// An object, as a request names it: the origin it is of, by a number the
@@ -192,6 +196,9 @@ struct Owner {
     path: u32,
     /// Whether the block is on its way to disk.
     moving: Moving,
+    /// For a block a planned stop is writing to disk: which it is of
+    /// those the stop writes, from 1. 0 for any other.
+    rank: u32,
 }
 
 /// How far a memory victim is on its way to disk.
@@ -209,6 +216,7 @@ const NOBODY: Owner = Owner {
     key: 0,
     path: 0,
     moving: Moving::No,
+    rank: 0,
 };
 
 /// The storage half of a cache. See the [module](self).

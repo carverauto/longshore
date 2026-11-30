@@ -77,7 +77,10 @@ impl<P: Placement> Store<P> {
             let Some(log) = tier.log.as_mut() else {
                 return;
             };
-            if !matches!(log.step, Step::Base | Step::Run) || tier.state == DiskState::ReadOnly {
+            // A log that failed, or that a planned stop has marked, is said
+            // nothing more.
+            let frozen = matches!(tier.state, DiskState::ReadOnly | DiskState::Stopped);
+            if !matches!(log.step, Step::Base | Step::Run) || frozen {
                 return;
             }
             let (Some(buffer), Some((d, due))) = (log.buffers[log.filling], tier.disk.due()) else {
@@ -96,12 +99,23 @@ impl<P: Placement> Store<P> {
                         etag: path.etag(),
                         key: self.paths.key(chunk.path),
                     };
-                    let added = Entry::Add {
-                        slot: chunk.path,
-                        block: (chunk.key & (BLOCKS_MOST - 1)) as u32,
-                        chunk: d,
-                        len: chunk.len,
-                        crc: chunk.crc,
+                    let block = (chunk.key & (BLOCKS_MOST - 1)) as u32;
+                    let added = match chunk.rank {
+                        0 => Entry::Add {
+                            slot: chunk.path,
+                            block,
+                            chunk: d,
+                            len: chunk.len,
+                            crc: chunk.crc,
+                        },
+                        rank => Entry::Saved {
+                            slot: chunk.path,
+                            block,
+                            chunk: d,
+                            len: chunk.len,
+                            crc: chunk.crc,
+                            rank,
+                        },
                     };
                     // The object the slot is of goes before the first
                     // block of it.

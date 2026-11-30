@@ -37,6 +37,8 @@ pub struct Scripted {
     pub promote: bool,
     /// The disk chunks to name at the next request.
     pub disk_next: Vec<u32>,
+    /// The memory chunks a planned stop is to save, in this order.
+    pub save_next: Vec<u32>,
 }
 
 impl Scripted {
@@ -68,6 +70,14 @@ impl Placement for Scripted {
         }
         self.next.clear();
         self.claim.take().unwrap_or(named)
+    }
+
+    fn memory_to_save(&mut self, out: &mut [u32]) -> usize {
+        let named = self.save_next.len().min(out.len());
+        for (slot, chunk) in out.iter_mut().zip(self.save_next.drain(..named)) {
+            *slot = chunk;
+        }
+        named
     }
 
     fn on_disk_hit(&mut self, chunk: u32) -> bool {

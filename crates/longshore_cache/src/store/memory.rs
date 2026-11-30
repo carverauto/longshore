@@ -121,6 +121,9 @@ impl<P: Placement> Store<P> {
         if self.owners[at].key != 0 || self.flying(chunk) {
             return Err(StoreError::Chunk);
         }
+        if self.stopped() {
+            return Err(StoreError::Stopping);
+        }
         if !self.room() {
             return Err(StoreError::Full);
         }
@@ -132,6 +135,7 @@ impl<P: Placement> Store<P> {
             key,
             path: slot,
             moving: Moving::No,
+            rank: 0,
         };
         self.in_memory += 1;
         let known = self.paths.get_mut(slot);

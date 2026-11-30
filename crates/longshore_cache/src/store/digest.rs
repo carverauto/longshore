@@ -178,9 +178,10 @@ impl<T: Copy + Hash> Digest for Fifo<T> {
 
 impl Digest for Hand {
     fn digest(&self, d: &mut Digester) {
-        let Hand { marks, at } = self;
+        let Hand { marks, at, saving } = self;
         d.add(&marks);
         d.add(&at);
+        d.add(&saving);
     }
 }
 
@@ -270,7 +271,19 @@ impl Digest for Log {
             at,
             names,
             name_len,
+            marked,
+            stop,
+            rank,
+            dir,
+            dirs,
+            dir_lens,
         } = self;
+        d.add(&(marked, stop, rank, dir));
+        d.add(&dir_lens);
+        for (i, len) in dir_lens.iter().enumerate() {
+            let from = i * names.len();
+            d.add(&dirs[from..from + usize::from(*len)]);
+        }
         d.add(&step);
         d.add(&file);
         d.add(&old);

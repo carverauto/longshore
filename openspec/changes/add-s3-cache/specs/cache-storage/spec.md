@@ -200,6 +200,14 @@ The system SHALL offer a setting, off unless set, under which a cache that is to
 - **WHEN** a cache with the setting off is told to stop
 - **THEN** it stops without writing its memory tier, which starts empty at the next start
 
+#### Scenario: A sync or the mark fails
+- **WHEN** a sync of a cache file, of the log or of a directory fails during the stop, or the mark cannot be appended
+- **THEN** the stop ends with no mark, the cache is told why, and the files are as a kill at that point would leave them: taken back within the boot, cold after a reboot
+
+#### Scenario: Nothing after the mark
+- **WHEN** the stop has ended and objects are still forgotten or blocks evicted before the process exits
+- **THEN** nothing is written, to a chunk or to the log: the log ends in its mark, and the next start has what it named
+
 #### Scenario: A disk tier too small for it
 - **WHEN** a cache is planned with the setting on and a disk tier of fewer chunks than its memory tier, or one that keeps no log to find the saved blocks by
 - **THEN** the plan is refused with a typed error
@@ -228,7 +236,7 @@ The system SHALL, at a start that takes the log back, serve at once from the blo
 - **THEN** it takes the log back if it reads that format, and otherwise starts cold; it never guesses
 
 ### Requirement: A planned stop survives a reboot
-The system SHALL end a planned stop by syncing the cache files and the log and appending a synced mark, SHALL take back after a reboot a log that ends in that mark, and SHALL retract the mark with a sync at the next start before any chunk the log names is written again.
+The system SHALL end a planned stop by syncing the cache files, the log and the directory each of them lies in, and then appending a mark to the log and syncing it; SHALL take back after a reboot a log that ends in that mark; and SHALL retract the mark with a sync at the next start before any chunk the log names is written again.
 
 #### Scenario: A reboot after a planned stop
 - **WHEN** a cache is stopped as planned, its machine is rebooted and a cache is built on the same files

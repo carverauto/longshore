@@ -8,8 +8,9 @@
 //!
 //! A log is a header, then records. A record is what one write appended:
 //! the length of its entries, their CRC-32C, and the entries. An entry is
-//! the object a path slot is of, a block added to a chunk, or a chunk
-//! freed.
+//! the object a path slot is of, a block added to a chunk, a chunk freed,
+//! a block a planned stop saved from memory, or the mark that ends such a
+//! stop.
 //!
 //! A log names no version. A version is a number a store gives while it
 //! runs; the next store numbers what it takes back anew. A block is tied
@@ -212,11 +213,27 @@ pub(crate) enum Entry<'a> {
     },
     /// Disk chunk `chunk` holds no block any more.
     Free { chunk: u32 },
+    /// As [`Entry::Add`], for a block that was in memory when a planned
+    /// stop wrote it to disk: the `rank`th it wrote, from 1, the most
+    /// worth having back first.
+    Saved {
+        slot: u32,
+        block: u32,
+        chunk: u32,
+        len: u32,
+        crc: u32,
+        rank: u32,
+    },
+    /// A planned stop ended here: every chunk the log names was synced,
+    /// and the log up to this entry. Nothing follows it.
+    Mark,
 }
 
 const PATH: u8 = 1;
 const ADD: u8 = 2;
 const FREE: u8 = 3;
+const SAVED: u8 = 4;
+const MARK: u8 = 5;
 
 impl<'a> Entry<'a> {
     /// Bytes the entry takes.
@@ -225,6 +242,8 @@ impl<'a> Entry<'a> {
             Entry::Path { etag, key, .. } => 18 + etag.len() + key.len(),
             Entry::Add { .. } => 21,
             Entry::Free { .. } => 5,
+            Entry::Saved { .. } => 25,
+            Entry::Mark => 1,
         }
     }
 
@@ -264,6 +283,20 @@ impl<'a> Entry<'a> {
                 w.bytes(&[FREE]);
                 w.bytes(&chunk.to_le_bytes());
             }
+            Entry::Saved {
+                slot,
+                block,
+                chunk,
+                len,
+                crc,
+                rank,
+            } => {
+                w.bytes(&[SAVED]);
+                for field in [slot, block, chunk, len, crc, rank] {
+                    w.bytes(&field.to_le_bytes());
+                }
+            }
+            Entry::Mark => w.bytes(&[MARK]),
         }
     }
 
@@ -291,6 +324,15 @@ impl<'a> Entry<'a> {
                 crc: r.u32()?,
             },
             FREE => Entry::Free { chunk: r.u32()? },
+            SAVED => Entry::Saved {
+                slot: r.u32()?,
+                block: r.u32()?,
+                chunk: r.u32()?,
+                len: r.u32()?,
+                crc: r.u32()?,
+                rank: r.u32()?,
+            },
+            MARK => Entry::Mark,
             _ => return None,
         };
         Some((entry, r.0))

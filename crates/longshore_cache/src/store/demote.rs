@@ -72,7 +72,10 @@ impl<P: Placement> Store<P> {
         let len = block_len(size, self.cfg.block(), key & (BLOCKS_MOST - 1))
             .next_multiple_of(self.cfg.direct);
         let crc = longshore_crc::crc32c(&io.buf(chunk.buf())[..len as usize]);
-        let block = DiskChunk::block(key, path, (len, crc));
+        let block = DiskChunk {
+            rank: self.owners[at].rank,
+            ..DiskChunk::block(key, path, (len, crc))
+        };
         let Some(d) = self.disk_chunk(block) else {
             return false;
         };
@@ -182,6 +185,9 @@ impl<P: Placement> Store<P> {
         }
         tier.disk.keep(d);
         let owner = core::mem::replace(&mut self.owners[at], NOBODY);
+        if owner.rank != 0 {
+            self.counts.saved += 1;
+        }
         let _: bool = self.blocks.put(owner.key, Place::Disk(d));
         self.paths.get_mut(owner.path).in_memory -= 1;
         self.in_memory -= 1;

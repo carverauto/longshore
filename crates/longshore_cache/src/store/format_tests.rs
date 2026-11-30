@@ -32,8 +32,17 @@ fn owner() -> Owner {
     }
 }
 
-fn entries() -> [Entry<'static>; 4] {
+fn entries() -> [Entry<'static>; 6] {
     [
+        Entry::Saved {
+            slot: 0x0a00_0007,
+            block: 0x00ab_cdef,
+            chunk: 0x0102_0304,
+            len: 0x0001_0000,
+            crc: 0xdead_beef,
+            rank: 0x0000_0102,
+        },
+        Entry::Mark,
         Entry::Path {
             slot: 0x0a00_0007,
             size: 0x0102_0304_0506_0708,
@@ -175,7 +184,12 @@ fn an_entry_is_read_back_with_what_follows_it() {
 
 #[test]
 fn entries_are_laid_out_as_written_down() {
-    let [path, add, free, _] = entries();
+    let [saved, mark, path, add, free, _] = entries();
+    let mut kept = vec![4, 7, 0, 0, 0x0a];
+    kept.extend_from_slice(&[0xef, 0xcd, 0xab, 0x00, 4, 3, 2, 1]);
+    kept.extend_from_slice(&[0, 0, 1, 0, 0xef, 0xbe, 0xad, 0xde, 2, 1, 0, 0]);
+    assert_eq!(bytes(&saved), kept);
+    assert_eq!((saved.len(), bytes(&mark), mark.len()), (25, vec![5], 1));
     let mut laid = vec![1, 7, 0, 0, 0x0a];
     laid.extend_from_slice(&[8, 7, 6, 5, 4, 3, 2, 1]);
     laid.extend_from_slice(&[0x0b, 0x0a, 6, 5, 0]);
@@ -213,7 +227,7 @@ fn an_entry_cut_short_or_of_no_kind_is_none() {
             assert_eq!(Entry::get(&out[..cut]), None, "{entry:?} cut to {cut}");
         }
     }
-    for kind in [0, 4, 0xff] {
+    for kind in [0, 6, 0xff] {
         assert_eq!(Entry::get(&[kind, 1, 2, 3, 4, 5, 6, 7, 8, 9]), None);
     }
 }
@@ -242,7 +256,7 @@ fn a_record_is_its_entries_behind_their_length_and_checksum() {
     assert_eq!(record(&out, body.len()), whole);
     // What follows a record is not its own.
     let mut two = out.clone();
-    two.extend_from_slice(&sealed(&all[2..3]));
+    two.extend_from_slice(&sealed(&all[4..5]));
     assert_eq!(record(&two, 4096), whole);
     let Record::Whole { entries: next, len } = record(&two[out.len()..], 4096) else {
         panic!("the second record");

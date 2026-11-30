@@ -42,6 +42,10 @@ impl Placement for Eager {
         named
     }
 
+    fn memory_to_save(&mut self, out: &mut [u32]) -> usize {
+        self.0.memory_to_save(out)
+    }
+
     fn on_disk_hit(&mut self, chunk: u32) -> bool {
         self.0.on_disk_hit(chunk)
     }
