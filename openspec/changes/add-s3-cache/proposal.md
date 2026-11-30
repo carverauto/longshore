@@ -30,8 +30,9 @@ the latency model are in `openspec/notes/s3-cache/s3-cache-draft.md`.
   once; fetches in flight are capped.
 - **Serving** (`cache-serving`): an S3 endpoint over HTTP/1.1 for GET
   (whole and ranged), HEAD, and listing, PUT, DELETE and multipart relayed
-  to the origin, the body stored kept as the cached object; requests verified with SigV4 against the cache's own keys
-  and permissions; a hit sent zero-copy from the chunk.
+  to the origin, the body stored kept as the cached object; requests
+  verified with SigV4 against the cache's own keys and permissions; a hit
+  sent zero-copy from the chunk.
 - **Consistency** (`cache-consistency`): one stated mode a prefix
   (`immutable`, `through`, `ttl`, `validate`), so that what a hit promises
   is configured, never implied.
@@ -42,6 +43,11 @@ the latency model are in `openspec/notes/s3-cache/s3-cache-draft.md`.
 - **The client** (`high-level-client`): a client given cache shards sends
   each read and write to the shard that owns its key and goes to the
   origin itself when the cache does not answer in time.
+- **Verification** (`cache-verification`, `model-checking`): built from the
+  first commit under four checks, each in place before the code it
+  checks: the simulator with faults, stateright explorations of the real
+  code with a deliberate bug each, loom models of everything a second
+  thread can reach, and mutation testing with `cargo-mutants`.
 - Not in this change: objects packed below a block, sealing blocks at fill
   for end-to-end encryption, relaying bytes before a block is whole,
   replicas of hot keys, Google Cloud Storage as an origin. `design.md`
@@ -49,12 +55,14 @@ the latency model are in `openspec/notes/s3-cache/s3-cache-draft.md`.
 
 ## Impact
 - Affected specs: new `cache-storage`, `cache-filling`, `cache-serving`,
-  `cache-consistency`, `cache-cluster`; `high-level-client` (one
-  requirement added).
+  `cache-consistency`, `cache-cluster`, `cache-verification`;
+  `high-level-client` and `model-checking` (one requirement added each).
 - Affected code: new `crates/longshore_cache` and `crates/longshore-cached`;
   `longshore_s3::sigv4` (verification beside signing); `longshore_s3::client`
   (routing and fallback); `longshore` (re-export); `longshore-bench`
-  (`cache_uring`); `fuzz/` (cache equivalence); `docs/cache.md`.
+  (`cache_uring`); `fuzz/` (cache equivalence); `scripts/test-mutants.sh`,
+  `scripts/test-explore.sh`, `scripts/test-model.sh`, `.cargo/mutants.toml`,
+  CI; `docs/cache.md`, `docs/testing.md`.
 - First principles: each shard is one thread on one completion queue with
   no lock (1); every table, chunk and slot is made at build (2); a hit and
   a fill copy no body (3); verification signs the head only and no body is

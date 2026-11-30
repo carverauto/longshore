@@ -251,6 +251,45 @@ of it, so it comes first.
   answers 503, which S3 clients retry; the longshore client goes to the
   origin itself after a deadline (spec `high-level-client`).
 
+### Verification
+Four checks, each in place before the code it checks (the user,
+2026-11-30), and each catching what the others cannot:
+
+| Check | Finds | Blind to |
+|---|---|---|
+| Simulation with faults (`SimIo`, seeds, trace hashes, the check at rest, the equivalence fuzzer) | wrong behaviour on the orders and faults a seed happens to draw, over long runs | orders no seed drew |
+| Stateright explorations of the real code (`scripts/test-explore.sh`) | every order of completions and every placed fault within small bounds | anything past the bounds; other threads |
+| Loom (`scripts/test-model.sh`) | interleavings of threads over shared state | everything on one thread, which is most of the cache |
+| `cargo-mutants` (`scripts/test-mutants.sh`) | code the other three run but do not check: a comparison that could be flipped with every test still passing | nothing about the code; it measures the tests |
+
+- **The cache gives loom little to do, on purpose.** A shard shares
+  nothing, and `Cache` is neither `Send` nor `Sync`, checked at compile
+  time. What a second thread can reach is listed and modelled: the
+  membership a node's shards read, the stop signal, counters read from
+  outside, and in the client the shard map, the fallback and the table of
+  keys written directly.
+- **Two kinds of mutant.** The deliberate bugs under
+  `--cfg longshore_mutant` prove that each exploration can fail: one
+  chosen bug each. `cargo-mutants` generates the rest mechanically and
+  asks whether any test notices. A survivor fails the run or is listed
+  with a reason; exclusions name a function or pattern, never a module.
+- **Cost kept in hand.** `cargo-mutants` rebuilds and reruns the tests for
+  each mutant: a pull request runs the mutants of its changed lines
+  (`--in-diff`), the full run closes a group of tasks, sharded if it grows
+  long. A mutant is run against the mutated crate's ordinary tests with
+  the simulator; the explorations and the loom models are not rerun for
+  each mutant, as each is a build of its own and minutes long.
+- **A hang is a finding.** Everything in the cache is bounded, so a mutant
+  that makes a simulation run past its time limit has removed a bound no
+  test asserts. It fails the run like a survivor.
+- **Nothing of the tool in the tree but its configuration.** The tool is
+  on the developer's machine already (27.1.0) and installed at a pinned
+  version in continuous integration. Its settings and exclusions are
+  `.cargo/mutants.toml`; exclusions are patterns there with a reason each,
+  not `#[mutants::skip]`, which would add a crate to the manifests. Its
+  output directory is ignored by git. Principle 7 is about the data path,
+  and this is not on it.
+
 ## What is measured, and against what
 The draft's model (`s3-cache-model.py`) gives, for a small GET on bare
 metal: a hit at 0.05 ms at the median and 0.6 ms at the p99, against S3's

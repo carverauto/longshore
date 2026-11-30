@@ -1,17 +1,31 @@
+Every group below adds its code together with its simulation tests, its
+exploration and deliberate bug, its loom model where a second thread can
+reach what it adds, and a clean full mutation run; a group is not closed
+while any of the four fails (`cache-verification`).
+
+## 0. The four checks, before the code (`cache-verification`, `model-checking`)
+- [ ] 0.1 Crate `longshore_cache`, re-exported as `longshore::cache`, with `CacheConfig::plan` and `Cache::new` beside `Net` and `Files` on one `Limits`, and nothing else; `Cache` checked at compile time to be neither `Send` nor `Sync`; license headers, `docs/design.md` layout table
+- [ ] 0.2 Simulator rig: a `Cache`, its `Files`, a simulated origin (the in-tree server), clients and a resolver on one `SimIo`; seeds, trace hashes, the check at rest called after every step, `alloc_guard::sealed`
+- [ ] 0.3 Exploration target for the cache in `scripts/test-explore.sh`: digest, bounds, the first property (every request ends exactly once) and its deliberate bug under `--cfg longshore_mutant`; run on macOS and in the Linux container
+- [ ] 0.4 Loom target for the cache in `scripts/test-model.sh`, on `longshore_mailbox`'s `sync` shim, with the sequential-specification check of histories
+- [ ] 0.5 `scripts/test-mutants.sh` over `cargo-mutants` (27.1, installed locally): `--in-diff` against the base for a pull request's changed lines, `--full` for a whole crate with `--shard` where it helps; `.cargo/mutants.toml` with the packages, the `sim` feature, the time limit and the exclusions (one pattern each, a reason in a comment, none to start with); `mutants.out*/` in `.gitignore`; a survivor or a timeout fails the script
+- [ ] 0.6 Continuous integration runs all four on every pull request, `cargo-mutants` installed there at a pinned version and run on the changed lines; `docs/testing.md` says how to run each and how to read a surviving or hanging mutant; `openspec/project.md`'s testing strategy names the mutation run
+
 ## 1. Storage, in the simulator (`cache-storage`)
-- [ ] 1.1 Crate `longshore_cache`, re-exported as `longshore::cache`; `CacheConfig::plan` and `Cache::new` beside `Net` and `Files` on one `Limits`; license headers, `docs/design.md` layout table
 - [ ] 1.2 Path table and block table of fixed capacity, version numbers never reissued; property tests of the block arithmetic (blocks of a range, last block, no overflow)
 - [ ] 1.3 Memory tier over `Extents` of the aligned class: take, hold, release, generations checked on every lookup
 - [ ] 1.4 `Placement` trait and the CLOCK default; eviction in batches at insertion; the check at rest (index and tiers agree, no chunk leaks) run after every step of the tests
 - [ ] 1.5 Disk tier over `Files`: striping, demotion batches as sequences, one direct read a block, promotion; every `DiskFaults` rate and placed fault run against it
 - [ ] 1.6 The log: format with CRC-32C, append order, strict replay, boot identifier; `power_loss` and kills at every point of a batch
 - [ ] 1.7 Counters; `alloc_guard::sealed` over hits, fills, demotions, promotions and evictions
+- [ ] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread; full mutation run clean
 
 ## 2. Filling (`cache-filling`)
 - [ ] 2.1 Claims: one fetch a block, waiters, failure answered to all
 - [ ] 2.2 Fills through `S3::get` with `Expect` into the chunk; the checks before a block is entered; 412 and 404 handling; first sight of a path
 - [ ] 2.3 The cap and its waiting room; the late race from the cache's own fill times
 - [ ] 2.4 Simulated origin (the in-tree server) with stalls, resets, short bodies, wrong ranges and changed objects; trace hashes for every path
+- [ ] 2.5 Exploration of fills (claims, the race, the cap, a changed object during a multi-block read) with its deliberate bug (a fill without `If-Match`); full mutation run clean
 
 ## 3. Serving (`cache-serving`)
 - [ ] 3.1 Connections on armed accept and armed receive; request heads parsed in place; responses for GET, ranged GET and HEAD with conditions; pipelining in order
@@ -21,13 +35,14 @@
 - [ ] 3.7 Bodies received into chunks and entered as the new version on the origin's acknowledgement; multipart parts of one block kept under their upload, bounded and timed out
 - [ ] 3.5 TLS serving through `longshore_stream`; the build without `tls`
 - [ ] 3.6 Fuzz targets: request heads and ranges; a misbehaving client
+- [ ] 3.8 Exploration of serving (eviction against a send in flight, a client closing mid-response, refusals revealing nothing) with its deliberate bug; full mutation run clean, the signature comparison and the prefix check among the mutants caught
 
 ## 4. Consistency (`cache-consistency`)
 - [ ] 4.1 Prefix modes and longest match; uncached relay for the rest
 - [ ] 4.2 `through`: a write and its reads at the owner; forget or replace before answer; writes of unknown outcome; kept paths confirmed once after a restart; the notice of a direct write
 - [ ] 4.3 `ttl` and `validate` with conditional requests on the cache's clock
 - [ ] 4.4 Equivalence fuzz target: reads through the cache against the origin's history, with writes through and around it, evictions, restarts and faults, each mode held to its own promise
-- [ ] 4.5 Exploration with the stateright explorer of a cache, two clients and an origin within stated bounds, with a deliberate bug that must be found (`scripts/test-explore.sh`)
+- [ ] 4.5 Exploration of each mode with writes through and around the cache, two clients and an origin, with its deliberate bug (a path not forgotten before a write is answered); full mutation run clean
 
 ## 5. Cluster and client (`cache-cluster`, `high-level-client`)
 - [ ] 5.1 Rendezvous ownership over (node, core); membership from a list or from a DNS name resolved with `longshore_dns` on the cache's schedule; shards asked of each node; its version
@@ -36,6 +51,7 @@
 - [ ] 5.4 `longshore_s3::client`: shards on the builder, routing by owner, shards from a list or a name, the deadline and the fall back to the origin for reads and for writes, the bounded table of keys written directly and its notices; the model check of the new hand-offs
 - [ ] 5.5 A simulated cluster of several nodes, clients, a resolver and one origin on `SimIo`, with partitions, nodes added and removed, and writes that fall back
 - [ ] 5.6 A Kubernetes example in `deploy/`: a StatefulSet and its headless service, scaled up and down under load, the result recorded
+- [ ] 5.7 Exploration of two nodes with a membership change and a relayed request, with its deliberate bug; loom models of the membership shared by a node's shards, of shutdown, and of the client's shard map, fallback and table of keys written directly; full mutation run clean
 
 ## 6. On real kernels and a real store
 - [ ] 6.1 `cache_uring` in `longshore-bench`: the checks on `UringIo` and `PosixIo` through `scripts/test-linux.sh`
@@ -45,5 +61,5 @@
 
 ## 7. Documentation and the gate
 - [ ] 7.1 `docs/cache.md`: what it is and is not, the modes and what each cannot see, sizing, security, running it; `docs/limits.md`, `docs/status.md`, README
-- [ ] 7.2 `cargo fmt`, clippy with `--all-features` and with `--no-default-features`, tests, model checks, explorations, license headers, `openspec validate --strict`
+- [ ] 7.2 `cargo fmt`, clippy with `--all-features` and with `--no-default-features`, tests, model checks, explorations with their mutants, the full mutation run with its summary recorded, license headers, `openspec validate --strict`
 - [ ] 7.3 `openspec/project.md`: the twelfth crate, the program, and the cache's place in the testing strategy

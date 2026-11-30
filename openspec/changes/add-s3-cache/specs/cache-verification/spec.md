@@ -1,0 +1,80 @@
+## ADDED Requirements
+### Requirement: Four checks from the first commit
+The cache SHALL be built under four checks that exist before the code they check: deterministic simulation with injected faults, exhaustive exploration of its state machines with stateright, concurrency model checking with loom of everything more than one thread touches, and mutation testing with `cargo-mutants`. Each group of `tasks.md` SHALL add its code together with its part of all four, and SHALL not be marked done while any of them fails for that code.
+
+#### Scenario: The harness comes first
+- **WHEN** the crate `longshore_cache` is created
+- **THEN** its simulator rig, its first exploration, its loom test target and its mutation run exist and pass in continuous integration before any tier, fill or request code is merged
+
+#### Scenario: A group is closed
+- **WHEN** a group of tasks is marked done
+- **THEN** the simulation tests, the explorations with their deliberate bugs, the loom models and the mutation run all pass for the code that group added
+
+### Requirement: Simulation with faults
+Every path of the cache SHALL run on `SimIo` with a simulated origin, clients, a resolver and the simulated disk, under seeded network faults (resets, short writes, partial reads, flipped bits, delays), every disk fault rate and placed fault, power loss and process kills, with a trace hash for each path, the check at rest after every step, and the allocation guard sealed after build.
+
+#### Scenario: A failing seed replays
+- **WHEN** a seeded run fails
+- **THEN** the same seed fails the same way, step for step
+
+#### Scenario: The check at rest
+- **WHEN** any step of a simulation test ends with no operation in flight
+- **THEN** the index and both tiers agree, no chunk is leaked or doubly owned, and every hold has an owner
+
+#### Scenario: Equivalence with the origin
+- **WHEN** the equivalence fuzzer interleaves reads, writes through and around the cache, evictions, restarts and faults
+- **THEN** every read's answer is one the origin's history and the prefix's mode allow
+
+### Requirement: Concurrency model checked with loom
+Every piece of state that more than one thread can reach (the membership a node's shards share, the stop signal and shutdown of `longshore-cached`, counters read from outside a shard's thread, the client's shard map, its fallback hand-offs and its table of keys written directly) SHALL use the `sync` shim that `--cfg longshore_model` swaps for loom's, and SHALL have a loom model, run by `scripts/test-model.sh`, whose history is one a sequential specification can give; and a `Cache` SHALL be neither `Send` nor `Sync`, checked at compile time, so that nothing else can come to be shared.
+
+#### Scenario: A membership change during requests
+- **WHEN** one thread publishes a new membership while shard threads read it, in every interleaving within the model's bounds
+- **THEN** each shard sees the old membership or the new one whole, never a mixture, and no reader blocks a shard's thread
+
+#### Scenario: Shutdown with work in flight
+- **WHEN** the stop signal races with requests arriving and completing
+- **THEN** every shard stops exactly once, no request is both refused and served, and no thread is left parked
+
+#### Scenario: A fallback racing an answer
+- **WHEN** the client's deadline for a shard passes as the shard's answer arrives
+- **THEN** the caller receives exactly one result, and a write is never sent to both by the client on its own
+
+#### Scenario: Nothing shared by accident
+- **WHEN** code tries to move or share a `Cache` across threads
+- **THEN** it does not compile
+
+### Requirement: Mutation tested with cargo-mutants
+The crates this change adds (`longshore_cache`, `longshore-cached`) and the code it adds to `longshore_s3` (SigV4 verification, routing and fallback) SHALL be mutation tested with `cargo-mutants` (27.1 or later, the version pinned where continuous integration installs it), a development tool and no dependency of any crate, from one script, `scripts/test-mutants.sh`, configured in `.cargo/mutants.toml`: on every pull request for the lines the pull request changes, and in full before a group of tasks is closed. The tests a mutant is run against SHALL be the ordinary tests of the mutated crate with its simulator (unit, simulation, property and contract tests), each mutant under a time limit. A mutant that no test catches, and a mutant whose tests run into the time limit, SHALL each fail the run unless the mutant is listed in `.cargo/mutants.toml` with the reason it cannot change behaviour. No source file SHALL carry an attribute or a dependency for the tool's sake.
+
+#### Scenario: A surviving mutant
+- **WHEN** `cargo-mutants` changes a line of the cache and every test still passes
+- **THEN** the run fails and names the mutant, until a test catches it or the exclusions list it with a reason
+
+#### Scenario: A mutant that hangs
+- **WHEN** a mutant makes a test run past its time limit
+- **THEN** the run fails and names the mutant, until a bound in the code or an assertion in a test turns the hang into a failure
+
+#### Scenario: A mutant that does not build
+- **WHEN** a mutant does not compile
+- **THEN** it counts neither as caught nor as surviving
+
+#### Scenario: Only what changed, on a pull request
+- **WHEN** a pull request changes cache code
+- **THEN** the mutants of the changed lines are run in continuous integration, within its time limit
+
+#### Scenario: The full run
+- **WHEN** a group of tasks is to be closed
+- **THEN** the full run over the cache's code has no surviving mutant outside the exclusions, and its summary is recorded with the group
+
+#### Scenario: Exclusions are reviewed
+- **WHEN** an exclusion is added
+- **THEN** it is one pattern in `.cargo/mutants.toml` naming one function or one kind of mutant of one function, with a comment saying why no test can tell the mutant from the original (a counter read by no property, a diagnostic string), and is not a file or a module wholesale
+
+#### Scenario: Nothing of the tool in the code or the tree
+- **WHEN** the cache's crates are built or published
+- **THEN** no manifest names `cargo-mutants` or a crate of its, no source carries a skip attribute, and the tool's output directory is ignored by git
+
+#### Scenario: The checks that matter are themselves mutated
+- **WHEN** the comparison of a signature, the generation check of a chunk, the `If-Match` on a fill or the mode check before a hit is mutated
+- **THEN** a test fails for each
