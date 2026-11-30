@@ -19,22 +19,15 @@
 //! signs with a new key only once the server has accepted it). At the end
 //! every operation has ended.
 
-use crate::creds_world::{
-    file, limits, ADDR, BUF, CONNS, CREDS_BUF, CREDS_TOKEN, HEARTBEAT, KEY_A, KEY_B, MS, REREAD_MS,
-    TX,
-};
+use crate::creds_world::{file, KEY_A, KEY_B, MS, TX};
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
-use longshore_common::io::{BufId, Completions, FileId, Io, Op, Sock, Token};
+use crate::setup::{store, turn};
+use longshore_common::io::{BufId, Completions, FileId, Io};
 use longshore_common::sim::choose::{Chooser, Kind};
 use longshore_common::sim::digest::Digester;
 use longshore_common::sim::{Faults, SimIo};
-use longshore_http_client::client;
-use longshore_http_client::server::{self, Behavior, Server};
-use longshore_s3::creds::Credentials;
-use longshore_s3::s3::{
-    Checksum, Config, CredentialsFile, Done, Endpoint, Fatal, Outcome, Validate, S3,
-};
-use std::net::SocketAddr;
+use longshore_http_client::server::{Behavior, Server};
+use longshore_s3::s3::{Checksum, Done, Fatal, Outcome, S3};
 
 pub const HOLDS: &str = "the store keeps its promises at every call and at the end";
 const INVARIANTS: [&str; 1] = [HOLDS];
@@ -162,55 +155,7 @@ impl World {
     }
 
     fn new(chooser: Chooser, attempts_max: u32) -> World {
-        let mut io = SimIo::with_chooser(limits(BUF), 1, Faults::NONE, chooser);
-        let mut server = Server::new(
-            server::ServerConfig::builder(Sock::new(0), CONNS, 1 + CONNS, CONNS, BUF, 2 << 40)
-                .head_max(2048)
-                .objects_max(4)
-                .build()
-                .expect("server config"),
-        );
-        let _: SocketAddr = server.start(&mut io, ADDR).expect("server starts");
-        server.allow_access_keys(&[KEY_A]);
-        let creds = io
-            .register_file("/etc/store/credentials")
-            .expect("credentials file");
-        let http = client::ClientConfig::builder(CONNS, 1, 0, BUF, 1 << 40)
-            .head_max(2048)
-            .max_age_ns(60_000 * MS)
-            .max_requests(1000)
-            .request_timeout_ns(1_000 * MS)
-            .zero_copy_min(4096)
-            .build()
-            .expect("client config");
-        let file = CredentialsFile::new(
-            creds,
-            CREDS_BUF,
-            REREAD_MS * MS,
-            CREDS_TOKEN,
-            Validate::List(longshore_s3::s3::KeyPrefix::EMPTY),
-        );
-        let mut s3 = S3::new(
-            Config::new(
-                longshore_s3::s3::Vendor::S3,
-                "bucket.objects.test".into(),
-                "us-test-1".into(),
-                Credentials::new(KEY_A, &format!("secret-for-{KEY_A}")).expect("credentials"),
-                http,
-                Endpoint::Fixed(ADDR),
-            )
-            .with_bucket_in_path(None)
-            .with_port(80)
-            .with_credentials_file(Some(file))
-            .with_requests_max(4)
-            .with_attempts_max(attempts_max)
-            .with_backoff_ns(50 * MS)
-            .with_backoff_max_ns(400 * MS)
-            .with_require_checksums(false),
-        );
-        s3.start(&mut io);
-        io.submit(Token::new(HEARTBEAT), Op::Timeout { nanos: 10 * MS })
-            .expect("heartbeat");
+        let (mut io, s3, server, creds) = store(chooser, attempts_max, false);
         for (i, b) in io.buf(TX)[..LEN as usize].iter_mut().enumerate() {
             *b = (i as u8).wrapping_mul(29) ^ 0x5a;
         }
@@ -235,21 +180,7 @@ impl World {
     /// One tick of the backend, its completions routed, and what ended
     /// judged.
     fn tick(&mut self) -> Result<(), String> {
-        self.io
-            .tick(true, &mut self.out)
-            .map_err(|e| format!("tick: {e:?}"))?;
-        while let Some(c) = self.out.pop() {
-            if c.token().get() == HEARTBEAT {
-                self.s3.tick(&mut self.io);
-                self.io
-                    .submit(Token::new(HEARTBEAT), Op::Timeout { nanos: 10 * MS })
-                    .map_err(|e| format!("heartbeat: {e:?}"))?;
-            } else if !self.s3.on_completion(&mut self.io, c)
-                && !self.server.on_completion(&mut self.io, c)
-            {
-                return Err(format!("unrouted completion {c:?}"));
-            }
-        }
+        turn(&mut self.io, &mut self.s3, &mut self.server, &mut self.out)?;
         while let Some(d) = self.s3.poll() {
             self.ended(&d)?;
             self.done.push(d);

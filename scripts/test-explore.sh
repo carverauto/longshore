@@ -66,7 +66,7 @@ explore longshore_file file_model explored::
 FEATURES=seeded-tls
 explore longshore_tcp tcp_model explored::
 FEATURES=
-explore longshore_s3 store_s3_explore scenario::
+explore longshore_s3 store_s3_explore
 # The TLS stream pair needs the seeded handshake.
 FEATURES=seeded-tls,sim
 explore longshore_stream stream_tls_explore scenario::
@@ -84,6 +84,10 @@ if [ "$full" -eq 1 ]; then
     done
     explore longshore_s3 store_s3_explore --ignored --exact \
         scenario::tests::three_operations_over_five_calls
+    for long in parts_in_either_order_and_the_upload_keeps_its_promises \
+        two_faults_and_three_bad_answers_and_the_upload_keeps_its_promises; do
+        explore longshore_s3 store_s3_explore --ignored --exact "multipart::tests::$long"
+    done
     FEATURES=seeded-tls,sim
     explore longshore_stream stream_tls_explore --ignored --exact \
         scenario::tests::three_faults_and_a_departure_deliver_what_was_sent_or_fail

@@ -22,5 +22,11 @@ mod creds_world;
 )]
 mod explore;
 #[cfg(test)]
+#[path = "s3_explore/multipart.rs"]
+mod multipart;
+#[cfg(test)]
 #[path = "s3_explore/scenario.rs"]
 mod scenario;
+#[cfg(test)]
+#[path = "s3_explore/setup.rs"]
+mod setup;
