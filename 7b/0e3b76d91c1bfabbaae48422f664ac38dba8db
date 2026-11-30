@@ -1,0 +1,45 @@
+openspec/changes/add-s3-cache/specs/cache-serving/spec.md
+  s_86dd7e895d1527::t_f1bdce6dbdc899 1-70,72-73,90,92-140
+  s_86dd7e895d1527::t_4a89218d1db537 71,91
+  s_86dd7e895d1527::t_f8c2c9550978b2 74-89
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_d636281cfc9ca8 1-20,22-26,28-32,34-35,39-42,44-49
+  s_86dd7e895d1527::t_f8c2c9550978b2 21,27,33,36-38
+  s_86dd7e895d1527::t_cc2d4c714eaf59 43
+openspec/changes/add-s3-cache/specs/cache-storage/spec.md
+  s_86dd7e895d1527::t_f1bdce6dbdc899 1-133
+openspec/changes/add-s3-cache/specs/high-level-client/spec.md
+  s_86dd7e895d1527::t_f8c2c9550978b2 3,23-39
+  s_86dd7e895d1527::t_f1bdce6dbdc899 1-2,4-22
+openspec/changes/add-s3-cache/specs/cache-filling/spec.md
+  s_86dd7e895d1527::t_f1bdce6dbdc899 1-78
+openspec/changes/add-s3-cache/specs/cache-consistency/spec.md
+  s_86dd7e895d1527::t_f1bdce6dbdc899 1-24,26-29,42-90
+  s_86dd7e895d1527::t_f8c2c9550978b2 25,30-41
+openspec/changes/add-s3-cache/specs/cache-cluster/spec.md
+  s_86dd7e895d1527::t_f1bdce6dbdc899 1-49,52-55,72-90
+  s_86dd7e895d1527::t_f8c2c9550978b2 50-51,56-71
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_f8c2c9550978b2 51-54,176-191,211-213,231-249,282-288,308-310
+  s_86dd7e895d1527::t_a0580083daa5a2 1-50,55-175,192-210,214-230,250-264,270-281,289-307
+  s_86dd7e895d1527::t_cc2d4c714eaf59 265-269
+openspec/changes/add-s3-cache/proposal.md
+  s_86dd7e895d1527::t_f8c2c9550978b2 33,40-41,43-44,64-66
+  s_86dd7e895d1527::t_20934d1fd3911d 1-32,34-39,42,45-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b0e3b76d91c1bfabbaae48422f664ac38dba8db",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
