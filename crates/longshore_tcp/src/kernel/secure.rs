@@ -346,9 +346,10 @@ impl Secure {
     }
 }
 
-/// The TLS layer in a model checker's digest: each slot's stream and phase.
-/// A stream with TLS on has no digest yet, so an exploration of TLS
-/// connections fails here, not by merging what differs.
+/// The TLS layer in a model checker's digest: each slot's stream (where it
+/// stands, and the bytes its handshake wrote and read) and phase. The
+/// setups are left out: an exploration over TLS builds them seeded
+/// (`longshore_tls::seeded`), so that every replay handshakes alike.
 #[cfg(feature = "sim")]
 impl core::hash::Hash for Secure {
     fn hash<H: core::hash::Hasher>(&self, h: &mut H) {

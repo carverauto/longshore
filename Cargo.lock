@@ -959,6 +959,7 @@ dependencies = [
  "longshore_common",
  "longshore_tls",
  "rcgen",
+ "stateright",
 ]
 
 [[package]]

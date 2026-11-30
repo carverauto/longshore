@@ -156,6 +156,14 @@ impl Digest for SimIo {
 }
 
 impl SimIo {
+    /// The bytes of buffer `b`, read only: for a digest that takes part
+    /// of a buffer, the part its owner will read again.
+    pub fn peek(&self, b: BufId) -> &[u8] {
+        let view = pool_view(self, &self.bufs, self.pool_base);
+        let (start, len) = self.limits.span(b);
+        &view[start..start + len]
+    }
+
     /// As [`Digest::digest`], with the bytes of the `dead` buffers left
     /// out: buffers whose owners write them before anything reads them
     /// again, such as a closed connection's, so that what is left in them
