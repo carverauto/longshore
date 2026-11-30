@@ -25,12 +25,19 @@ pub(crate) const TOKENS_EACH: u64 = 8;
 pub enum ConfigError {
     /// No connection was asked for.
     Zero,
-    /// The pool's small buffers are shorter than [`HEAD_MIN`], or the pool
-    /// would have more buffers than a `u32` names.
+    /// The pool's small buffers are shorter than [`HEAD_MIN`], the pool's
+    /// block-aligned buffers are taken at a size that is not a store's
+    /// block, or the pool would have more buffers than a `u32` names.
     ClassSize,
     /// The cache's tokens overflow, or a count of sockets or operations
     /// does.
     Tokens,
+    /// A store's block is not a power of two from 64 KiB to 16 MiB, or
+    /// not a multiple of the backend's block for direct I/O.
+    Block,
+    /// A store was asked to know no path, or keys of no byte or of more
+    /// than 1,024.
+    Paths,
 }
 
 /// A cache's share of the backend: what [`CacheConfig::plan`] added.
@@ -123,7 +130,7 @@ impl CacheConfig {
 
 /// Whether every buffer of `l` can be named by a `u32`, as `Limits`
 /// requires.
-fn buffers_fit(l: &Limits) -> bool {
+pub(crate) fn buffers_fit(l: &Limits) -> bool {
     l.buffers()
         .checked_add(l.small_buffers())
         .and_then(|n| n.checked_add(l.aligned_buffers()))

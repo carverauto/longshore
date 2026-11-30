@@ -129,3 +129,46 @@ fn stopping_allocates_nothing() {
     assert!(stopped, "{:?} {:?}", rig.broken, rig.peers);
     assert_eq!((rig.cache.open(), rig.woken), (0, 1));
 }
+
+#[test]
+fn a_store_allocates_nothing_after_it_is_built() {
+    use longshore_cache::store::{Path, Store, StoreConfig, StoreSizes, BLOCK_MIN};
+    use longshore_common::io::Limits;
+    let sizes = StoreSizes::new(8, 4).with_block(BLOCK_MIN).with_key_max(16);
+    let (limits, config) = StoreConfig::plan(Limits::BASE, sizes).unwrap();
+    let mut store = Store::new(config, &limits);
+    let mut x = config.extents(&limits);
+    let size = 40 * u64::from(BLOCK_MIN);
+    // Objects learned anew, blocks fetched over each other, read, evicted
+    // and forgotten, in a tier and a table too small for them.
+    let ok = sealed(|| {
+        let keys: [&[u8]; 6] = [b"a", b"b", b"c", b"d", b"e", b"f"];
+        let mut found = 0u32;
+        for round in 0..2_000u32 {
+            let path = Path::new(0, keys[(round % 6) as usize]);
+            let etag: &[u8] = if round % 97 < 90 { b"one" } else { b"two" };
+            let Ok(version) = store.learn(&mut x, path, (etag, size), u64::from(round)) else {
+                continue;
+            };
+            let block = (round * 7) % 40;
+            // Fetched if it is not cached, then read.
+            if let Some(chunk) = store.take(&mut x) {
+                let _: Option<()> = store.insert(&mut x, path, (version, block), chunk).ok();
+                let _: bool = store.release(&mut x, chunk);
+            }
+            if let Some(chunk) = store.find(&mut x, version, block) {
+                found += 1;
+                let _: bool = store.release(&mut x, chunk);
+            }
+            if round % 211 == 0 {
+                let _: bool = store.forget(&mut x, path);
+            }
+            if let Err(broken) = store.audit(&x, &[]) {
+                return Err((round, broken.what()));
+            }
+        }
+        Ok(found)
+    });
+    assert!(ok.is_ok_and(|found| found > 0), "{ok:?}");
+    assert!(store.memory_blocks() > 0);
+}

@@ -20,6 +20,10 @@
 //! SlowDown` in S3's form, which is what a cache that cannot serve answers
 //! and what S3 clients retry. Its requirements are in the change's specs.
 //!
+//! [`store`] is the storage half, built next and not yet used by
+//! [`Cache`]: what is known of each object, where each cached block is,
+//! and a memory tier with eviction by a replaceable policy.
+//!
 //! ```text
 //! CacheConfig::plan(limits, sizes)      once: the Limits with the cache's share added
 //! Cache::new(config, &limits)           once: every table of the cache
@@ -48,6 +52,7 @@ mod refusal;
 mod serve;
 mod sizes;
 mod stop;
+pub mod store;
 
 pub use audit::Broken;
 pub use cache::Cache;

@@ -20,9 +20,17 @@ until the workflow has run once on a runner: it is written and has not
 been pushed.
 
 ## 1. Storage, in the simulator (`cache-storage`)
-- [ ] 1.2 Path table and block table of fixed capacity, version numbers never reissued; property tests of the block arithmetic (blocks of a range, last block, no overflow)
-- [ ] 1.3 Memory tier over `Extents` of the aligned class: take, hold, release, generations checked on every lookup
-- [ ] 1.4 `Placement` trait and the CLOCK default; eviction in batches at insertion; the check at rest (index and tiers agree, no chunk leaks) run after every step of the tests
+- [x] 1.2 Path table and block table of fixed capacity, version numbers never reissued; property tests of the block arithmetic (blocks of a range, last block, no overflow)
+- [x] 1.3 Memory tier over `Extents` of the aligned class: take, hold, release, generations checked on every lookup
+- [x] 1.4 `Placement` trait and the CLOCK default; eviction in batches at insertion; the check at rest (index and tiers agree, no chunk leaks) run after every step of the tests
+
+Tasks 1.2 to 1.4 as done on 2026-11-30: `longshore_cache::store`, 157 tests
+in the crate on macOS and in the Linux container; the full mutation run of
+613 mutants, 538 caught, 75 that do not build, none surviving, none hung,
+with no exclusion listed. Its first run left 22 survivors and 9 hangs, and
+one of them was a fault: a block number past the highest named a block of
+the next version (`design.md`, "A probe ends whatever the table holds").
+
 - [ ] 1.5 Disk tier over `Files`: striping, demotion batches as sequences, one direct read a block, promotion; every `DiskFaults` rate and placed fault run against it
 - [ ] 1.6 The log: format with CRC-32C, append order, strict replay, boot identifier; `power_loss` and kills at every point of a batch
 - [ ] 1.7 Counters; `alloc_guard::sealed` over hits, fills, demotions, promotions and evictions

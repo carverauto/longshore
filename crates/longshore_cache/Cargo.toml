@@ -41,6 +41,11 @@ longshore_common = { workspace = true, features = ["sim"] }
 longshore_file.workspace = true
 longshore_http_client = { workspace = true, features = ["sim"] }
 longshore_s3.workspace = true
+hegeltest.workspace = true
+
+[[test]]
+name = "cache_store"
+path = "tests/store/main.rs"
 
 [[test]]
 name = "cache_units"

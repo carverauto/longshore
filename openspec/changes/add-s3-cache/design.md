@@ -100,6 +100,34 @@ of it, so it comes first.
   chunk at most, the path table a configured number, its keys in a fixed
   arena. A path that finds no room evicts the oldest path with no block in
   memory.
+- **As built (tasks 1.2 to 1.4): the storage half is a set of its own,**
+  `longshore_cache::store::Store`, with a plan of its own, taking the
+  caller's `Extents` on each call as `Files` does. It does no I/O, so its
+  tests need no backend; the cache will hold one and drive it.
+  - **Keys lie in the slots.** Each path slot has `key_max` bytes for its
+    key (1,024 unless set; a longer key is not cached) and 96 for its
+    ETag: no arena to fragment, and the cost, paths times `key_max`, is
+    plain. A hash of the key in place of the key was refused: a collision
+    would serve one object's bytes as another's.
+  - **A changed or forgotten object's blocks go at once**, not when
+    eviction finds them as in T4: the path's size bounds the probes, the
+    chunks are free for the next fill, and every block in the tier is then
+    of a path at its current version, which is what the check at rest
+    checks.
+  - **A hold says who is using a chunk.** The store holds each chunk that
+    keeps a block; a fill and a read hold it too. Eviction takes the entry
+    out and lets go of the store's hold, so a reader keeps its bytes and
+    the chunk is free when the reader is done; a full tier whose victims
+    are all being read gives a fill no chunk, and that block is served
+    without being cached.
+  - **The policy names victims and their fate** (dropped, or moved to disk
+    once there is one) into a slice the store gives it, so it allocates
+    nothing: up to eight, and a sixteenth of the tier at most.
+  - **A probe ends whatever the table holds.** Both tables probe one pass
+    at most, and a block number past the highest an object can have names
+    nothing, where it would have named a block of the next version. The
+    first mutation run of the store found both: the one as mutants that
+    hung, the other as a mutant no test could tell from the code.
 - **Tiers are exclusive** (T4 decision 8): a block is in memory or on disk,
   and the index names the one place.
 - **Eviction at insertion, by a policy.** A fill or a promotion that finds

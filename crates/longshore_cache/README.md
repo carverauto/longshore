@@ -13,4 +13,10 @@ SlowDown`, since it holds nothing yet; a stop asked from any thread; a
 check of its own books; and its tests in the simulator, under the model
 checker, under loom and under `cargo-mutants`.
 
+`longshore_cache::store` is the storage half, built next: what the cache
+knows of each object, the block table, and a memory tier whose chunks are
+buffers of the backend's block-aligned class, with eviction by a
+replaceable policy (CLOCK unless given another). It has a memory tier
+only so far, and the cache does not use it yet.
+
 See `docs/testing.md` for how to run each check.

@@ -19,6 +19,10 @@ pub struct Broken {
 }
 
 impl Broken {
+    pub(crate) const fn new(what: &'static str) -> Broken {
+        Broken { what }
+    }
+
     /// Which books disagree.
     #[must_use]
     pub const fn what(&self) -> &'static str {
