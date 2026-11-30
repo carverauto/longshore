@@ -63,6 +63,10 @@ The system SHALL, under `ttl`, serve a path without asking while it was confirme
 - **WHEN** the period has passed and the origin confirms the ETag
 - **THEN** the cached blocks are served and the period starts again
 
+#### Scenario: After a restart
+- **WHEN** a cache starts with paths kept from an earlier run under `ttl`
+- **THEN** each counts as past its period, and is confirmed before its first hit
+
 #### Scenario: Past the period, changed
 - **WHEN** the period has passed and the origin reports another ETag
 - **THEN** the path is forgotten and the read is answered from the new object

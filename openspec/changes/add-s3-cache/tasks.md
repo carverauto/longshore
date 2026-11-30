@@ -27,6 +27,10 @@ been pushed.
 - [ ] 1.6 The log: format with CRC-32C, append order, strict replay, boot identifier; `power_loss` and kills at every point of a batch
 - [ ] 1.7 Counters; `alloc_guard::sealed` over hits, fills, demotions, promotions and evictions
 - [ ] 1.8 Exploration of the tiers and index (fill, hit, demote, promote, evict, kill and replay) with its deliberate bugs (a generation not checked, a log record before its write); loom model of counters read from another thread; full mutation run clean
+- [ ] 1.9 The reserve: with the save setting on, blocks in memory and on disk together never exceed the disk tier's chunks; the plan's refusal of a disk tier smaller than the memory tier
+- [ ] 1.10 The save at a planned stop: the policy's order, batches and log records marked as saved from memory with their rank, the time bound, fills in flight; then the sync and the synced mark
+- [ ] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read
+- [ ] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again); full mutation run clean
 
 ## 2. Filling (`cache-filling`)
 - [ ] 2.1 Claims: one fetch a block, waiters, failure answered to all
@@ -55,16 +59,17 @@ been pushed.
 ## 5. Cluster and client (`cache-cluster`, `high-level-client`)
 - [ ] 5.1 Rendezvous ownership over (node, core); membership from a list or from a DNS name resolved with `longshore_dns` on the cache's schedule; shards asked of each node; its version
 - [ ] 5.2 Relay to the owner over TCP and over Unix-domain sockets; the membership request; 503 when the owner cannot be reached
-- [ ] 5.3 `longshore-cached`: configuration, one pinned thread a core, shutdown within a bound, a failed shard leaving the others running
+- [ ] 5.3 `longshore-cached`: configuration, one pinned thread a core, shutdown within a bound with the memory tier saved when set to and the node announced as leaving first, a failed shard leaving the others running
 - [ ] 5.4 `longshore_s3::client`: shards on the builder, routing by owner, shards from a list or a name, the deadline and the fall back to the origin for reads and for writes, the bounded table of keys written directly and its notices; the model check of the new hand-offs
 - [ ] 5.5 A simulated cluster of several nodes, clients, a resolver and one origin on `SimIo`, with partitions, nodes added and removed, and writes that fall back
 - [ ] 5.6 A Kubernetes example in `deploy/`: a StatefulSet and its headless service, scaled up and down under load, the result recorded
 - [ ] 5.7 Exploration of two nodes with a membership change and a relayed request, with its deliberate bug; loom models of the membership shared by a node's shards, of shutdown, and of the client's shard map, fallback and table of keys written directly; full mutation run clean
+- [ ] 5.8 A rolling update of the Kubernetes example with the save setting on: a grace period above the save's bound, volumes that outlast a pod, each node back warm; the times of the save and the restore recorded
 
 ## 6. On real kernels and a real store
 - [ ] 6.1 `cache_uring` in `longshore-bench`: the checks on `UringIo` and `PosixIo` through `scripts/test-linux.sh`
 - [ ] 6.2 DGX pair: hits from memory and from disk at 4 KiB, 64 KiB and 1 MiB (p50, p90, p99, p99.9), hits a second a core, CPU a GB, plain, over IPsec packet offload and over TLS; results in `bench/results/`
-- [ ] 6.3 In-region AWS pair against Amazon S3: misses through the cache against the origin directly, the race's effect on the tail, a warm restart with the log, a run of hours with connections broken, and the hit ratio of an analytical workload read through it; results in `bench/results/`
+- [ ] 6.3 In-region AWS pair against Amazon S3: misses through the cache against the origin directly, the race's effect on the tail, a warm restart with the log, a planned stop and start with the memory tier saved (time to stop, time to the first hit, time until memory is restored), a run of hours with connections broken, and the hit ratio of an analytical workload read through it; results in `bench/results/`
 - [ ] 6.4 Replace the model's assumed distributions in `openspec/notes/s3-cache/s3-cache-model.py` with the measured ones and record the table
 
 ## 7. Documentation and the gate

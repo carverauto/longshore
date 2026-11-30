@@ -121,6 +121,42 @@ of it, so it comes first.
   does not check. A boot identifier in the header makes a log from before
   a reboot start the tier cold. The object store holds the truth: the tier
   promises warmth, never durability.
+- **A planned stop saves the memory tier, when set to** (the user,
+  2026-11-30: a rolling update should not cost a node its warmth). The
+  saved blocks go to the disk tier, by the disk tier's own means: its
+  batches, its striping, its log. No second file, no second format, no
+  third place a block can be. What makes that possible is a reserve: with
+  the setting on, the disk tier keeps free as many chunks as the memory
+  tier holds blocks (blocks in memory plus blocks on disk never exceed the
+  disk tier's chunks), so a stop demotes everything and evicts nothing.
+  The cost is said plainly: the disk tier holds that much less cold data,
+  a disk tier at least as large as the memory tier is required, and a
+  fill may drop a disk victim earlier than it would have.
+  - **Order and bound.** The policy gives the order, most recently hit
+    first by default, so that a save cut off by its bound, or by a kill,
+    keeps the best part. The bound is the cache's own; an orchestrator's
+    grace period has to exceed it (64 GiB over four drives at 3 GB/s each
+    is about 6 s, over one about 22 s).
+  - **Restore without waiting.** After the restart the saved blocks are
+    disk blocks like any other: hits from the first request, one direct
+    read each. Their log records say they came from memory and in what
+    order; they are promoted when hit, and by a background pass in that
+    order, below every request, until memory holds them again and the
+    reserve is free again. A cache therefore serves as soon as its log is
+    replayed, and is as fast as before within the seconds the drives need.
+  - **Across a reboot too.** A planned stop can afford what a running
+    cache cannot: it ends with one sync of the cache files and the log and
+    a synced mark. A log that ends in the mark is taken back after a
+    reboot, which a node's own upgrade causes. The start that follows
+    retracts the mark with a sync before any chunk is written again;
+    otherwise a crash after that start would leave a durable log naming
+    chunks that have since been given other blocks. Two syncs, one at
+    each end of a run, none while it serves.
+  - **Formats are versioned.** A newer program takes back a log it reads
+    and starts cold on one it does not.
+  - **Nothing here weakens a mode.** A restored block is a block kept from
+    an earlier run: under `through` and `ttl` its path is confirmed before
+    its first hit; under `immutable` it is served.
 - **Huge pages for the pool** where the system gives them, touched at
   build (T4 `doc/05`: 17 million first-touch faults cost most of its fill
   rate). This is the backend's allocation of the pool, asked for through
@@ -360,6 +396,12 @@ restart with the log.
   the equivalence fuzzer.
 - **Scaling moves keys, and moved keys are cold** → rendezvous hashing
   moves only the departing or arriving node's share; scale in steps.
+- **A stop that saves takes seconds, and an orchestrator may not wait** →
+  the bound is configured below the grace period, the order keeps the
+  best first, and a kill in the middle keeps what was logged.
+- **A node away for an update has its keys filled elsewhere, and returns
+  with blocks that may be stale** → the modes decide, as after any
+  restart; nothing is served on the strength of having been saved.
 - **Drive tails under demotion** → demotions are batched off the read
   path and capped; measured with fills and hits together.
 

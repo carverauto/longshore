@@ -125,6 +125,75 @@ The system SHALL, when a log file is configured, keep the disk half of the index
 - **WHEN** a record fails its checksum, a field is out of range, the files are not the ones the log was written for, or the machine was rebooted
 - **THEN** replay stops at the last good record, or the tier starts cold, and nothing wrong is served
 
+### Requirement: The memory tier is saved at a planned stop
+The system SHALL offer a setting, off unless set, under which a cache that is told to stop writes the blocks of its memory tier to the disk tier before it reports itself stopped: after it has stopped accepting requests and the answers in flight have ended, in the order the placement policy gives (the default: most recently hit first), in the disk tier's own batches with the disk tier's own log records, within a time bound the cache is configured with. With the setting on, the disk tier SHALL at all times keep free as many chunks as the memory tier holds blocks, so that a stop never has to choose what to drop, and a plan whose disk tier has fewer chunks than its memory tier SHALL be refused.
+
+#### Scenario: A planned stop
+- **WHEN** a cache with the setting on is told to stop while its memory tier holds blocks
+- **THEN** every such block is written to the disk tier and logged before the cache reports itself stopped, and no request is served from a block while it is being moved
+
+#### Scenario: Room is always there
+- **WHEN** blocks are filled into memory with the setting on
+- **THEN** disk victims are dropped as needed so that the disk tier's free chunks never number fewer than the memory tier's blocks
+
+#### Scenario: The bound passes first
+- **WHEN** the time bound passes before every block is written
+- **THEN** the cache reports itself stopped with what was written and logged kept, the most recently hit blocks among it, and nothing half-written named
+
+#### Scenario: Killed in the middle of the save
+- **WHEN** the process is killed at any point of the save
+- **THEN** a cache built on the same files finds the blocks whose writes had completed and been logged, and serves no byte of any other
+
+#### Scenario: A fill in flight at the stop
+- **WHEN** a block is being fetched when the cache is told to stop
+- **THEN** it is saved if its fetch ends well before the save reaches it, and dropped otherwise; a block not wholly fetched is never saved
+
+#### Scenario: The setting off
+- **WHEN** a cache with the setting off is told to stop
+- **THEN** it stops without writing its memory tier, which starts empty at the next start
+
+#### Scenario: A disk tier too small for it
+- **WHEN** a cache is planned with the setting on and a disk tier of fewer chunks than its memory tier
+- **THEN** the plan is refused with a typed error
+
+### Requirement: Saved blocks are restored at the next start
+The system SHALL, at a start that takes the log back, serve at once from the blocks a stop saved, as hits on the disk tier, and move them back into the memory tier both when they are hit and in the background, in the order they were saved, at a lower priority than any request and within a bound on moves in flight, until the memory tier holds what it held or is full.
+
+#### Scenario: Serving does not wait for the restore
+- **WHEN** a cache starts on files a planned stop left
+- **THEN** it accepts requests as soon as the log is replayed, and a request for a saved block is a hit served with one disk read
+
+#### Scenario: Back in memory
+- **WHEN** the background restore has run with no request competing
+- **THEN** the blocks that were in memory at the stop are in memory again, the most recently hit first, and the disk chunks they left are free
+
+#### Scenario: Requests come first
+- **WHEN** requests and the background restore want the drives at once
+- **THEN** the requests' reads are submitted first, and the restore proceeds in what is left of its bound
+
+#### Scenario: A restored block under a mode that asks
+- **WHEN** a saved block belongs to a prefix whose mode confirms a path after a restart
+- **THEN** it is confirmed with the origin before its first hit, like any block kept from an earlier run
+
+#### Scenario: Another version of the program
+- **WHEN** a newer version of the program starts on files an older one left
+- **THEN** it takes the log back if it reads that format, and otherwise starts cold; it never guesses
+
+### Requirement: A planned stop survives a reboot
+The system SHALL end a planned stop by syncing the cache files and the log and appending a synced mark, SHALL take back after a reboot a log that ends in that mark, and SHALL retract the mark with a sync at the next start before any chunk the log names is written again.
+
+#### Scenario: A reboot after a planned stop
+- **WHEN** a cache is stopped as planned, its machine is rebooted and a cache is built on the same files
+- **THEN** the disk tier and the saved memory tier are found as the stop left them
+
+#### Scenario: A crash after the next start
+- **WHEN** a cache has started on a marked log and its machine then crashes
+- **THEN** the next start finds the mark retracted and starts cold, and never serves a chunk written since under the block the marked log named for it
+
+#### Scenario: A stop that was not planned
+- **WHEN** a process is killed, or its machine crashes, without a planned stop
+- **THEN** the rule of the log without sync holds: warm within the boot, cold after a reboot
+
 ### Requirement: Counters
 The system SHALL count, without allocating, hits a tier, misses, fills started, raced and failed, evictions and demotions, relays, refusals by cause and bytes served, and make the counts readable by the program that drives the cache.
 

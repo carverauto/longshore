@@ -23,7 +23,9 @@ the latency model are in `openspec/notes/s3-cache/s3-cache-draft.md`.
   registered aligned pool and a disk tier of direct-I/O files; exclusive
   tiers; a fixed index; hold counts with generations; eviction at
   insertion by a replaceable policy; a log that keeps the disk tier across
-  a restart of the process.
+  a restart of the process; and, when set to, the memory tier saved at a
+  planned stop and restored at the next start, so that a rolling update
+  costs a node no warmth.
 - **Filling** (`cache-filling`): a block the cache does not hold is fetched
   once whoever asks, with `If-Match` on the version the cache knows,
   straight into the chunk it will be served from; a slow fetch is raced

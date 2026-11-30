@@ -87,4 +87,12 @@ The system SHALL answer 503 with a retry hint, at once, a request it cannot serv
 
 #### Scenario: Shutting down
 - **WHEN** a shard is told to stop
-- **THEN** it finishes the responses in flight within a bound, refuses new requests with 503, and exits
+- **THEN** it finishes the responses in flight within a bound, refuses new requests with 503, saves its memory tier if it is set to, and exits
+
+#### Scenario: A rolling update
+- **WHEN** the nodes of a cluster set to save their memory tiers are stopped and started again one at a time on the same files
+- **THEN** each node serves from what it held as soon as it is back, reads of its keys meanwhile are answered by the origin or the keys' owners for the time being, and no read returns a version its prefix's mode excludes
+
+#### Scenario: A node says it is leaving
+- **WHEN** a shard has been told to stop
+- **THEN** it answers the request for its shards as one that is leaving, so that the other nodes and routing clients stop sending to it before its connections close
