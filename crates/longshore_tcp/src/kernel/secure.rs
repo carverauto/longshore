@@ -56,8 +56,7 @@ impl Tls {
 }
 
 /// Where a slot's stream is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Phase {
     /// Not protected.
     Plain,
@@ -351,8 +350,8 @@ impl Secure {
 /// setups are left out: an exploration over TLS builds them seeded
 /// (`longshore_tls::seeded`), so that every replay handshakes alike.
 #[cfg(feature = "sim")]
-impl core::hash::Hash for Secure {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+impl longshore_common::sim::digest::Digest for Secure {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
         let Secure {
             // The setups, fixed when the transport is built.
             tls: _,
@@ -364,7 +363,7 @@ impl core::hash::Hash for Secure {
             first: _,
             cap: _,
         } = self;
-        streams.hash(h);
-        phase.hash(h);
+        streams.digest(d);
+        d.add(&phase);
     }
 }

@@ -7,12 +7,12 @@
 //! it does next. Only with the `sim` feature.
 
 use super::S3;
-use core::hash::{Hash, Hasher};
+use longshore_common::sim::digest::{Digest, Digester};
 
 /// Every field is named, so that a new one cannot be left out without a
 /// decision.
-impl Hash for S3 {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for S3 {
+    fn digest(&self, d: &mut Digester) {
         let S3 {
             // Fixed when the store is built.
             root: _,
@@ -31,11 +31,11 @@ impl Hash for S3 {
             small_segment_retired: _,
             resolver_cycles,
         } = self;
-        client.hash(h);
-        slots.hash(h);
-        creds.hash(h);
-        active.hash(h);
-        provider.hash(h);
-        resolver_cycles.hash(h);
+        client.digest(d);
+        slots.digest(d);
+        d.add(&creds);
+        d.add(&active);
+        d.add(&provider);
+        d.add(&resolver_cycles);
     }
 }

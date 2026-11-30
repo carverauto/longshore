@@ -21,8 +21,7 @@ use std::sync::Arc;
 pub const STAGED: usize = 64;
 
 /// One operation given to the backend.
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, Hash)]
 pub struct Submitted {
     number: u64,
     token: Token,

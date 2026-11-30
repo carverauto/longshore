@@ -53,8 +53,8 @@ pub(super) struct Slot {
 /// is taken, so only its being free goes in; a busy one goes in by what it
 /// holds, its path and query up to their lengths.
 #[cfg(feature = "sim")]
-impl core::hash::Hash for Slot {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+impl longshore_common::sim::digest::Digest for Slot {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
         let Slot {
             state,
             outcome,
@@ -76,19 +76,18 @@ impl core::hash::Hash for Slot {
             sha256,
             exact,
         } = self;
-        state.hash(h);
+        d.add(&state);
         if *state == State::Free {
             return;
         }
-        (
+        d.add(&(
             outcome,
             token,
             kind,
             &path[..*path_len],
             &query[..*query_len],
-        )
-            .hash(h);
-        (options, body, response_buf, attempts, delays, address_waits).hash(h);
-        (candidate, comparing, crc, sha256, exact).hash(h);
+        ));
+        d.add(&(options, body, response_buf, attempts, delays, address_waits));
+        d.add(&(candidate, comparing, crc, sha256, exact));
     }
 }

@@ -6,24 +6,26 @@
 //! A chooser in a digest and in a message.
 
 use super::Chooser;
+use crate::sim::digest::{Digest, Digester};
+use core::hash::Hasher;
 
 /// What of a chooser goes into a digest: what decides its later answers.
 /// A seeded chooser's place in its sequence does; a scripted one's place in
 /// its list does not, as that is how the state was reached, but the faults
 /// it may still let fire do.
-impl core::hash::Hash for Chooser {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+impl Digest for Chooser {
+    fn digest(&self, d: &mut Digester) {
         match self {
             Chooser::Seeded(rng) => {
-                h.write_u8(0);
-                rng.hash(h);
+                d.write_u8(0);
+                d.add(&rng);
             }
             Chooser::Scripted(s) => {
-                h.write_u8(1);
-                h.write_u32(s.budget);
-                h.write_u32(s.free);
-                h.write_u8(s.usual);
-                s.orders.hash(h);
+                d.write_u8(1);
+                d.write_u32(s.budget);
+                d.write_u32(s.free);
+                d.write_u8(s.usual);
+                d.add(&s.orders);
             }
         }
     }

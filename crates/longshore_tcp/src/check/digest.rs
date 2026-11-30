@@ -7,6 +7,7 @@
 //! and what a turn holds for its callers. Only with the `sim` feature.
 
 use super::World;
+use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use longshore_common::sim::SimIo;
 
@@ -27,9 +28,9 @@ impl World<SimIo> {
             tls: _,
         } = self;
         io.digest_except(&[], d);
-        d.add(client);
-        d.add(server);
-        d.add(out);
+        client.digest(d);
+        server.digest(d);
+        out.digest(d);
         d.add(sends);
         d.add(ticking);
         d.add(storage);

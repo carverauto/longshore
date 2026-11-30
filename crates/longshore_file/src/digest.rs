@@ -8,12 +8,12 @@
 
 use crate::state::{OState, Work};
 use crate::Files;
-use core::hash::{Hash, Hasher};
+use longshore_common::sim::digest::{Digest, Digester};
 
 /// Every field is named, so that a new one cannot be left out without a
 /// decision.
-impl Hash for Files {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Files {
+    fn digest(&self, d: &mut Digester) {
         let Files {
             // Fixed when the set is built.
             config,
@@ -33,19 +33,19 @@ impl Hash for Files {
             small_first: _,
             broken_holds,
         } = self;
-        files.hash(h);
+        d.add(&files);
         let per = config.sizes.spans_max as usize;
         for (i, r) in recs.iter().enumerate() {
-            r.hash(h);
+            r.digest(d);
             if let (false, Work::Spans { count, .. }) = (r.state == OState::Free, r.work) {
-                spans[i * per..i * per + count as usize].hash(h);
+                d.add(&spans[i * per..i * per + count as usize]);
             }
         }
-        waiting.hash(h);
-        events.hash(h);
-        shared_free.hash(h);
-        path_free.hash(h);
-        open_free.hash(h);
-        broken_holds.hash(h);
+        waiting.digest(d);
+        events.digest(d);
+        shared_free.digest(d);
+        path_free.digest(d);
+        open_free.digest(d);
+        d.add(&broken_holds);
     }
 }

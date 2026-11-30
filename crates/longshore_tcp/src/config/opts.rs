@@ -9,8 +9,7 @@
 use crate::framing::Framing;
 
 /// How a connection reads.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Rx {
     /// As [`Rx::Direct`], but a frame whose blocks arrive lying in whole
     /// pages of the backend's receive area is lent as those pages, with
@@ -29,8 +28,7 @@ pub enum Rx {
 }
 
 /// When and how often a lost connection is dialled again.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Reconnect {
     pub(crate) base_ns: u64,
     pub(crate) max_ns: u64,
@@ -52,8 +50,7 @@ impl Reconnect {
 
 /// How one connection behaves; given to `connect`, and to `listen` for the
 /// connections it accepts.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct ConnOpts {
     pub(crate) framing: Framing,
     pub(crate) rx: Rx,
@@ -191,8 +188,7 @@ impl ConnOpts {
 }
 
 /// How a listener listens and what it does with what it accepts.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct ListenConfig {
     pub(crate) conn: ConnOpts,
     pub(crate) reuse_port: bool,

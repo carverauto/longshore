@@ -10,11 +10,12 @@
 use super::Net;
 use crate::Transport;
 use core::hash::{Hash, Hasher};
+use longshore_common::sim::digest::{Digest, Digester};
 
 /// Every field is named, so that a new one cannot be left out without a
 /// decision.
-impl<T: Transport + Hash> Hash for Net<T> {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl<T: Transport + Digest> Digest for Net<T> {
+    fn digest(&self, d: &mut Digester) {
         let Net {
             t,
             // Fixed when the set is built.
@@ -61,22 +62,23 @@ impl<T: Transport + Hash> Hash for Net<T> {
             coverage: _,
             ring_full_seen,
         } = self;
-        (t, gens, lgens, conns, spans, listeners, extents, zc).hash(h);
-        segs[..*segs_len].hash(h);
-        pins.hash(h);
-        pins_out.hash(h);
-        seg_pins.hash(h);
-        seg_parked.hash(h);
-        ring(seg_waiters, *seg_wait_head, *seg_wait_len, h);
-        chunks.hash(h);
-        returns[..*returns_len].hash(h);
-        ring_pending[..*ring_pending_len].hash(h);
-        free[..*free_len].hash(h);
-        deadlines.hash(h);
-        ring(evq, *ev_head, *ev_len, h);
-        work[..*work_len].hash(h);
-        (turn, now, draining, drained_owed, drain_reported).hash(h);
-        (tx_busy, names, ring_full_seen).hash(h);
+        t.digest(d);
+        d.add(&(gens, lgens, conns, spans, listeners, extents, zc));
+        d.add(&segs[..*segs_len]);
+        d.add(&pins);
+        d.add(&pins_out);
+        d.add(&seg_pins);
+        d.add(&seg_parked);
+        ring(seg_waiters, *seg_wait_head, *seg_wait_len, d);
+        d.add(&chunks);
+        d.add(&returns[..*returns_len]);
+        d.add(&ring_pending[..*ring_pending_len]);
+        d.add(&free[..*free_len]);
+        d.add(&deadlines);
+        ring(evq, *ev_head, *ev_len, d);
+        d.add(&work[..*work_len]);
+        d.add(&(turn, now, draining, drained_owed, drain_reported));
+        d.add(&(tx_busy, names, ring_full_seen));
     }
 }
 

@@ -9,27 +9,27 @@
 //! operation left is written again before it is read.
 
 use super::{OState, OpRec, Ring, Stack};
-use core::hash::{Hash, Hasher};
+use longshore_common::sim::digest::{Digest, Digester};
 
-impl Hash for Ring {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Ring {
+    fn digest(&self, d: &mut Digester) {
         let Ring { items, head, len } = self;
-        len.hash(h);
+        d.add(&len);
         for k in 0..*len {
-            items[(head + k) % items.len()].hash(h);
+            d.add(&items[(head + k) % items.len()]);
         }
     }
 }
 
-impl Hash for Stack {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Stack {
+    fn digest(&self, d: &mut Digester) {
         let Stack { items, len } = self;
-        items[..*len].hash(h);
+        d.add(&items[..*len]);
     }
 }
 
-impl Hash for OpRec {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for OpRec {
+    fn digest(&self, d: &mut Digester) {
         let OpRec {
             state,
             generation,
@@ -46,22 +46,22 @@ impl Hash for OpRec {
             out,
             sent,
         } = self;
-        state.hash(h);
-        generation.hash(h);
+        d.add(&state);
+        d.add(&generation);
         if *state == OState::Free {
             return;
         }
-        file.hash(h);
-        file_gen.hash(h);
-        work.hash(h);
-        done.hash(h);
-        reach.hash(h);
-        stalls.hash(h);
-        result.hash(h);
-        raw.hash(h);
-        lead.hash(h);
-        next.hash(h);
-        out.hash(h);
-        sent.hash(h);
+        d.add(&file);
+        d.add(&file_gen);
+        d.add(&work);
+        d.add(&done);
+        d.add(&reach);
+        d.add(&stalls);
+        d.add(&result);
+        d.add(&raw);
+        d.add(&lead);
+        d.add(&next);
+        d.add(&out);
+        d.add(&sent);
     }
 }

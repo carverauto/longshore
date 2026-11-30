@@ -201,9 +201,9 @@ impl Run {
 
 /// What the copies were checked against goes in; the scratch it reads
 /// into is filled before every use.
-impl core::hash::Hash for Paged {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+impl longshore_common::sim::digest::Digest for Paged {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
         let Paged { scratch: _, copied } = self;
-        copied.hash(h);
+        d.add(&copied);
     }
 }

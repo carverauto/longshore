@@ -21,8 +21,7 @@
 use super::BufId;
 
 /// One buffer of an [`Extents`] range, as it was when it was taken.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Extent {
     buf: BufId,
     generation: u32,
@@ -47,7 +46,7 @@ pub enum ExtentError {
 }
 
 /// Hold counts and generations for `count` pool buffers starting at `first`.
-#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
+#[derive(Hash)]
 pub struct Extents {
     first: u32,
     holds: Box<[u16]>,

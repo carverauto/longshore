@@ -17,7 +17,7 @@
 use crate::stream::Stream;
 #[cfg(feature = "tls-core")]
 use crate::stream::Tls;
-use core::hash::{Hash, Hasher};
+use longshore_common::sim::digest::{Digest, Digester};
 
 /// Fold `bytes`, written (`side` 1) or read (`side` 2) by the handshake,
 /// into `heard`: FNV-1a over the side, the length and the bytes.
@@ -42,8 +42,8 @@ pub(crate) fn fold(heard: &mut u64, side: u8, bytes: &[u8]) {
     *heard = h;
 }
 
-impl Hash for Stream {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Stream {
+    fn digest(&self, d: &mut Digester) {
         let Stream {
             sock,
             send_token,
@@ -51,17 +51,17 @@ impl Hash for Stream {
             #[cfg(feature = "tls-core")]
             tls,
         } = self;
-        sock.hash(h);
-        send_token.hash(h);
-        recv_token.hash(h);
+        d.add(&sock);
+        d.add(&send_token);
+        d.add(&recv_token);
         #[cfg(feature = "tls-core")]
-        tls.hash(h);
+        tls.digest(d);
     }
 }
 
 #[cfg(feature = "tls-core")]
-impl Hash for Tls {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Tls {
+    fn digest(&self, d: &mut Digester) {
         let Tls {
             handshake,
             tx,
@@ -92,21 +92,20 @@ impl Hash for Tls {
             heard,
         } = self;
         // Whether the handshake runs; what it has done is in `heard`.
-        handshake.is_some().hash(h);
-        (tx.provider(), tx.sequence(), rx.provider(), rx.sequence()).hash(h);
+        d.add(&handshake.is_some());
+        d.add(&(tx.provider(), tx.sequence(), rx.provider(), rx.sequence()));
         // Only whether sealing stopped is read back.
-        (tx_type, tx_error.is_some(), tx_buf, rx_buf, cap, batch).hash(h);
-        (src, src_off, src_len, sealed, cipher_len, cipher_sent).hash(h);
-        (
+        d.add(&(tx_type, tx_error.is_some(), tx_buf, rx_buf, cap, batch));
+        d.add(&(src, src_off, src_len, sealed, cipher_len, cipher_sent));
+        d.add(&(
             zero_copy_min,
             rx_start,
             rx_end,
             spill_at,
             spill_len,
             carrying,
-        )
-            .hash(h);
-        (dst, dst_off, dst_max, closed, active, heard).hash(h);
+        ));
+        d.add(&(dst, dst_off, dst_max, closed, active, heard));
     }
 }
 

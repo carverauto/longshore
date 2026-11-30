@@ -9,6 +9,7 @@
 use super::explore::{Bounds, Scenario, Seen, Stepped};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 use longshore_common::sim::choose::{Asked, Chooser, Fault};
+use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client::{self, Client, Done, Error, Handled, Phase, Request};
@@ -224,8 +225,8 @@ impl Scenario for Pool {
             dead.push(RX);
         }
         run.io.digest_except(&dead, d);
-        d.add(&run.client);
-        d.add(&run.server);
+        run.client.digest(d);
+        run.server.digest(d);
         d.add(&run.started);
         d.add(&run.ended);
         d.add(&run.broken);

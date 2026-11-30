@@ -12,6 +12,13 @@
 //! trace hash, the address its buffers happen to sit at, and counters that
 //! nothing reads back. A field left out by mistake merges states that
 //! differ; the model checker's merge audit is there to catch that.
+//!
+//! Two traits go into a digest. A plain value (an id, an error, an
+//! outcome) derives `Hash` and is added whole with [`Digester::add`]. A
+//! state that leaves something out (the simulator, a store's slots, a
+//! stream, a set of connections) implements [`Digest`] instead, so that
+//! its partial view is never mistaken for an ordinary hash: two of them
+//! may digest alike and still differ.
 
 use crate::io::engine::{Engine, Pending};
 use crate::io::BufId;
@@ -142,6 +149,53 @@ pub trait Digest {
     fn digest(&self, d: &mut Digester);
 }
 
+/// Each in order, after how many there are.
+impl<T: Digest> Digest for [T] {
+    fn digest(&self, d: &mut Digester) {
+        d.write_usize(self.len());
+        for x in self {
+            x.digest(d);
+        }
+    }
+}
+
+impl<T: Digest> Digest for Vec<T> {
+    fn digest(&self, d: &mut Digester) {
+        self.as_slice().digest(d);
+    }
+}
+
+impl<T: Digest, const N: usize> Digest for [T; N] {
+    fn digest(&self, d: &mut Digester) {
+        self.as_slice().digest(d);
+    }
+}
+
+impl<T: Digest + ?Sized> Digest for Box<T> {
+    fn digest(&self, d: &mut Digester) {
+        (**self).digest(d);
+    }
+}
+
+impl<T: Digest + ?Sized> Digest for &T {
+    fn digest(&self, d: &mut Digester) {
+        (**self).digest(d);
+    }
+}
+
+/// Whether there is one, then it.
+impl<T: Digest> Digest for Option<T> {
+    fn digest(&self, d: &mut Digester) {
+        match self {
+            None => d.write_u8(0),
+            Some(x) => {
+                d.write_u8(1);
+                x.digest(d);
+            }
+        }
+    }
+}
+
 /// The 128-bit digest of `state` alone.
 pub fn digest_of<T: Digest + ?Sized>(state: &T) -> u128 {
     let mut d = Digester::new();
@@ -193,10 +247,10 @@ impl SimIo {
             trace: _,
             woken,
         } = self;
-        d.add(world);
+        world.digest(d);
         digest_pool(self, pool_view(self, bufs, *pool_base), dead, d);
         digest_pending(pending, *step_seq, d);
-        d.add(ready);
+        ready.digest(d);
         d.add(files);
         d.add(&woken.load(Ordering::Acquire));
     }

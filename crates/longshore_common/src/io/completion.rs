@@ -9,8 +9,7 @@
 use super::{BufId, Token};
 
 /// `result` is a byte count or 0 on success, or a negated Linux errno.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Completion {
     pub(crate) token: Token,
     pub(crate) result: i32,
@@ -97,9 +96,9 @@ pub struct Completions {
 
 /// Only the completions held: slots past them are never read.
 #[cfg(any(test, feature = "sim"))]
-impl core::hash::Hash for Completions {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
-        self.items[..self.len].hash(h);
+impl crate::sim::digest::Digest for Completions {
+    fn digest(&self, d: &mut crate::sim::digest::Digester) {
+        d.add(&self.items[..self.len]);
     }
 }
 

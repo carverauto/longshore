@@ -26,7 +26,7 @@ rustls = ["tls-core", "longshore_tls/rustls"]
 # Turned on by `aws-lc`, `ring` or `rustls`: the TLS code itself, without a provider.
 # Not meant to be named on its own.
 tls-core = ["dep:longshore_tls"]
-# What the simulator's digest needs of a stream: `Hash`, plain or TLS.
+# What the simulator's digest needs of a stream: `Digest`, plain or TLS.
 # For tests and model checking only.
 sim = ["longshore_common/sim"]
 # TLS whose handshakes draw every random from a seed

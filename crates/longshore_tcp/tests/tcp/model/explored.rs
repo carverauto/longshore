@@ -22,6 +22,7 @@ use crate::model::received::Paged;
 use crate::model::steps::{Kind, Step};
 use crate::model::world::{explored_world, Campaign};
 use longshore_common::sim::choose::{Chooser, Kind as Draw};
+use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use std::panic::{self, AssertUnwindSafe};
 
@@ -271,7 +272,7 @@ impl Scenario for Nets {
         d.add(senders);
         d.add(resets);
         d.add(ended);
-        d.add(pages);
+        pages.digest(d);
         d.add(&e.done);
         d.add(&e.broken.is_some());
         d.add(&e.ended);

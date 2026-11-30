@@ -19,6 +19,7 @@ use super::run::{Draws, Explore, Run};
 use super::state::HState;
 use super::world::Campaign;
 use longshore_common::sim::choose::Chooser;
+use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use std::cell::{Cell, RefCell};
 use std::panic::{self, AssertUnwindSafe};
@@ -215,7 +216,7 @@ impl Scenario for Files {
     fn digest(&self, w: &World, d: &mut Digester) {
         let r = &w.run;
         r.rig.digest(r.mark, d);
-        d.add(&r.st);
+        r.st.digest(d);
         if let Draws::Explored { written, .. } = r.draws {
             d.add(&written);
         }

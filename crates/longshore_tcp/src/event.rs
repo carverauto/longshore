@@ -8,8 +8,7 @@
 use crate::handle::{Conn, Listener};
 
 /// How a connection ended.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Why {
     /// The peer finished: everything it sent was delivered first.
     Orderly,

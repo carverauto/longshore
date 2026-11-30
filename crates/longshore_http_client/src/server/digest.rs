@@ -8,8 +8,8 @@
 
 use super::state::State;
 use super::Server;
-use core::hash::{Hash, Hasher};
 use longshore_common::io::BufId;
+use longshore_common::sim::digest::{Digest, Digester};
 
 impl Server {
     /// The buffers whose bytes the server writes before it reads them
@@ -26,8 +26,8 @@ impl Server {
 
 /// Everything that can change what the server does next. Every field is
 /// named, so that a new one cannot be left out without a decision.
-impl Hash for Server {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for Server {
+    fn digest(&self, d: &mut Digester) {
         let Server {
             // Fixed when the server is built.
             cfg: _,
@@ -66,34 +66,34 @@ impl Hash for Server {
             tls.is_none(),
             "a TLS server has no digest: explorations are of plain servers"
         );
-        conns.hash(h);
-        streams.hash(h);
-        objects.hash(h);
-        uploads.hash(h);
-        uploads_begun.hash(h);
-        erase_denied.hash(h);
-        list_only_under.hash(h);
-        bucket.hash(h);
-        script.hash(h);
-        script_head.hash(h);
-        script_len.hash(h);
-        accepting.hash(h);
-        allowed_keys.hash(h);
-        allowed_count.hash(h);
-        session_token.hash(h);
-        verify.hash(h);
-        versions.hash(h);
-        encrypts.hash(h);
-        sha256.hash(h);
-        requests.hash(h);
+        d.add(&conns);
+        streams.digest(d);
+        objects.digest(d);
+        d.add(&uploads);
+        d.add(&uploads_begun);
+        d.add(&erase_denied);
+        d.add(&list_only_under);
+        d.add(&bucket);
+        d.add(&script);
+        d.add(&script_head);
+        d.add(&script_len);
+        d.add(&accepting);
+        d.add(&allowed_keys);
+        d.add(&allowed_count);
+        d.add(&session_token);
+        d.add(&verify);
+        d.add(&versions);
+        d.add(&encrypts);
+        d.add(&sha256);
+        d.add(&requests);
     }
 }
 
 /// An object slot. An empty one is rewritten in full before it is read, so
 /// only its being empty goes in; a stored one goes in by what it holds, its
 /// bytes and names up to their lengths and not the room behind them.
-impl Hash for super::object::Object {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for super::object::Object {
+    fn digest(&self, d: &mut Digester) {
         let super::object::Object {
             target,
             target_len,
@@ -106,16 +106,16 @@ impl Hash for super::object::Object {
             describing_len,
             kept,
         } = self;
-        used.hash(h);
+        d.add(&used);
         if !*used {
             return;
         }
-        target[..*target_len].hash(h);
-        len.hash(h);
-        data[..*len as usize].hash(h);
-        checksum.hash(h);
-        tag.hash(h);
-        describing[..*describing_len].hash(h);
-        kept.hash(h);
+        d.add(&target[..*target_len]);
+        d.add(&len);
+        d.add(&data[..*len as usize]);
+        d.add(&checksum);
+        d.add(&tag);
+        d.add(&describing[..*describing_len]);
+        d.add(&kept);
     }
 }

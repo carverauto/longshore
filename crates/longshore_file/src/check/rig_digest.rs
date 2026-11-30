@@ -7,7 +7,7 @@
 //! set, the extents, and what the rig holds between a turn and its caller.
 
 use super::Rig;
-use longshore_common::sim::digest::Digester;
+use longshore_common::sim::digest::{Digest, Digester};
 use longshore_common::sim::SimIo;
 
 impl Rig<SimIo> {
@@ -31,9 +31,9 @@ impl Rig<SimIo> {
             taken: _,
         } = self;
         io.digest(since, d);
-        d.add(files);
+        files.digest(d);
         d.add(x);
-        d.add(out);
+        out.digest(d);
         d.add(&events.len());
         for (_, e) in events {
             d.add(e);

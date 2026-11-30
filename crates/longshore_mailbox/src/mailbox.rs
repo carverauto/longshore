@@ -286,11 +286,13 @@ impl<M: Copy, A> Receiver<M, A> {
 /// one thread finds it between calls: the queue, the free slots and the
 /// answer cells. For a model checker's digest; only with `sim`.
 #[cfg(feature = "sim")]
-impl<M: Copy + core::hash::Hash, A: core::hash::Hash> core::hash::Hash for Receiver<M, A> {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+impl<M: Copy + core::hash::Hash, A: core::hash::Hash> longshore_common::sim::digest::Digest
+    for Receiver<M, A>
+{
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
         let Receiver { rx, pool, cells } = self;
-        rx.digest(h);
-        pool.digest(h);
-        cells.digest(h);
+        rx.digest(d);
+        pool.digest(d);
+        cells.digest(d);
     }
 }

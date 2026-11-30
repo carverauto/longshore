@@ -176,8 +176,8 @@ impl Inode {
 
 /// An inode by its bytes up to where any changed: past that every array is
 /// as `new` made it, so only the part a run has touched goes in.
-impl core::hash::Hash for Inode {
-    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+impl longshore_common::sim::digest::Digest for Inode {
+    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
         let Inode {
             content,
             known,
@@ -193,16 +193,16 @@ impl core::hash::Hash for Inode {
             touched,
         } = self;
         let t = *touched;
-        content[..t].hash(h);
-        known[..t].hash(h);
-        taint[..t].hash(h);
-        conflicted[..t].hash(h);
-        durable[..t].hash(h);
-        dirty[..t].hash(h);
-        dirty_val[..t].hash(h);
-        size.hash(h);
-        size_busy.hash(h);
-        emptying.hash(h);
-        raced.hash(h);
+        d.add(&content[..t]);
+        d.add(&known[..t]);
+        d.add(&taint[..t]);
+        d.add(&conflicted[..t]);
+        d.add(&durable[..t]);
+        d.add(&dirty[..t]);
+        d.add(&dirty_val[..t]);
+        d.add(&size);
+        d.add(&size_busy);
+        d.add(&emptying);
+        d.add(&raced);
     }
 }

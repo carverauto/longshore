@@ -7,11 +7,12 @@
 //! feature.
 
 use super::KernelTransport;
-use core::hash::{Hash, Hasher};
+use longshore_common::sim::digest::{Digest, Digester};
+
 use longshore_common::io::Io;
 
-impl<IO: Io> Hash for KernelTransport<IO> {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl<IO: Io> Digest for KernelTransport<IO> {
+    fn digest(&self, d: &mut Digester) {
         let KernelTransport {
             // Fixed when the transport is built.
             token_base: _,
@@ -29,11 +30,11 @@ impl<IO: Io> Hash for KernelTransport<IO> {
             secure,
             io: _,
         } = self;
-        armed.hash(h);
-        pieces.hash(h);
-        accepting.hash(h);
-        flight.hash(h);
-        taken.hash(h);
-        secure.hash(h);
+        d.add(&armed);
+        d.add(&pieces);
+        d.add(&accepting);
+        d.add(&flight);
+        d.add(&taken);
+        secure.digest(d);
     }
 }

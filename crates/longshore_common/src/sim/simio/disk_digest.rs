@@ -15,10 +15,11 @@
 //! the fixed sizes are left out.
 
 use super::SimDisk;
-use core::hash::{Hash, Hasher};
+use crate::sim::digest::{Digest, Digester};
+use core::hash::Hasher;
 
-impl Hash for SimDisk {
-    fn hash<H: Hasher>(&self, h: &mut H) {
+impl Digest for SimDisk {
+    fn digest(&self, d: &mut Digester) {
         let SimDisk {
             // Fixed when the disk is built.
             max_bytes_per_file,
@@ -54,41 +55,41 @@ impl Hash for SimDisk {
             durable_scratch_b: _,
             next_ino,
         } = self;
-        inodes.hash(h);
-        data_used.hash(h);
-        poisoned_eof.hash(h);
+        d.add(&inodes);
+        d.add(&data_used);
+        d.add(&poisoned_eof);
         for inode in inodes.iter().filter(|i| i.used && !i.is_dir) {
             let slot = inode.data_idx as usize;
             let base = slot * max_bytes_per_file;
             let poisoned = poisoned_eof[slot].unwrap_or(0);
             let reach = (inode.durable_size.max(poisoned) as usize).min(*max_bytes_per_file);
-            slot.hash(h);
-            durable_data[base..base + reach].hash(h);
+            d.add(&slot);
+            d.add(&durable_data[base..base + reach]);
             let mask = &poisoned_mask[slot * mask_stride..(slot + 1) * mask_stride];
             if mask.iter().any(|&m| m != 0) {
-                sparse(mask, h);
-                sparse(&poisoned_data[base..base + max_bytes_per_file], h);
+                sparse(mask, d);
+                sparse(&poisoned_data[base..base + max_bytes_per_file], d);
             }
         }
-        names.hash(h);
-        sparse(name_bytes, h);
-        durable_names.hash(h);
-        sparse(durable_name_bytes, h);
-        open_slots.hash(h);
+        d.add(&names);
+        sparse(name_bytes, d);
+        d.add(&durable_names);
+        sparse(durable_name_bytes, d);
+        d.add(&open_slots);
         let live = &log_entries[..*log_len];
-        live.hash(h);
+        d.add(&live);
         for e in live {
             if let super::log::LogKind::Write { len, buf_off, .. } = e.kind {
-                log_bytes[buf_off..buf_off + len as usize].hash(h);
+                d.add(&log_bytes[buf_off..buf_off + len as usize]);
             }
         }
-        log_bytes_used.hash(h);
-        log_arena_tail.hash(h);
-        dir_log[..*dir_log_len].hash(h);
-        dir_arena_used.hash(h);
-        sparse(dir_name_arena, h);
-        read_errors.hash(h);
-        next_ino.hash(h);
+        d.add(&log_bytes_used);
+        d.add(&log_arena_tail);
+        d.add(&dir_log[..*dir_log_len]);
+        d.add(&dir_arena_used);
+        sparse(dir_name_arena, d);
+        d.add(&read_errors);
+        d.add(&next_ino);
     }
 }
 

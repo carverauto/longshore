@@ -15,6 +15,7 @@
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::world::{Course, Flip, World, TLS_BUFS};
 use longshore_common::sim::choose::Chooser;
+use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use longshore_common::sim::Faults;
 
@@ -112,9 +113,9 @@ impl Scenario for Pairs {
             d.add(&(b, from, to));
             d.add(&io.peek(b)[from as usize..to as usize]);
         }
-        d.add(client);
-        d.add(server);
-        d.add(out);
+        client.digest(d);
+        server.digest(d);
+        out.digest(d);
         d.add(&(c, s, given, got, reset, flip, broken.is_some(), ended));
     }
 

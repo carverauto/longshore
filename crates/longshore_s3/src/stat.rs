@@ -8,8 +8,7 @@
 use crate::multipart::PartTag;
 
 /// The result of `S3::stat`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Stat {
     pub(crate) size: u64,
     pub(crate) modified: Option<u64>,

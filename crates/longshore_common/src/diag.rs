@@ -14,8 +14,7 @@
 
 /// A count kept for diagnostics. A `u64`; under `--cfg longshore_explore`
 /// nothing, and it reads as 0.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(any(test, feature = "sim"), derive(Hash))]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Count(#[cfg(not(longshore_explore))] u64);
 

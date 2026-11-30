@@ -39,16 +39,14 @@ pub type VersionId = Fixed<VERSION_ID_MAX>;
 pub type RequestId = Fixed<REQUEST_ID_MAX>;
 
 /// Encryption the store is asked to apply to an object at rest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Encryption {
     /// With keys the store manages: `x-amz-server-side-encryption: AES256`.
     Aes256,
 }
 
 /// What the store said about an object's encryption at rest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ServerEncryption {
     /// `AES256`.
     Aes256,
@@ -92,8 +90,7 @@ pub struct Limit {
 }
 
 /// How a `put`, `head` or `get` ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Report {
     pub(crate) end: End,
     pub(crate) request: Option<Signed>,
@@ -106,8 +103,7 @@ pub struct Report {
     clippy::large_enum_variant,
     reason = "a report is held in a slot that exists whether or not it is used, so boxing the large variant would only add an allocation"
 )]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum End {
     /// Nothing was sent. The store cannot have acted.
     NotSent(Cause),
@@ -121,8 +117,7 @@ pub enum End {
 }
 
 /// Why an operation ended without an answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Cause {
     /// The operation's deadline passed.
     Deadline,
@@ -135,8 +130,7 @@ pub enum Cause {
 }
 
 /// What the store's response said.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Answer {
     pub(crate) status: u16,
     pub(crate) etag: Option<ETag>,
@@ -153,8 +147,7 @@ pub struct Answer {
 }
 
 /// A `Content-Range: bytes first-last/size` header.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ContentRange {
     pub(crate) first: u64,
     pub(crate) last: u64,
@@ -190,8 +183,7 @@ impl ContentRange {
 
 /// The request that was signed and handed to the `Io` for sending. It
 /// holds nothing secret: no signature, no key and no session token.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Signed {
     pub(crate) method: &'static str,
     pub(crate) date: [u8; 16],

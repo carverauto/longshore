@@ -23,6 +23,7 @@ use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::setup::{store, turn};
 use longshore_common::io::{BufId, Completions, Io};
 use longshore_common::sim::choose::{Chooser, Kind};
+use longshore_common::sim::digest::Digest;
 use longshore_common::sim::digest::Digester;
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server};
@@ -347,9 +348,9 @@ impl Scenario for Uploads {
             ended,
         } = w;
         io.digest_except(&[], d);
-        d.add(s3);
-        d.add(server);
-        d.add(out);
+        s3.digest(d);
+        server.digest(d);
+        out.digest(d);
         d.add(submitted);
         d.add(done);
         d.add(&(upload, bad, broken.is_some(), ended));

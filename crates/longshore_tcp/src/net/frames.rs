@@ -15,8 +15,7 @@ use longshore_common::io::extents::Extent;
 use longshore_common::io::BufId;
 
 /// Where a frame's bytes are.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(super) enum Mem {
     /// In a ring buffer, until the `poll` after turn `turn`.
     Ring { buf: BufId, turn: u32 },
@@ -34,8 +33,7 @@ pub(super) enum Mem {
 /// frame in pages (`Rx::ZeroCopy`), which is read through [`Net::pages`].
 /// A frame lent from the buffer ring is gone at the next [`Net::poll`]
 /// unless [`Net::hold`] moves it into frame memory first.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(feature = "sim", derive(Hash))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Frame {
     pub(super) conn: Conn,
     pub(super) mem: Mem,
