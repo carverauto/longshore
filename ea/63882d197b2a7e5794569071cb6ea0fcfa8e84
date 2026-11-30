@@ -1,0 +1,29 @@
+crates/longshore_tcp/tests/tcp/model/explored.rs
+  s_bf21f2d0fd98b1::t_cdce5d59ec8bb0 68,87,92,94-98,130,132-133,204
+  s_bf21f2d0fd98b1::t_2a880ecf23f9c0 93
+crates/longshore_tcp/tests/tcp/model/explored/tests.rs
+  s_bf21f2d0fd98b1::t_a2c36856055eed 161-172,192
+  s_bf21f2d0fd98b1::t_254dc44b978998 173-191
+crates/longshore_tcp/Cargo.toml
+  s_bf21f2d0fd98b1::t_cdce5d59ec8bb0 29-32
+crates/longshore_tcp/tests/tcp/model/world.rs
+  s_bf21f2d0fd98b1::t_95589692e02c1c 128-129,131,133-134,145,147-158,196-197,200
+  s_bf21f2d0fd98b1::t_cdce5d59ec8bb0 164-166,168-172,178-184,188-195,198-199
+  s_bf21f2d0fd98b1::t_ba43e14752bbf7 201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea63882d197b2a7e5794569071cb6ea0fcfa8e84",
+  "prompts": {},
+  "sessions": {
+    "s_bf21f2d0fd98b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e7e77b-9cf3-4d2e-a8ae-36345e29924f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
