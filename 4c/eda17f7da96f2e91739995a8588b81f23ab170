@@ -1,0 +1,57 @@
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_83e749fa91a6e1 195-198,269-280
+  s_86dd7e895d1527::t_7f0f8ec6b1f08c 262-268
+crates/longshore_cache/tests/store/main.rs
+  s_86dd7e895d1527::t_5d7f0af693eb9c 14-15
+crates/longshore_cache/src/store/learn.rs
+  s_86dd7e895d1527::t_afb333da8e4df3 80,108,137,139
+openspec/changes/add-s3-cache/specs/cache-storage/spec.md
+  s_86dd7e895d1527::t_83e749fa91a6e1 243-250
+  s_86dd7e895d1527::t_7f0f8ec6b1f08c 160-163
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_83e749fa91a6e1 61-66,68-69
+  s_86dd7e895d1527::t_7f0f8ec6b1f08c 74-75
+  s_86dd7e895d1527::t_98f7e7104c317d 67
+crates/longshore_cache/src/store.rs
+  s_86dd7e895d1527::t_afb333da8e4df3 47,67,227,256,260-263
+  s_86dd7e895d1527::t_b83be77e9acc3b 264-265
+crates/longshore_cache/src/store/log.rs
+  s_86dd7e895d1527::t_b7cfbd96e83df5 145
+crates/longshore_cache/tests/alloc/main.rs
+  s_86dd7e895d1527::t_3ed343024182a3 212,327
+  s_86dd7e895d1527::t_203aab66566901 231-236,238-239,241,243-252,272
+  s_86dd7e895d1527::t_40e951f87fd6da 208-211,213-230
+  s_86dd7e895d1527::t_f89ab485daf1a1 237,240,242,255,271
+crates/longshore_cache/tests/store/counting.rs
+  s_86dd7e895d1527::t_5d7f0af693eb9c 1-16,18-40,42-56,58-60,64-71,73-88,90-155,160-162,167-188,190-197,204-212,214-250,252-255,257,260-263,265,268-278,280,283-297,303-314,316-324,326-328
+  s_86dd7e895d1527::t_3ed343024182a3 17,41,57,72,213,325
+  s_86dd7e895d1527::t_632630046b53fb 61-63,89,156-159,163-166,189,198-203,315
+  s_86dd7e895d1527::t_d47ecd0966db3f 298-302
+  s_86dd7e895d1527::t_40e951f87fd6da 251,256,258-259,264,266-267,279,281-282
+crates/longshore_cache/src/store/counts.rs
+  s_86dd7e895d1527::t_09824baf36e554 1-157
+crates/longshore_cache/src/store/promote.rs
+  s_86dd7e895d1527::t_b7cfbd96e83df5 61,86-97,129
+crates/longshore_cache/src/store/replay.rs
+  s_86dd7e895d1527::t_5d7f0af693eb9c 152
+crates/longshore_cache/src/store/demote.rs
+  s_86dd7e895d1527::t_afb333da8e4df3 55,109,149,160
+crates/longshore_cache/src/store/memory.rs
+  s_86dd7e895d1527::t_afb333da8e4df3 32,46-50,87,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ceda17f7da96f2e91739995a8588b81f23ab170",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
