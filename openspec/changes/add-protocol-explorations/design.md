@@ -202,7 +202,16 @@ The same counts in the Linux container (4 threads): the four CI explorations tog
 
 **The mutant.** `s3_retry_past_limit` allows one attempt more than the limit (`outcome.rs`). The operations exploration finds it: an operation failed by the server and the network, then a third attempt.
 
-**Not explored yet.** Multipart's parts and completion, and Google Cloud Storage.
+**Multipart** (`s3_explore/multipart.rs`, task 5.7). Its course is fixed: begin with checksums, store two parts at once, then complete with the whole object's CRC-64/NVME or, as the explorer chooses or when a part failed, abort. With each request the server's answer is drawn: as it should be, slow down, the connection closed before the request is carried out, or after it, the response lost (`ApplyThenClose`, which the operations exploration does not draw). The server keeps each part's checksum, as S3 does; without that it refused every completion that listed them. As each operation ends: once, within its attempts; a part with its bytes' checksum; a completion is the two parts, in order, on the server; an abort leaves no object. At the end no upload is left on the server but those lost answers to the begin left behind, as the store documents. The exploration's first version allowed one fewer than that: when a begin fails, every attempt may have opened an upload whose answer was lost (one carried out, then a reset after the next). The oracle's mistake again. The store's world is now built in one place for every exploration of the store (`setup.rs`); the operations and rotation explorations cover the same states as before. The part bodies left in their buffers are not measured as incidental: every path writes the same bytes into them, so they cannot keep two states apart.
+
+| Exploration (5 steps) | States | macOS, 16 threads | Linux, 4 threads |
+|---|---|---|---|
+| up to 3 bad answers, 1 fault | 20,416 | 1.4 s | 5.1 s |
+| up to 2 bad answers, 2 faults | 232,231 | 7.4 s | 27 s |
+| 1 bad answer, 1 fault, 1 departure (`--full`) | 326,139 | 17 s | not run |
+| up to 3 bad answers, 2 faults (`--full`) | 579,021 | 18 s | not run |
+
+**Not explored yet.** Google Cloud Storage.
 
 ### As built (group 6): TLS
 **The seeded handshake** (`longshore_tls::seeded`, feature `seeded-tls`). rustls holds `secure_random` and its key-exchange groups as `&'static`, so a generator per provider would have to be leaked once per replay. Instead both are statics that draw from a splitmix64 state per thread, and `seed(n)` sets the calling thread's: a run that seeds its thread before its handshakes gets the same bytes at every replay, whatever ran on the thread before. The one group is X25519, its key built from the draws through aws-lc-rs `PrivateKey::from_private_key` (aws-lc-rs becomes a direct, optional dependency; it was already in the tree under `aws-lc`). `ClientSetup::seeded` and `ServerSetup::seeded` restrict the suites as the others do; the server sends no tickets and keeps no session store. As the setups then hold no state of their own, one pair is built per process, not per replay as planned. The stream exploration's certificate is a fixed Ed25519 one compiled in (`seeded::{CERT, KEY, NAME}`); `Net` over TLS seeds the model's own fixed Ed25519 certificate, so the seeded model's baseline is untouched.
@@ -237,6 +246,11 @@ Spent ciphertext and opened records were the incidental state, and taking only l
 **`Net` over TLS.** Group 4's delivery exploration with `Nets::tls()`: the explored world built with `World::new_tls` and seeded setups, the thread seeded at each build. It fits in CI.
 
 **The mutant.** `tls_flip_delivered` hands out a record that fails authentication as if it had not (`records.rs`). The stream exploration finds it with one fault.
+
+### As built (group 7): wiring and checks
+- `scripts/test-explore.sh` takes the features a package needs (`FEATURES`): the stream pair with `seeded-tls,sim`, the TCP model with `seeded-tls`. The S3 binary runs whole, its operations, rotation and multipart explorations. `--full` adds the long runs of each target, `--mutants` the seven mutants; the `unexpected_cfgs` check-cfg lists them all.
+- The explore job lints every explored crate under `--cfg longshore_explore` with its `sim` and `seeded-tls` features. The whole of `test-explore.sh --mutants` takes 14.5 minutes, building included, in the Linux container on 4 threads, within the job's 30 minutes, which stay as they are.
+- Checked: `cargo fmt`; clippy with every feature, with none, with each other TLS provider alone, under `--cfg longshore_explore` and under `--cfg longshore_model`; the license headers; the packaged manifests leave stateright out (seven crates now); the facade's normal dependencies are the same as on `main`, and no build of it turns on `seeded-tls`.
 
 ### Digests: `sim` features, nothing incidental
 - **Each crate gets a `sim` feature.** `longshore_file`, `longshore_tcp` and `longshore_s3` each get one, forwarding to `longshore_common/sim`. Their digests are hand-written, with exhaustive destructuring, so that a new field fails to build until it is decided. `Hash` derives are `cfg_attr(feature = "sim", derive(Hash))`.
