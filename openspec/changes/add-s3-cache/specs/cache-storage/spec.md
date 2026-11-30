@@ -213,7 +213,7 @@ The system SHALL offer a setting, off unless set, under which a cache that is to
 - **THEN** the plan is refused with a typed error
 
 ### Requirement: Saved blocks are restored at the next start
-The system SHALL, at a start that takes the log back, serve at once from the blocks a stop saved, as hits on the disk tier, and move them back into the memory tier both when they are hit and in the background, in the order they were saved, at a lower priority than any request and within a bound on moves in flight, until the memory tier holds what it held or is full.
+The system SHALL, at a start that takes the log back, serve at once from the blocks a stop saved, as hits on the disk tier, and move them back into the memory tier both when they are hit and in the background, in the order they were saved, at a lower priority than any request and within a bound on moves in flight, until the memory tier holds what it held or is as full as a start fills it: the chunks a fill may want are left free.
 
 #### Scenario: Serving does not wait for the restore
 - **WHEN** a cache starts on files a planned stop left
@@ -221,11 +221,31 @@ The system SHALL, at a start that takes the log back, serve at once from the blo
 
 #### Scenario: Back in memory
 - **WHEN** the background restore has run with no request competing
-- **THEN** the blocks that were in memory at the stop are in memory again, the most recently hit first, and the disk chunks they left are free
+- **THEN** the blocks that were in memory at the stop are in memory again, the most recently hit first, up to the chunks left free for fills, and the disk chunks they left are free; the rest stay on disk and move back when they are hit
 
 #### Scenario: Requests come first
 - **WHEN** requests and the background restore want the drives at once
-- **THEN** the requests' reads are submitted first, and the restore proceeds in what is left of its bound
+- **THEN** the requests' reads are submitted first: the restore begins a read of its own only while fewer than half the reads the tier makes at once are in flight
+
+#### Scenario: A request for a block the restore is reading
+- **WHEN** a request asks for a saved block while the restore's read of it is in flight
+- **THEN** that read is the request's too: the block is read once, the request is told when it ends, and the block is in memory
+
+#### Scenario: Killed while blocks are brought back
+- **WHEN** the process is killed while the restore runs and a cache is built on the same files in the same boot
+- **THEN** the blocks not yet brought back are brought back, in their order; those that were back in memory went with the process, like any block in memory at a kill
+
+#### Scenario: A stop after a start that brought blocks back
+- **WHEN** a cache that started on a planned stop's files is itself stopped as planned
+- **THEN** the next start brings back what the later stop saved, in the later stop's order; a block the earlier stop saved that was still on disk is a block on disk like any other
+
+#### Scenario: A stop that begins while blocks are brought back
+- **WHEN** a planned stop begins while the restore runs
+- **THEN** the restore ends: no more blocks are moved to memory, the reads in flight end and their blocks stay on disk, and the stop saves what is in memory
+
+#### Scenario: No room kept for a save
+- **WHEN** a cache planned with the setting off starts on files a planned stop left
+- **THEN** it takes the saved blocks back as blocks of its disk tier and moves none to memory on its own
 
 #### Scenario: A restored block under a mode that asks
 - **WHEN** a saved block belongs to a prefix whose mode confirms a path after a restart
@@ -236,7 +256,7 @@ The system SHALL, at a start that takes the log back, serve at once from the blo
 - **THEN** it takes the log back if it reads that format, and otherwise starts cold; it never guesses
 
 ### Requirement: A planned stop survives a reboot
-The system SHALL end a planned stop by syncing the cache files, the log and the directory each of them lies in, and then appending a mark to the log and syncing it; SHALL take back after a reboot a log that ends in that mark; and SHALL retract the mark with a sync at the next start before any chunk the log names is written again.
+The system SHALL end a planned stop by syncing the cache files, the log and the directory each of them lies in, and then appending a mark to the log and syncing it; SHALL take back after a reboot a log that ends in that mark, with nothing behind it; SHALL retract the mark with a sync at the next start before any chunk the log names is written again; and SHALL, at a start that takes no log back, write its name into each cache file and sync it before it writes a chunk.
 
 #### Scenario: A reboot after a planned stop
 - **WHEN** a cache is stopped as planned, its machine is rebooted and a cache is built on the same files
@@ -245,6 +265,22 @@ The system SHALL end a planned stop by syncing the cache files, the log and the 
 #### Scenario: A crash after the next start
 - **WHEN** a cache has started on a marked log and its machine then crashes
 - **THEN** the next start finds the mark retracted and starts cold, and never serves a chunk written since under the block the marked log named for it
+
+#### Scenario: Power lost while the mark is retracted
+- **WHEN** power is lost at any point of the start that takes a marked log back
+- **THEN** the start after it finds every block the stop saved, each as itself, or none: the mark stands and no chunk was written, or the mark is gone
+
+#### Scenario: A kill after the next start
+- **WHEN** a cache has started on a marked log and its process is then killed, and a cache is built on the same files in the same boot
+- **THEN** the log is taken back as that start left it, mark or no mark
+
+#### Scenario: A marked log of files another start has written since
+- **WHEN** the start after a planned stop cannot read the log, starts cold and writes chunks, and power is then lost so that the marked log is found again
+- **THEN** the log is not taken back: the cold start's name was synced into each cache file before it wrote a chunk, and the log names another
+
+#### Scenario: A start that fails
+- **WHEN** an operation of the start after a planned stop fails so that the disk tier is off
+- **THEN** no chunk was written, the store comes to rest, and the start after it finds every block the stop saved or starts cold
 
 #### Scenario: A stop that was not planned
 - **WHEN** a process is killed, or its machine crashes, without a planned stop

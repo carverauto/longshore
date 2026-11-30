@@ -93,7 +93,18 @@ the files, their names and every saved block are there, and without a
 stop they are not. The allocation guard holds over a stop. 312 tests. No
 mutation run.
 
-- [ ] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read
+- [x] 1.11 The restore: the mark retracted with a sync before any chunk is written, saved blocks served as disk hits at once, promoted on a hit and by a background pass in saved order below every request; format versions, and a cold start on one not read
+
+Task 1.11 as done on 2026-11-30: a marked log is taken back after a
+reboot and its mark written over and synced first; a cold start syncs
+its claim; the store reads the saved blocks back itself, in the stop's
+order, behind every request; a stop that begins ends the order of the
+one before (a `Saving` entry). Power is lost at every tick of the start
+after a stop and each of its operations failed in turn: the start after
+it finds every saved block or none. That found a store that never came
+to rest once its tier was off with entries still owed to the log. The
+allocation guard holds over such a start. 328 tests. No mutation run.
+
 - [ ] 1.12 Simulation of stops and starts with `power_loss`, kills and disk faults at every point of a save, of the mark and of its retraction, across a reboot and within one boot; their exploration and its deliberate bug (a mark not retracted before a chunk is written again)
 - [ ] 1.13 The log rewritten while the cache runs (the user, 2026-11-30): past a bound on its length the tier writes a new log under the temporary name, holding what it keeps, from a cursor over the chunk table and a bounded amount a poll, while entries go on being appended to the old log and, for chunks the cursor has passed, to the new; renamed over the old when whole; reads and demotions never wait for it; kills at every point of it, and a rewrite that fails leaves the old log in use; full mutation run clean
 

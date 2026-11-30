@@ -10,6 +10,8 @@ use super::blocks::Place;
 use super::disk::{DiskChunk, Use};
 use super::drive::StoreEvent;
 use super::key::block_key;
+use super::logfile::Stop;
+use super::tier::DiskState;
 use super::{Moving, Owner, Placement, Store, StoreError, Version, BLOCKS_MOST};
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::Io;
@@ -39,27 +41,87 @@ impl<P: Placement> Store<P> {
         let Some(Place::Disk(d)) = self.blocks.get(block_key(version, block)) else {
             return Err(StoreError::NotOnDisk);
         };
-        let tier = self.tier.as_ref().ok_or(StoreError::NotOnDisk)?;
+        let tier = self.tier.as_mut().ok_or(StoreError::NotOnDisk)?;
         if let Some(chunk) = tier.disk.get(d).and_then(|c| c.reading) {
-            return match x.hold(chunk) {
-                Ok(()) => Ok(chunk),
-                Err(_) => Err(StoreError::Chunk),
-            };
+            if x.hold(chunk).is_err() {
+                return Err(StoreError::Chunk);
+            }
+            // A read the store started on its own has a caller now, who
+            // waits for its event.
+            tier.disk.joined(d);
+            return Ok(chunk);
         }
         if tier.reads == tier.reads_most {
             return Err(StoreError::Busy);
         }
         let chunk = self.take(x).ok_or(StoreError::Full)?;
+        if !self.read_into(io, x, (d, chunk)) {
+            let _: bool = self.release(x, chunk);
+            return Err(StoreError::Busy);
+        }
+        Ok(chunk)
+    }
+
+    /// Start the read of disk chunk `d` into memory chunk `chunk`.
+    /// Whether it started.
+    fn read_into<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        x: &mut Extents,
+        (d, chunk): (u32, Extent),
+    ) -> bool {
         let started = self
             .tier
             .as_mut()
             .is_some_and(|t| t.read(io, x, (d, chunk)));
-        if !started {
-            let _: bool = self.release(x, chunk);
-            return Err(StoreError::Busy);
+        if started {
+            self.counts.disk_reads += 1;
         }
-        self.counts.disk_reads += 1;
-        Ok(chunk)
+        started
+    }
+
+    /// Bring back to memory the blocks a planned stop saved, in the order
+    /// it saved them: a read of the store's own for each, while fewer
+    /// reads are in flight than its bound, so that requests come first,
+    /// and while chunks are free beyond the batch a fill may want. A
+    /// block that a request is reading comes back with that read.
+    pub(super) fn restore_more<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
+        let spare = (self.owners.len() / 16).clamp(1, super::BATCH_MOST);
+        loop {
+            let Some(tier) = self.tier.as_mut() else {
+                return;
+            };
+            let stopping = tier.log.as_ref().is_some_and(|log| log.stop != Stop::No);
+            if tier.state != DiskState::Ready || stopping || tier.restored == tier.saved {
+                return;
+            }
+            // The memory tier is as full as a start fills it: the rest
+            // stay on disk, and come back when they are asked for.
+            if x.free_count() <= spare {
+                tier.restored = tier.saved;
+                return;
+            }
+            if tier.reads >= tier.restore_most {
+                return;
+            }
+            let rank = tier.restored + 1;
+            let d = tier.by_rank[tier.restored as usize];
+            tier.restored = rank;
+            let due = |c: &DiskChunk| c.state == Use::Kept && c.rank == rank && c.reading.is_none();
+            if !tier.disk.get(d).is_some_and(due) {
+                continue;
+            }
+            let Some(chunk) = x.take() else {
+                return;
+            };
+            if self.read_into(io, x, (d, chunk)) {
+                if let Some(t) = self.tier.as_mut() {
+                    t.disk.restoring(d);
+                }
+            } else {
+                let _: bool = self.release(x, chunk);
+            }
+        }
     }
 
     /// The read of disk chunk `d` into memory chunk `chunk` ended.
@@ -98,12 +160,31 @@ impl<P: Placement> Store<P> {
         if there && !ok {
             self.drop_disk(d);
         }
-        // A caller that let go of the chunk meanwhile left it free: there
+        // A block a planned stop saved was in memory, and goes back when
+        // it is read, whatever the policy says of a block on disk. A
+        // caller that let go of the chunk meanwhile left it free: there
         // is then nothing to move the block into.
-        if ok && self.policy.on_disk_hit(d) && x.hold(chunk).is_ok() {
+        // Not once a stop has begun: what it wrote stays where it is.
+        let back = was.rank != 0 && !self.stopping();
+        let wanted = ok && (self.policy.on_disk_hit(d) || back);
+        if wanted && x.hold(chunk).is_ok() {
             self.promote(d, chunk, was);
+            if was.restoring {
+                self.counts.reloaded += 1;
+            }
         }
-        if let Some(t) = self.tier.as_mut() {
+        if was.restoring {
+            // The store's own read: the chunk it took is the block's now,
+            // or free again.
+            let _: bool = self.release(x, chunk);
+        }
+        let Some(t) = self.tier.as_mut() else {
+            return;
+        };
+        if was.restoring && !was.joined {
+            // Nobody waits for it.
+            t.reads -= 1;
+        } else {
             let _: bool = t.events.push(StoreEvent::Read { chunk, ok });
         }
     }

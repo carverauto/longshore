@@ -56,9 +56,14 @@ pub(crate) enum Step {
     Owner(u32),
     /// More of the old log's records are being read.
     Replay,
+    /// What was a mark in the old log is being written over, and then
+    /// synced.
+    Retract,
+    RetractSync,
     /// This start's name is being written into the cache file of this
-    /// drive.
+    /// drive, and then synced.
     Claim(u32),
+    ClaimSync(u32),
     /// The old log is being closed.
     OldClose,
     /// The new log is being made, under its temporary name.
@@ -135,9 +140,16 @@ pub(crate) struct Log {
     /// with.
     pub(super) names: Box<[u8]>,
     pub(super) name_len: usize,
-    /// Whether the log taken back ended in the mark of a planned stop.
+    /// Whether the log taken back ended in the mark of a planned stop,
+    /// and where in the log the record of the mark starts.
     pub(crate) marked: bool,
+    pub(crate) mark_at: u64,
+    /// The old log was written in another boot: it is taken back only
+    /// if it ends in a mark.
+    pub(crate) foreign: bool,
     pub(crate) stop: Stop,
+    /// A planned stop has begun, and the log is not told yet.
+    pub(crate) owes_saving: bool,
     /// Blocks a planned stop has sent to disk so far.
     pub(crate) rank: u32,
     /// The directory a planned stop has open to sync.
@@ -170,7 +182,10 @@ impl Log {
             names: vec![0; path_max as usize].into_boxed_slice(),
             name_len: 0,
             marked: false,
+            mark_at: 0,
+            foreign: false,
             stop: Stop::No,
+            owes_saving: false,
             rank: 0,
             dir: None,
             dirs: vec![0; (drives as usize + 1) * path_max as usize].into_boxed_slice(),

@@ -89,6 +89,15 @@ pub(crate) struct Tier {
     /// The tier's log, when it keeps one.
     pub(crate) log: Option<Log>,
     pub(crate) shape: Shape,
+    /// The disk chunks of the blocks a planned stop saved, by their
+    /// place in its order: chunk `by_rank[r - 1]` for rank `r`. How many
+    /// there are, and how many the start has looked at to bring back.
+    pub(crate) by_rank: Box<[u32]>,
+    pub(crate) saved: u32,
+    pub(crate) restored: u32,
+    /// The most reads in flight with which the start still begins
+    /// another of its own: requests come first.
+    pub(crate) restore_most: u32,
 }
 
 impl Tier {
@@ -115,6 +124,10 @@ impl Tier {
             events: Fifo::new(s.reads as usize + 1, StoreEvent::DiskReady),
             victims: [0; BATCH_MOST],
             log: s.log.then(|| Log::new(files.path_max(), s.drives)),
+            by_rank: vec![0; if s.save { config.chunks() as usize } else { 0 }].into_boxed_slice(),
+            saved: 0,
+            restored: 0,
+            restore_most: (s.reads / 2).max(1),
             shape: Shape {
                 block: s.block,
                 head: config.direct,

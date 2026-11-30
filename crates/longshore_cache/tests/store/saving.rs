@@ -13,17 +13,17 @@ use longshore_cache::store::{DiskState, FileError, StoreError, StoreEvent, Store
 use longshore_common::io::extents::Extent;
 use longshore_common::sim::{DiskFaults, PlacedFault};
 
-const WHOLE: usize = BLOCK as usize;
+pub const WHOLE: usize = BLOCK as usize;
 
 /// Four chunks in memory, eight on two drives, a log, and room kept for
 /// a save.
-fn sizes() -> StoreSizes {
+pub fn sizes() -> StoreSizes {
     deck::sizes(4, 8, (8, 2)).with_log().with_save()
 }
 
 /// A deck with the four blocks of `a` in memory, in chunks 0 to 3 as
 /// the policy numbers them; the version.
-fn warm() -> (Deck<Scripted>, Version) {
+pub fn warm() -> (Deck<Scripted>, Version) {
     let mut d = Deck::ready(sizes(), Scripted::default());
     let v = d.s.learn("a", "etag-a", 4).unwrap();
     for block in 0..4 {
@@ -35,30 +35,45 @@ fn warm() -> (Deck<Scripted>, Version) {
 }
 
 /// The chunk block `block` of [`warm`] is in.
-const fn chunk(block: u32) -> u32 {
+pub const fn chunk(block: u32) -> u32 {
     block + 2
 }
 
-/// The blocks of `a` the store that starts after a kill finds on disk,
-/// each read back and compared with what `v` wrote.
+/// The blocks of `a` the store that starts after a kill has, in memory
+/// or on disk, each compared with what `v` wrote.
 fn found(d: Deck<Scripted>, v: Version) -> Vec<u32> {
     let mut next = d.killed(sizes(), Scripted::default());
     next.open();
+    cached(&mut next, v)
+}
+
+/// The blocks of `a` the store has, in memory or on disk, each compared
+/// with what `v` wrote.
+pub fn cached(next: &mut Deck<Scripted>, v: Version) -> Vec<u32> {
     let Some(again) = next.s.store.known(shelf::path("a")).map(|k| k.version()) else {
         return Vec::new();
     };
     let mut blocks = Vec::new();
     for block in 0..4 {
-        if next.read(again, block).is_ok() {
-            next.settle();
-            let events = next.take();
-            let [StoreEvent::Read { chunk, ok: true }] = events[..] else {
-                panic!("block {block}: {events:?}");
-            };
-            assert!(next.holds(chunk, v, block, WHOLE), "block {block}");
-            assert!(next.s.release(chunk));
-            blocks.push(block);
-        }
+        let chunk = match next.s.find(again, block) {
+            Some(chunk) => chunk,
+            None => {
+                let Ok(chunk) = next.read(again, block) else {
+                    continue;
+                };
+                next.settle();
+                let events = next.take();
+                assert_eq!(
+                    events,
+                    [StoreEvent::Read { chunk, ok: true }],
+                    "block {block}"
+                );
+                chunk
+            }
+        };
+        assert!(next.holds(chunk, v, block, WHOLE), "block {block}");
+        let _: bool = next.s.release(chunk);
+        blocks.push(block);
     }
     blocks
 }
@@ -192,10 +207,11 @@ fn nothing_is_written_once_a_stop_has_ended() {
     d.settle();
     assert_eq!(d.take(), [StoreEvent::Saved { blocks: 2 }]);
     let marked = d.s.store.log_bytes();
-    // What it keeps on disk it still gives back.
+    // What it keeps on disk it still gives back, and leaves there.
     let (read, ok) = d.read_back(v, 0);
     assert!(ok && d.holds(read, v, 0, WHOLE));
     assert!(d.s.release(read));
+    assert_eq!(d.s.store.disk_blocks(), 2);
     // A victim named for disk is dropped, and an object that goes takes
     // its blocks with it: the log, which ends in its mark, hears nothing.
     d.s.store.policy_mut().next = vec![chunk(2)];
@@ -333,14 +349,8 @@ fn a_stop_leaves_its_files_and_their_names_on_the_drives() {
         let mut next = d.rebooted(sizes(), Scripted::default());
         next.boot = boot;
         next.open();
-        let kept = next.s.store.disk_blocks();
-        assert_eq!(kept, if stopped { 4 } else { 0 }, "stopped: {stopped}");
-        if let Some(again) = next.s.store.known(shelf::path("a")).map(|k| k.version()) {
-            for block in 0..4 {
-                let (chunk, ok) = next.read_back(again, block);
-                assert!(ok && next.holds(chunk, v, block, WHOLE), "block {block}");
-                assert!(next.s.release(chunk));
-            }
-        }
+        let kept = cached(&mut next, v);
+        let all: &[u32] = if stopped { &[0, 1, 2, 3] } else { &[] };
+        assert_eq!(kept, all, "stopped: {stopped}");
     }
 }

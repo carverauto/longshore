@@ -25,6 +25,8 @@ mod knowing;
 #[cfg(test)]
 mod logging;
 #[cfg(test)]
+mod marked;
+#[cfg(test)]
 mod opening;
 #[cfg(test)]
 mod plan;
@@ -38,6 +40,8 @@ mod reading;
 mod reserve;
 #[cfg(test)]
 mod restarts;
+#[cfg(test)]
+mod restoring;
 #[cfg(test)]
 mod saving;
 #[cfg(test)]

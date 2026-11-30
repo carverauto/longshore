@@ -190,6 +190,13 @@ fn entries_are_laid_out_as_written_down() {
     kept.extend_from_slice(&[0, 0, 1, 0, 0xef, 0xbe, 0xad, 0xde, 2, 1, 0, 0]);
     assert_eq!(bytes(&saved), kept);
     assert_eq!((saved.len(), bytes(&mark), mark.len()), (25, vec![5], 1));
+    assert_eq!(
+        (bytes(&Entry::Retracted), Entry::Retracted.len()),
+        (vec![6], 1)
+    );
+    assert_eq!(Entry::get(&[6, 9]), Some((Entry::Retracted, &[9][..])));
+    assert_eq!((bytes(&Entry::Saving), Entry::Saving.len()), (vec![7], 1));
+    assert_eq!(Entry::get(&[7, 9]), Some((Entry::Saving, &[9][..])));
     let mut laid = vec![1, 7, 0, 0, 0x0a];
     laid.extend_from_slice(&[8, 7, 6, 5, 4, 3, 2, 1]);
     laid.extend_from_slice(&[0x0b, 0x0a, 6, 5, 0]);
@@ -227,7 +234,7 @@ fn an_entry_cut_short_or_of_no_kind_is_none() {
             assert_eq!(Entry::get(&out[..cut]), None, "{entry:?} cut to {cut}");
         }
     }
-    for kind in [0, 6, 0xff] {
+    for kind in [0, 8, 0xff] {
         assert_eq!(Entry::get(&[kind, 1, 2, 3, 4, 5, 6, 7, 8, 9]), None);
     }
 }

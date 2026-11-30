@@ -83,10 +83,21 @@ impl<P: Placement> Store<P> {
             if !matches!(log.step, Step::Base | Step::Run) || frozen {
                 return;
             }
-            let (Some(buffer), Some((d, due))) = (log.buffers[log.filling], tier.disk.due()) else {
+            let Some(buffer) = log.buffers[log.filling] else {
                 return;
             };
             let out = &mut io.buf(buffer.buf())[RECORD_HEAD + log.fill..RECORD_HEAD + most];
+            if log.owes_saving {
+                // Before any block the stop saves.
+                let Some(written) = put(out, &[Entry::Saving]) else {
+                    return;
+                };
+                (log.fill, log.owes_saving) = (log.fill + written, false);
+                continue;
+            }
+            let Some((d, due)) = tier.disk.due() else {
+                return;
+            };
             let written = match due {
                 Due::Nothing => Some(0),
                 Due::Free => put(out, &[Entry::Free { chunk: d }]),

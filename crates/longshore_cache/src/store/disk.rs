@@ -16,94 +16,8 @@
 
 use longshore_common::io::extents::Extent;
 
-/// What a disk chunk is doing.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub(crate) enum Use {
-    /// It holds nothing, and is one of the free.
-    Free,
-    /// A block is being written into it; the block is still in memory.
-    Writing,
-    /// It holds a block, which the index names.
-    Kept,
-    /// Its block was dropped while a read of it was in flight: it is free
-    /// when that read has ended, and not before, so that the read is not
-    /// of another block's bytes.
-    Doomed,
-    /// Its block was dropped, and the log still names it: it is free when
-    /// the log has been told, and that has been appended.
-    Dropped,
-}
-
-/// What the chunk at the front of the queue owes the log.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Due {
-    /// That it holds this block.
-    Add(DiskChunk),
-    /// That it holds nothing any more.
-    Free,
-    /// Nothing: its block was dropped before the log heard of it.
-    Nothing,
-}
-
-/// No chunk: the end of a list.
-const NONE: u32 = u32::MAX;
-
-/// One chunk of the disk tier.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub(crate) struct DiskChunk {
-    pub(crate) state: Use,
-    /// The key of the block it holds or is being written with.
-    pub(crate) key: u64,
-    /// The slot of that block's path.
-    pub(crate) path: u32,
-    /// Bytes written: the block's, up to a whole number of sectors.
-    pub(crate) len: u32,
-    /// The CRC-32C of those bytes.
-    pub(crate) crc: u32,
-    /// For a block a planned stop saved from memory: which it was of
-    /// those it wrote, from 1. 0 for any other.
-    pub(crate) rank: u32,
-    /// The memory chunk a read in flight is filling.
-    pub(crate) reading: Option<Extent>,
-    /// The log, as far as it is written into a buffer, says this chunk
-    /// holds its block.
-    pub(crate) logged: bool,
-    /// The chunk waits in the queue of what the log is owed.
-    pub(crate) queued: bool,
-    /// The entry that frees the chunk is in a buffer not yet appended.
-    pub(crate) freeing: bool,
-    /// The chunk behind this one in the list it is in.
-    pub(super) next: u32,
-}
-
-impl DiskChunk {
-    /// A block to write: of `key` of the path in slot `path`, its first
-    /// `len` bytes with the CRC-32C `crc`.
-    pub(crate) const fn block(key: u64, path: u32, (len, crc): (u32, u32)) -> DiskChunk {
-        DiskChunk {
-            state: Use::Writing,
-            key,
-            path,
-            len,
-            crc,
-            ..FREE
-        }
-    }
-}
-
-const FREE: DiskChunk = DiskChunk {
-    state: Use::Free,
-    key: 0,
-    path: 0,
-    len: 0,
-    crc: 0,
-    rank: 0,
-    reading: None,
-    logged: false,
-    queued: false,
-    freeing: false,
-    next: NONE,
-};
+pub(crate) use super::chunk::{DiskChunk, Due, Use};
+use super::chunk::{FREE, NONE};
 
 /// The chunks of a disk tier, striped over its drives' files.
 pub(crate) struct Disk {
@@ -248,9 +162,20 @@ impl Disk {
         }
     }
 
+    /// The read of chunk `d` that is in flight is the store's own.
+    pub(crate) fn restoring(&mut self, d: u32) {
+        self.chunks[d as usize].restoring = true;
+    }
+
+    /// A request waits for the read of chunk `d` that is in flight.
+    pub(crate) fn joined(&mut self, d: u32) {
+        self.chunks[d as usize].joined = true;
+    }
+
     /// The read of chunk `d` ended.
     pub(crate) fn read_done(&mut self, d: u32) {
-        self.chunks[d as usize].reading = None;
+        let chunk = &mut self.chunks[d as usize];
+        (chunk.reading, chunk.restoring, chunk.joined) = (None, false, false);
         if self.chunks[d as usize].state == Use::Doomed {
             self.dropped(d);
         }
@@ -379,6 +304,14 @@ impl Disk {
         }
         self.chunks[d as usize] = FREE;
         true
+    }
+
+    /// A planned stop begins: no chunk keeps the place an earlier stop
+    /// gave its block.
+    pub(crate) fn unrank(&mut self) {
+        for chunk in &mut self.chunks {
+            chunk.rank = 0;
+        }
     }
 
     /// A log was taken back with [`Disk::restore`] and [`Disk::forget`]:

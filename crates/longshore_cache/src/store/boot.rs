@@ -11,14 +11,19 @@
 //! tier of this shape, and names the run whose name each cache file
 //! starts with. Otherwise, or if any of it does not check, the tier
 //! starts cold, and this run writes its own name into each cache file
-//! first: whatever log names those files from then on is this run's or
-//! does not match them.
+//! first, and syncs it: whatever log names those files from then on is
+//! this run's or does not match them.
+//!
+//! A log that ends in the mark of a planned stop is taken back after a
+//! reboot too: everything it names was synced. The start that takes it
+//! back writes over the mark and syncs that before it writes a chunk, so
+//! that no later start finds a mark that is no longer true.
 //!
 //! The new log is written under a temporary name and renamed over the old
 //! one when it is whole, so that a process killed at any point here
 //! leaves a log that is true: the old one, or the new.
 
-use super::format::{record, Header, Owner, Record, RECORD_HEAD};
+use super::format::{record, seal, Entry, Header, Owner, Record, RECORD_HEAD};
 use super::logfile::Step;
 use super::tier::Job;
 use super::{Placement, Store};
@@ -36,7 +41,8 @@ impl<P: Placement> Store<P> {
         let Some(log) = tier.log.as_mut() else {
             return tier.ready();
         };
-        let flags = OpenFlags::NONE.with_read(true);
+        // To read, and to write over a mark it may end in.
+        let flags = OpenFlags::NONE.with_read(true).with_write(true);
         match tier.files.open(io, log.path(), flags) {
             Ok(ticket) => {
                 tier.jobs[ticket.index() as usize] = Job::Boot;
@@ -59,7 +65,7 @@ impl<P: Placement> Store<P> {
         let Some(log) = tier.log.as_mut() else {
             return;
         };
-        let shape = tier.shape;
+        let drives = tier.shape.drives;
         match (log.step, result) {
             (Step::OldOpen, Ok(_)) => {
                 log.old = file;
@@ -69,41 +75,19 @@ impl<P: Placement> Store<P> {
             (Step::OldOpen | Step::OldHead | Step::Owner(_) | Step::Replay, Err(_)) => {
                 self.cold(io, x);
             }
-            (Step::OldHead, Ok(n)) => {
-                let head = log.buffers[0].map(|b| Header::get(&io.buf(b.buf())[..n as usize]));
-                let Some(Some(header)) = head else {
-                    return self.cold(io, x);
-                };
-                if header.shape != shape || header.boot != log.boot {
-                    return self.cold(io, x);
-                }
-                (log.owner, log.got, log.at) = (header.owner, n as usize, Header::LEN);
-                self.read_owner(io, x, 0);
-            }
-            (Step::Owner(drive), Ok(_)) => {
-                let wanted = Owner {
-                    shape,
-                    drive,
-                    owner: log.owner,
-                };
-                let found = log.buffers[1].map(|b| Owner::get(io.buf(b.buf())));
-                if found != Some(Some(wanted)) {
-                    return self.cold(io, x);
-                }
-                if drive + 1 < shape.drives {
-                    self.read_owner(io, x, drive + 1);
-                } else {
-                    self.replay_on(io, x);
-                }
-            }
+            (Step::OldHead, Ok(n)) => self.head_read(io, x, n as usize),
+            (Step::Owner(drive), Ok(_)) => self.owner_read(io, x, drive),
             (Step::Replay, Ok(n)) => {
                 (log.got, log.at) = (n as usize, 0);
                 self.replay_on(io, x);
             }
-            (Step::Claim(drive), Ok(_)) if drive + 1 < shape.drives => {
+            (Step::Retract, Ok(_)) => self.sync_boot(io, None, Step::RetractSync),
+            (Step::RetractSync, Ok(_)) => self.close_old(io, x),
+            (Step::Claim(drive), Ok(_)) => self.sync_boot(io, Some(drive), Step::ClaimSync(drive)),
+            (Step::ClaimSync(drive), Ok(_)) if drive + 1 < drives => {
                 self.claim(io, x, drive + 1);
             }
-            (Step::Claim(_), Ok(_)) => self.close_old(io, x),
+            (Step::ClaimSync(_), Ok(_)) => self.close_old(io, x),
             (Step::OldClose, _) => self.open_new(io),
             (Step::NewOpen, Ok(_)) => {
                 log.file = file;
@@ -117,10 +101,69 @@ impl<P: Placement> Store<P> {
                 log.step = Step::Run;
                 tier.ready();
             }
-            (Step::Claim(_) | Step::NewOpen | Step::NewHead | Step::Rename, Err(why)) => {
+            (
+                Step::Retract
+                | Step::RetractSync
+                | Step::Claim(_)
+                | Step::ClaimSync(_)
+                | Step::NewOpen
+                | Step::NewHead
+                | Step::Rename,
+                Err(why),
+            ) => {
                 tier.fail(io, why);
             }
             (Step::Idle | Step::Base | Step::Run, _) => {}
+        }
+    }
+
+    /// The first `n` bytes of the old log were read: go on if they are
+    /// the header of a log of a tier of this shape.
+    fn head_read<IO: Io>(&mut self, io: &mut IO, x: &mut Extents, n: usize) {
+        let Some(tier) = self.tier.as_mut() else {
+            return;
+        };
+        let Some(log) = tier.log.as_mut() else {
+            return;
+        };
+        let head = log.buffers[0].map(|b| Header::get(&io.buf(b.buf())[..n]));
+        let Some(Some(header)) = head else {
+            return self.cold(io, x);
+        };
+        if header.shape != tier.shape {
+            return self.cold(io, x);
+        }
+        // A log of another boot is taken back only if it ends in the
+        // mark of a planned stop: what it names was synced.
+        log.foreign = header.boot != log.boot;
+        (log.owner, log.got, log.at) = (header.owner, n, Header::LEN);
+        self.read_owner(io, x, 0);
+    }
+
+    /// The start of the cache file of `drive` was read: go on if it is
+    /// the file the old log names, to the next file and then to the
+    /// log's records.
+    fn owner_read<IO: Io>(&mut self, io: &mut IO, x: &mut Extents, drive: u32) {
+        let Some(tier) = self.tier.as_mut() else {
+            return;
+        };
+        let Some(log) = tier.log.as_mut() else {
+            return;
+        };
+        let shape = tier.shape;
+        let wanted = Owner {
+            shape,
+            drive,
+            owner: log.owner,
+        };
+        let found = log.buffers[1].map(|b| Owner::get(io.buf(b.buf())));
+        if found != Some(Some(wanted)) {
+            return self.cold(io, x);
+        }
+        if drive + 1 < shape.drives {
+            self.read_owner(io, x, drive + 1);
+        } else {
+            self.replay_on(io, x);
         }
     }
 
@@ -183,6 +226,8 @@ impl<P: Placement> Store<P> {
             let read = record(&io.buf(buffer.buf())[at..got], block - RECORD_HEAD);
             match read {
                 Record::Whole { entries, len } => {
+                    // Where a mark is, should this be one.
+                    log.mark_at = log.pos + at as u64;
                     if !self.replay(entries) {
                         return self.cold(io, x);
                     }
@@ -193,8 +238,18 @@ impl<P: Placement> Store<P> {
                 // The read reached the log's end: what is cut is the
                 // last append of a process that was killed.
                 Record::Cut if got < block => {
+                    // A log of another boot must end in its mark, and
+                    // with nothing behind it.
+                    if log.foreign && !(log.marked && at == got) {
+                        return self.cold(io, x);
+                    }
+                    let marked = log.marked;
                     self.replayed();
-                    return self.close_old(io, x);
+                    return if marked {
+                        self.retract(io, x)
+                    } else {
+                        self.close_old(io, x)
+                    };
                 }
                 Record::Cut => {
                     log.pos += at as u64;
@@ -205,8 +260,63 @@ impl<P: Placement> Store<P> {
         }
     }
 
+    /// The log that is taken back ends in the mark of a planned stop:
+    /// write over the mark, and sync that, before anything else is
+    /// written. From here chunks will be written again; a start after a
+    /// crash must not find a mark that says they were not.
+    fn retract<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
+        let Some(tier) = self.tier.as_mut() else {
+            return;
+        };
+        let Some(log) = tier.log.as_mut() else {
+            return;
+        };
+        let (Some(old), Some(buffer)) = (log.old, log.buffers[1]) else {
+            return;
+        };
+        let len = RECORD_HEAD + Entry::Retracted.len();
+        let record = &mut io.buf(buffer.buf())[..len];
+        Entry::Retracted.put(&mut record[RECORD_HEAD..]);
+        seal(record);
+        match tier
+            .files
+            .write_at(io, x, old, (buffer, 0, len as u32), log.mark_at)
+        {
+            Ok(ticket) => {
+                tier.jobs[ticket.index() as usize] = Job::Boot;
+                log.step = Step::Retract;
+            }
+            Err(why) => tier.fail(io, why),
+        }
+    }
+
+    /// Sync the cache file of `drive`, or the old log, as step `step` of
+    /// the start.
+    fn sync_boot<IO: Io>(&mut self, io: &mut IO, drive: Option<u32>, step: Step) {
+        let Some(tier) = self.tier.as_mut() else {
+            return;
+        };
+        let file = match drive {
+            Some(drive) => tier.drive(drive),
+            None => tier.log.as_ref().and_then(|log| log.old),
+        };
+        let Some(log) = tier.log.as_mut() else {
+            return;
+        };
+        match file.map(|file| tier.files.sync(io, file, false)) {
+            Some(Ok(ticket)) => {
+                tier.jobs[ticket.index() as usize] = Job::Boot;
+                log.step = step;
+            }
+            Some(Err(why)) => tier.fail(io, why),
+            None => tier.fail(io, FileError::Stale),
+        }
+    }
+
     /// The old log is not taken back: the store holds nothing, and this
-    /// run claims the cache files before it writes a chunk of them.
+    /// run claims the cache files, and syncs its claim, before it writes
+    /// a chunk of them. Whatever log named them before, a mark at its end
+    /// or not, names files that are no longer its own.
     fn cold<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
         self.forget_all();
         if let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) {
@@ -240,91 +350,6 @@ impl<P: Placement> Store<P> {
             Ok(ticket) => {
                 tier.jobs[ticket.index() as usize] = Job::Boot;
                 log.step = Step::Claim(drive);
-            }
-            Err(why) => tier.fail(io, why),
-        }
-    }
-
-    /// Close the old log, if one was opened, and go on to the new.
-    fn close_old<IO: Io>(&mut self, io: &mut IO, _x: &mut Extents) {
-        let Some(tier) = self.tier.as_mut() else {
-            return;
-        };
-        let Some(log) = tier.log.as_mut() else {
-            return;
-        };
-        let closing = log.old.take().map(|old| tier.files.close(io, old));
-        match closing {
-            Some(Ok(ticket)) => {
-                tier.jobs[ticket.index() as usize] = Job::Boot;
-                log.step = Step::OldClose;
-            }
-            Some(Err(_)) | None => self.open_new(io),
-        }
-    }
-
-    /// Make the new log, empty, under its temporary name.
-    fn open_new<IO: Io>(&mut self, io: &mut IO) {
-        let Some(tier) = self.tier.as_mut() else {
-            return;
-        };
-        let Some(log) = tier.log.as_mut() else {
-            return;
-        };
-        let flags = OpenFlags::NONE
-            .with_write(true)
-            .with_create(true)
-            .with_empty(true);
-        match tier.files.open(io, log.new_path(), flags) {
-            Ok(ticket) => {
-                tier.jobs[ticket.index() as usize] = Job::Boot;
-                log.step = Step::NewOpen;
-            }
-            Err(why) => tier.fail(io, why),
-        }
-    }
-
-    /// Write the new log's header: this boot, this tier's shape, and the
-    /// run that claimed the cache files.
-    fn write_header<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
-        let Some(tier) = self.tier.as_mut() else {
-            return;
-        };
-        let Some(log) = tier.log.as_mut() else {
-            return;
-        };
-        let (Some(file), Some(buffer)) = (log.file, log.buffers[0]) else {
-            return;
-        };
-        Header {
-            shape: tier.shape,
-            boot: log.boot,
-            owner: log.owner,
-        }
-        .put(io.buf(buffer.buf()));
-        let len = Header::LEN as u32;
-        match tier.files.write_at(io, x, file, (buffer, 0, len), 0) {
-            Ok(ticket) => {
-                tier.jobs[ticket.index() as usize] = Job::Boot;
-                log.step = Step::NewHead;
-            }
-            Err(why) => tier.fail(io, why),
-        }
-    }
-
-    /// The new log holds all the tier keeps: it takes the old one's
-    /// name.
-    pub(super) fn log_whole<IO: Io>(&mut self, io: &mut IO) {
-        let Some(tier) = self.tier.as_mut() else {
-            return;
-        };
-        let Some(log) = tier.log.as_mut() else {
-            return;
-        };
-        match tier.files.rename(io, log.new_path(), log.path()) {
-            Ok(ticket) => {
-                tier.jobs[ticket.index() as usize] = Job::Boot;
-                log.step = Step::Rename;
             }
             Err(why) => tier.fail(io, why),
         }

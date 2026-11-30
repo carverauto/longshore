@@ -42,7 +42,12 @@ impl<P: Placement> Store<P> {
         if !saves || tier.state != DiskState::Ready || log.stop != Stop::No {
             return Err(StoreError::NoDisk);
         }
-        log.stop = Stop::Saving;
+        // The log is told before it hears of a block this stop saves:
+        // what an earlier stop saved and no start brought back is a
+        // block on disk like any other from here.
+        (log.stop, log.owes_saving) = (Stop::Saving, true);
+        tier.disk.unrank();
+        (tier.saved, tier.restored) = (0, 0);
         self.poll(io, x);
         Ok(())
     }
@@ -55,6 +60,12 @@ impl<P: Placement> Store<P> {
         if let Some(log) = log.filter(|log| log.stop == Stop::Saving) {
             log.stop = Stop::Draining;
         }
+    }
+
+    /// Whether a planned stop has begun.
+    pub(super) fn stopping(&self) -> bool {
+        let log = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
+        log.is_some_and(|log| log.stop != Stop::No)
     }
 
     /// Whether a planned stop has run out of blocks to write, or has
@@ -107,7 +118,7 @@ impl<P: Placement> Store<P> {
         let Some(log) = tier.log.as_mut().filter(|log| log.stop == Stop::Draining) else {
             return;
         };
-        let idle = quiet && log.fill == 0 && log.flying == 0;
+        let idle = quiet && log.fill == 0 && log.flying == 0 && !log.owes_saving;
         if idle && tier.state == DiskState::Ready {
             log.stop = Stop::File(0);
             self.stop_step(io, x);

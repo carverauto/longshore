@@ -9,13 +9,15 @@
 //! A log is a header, then records. A record is what one write appended:
 //! the length of its entries, their CRC-32C, and the entries. An entry is
 //! the object a path slot is of, a block added to a chunk, a chunk freed,
-//! a block a planned stop saved from memory, or the mark that ends such a
-//! stop.
+//! a block a planned stop saved from memory, the mark that ends such a
+//! stop, what the next start wrote over that mark, or that a stop begins.
 //!
 //! A log names no version. A version is a number a store gives while it
 //! runs; the next store numbers what it takes back anew. A block is tied
 //! to its object by the slot of the path table the object was in, which
 //! the next store gives it again.
+
+pub(crate) use super::record::{record, seal, Record, RECORD_HEAD};
 
 /// What a log starts with, and a cache file.
 const LOG_MAGIC: [u8; 8] = *b"lngshrL\x01";
@@ -39,10 +41,10 @@ pub(crate) struct Shape {
 }
 
 /// Bytes read from a slice, front to back.
-struct Reader<'a>(&'a [u8]);
+pub(super) struct Reader<'a>(pub(super) &'a [u8]);
 
 impl<'a> Reader<'a> {
-    fn bytes(&mut self, n: usize) -> Option<&'a [u8]> {
+    pub(super) fn bytes(&mut self, n: usize) -> Option<&'a [u8]> {
         let (head, rest) = self.0.split_at_checked(n)?;
         self.0 = rest;
         Some(head)
@@ -56,7 +58,7 @@ impl<'a> Reader<'a> {
         Some(u16::from_le_bytes(self.bytes(2)?.try_into().ok()?))
     }
 
-    fn u32(&mut self) -> Option<u32> {
+    pub(super) fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.bytes(4)?.try_into().ok()?))
     }
 
@@ -227,6 +229,12 @@ pub(crate) enum Entry<'a> {
     /// A planned stop ended here: every chunk the log names was synced,
     /// and the log up to this entry. Nothing follows it.
     Mark,
+    /// Where a mark was, and is no more: the start that found the mark
+    /// wrote this over it, and synced it, before it wrote anything else.
+    Retracted,
+    /// A planned stop begins: the places an earlier stop gave its blocks
+    /// end here, and the saved blocks that follow are this stop's.
+    Saving,
 }
 
 const PATH: u8 = 1;
@@ -234,6 +242,8 @@ const ADD: u8 = 2;
 const FREE: u8 = 3;
 const SAVED: u8 = 4;
 const MARK: u8 = 5;
+const RETRACTED: u8 = 6;
+const SAVING: u8 = 7;
 
 impl<'a> Entry<'a> {
     /// Bytes the entry takes.
@@ -243,7 +253,7 @@ impl<'a> Entry<'a> {
             Entry::Add { .. } => 21,
             Entry::Free { .. } => 5,
             Entry::Saved { .. } => 25,
-            Entry::Mark => 1,
+            Entry::Mark | Entry::Retracted | Entry::Saving => 1,
         }
     }
 
@@ -297,6 +307,8 @@ impl<'a> Entry<'a> {
                 }
             }
             Entry::Mark => w.bytes(&[MARK]),
+            Entry::Retracted => w.bytes(&[RETRACTED]),
+            Entry::Saving => w.bytes(&[SAVING]),
         }
     }
 
@@ -333,57 +345,11 @@ impl<'a> Entry<'a> {
                 rank: r.u32()?,
             },
             MARK => Entry::Mark,
+            RETRACTED => Entry::Retracted,
+            SAVING => Entry::Saving,
             _ => return None,
         };
         Some((entry, r.0))
-    }
-}
-
-/// Bytes of a record before its entries: their length, and their CRC-32C.
-pub(crate) const RECORD_HEAD: usize = 8;
-
-/// Make `record` a record: its first [`RECORD_HEAD`] bytes say how many
-/// bytes of entries follow them, and what their CRC-32C is.
-pub(crate) fn seal(record: &mut [u8]) {
-    let (head, entries) = record.split_at_mut(RECORD_HEAD);
-    head[..4].copy_from_slice(&(entries.len() as u32).to_le_bytes());
-    head[4..].copy_from_slice(&longshore_crc::crc32c(entries).to_le_bytes());
-}
-
-/// What the bytes of a log hold at some place.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Record<'a> {
-    /// A record that checks: its entries, and the bytes it takes, head
-    /// and all.
-    Whole { entries: &'a [u8], len: usize },
-    /// A record that goes on past the bytes given: more must be read, or
-    /// the log ends here, cut by a kill.
-    Cut,
-    /// Not a record: a length no record has, or entries that do not
-    /// check.
-    Bad,
-}
-
-/// The record `bytes` start with. No record has no entry, or more than
-/// `most` bytes of them.
-pub(crate) fn record(bytes: &[u8], most: usize) -> Record<'_> {
-    let mut r = Reader(bytes);
-    let (Some(len), Some(crc)) = (r.u32(), r.u32()) else {
-        return Record::Cut;
-    };
-    let len = len as usize;
-    if len == 0 || len > most {
-        return Record::Bad;
-    }
-    let Some(entries) = r.bytes(len) else {
-        return Record::Cut;
-    };
-    if longshore_crc::crc32c(entries) != crc {
-        return Record::Bad;
-    }
-    Record::Whole {
-        entries,
-        len: RECORD_HEAD + len,
     }
 }
 

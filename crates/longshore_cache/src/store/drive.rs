@@ -93,19 +93,30 @@ impl<P: Placement> Store<P> {
         self.start_demotions(io, x);
         self.log_pump(io, x);
         self.save_drained(io, x);
+        self.restore_more(io, x);
     }
 
     /// Whether the disk tier has nothing in flight and nothing waiting to
     /// start: no file being opened, no read, no write, nothing its log is
-    /// still owed, no planned stop under way. A store with no disk tier
-    /// always is.
+    /// still owed, no planned stop under way, no saved block left for a
+    /// start to bring back. A store with no disk tier always is.
     #[must_use]
     pub fn at_rest(&self) -> bool {
         let idle = |tier: &super::Tier| {
-            let frozen = matches!(tier.state, DiskState::ReadOnly | DiskState::Stopped);
+            // Nothing more is said to the log of a tier in these states,
+            // whatever it still owes it.
+            let frozen = matches!(
+                tier.state,
+                DiskState::Off | DiskState::ReadOnly | DiskState::Stopped
+            );
             let stopping =
                 |log: &super::logfile::Log| matches!(log.stop, Stop::Saving | Stop::Draining);
+            // Saved blocks a start has yet to look at, to bring back.
+            let restoring = tier.state == DiskState::Ready
+                && tier.restored != tier.saved
+                && tier.log.as_ref().is_some_and(|log| log.stop == Stop::No);
             tier.wanted.len() == 0
+                && !restoring
                 && tier.jobs.iter().all(|job| *job == Job::None)
                 && (frozen
                     || tier

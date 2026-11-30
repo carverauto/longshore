@@ -234,7 +234,14 @@ impl Digest for Tier {
             victims: _,
             log,
             shape: _,
+            by_rank,
+            saved,
+            restored,
+            restore_most: _,
         } = self;
+        // The saved blocks' places not yet looked at to bring back.
+        d.add(&(saved, restored));
+        d.add(&by_rank.get(*restored as usize..*saved as usize));
         files.digest(d);
         d.add(&handles);
         d.add(&state);
@@ -272,13 +279,16 @@ impl Digest for Log {
             names,
             name_len,
             marked,
+            mark_at,
+            foreign,
             stop,
+            owes_saving,
             rank,
             dir,
             dirs,
             dir_lens,
         } = self;
-        d.add(&(marked, stop, rank, dir));
+        d.add(&(marked, stop, owes_saving, rank, dir));
         d.add(&dir_lens);
         for (i, len) in dir_lens.iter().enumerate() {
             let from = i * names.len();
@@ -297,7 +307,7 @@ impl Digest for Log {
         d.add(&owner);
         // Where the old log is read matters while it is read.
         let reading = matches!(step, Step::OldHead | Step::Owner(_) | Step::Replay);
-        d.add(&reading.then_some((pos, got, at)));
+        d.add(&reading.then_some((pos, got, at, mark_at, foreign)));
         d.add(&names[..*name_len]);
     }
 }

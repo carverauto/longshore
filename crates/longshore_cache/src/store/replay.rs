@@ -24,6 +24,7 @@ impl<P: Placement> Store<P> {
         self.next_version = 1;
         if let Some(tier) = self.tier.as_mut() {
             tier.disk.clear();
+            (tier.saved, tier.restored) = (0, 0);
             if let Some(log) = tier.log.as_mut() {
                 log.marked = false;
             }
@@ -33,6 +34,7 @@ impl<P: Placement> Store<P> {
     /// Apply the entries of one record of a log. `false` if one of them
     /// is no entry, or says what cannot be so.
     pub(super) fn replay(&mut self, mut entries: &[u8]) -> bool {
+        let whole = entries.len();
         while !entries.is_empty() {
             // The mark of a planned stop ends a log: nothing follows it.
             let marked = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
@@ -66,13 +68,23 @@ impl<P: Placement> Store<P> {
                     rank,
                 } => rank != 0 && self.replay_add(slot, block, (chunk, len, crc), rank),
                 Entry::Free { chunk } => self.replay_free(chunk),
+                // A stop writes its mark as a record of its own: that is
+                // where the start that takes it back writes over it.
                 Entry::Mark => {
+                    let alone = entries.len() == whole && rest.is_empty();
                     let log = self.tier.as_mut().and_then(|tier| tier.log.as_mut());
-                    log.is_some_and(|log| {
-                        log.marked = true;
-                        true
-                    })
+                    alone
+                        && log.is_some_and(|log| {
+                            log.marked = true;
+                            true
+                        })
                 }
+                Entry::Retracted => true,
+                Entry::Saving => self.tier.as_mut().is_some_and(|tier| {
+                    tier.disk.unrank();
+                    tier.saved = 0;
+                    true
+                }),
             };
             if !applied {
                 return false;
@@ -139,6 +151,13 @@ impl<P: Placement> Store<P> {
         let Some(tier) = self.tier.as_mut() else {
             return false;
         };
+        // A store that brings no saved block back, or has a smaller
+        // memory tier than the one that saved, takes the block as any
+        // other on disk.
+        let rank = rank
+            .checked_sub(1)
+            .filter(|place| (*place as usize) < tier.by_rank.len())
+            .map_or(0, |_| rank);
         if self.blocks.get(key).is_some()
             || !tier.disk.restore(
                 chunk,
@@ -152,6 +171,12 @@ impl<P: Placement> Store<P> {
         }
         let _: bool = self.blocks.insert(key, Place::Disk(chunk));
         self.paths.get_mut(slot).blocks += 1;
+        // Where the blocks a stop saved are, by their place in its
+        // order: what the start brings back, first to last.
+        if let Some(place) = rank.checked_sub(1) {
+            tier.by_rank[place as usize] = chunk;
+            tier.saved = tier.saved.max(rank);
+        }
         true
     }
 

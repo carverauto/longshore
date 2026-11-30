@@ -359,9 +359,58 @@ of it, so it comes first.
   - **A stopped tier writes nothing.** It still gives back what it
     keeps; a victim named for disk is dropped, and what is dropped is
     not said to the log, which ends in its mark.
-  - A mark is honoured only in the boot it was written in until task
-    1.11: taking a marked log back after a reboot needs the mark
-    retracted first.
+- **As built (task 1.11): the restore.**
+  - **A marked log is taken back in any boot.** A log of another boot
+    must end in its mark with nothing behind it; a log of this boot is
+    taken back as before, mark or no mark.
+  - **The mark is written over where it lies.** A stop writes its mark
+    as a record of its own, so the start that takes it back writes a
+    `Retracted` record of the same length over it and syncs the old log,
+    before it closes that log, starts its own or writes a chunk. Power
+    lost before that sync leaves the mark and chunks nobody has touched;
+    after it, no mark, and the start after a reboot is cold. The test
+    loses power after each tick of such a start and finds all four
+    blocks or none.
+  - **A cold start syncs its claim.** Until here a claim was written and
+    not synced, which was enough while no log outlasted a boot. A marked
+    log does. A start that cannot read it starts cold and writes chunks;
+    power is lost; the new log's name is gone, and the stop's log is
+    there again, whole and marked. So a start that takes no log back
+    syncs its name into each cache file before it writes a chunk, and
+    the marked log names files that are another start's.
+  - **A start that fails wrote no chunk.** The tier is off, and the
+    start after it finds the stop whole or starts cold; each operation
+    of the start is failed in turn. That test found a store that never
+    came to rest: `at_rest` waited for what an off tier still owed a log
+    it will never write.
+  - **The store brings the blocks back itself.** Replay keeps, for a
+    store that kept room for a save, the disk chunk of each place in the
+    stop's order. Once the tier is ready a poll starts reads of the
+    store's own, in that order, while fewer than half the reads the tier
+    makes at once are in flight, and while more chunks are free than a
+    fill's batch. Such a read raises no event. A request for a block
+    being read joins the read and gets its event; a request's own read
+    of a saved block moves it to memory whatever the policy says of a
+    disk hit. `reloaded` counts the blocks the store's own reads
+    brought back.
+  - **A kill loses what was back.** The blocks in memory go with the
+    process, as at any kill; the tiers are exclusive, and their disk
+    chunks were freed. The ones not yet brought back keep their place:
+    the new log says it of them, and the next start goes on.
+  - **A stop that begins ends the order of the one before.** A block an
+    earlier stop saved, which no start brought back because the memory
+    tier keeps a batch free, would otherwise be brought back by every
+    later start as if it had been in memory. `save` clears the places
+    and the log is told with a `Saving` entry before any block the stop
+    saves; replay clears them there.
+  - **A store that keeps no room for a save** takes saved blocks as
+    blocks on disk.
+  - **Formats.** The header's format number is the test: one this build
+    does not write is not read, and the tier starts cold. An entry of a
+    kind the format has not makes its record one that does not check.
+  - Confirming a restored block's path under a mode that asks is task
+    4.2: the store has no modes, and a path taken back is one not yet
+    confirmed.
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

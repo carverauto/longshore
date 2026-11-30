@@ -31,12 +31,13 @@ pub struct StoreCounts {
     pub(crate) restored: Count,
     pub(crate) log_appends: Count,
     pub(crate) saved: Count,
+    pub(crate) reloaded: Count,
 }
 
 impl StoreCounts {
     /// How many counts a store keeps: the size of a
     /// [`board`](crate::board) that carries them.
-    pub const LEN: usize = 19;
+    pub const LEN: usize = 20;
 
     /// The counts as numbers, in the order they are declared: what a
     /// shard posts on a [`board`](crate::board) for another thread.
@@ -62,6 +63,7 @@ impl StoreCounts {
             self.restored.get(),
             self.log_appends.get(),
             self.saved.get(),
+            self.reloaded.get(),
         ]
     }
 
@@ -90,6 +92,7 @@ impl StoreCounts {
             &mut counts.restored,
             &mut counts.log_appends,
             &mut counts.saved,
+            &mut counts.reloaded,
         ];
         for (field, number) in fields.into_iter().zip(numbers) {
             *field += *number;
@@ -224,5 +227,13 @@ impl StoreCounts {
     #[must_use]
     pub const fn saved(&self) -> u64 {
         self.saved.get()
+    }
+
+    /// Blocks a start moved back to memory on its own, of those a
+    /// planned stop had saved. They are among [`StoreCounts::promoted`]
+    /// too.
+    #[must_use]
+    pub const fn reloaded(&self) -> u64 {
+        self.reloaded.get()
     }
 }
