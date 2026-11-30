@@ -1,0 +1,33 @@
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_d4a328feb78f74 67
+  s_86dd7e895d1527::t_fe69a6a5469be5 30-33,62,72
+openspec/changes/add-s3-cache/specs/cache-storage/spec.md
+  s_86dd7e895d1527::t_fe69a6a5469be5 128-196
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_fe69a6a5469be5 124-159,399-404
+openspec/changes/add-s3-cache/specs/model-checking/spec.md
+  s_86dd7e895d1527::t_fe69a6a5469be5 3,17-19
+  s_86dd7e895d1527::t_07478d53e5439a 20
+openspec/changes/add-s3-cache/specs/cache-cluster/spec.md
+  s_86dd7e895d1527::t_fe69a6a5469be5 90-98
+openspec/changes/add-s3-cache/proposal.md
+  s_86dd7e895d1527::t_fe69a6a5469be5 26-28
+openspec/changes/add-s3-cache/specs/cache-consistency/spec.md
+  s_86dd7e895d1527::t_fe69a6a5469be5 66-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "727294de3247b1d3e59b35b1df65bd1206ac5e57",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
