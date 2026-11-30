@@ -358,11 +358,7 @@ impl Scenario for Stores {
             w.done
                 .iter()
                 .any(|d| matches!(d.outcome(), Outcome::Fatal(_))),
-            w.done.iter().any(|d| {
-                w.submitted[d.token() as usize].flipped
-                    && (matches!(d.outcome(), Outcome::Fatal(_))
-                        || matches!(d.outcome(), Outcome::Fetched { .. }) && d.attempts() > 1)
-            }),
+            w.refused_a_flipped_body(),
         ];
         for (i, name) in CASES.iter().enumerate() {
             if let (true, Some(at)) = (reached[i], self.cases.iter().position(|c| c == name)) {

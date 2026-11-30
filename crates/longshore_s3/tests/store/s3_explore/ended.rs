@@ -4,11 +4,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An operation's end, judged against what was asked and what the server
-//! holds.
+//! holds, and whether a body with a wrong checksum was refused.
 
 use super::{Call, World, KEYS, LEN, RX};
 use crate::creds_world::TX;
 use longshore_common::io::Io;
+use longshore_common::sim::choose::Asked;
 use longshore_s3::s3::{Done, Fatal, Outcome};
 
 impl World {
@@ -62,5 +63,37 @@ impl World {
             _ => {}
         }
         Ok(())
+    }
+
+    /// A flipped body was served and refused: a fetch failed on a checksum
+    /// that did not match, or a fetch drew the flipped body, the run's only
+    /// answer not as it should be, and with no fault of the network was
+    /// retried or failed, which only the flipped body can bring.
+    pub(super) fn refused_a_flipped_body(&self) -> bool {
+        let faulted = self.io.chooser().script().is_some_and(|s| {
+            s.asked()
+                .iter()
+                .zip(s.given())
+                .any(|(q, &a)| matches!(q.asked(), Asked::Fault(_)) && a == 1)
+        });
+        self.done.iter().any(|d| match d.outcome() {
+            Outcome::Fatal(Fatal::ChecksumMismatch) => true,
+            Outcome::Fatal(_) => !faulted && self.submitted[d.token() as usize].flipped,
+            Outcome::Fetched { .. } => {
+                !faulted && self.submitted[d.token() as usize].flipped && d.attempts() > 1
+            }
+            Outcome::Stored
+            | Outcome::AlreadyExists { .. }
+            | Outcome::Listed { .. }
+            | Outcome::NotFound
+            | Outcome::Erased
+            | Outcome::Begun { .. }
+            | Outcome::PartStored { .. }
+            | Outcome::Aborted
+            | Outcome::Stat(_)
+            | Outcome::Copied
+            | Outcome::ErasedMany { .. }
+            | Outcome::Report(_) => false,
+        })
     }
 }

@@ -75,7 +75,7 @@ impl Digester {
 
     /// `bytes[from..to]` as its nonzero words, each with its offset, then
     /// an end that no offset can be.
-    fn sparse(&mut self, bytes: &[u8], from: usize, to: usize) {
+    pub(crate) fn sparse(&mut self, bytes: &[u8], from: usize, to: usize) {
         let (words, rest) = bytes[from..to].as_chunks::<8>();
         for (i, w) in words.iter().enumerate() {
             let w = u64::from_le_bytes(*w);

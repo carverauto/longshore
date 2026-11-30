@@ -16,7 +16,6 @@
 
 use super::SimDisk;
 use crate::sim::digest::{Digest, Digester};
-use core::hash::Hasher;
 
 impl Digest for SimDisk {
     fn digest(&self, d: &mut Digester) {
@@ -67,14 +66,14 @@ impl Digest for SimDisk {
             d.add(&durable_data[base..base + reach]);
             let mask = &poisoned_mask[slot * mask_stride..(slot + 1) * mask_stride];
             if mask.iter().any(|&m| m != 0) {
-                sparse(mask, d);
-                sparse(&poisoned_data[base..base + max_bytes_per_file], d);
+                d.sparse(mask, 0, mask.len());
+                d.sparse(poisoned_data, base, base + max_bytes_per_file);
             }
         }
         d.add(&names);
-        sparse(name_bytes, d);
+        d.sparse(name_bytes, 0, name_bytes.len());
         d.add(&durable_names);
-        sparse(durable_name_bytes, d);
+        d.sparse(durable_name_bytes, 0, durable_name_bytes.len());
         d.add(&open_slots);
         let live = &log_entries[..*log_len];
         d.add(&live);
@@ -87,29 +86,8 @@ impl Digest for SimDisk {
         d.add(&log_arena_tail);
         d.add(&dir_log[..*dir_log_len]);
         d.add(&dir_arena_used);
-        sparse(dir_name_arena, d);
+        d.sparse(dir_name_arena, 0, dir_name_arena.len());
         d.add(&read_errors);
         d.add(&next_ino);
     }
-}
-
-/// `bytes` as its nonzero words with their offsets, then its length: every
-/// byte fixed, the zeros only read.
-fn sparse<H: Hasher>(bytes: &[u8], h: &mut H) {
-    let (words, rest) = bytes.as_chunks::<8>();
-    for (i, w) in words.iter().enumerate() {
-        let w = u64::from_le_bytes(*w);
-        if w != 0 {
-            h.write_usize(i);
-            h.write_u64(w);
-        }
-    }
-    for (i, &b) in rest.iter().enumerate() {
-        if b != 0 {
-            h.write_usize(words.len() * 8 + i);
-            h.write_u8(b);
-        }
-    }
-    h.write_usize(usize::MAX);
-    h.write_usize(bytes.len());
 }

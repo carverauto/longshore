@@ -4,8 +4,10 @@
 The model checker SHALL explore `longshore_file`'s `Files` on the
 simulated disk by answering every random decision of the file model
 (the next operation, its file and span, and where a reported fault, a
-silent fault or a power loss falls) through the scripted chooser, within
-stated bounds on operations, files, faults and power losses. The file
+failed sync, a placed fault or a power loss falls) through the scripted
+chooser, within stated bounds on operations, files, faults and power
+losses. Silent faults are not explored; they stay with the seeded
+`Silent` campaign. The file
 model's invariants F1 to F10 SHALL be the properties, checked after
 every step, and the seeded runs of the file model SHALL draw exactly as
 before, so existing seeds give the same runs.
@@ -27,9 +29,12 @@ before, so existing seeds give the same runs.
 
 ### Requirement: Connections explored
 The model checker SHALL explore `longshore_tcp`'s `Net` by answering
-every step its model test generates (connects, sends, lent sends, pulls,
-closes, cancels, and the time that passes) and every simulator fault
-through the scripted chooser, within stated bounds per fault campaign.
+the steps its explorations' palettes draw (turns of the backend, in
+which time passes, sends, pulls of events and frames, releases of held
+frames, closes and shutdowns, on the connections set up at the start)
+and every simulator fault through the scripted chooser, within stated
+bounds per fault campaign. Lent sends and cancels are not explored; they
+stay with the seeded TCP model.
 The model's checks of what each side received, in order and whole,
 SHALL be the properties. The seeded model SHALL draw exactly as before,
 and the failures saved under `tests/tcp/model/found/` SHALL still
