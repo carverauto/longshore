@@ -9,7 +9,7 @@
 //! kept for CI are measured in
 //! `openspec/changes/add-protocol-explorations/design.md`.
 
-use super::{Stores, FAILED, HOLDS, OPERATIONS, RETRIED, ROTATED, ROTATION, STORED};
+use super::{Stores, FAILED, FLIPPED, HOLDS, OPERATIONS, RETRIED, ROTATED, ROTATION, STORED};
 use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
 use longshore_common::sim::choose::Chooser;
 use longshore_common::sim::digest::Digester;
@@ -32,7 +32,7 @@ fn operations(calls: usize, ops: usize) -> Stores {
     Stores::new(&OPERATIONS, calls, bounds(1))
         .ops_max(ops)
         .bad_max(1)
-        .cases(&[STORED, RETRIED, FAILED])
+        .cases(&[STORED, RETRIED, FAILED, FLIPPED])
 }
 
 /// A store while the operator moves to a new key.

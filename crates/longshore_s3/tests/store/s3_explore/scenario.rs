@@ -40,7 +40,8 @@ pub const STORED: &str = "an object was stored";
 pub const RETRIED: &str = "an operation was retried";
 pub const ROTATED: &str = "the store moved to the new key";
 pub const FAILED: &str = "an operation failed";
-const CASES: [&str; 4] = [STORED, RETRIED, ROTATED, FAILED];
+pub const FLIPPED: &str = "a fetched body failed its checksum";
+const CASES: [&str; 5] = [STORED, RETRIED, ROTATED, FAILED, FLIPPED];
 
 const RX: BufId = BufId::new(10);
 const LEN: u32 = 100;
@@ -128,11 +129,13 @@ impl Stores {
     }
 }
 
-/// An operation submitted: its call and key.
+/// An operation submitted: its call and key, and whether it is a fetch
+/// that drew a flipped body.
 #[derive(Clone, Copy, Debug, Hash)]
 struct Submitted {
     call: Call,
     key: usize,
+    flipped: bool,
 }
 
 /// One run, and how it went.
@@ -237,7 +240,8 @@ fn call(w: &mut World, s: &Stores, call: Call) -> Result<(), String> {
                 }
             };
             submitted.map_err(|e| format!("{call:?} refused: {e:?}"))?;
-            w.submitted.push(Submitted { call, key });
+            let flipped = call == Call::Fetch && matches!(ANSWERS[answer], Behavior::FlipBit(_));
+            w.submitted.push(Submitted { call, key, flipped });
             Ok(())
         }
         Call::Settle => {
@@ -354,6 +358,11 @@ impl Scenario for Stores {
             w.done
                 .iter()
                 .any(|d| matches!(d.outcome(), Outcome::Fatal(_))),
+            w.done.iter().any(|d| {
+                w.submitted[d.token() as usize].flipped
+                    && (matches!(d.outcome(), Outcome::Fatal(_))
+                        || matches!(d.outcome(), Outcome::Fetched { .. }) && d.attempts() > 1)
+            }),
         ];
         for (i, name) in CASES.iter().enumerate() {
             if let (true, Some(at)) = (reached[i], self.cases.iter().position(|c| c == name)) {

@@ -35,7 +35,7 @@
 - [x] 5.3 The exploration scenario: store, fetch and erase in flight, retries and backoff, a credential change through the file and the server while operations run; the five properties and coverage cases. Multipart's parts and completion are not explored (5.7)
 - [x] 5.4 Bounds measured and recorded: calls, operations, bad answers, one fault, two attempts
 - [x] 5.5 Mutant `s3_retry_past_limit`, found by the operations exploration
-- [x] 5.6 Run in the Linux container: the same states as on macOS, the two in 10 s on 4 threads, the mutant found
+- [x] 5.6 Run in the Linux container: the same states as on macOS, the two in 10 s on 4 threads, the mutant found (measured before the flipped body was drawn)
 - [x] 5.7 Multipart's parts and completion explored: begin, two parts at once, complete or abort, the server's answers including a lost response; the server keeping part checksums
 
 ## 6. TLS streams
@@ -51,7 +51,7 @@
 
 ## 7. Wiring and checks
 - [x] 7.1 `scripts/test-explore.sh`: the new explorations, their mutants under `--mutants`, the wide runs under `--full`; the `unexpected_cfgs` check-cfg lists the new mutants
-- [x] 7.2 The `explore` job stays within its time limit with the new explorations: 14.5 minutes of 30 in the Linux container; the limit kept
+- [x] 7.2 The `explore` job stays within its time limit with the new explorations: 14.5 minutes of 30 in the Linux container (measured before the flipped body was drawn); the limit kept
 - [x] 7.3 `openspec/project.md` testing strategy: the four targets explored, the seeded TLS provider and its CI check
 - [x] 7.4 `cargo fmt`; clippy with `--all-features`, `--no-default-features`, each TLS provider alone, and under `--cfg longshore_model`; `scripts/license-headers.py --check`; `scripts/check-package-dev-deps.sh`; `cargo tree` shows no new normal dependency and no `seeded-tls` in the facade
-- [x] 7.5 The whole of `scripts/test-explore.sh --mutants` in the Linux container (every exploration passes, the seven mutants found), and the workspace tests (1,182 pass)
+- [x] 7.5 The whole of `scripts/test-explore.sh --mutants` in the Linux container (every exploration passes, the seven mutants found; measured before the flipped body was drawn), and the workspace tests (1,182 pass)
