@@ -204,6 +204,18 @@ fn the_tiers_with_a_kill_and_an_operation_held_back_keep_the_invariants() {
 }
 
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn the_tiers_with_their_log_rewritten_and_a_kill_anywhere_reach_their_cases() {
+    // The log is rewritten whenever it has doubled, several times in a
+    // run: the kill falls before, in and after each of them.
+    let report = explore(&tiers(1, 0, 0).rewriting());
+    assert!(report.states > 1_000, "{report}");
+}
+
+#[test]
 fn a_list_of_answers_that_breaks_nothing_of_the_tiers_replays_clean() {
     assert!(replay_broken(&tiers(1, 1, 1), &[]).is_empty());
 }

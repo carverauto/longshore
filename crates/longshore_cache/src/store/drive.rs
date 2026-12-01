@@ -92,14 +92,15 @@ impl<P: Placement> Store<P> {
         self.save_more();
         self.start_demotions(io, x);
         self.log_pump(io, x);
+        self.rewrite_pump(io, x);
         self.save_drained(io, x);
         self.restore_more(io, x);
     }
 
     /// Whether the disk tier has nothing in flight and nothing waiting to
     /// start: no file being opened, no read, no write, nothing its log is
-    /// still owed, no planned stop under way, no saved block left for a
-    /// start to bring back. A store with no disk tier always is.
+    /// still owed, no log being rewritten, no planned stop under way, no
+    /// saved block left for a start to bring back. A store with no disk tier always is.
     #[must_use]
     pub fn at_rest(&self) -> bool {
         let idle = |tier: &super::Tier| {
@@ -115,8 +116,10 @@ impl<P: Placement> Store<P> {
             let restoring = tier.state == DiskState::Ready
                 && tier.restored != tier.saved
                 && tier.log.as_ref().is_some_and(|log| log.stop == Stop::No);
+            let rewriting = |log: &super::logfile::Log| log.re.phase != super::relog::Phase::Idle;
             tier.wanted.len() == 0
                 && !restoring
+                && !tier.log.as_ref().is_some_and(rewriting)
                 && tier.jobs.iter().all(|job| *job == Job::None)
                 && (frozen
                     || tier
@@ -162,6 +165,9 @@ impl<P: Placement> Store<P> {
                 }
                 Job::Boot => self.booted(io, x, (file, result)),
                 Job::Log => self.log_appended(io, x, result),
+                Job::Rebase => self.rewrite_stepped(io, x, (file, result)),
+                Job::Mirror => self.rewrite_mirrored(io, x, result),
+                Job::Swap => self.rewrite_renamed(io, x, result),
                 Job::Stop => self.stop_stepped(io, x, (file, result)),
                 Job::Write { disk, chunk } => self.wrote(x, (disk, chunk), result.is_ok()),
                 Job::Read { disk, chunk } => self.read_done(io, x, (disk, chunk), result),

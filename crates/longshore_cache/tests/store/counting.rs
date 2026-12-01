@@ -14,7 +14,7 @@ use longshore_common::io::extents::Extent;
 use longshore_common::sim::{DiskFaults, PlacedFault};
 
 /// Every count, in the order they are declared, with its name.
-fn all(c: StoreCounts) -> [(&'static str, u64); 20] {
+fn all(c: StoreCounts) -> [(&'static str, u64); 22] {
     [
         ("memory_hits", c.memory_hits()),
         ("kept", c.kept()),
@@ -36,6 +36,8 @@ fn all(c: StoreCounts) -> [(&'static str, u64); 20] {
         ("log_appends", c.log_appends()),
         ("saved", c.saved()),
         ("reloaded", c.reloaded()),
+        ("log_rewrites", c.log_rewrites()),
+        ("log_rewrites_failed", c.log_rewrites_failed()),
     ]
 }
 
@@ -336,7 +338,10 @@ fn counts_go_to_another_thread_as_numbers_and_come_back_the_same() {
     let counts = StoreCounts::from_numbers(&distinct);
     assert_eq!(counts.numbers(), distinct);
     assert_eq!(all(counts).map(|(_, n)| n), distinct);
-    assert_eq!(StoreCounts::from_numbers(&[0; 20]), StoreCounts::default());
+    assert_eq!(
+        StoreCounts::from_numbers(&[0; StoreCounts::LEN]),
+        StoreCounts::default()
+    );
     // What a store counted, posted on a board and read from it.
     let (mut d, v) = on_disk();
     assert!(d.read_back(v, 0).1);

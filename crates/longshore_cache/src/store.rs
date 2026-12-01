@@ -53,20 +53,25 @@ mod disk;
 mod drive;
 mod fifo;
 mod format;
+mod handover;
 mod key;
 mod learn;
 mod log;
 mod logfile;
 mod memory;
 mod newlog;
+mod passing;
 mod paths;
 mod policy;
 mod promote;
 mod record;
+mod relog;
 mod replay;
+mod rewrite;
 mod sizes;
 mod span;
 mod stop;
+mod tell;
 mod tier;
 
 pub use clock::Clock;
@@ -300,7 +305,8 @@ impl<P: Placement> Store<P> {
 
     /// Bytes of the disk tier's log, as far as it is appended: 0 for a
     /// tier that keeps none, or has not started its own yet. The log
-    /// grows while the store runs, and the next start writes it anew.
+    /// grows while the store runs; past its bound it is rewritten, and
+    /// the next start writes it anew.
     #[must_use]
     pub fn log_bytes(&self) -> u64 {
         let log = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
@@ -313,6 +319,15 @@ impl<P: Placement> Store<P> {
         self.tier
             .as_ref()
             .map_or(DiskState::None, |tier| tier.state)
+    }
+
+    /// Whether the disk tier's log is being rewritten: a new one, of
+    /// what the tier keeps, is on its way into the place of one that
+    /// has grown past its bound.
+    #[must_use]
+    pub fn log_rewriting(&self) -> bool {
+        let log = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
+        log.is_some_and(|log| log.re.phase != relog::Phase::Idle)
     }
 
     /// Paths the store knows.

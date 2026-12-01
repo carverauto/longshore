@@ -32,12 +32,14 @@ pub struct StoreCounts {
     pub(crate) log_appends: Count,
     pub(crate) saved: Count,
     pub(crate) reloaded: Count,
+    pub(crate) log_rewrites: Count,
+    pub(crate) log_rewrites_failed: Count,
 }
 
 impl StoreCounts {
     /// How many counts a store keeps: the size of a
     /// [`board`](crate::board) that carries them.
-    pub const LEN: usize = 20;
+    pub const LEN: usize = 22;
 
     /// The counts as numbers, in the order they are declared: what a
     /// shard posts on a [`board`](crate::board) for another thread.
@@ -64,6 +66,8 @@ impl StoreCounts {
             self.log_appends.get(),
             self.saved.get(),
             self.reloaded.get(),
+            self.log_rewrites.get(),
+            self.log_rewrites_failed.get(),
         ]
     }
 
@@ -93,6 +97,8 @@ impl StoreCounts {
             &mut counts.log_appends,
             &mut counts.saved,
             &mut counts.reloaded,
+            &mut counts.log_rewrites,
+            &mut counts.log_rewrites_failed,
         ];
         for (field, number) in fields.into_iter().zip(numbers) {
             *field += *number;
@@ -235,5 +241,20 @@ impl StoreCounts {
     #[must_use]
     pub const fn reloaded(&self) -> u64 {
         self.reloaded.get()
+    }
+
+    /// Times the disk tier's log was rewritten while the store ran: a
+    /// new one, of what the tier keeps, put in the place of one that had
+    /// grown.
+    #[must_use]
+    pub const fn log_rewrites(&self) -> u64 {
+        self.log_rewrites.get()
+    }
+
+    /// Rewrites of the log that were given up: a step of one failed, and
+    /// the log that had grown stayed in use.
+    #[must_use]
+    pub const fn log_rewrites_failed(&self) -> u64 {
+        self.log_rewrites_failed.get()
     }
 }

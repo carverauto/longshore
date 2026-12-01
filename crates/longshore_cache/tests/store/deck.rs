@@ -106,7 +106,9 @@ impl<P: Placement> Deck<P> {
         let mut io = SimIo::new(s.limits, seed, Faults::NONE);
         io.setup_disk(
             DiskConfig::BASE
-                .with_max_files(8)
+                // A file renamed over is kept until its directory is
+                // synced, which a log's never is: one a rewrite.
+                .with_max_files(64)
                 .with_max_dirs(2)
                 .with_max_bytes_per_file(4 << 20)
                 .with_max_name_len(64)

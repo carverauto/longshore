@@ -8,6 +8,7 @@
 //! start has come in taking the old log back.
 
 use super::format::Id;
+use super::relog::Relog;
 use longshore_common::io::extents::Extent;
 use longshore_file::File;
 
@@ -161,12 +162,21 @@ pub(crate) struct Log {
     /// path each, and how long each is.
     pub(super) dirs: Box<[u8]>,
     pub(super) dir_lens: Box<[u16]>,
+    /// Writes of the record being appended that have not ended: one, or
+    /// two while a new log is written the same records.
+    pub(crate) out: u8,
+    /// The number of the log in use: a path is named in it when it
+    /// carries this number or a later one.
+    pub(crate) seq: u32,
+    /// The log being written to take this one's place, if one is.
+    pub(crate) re: Relog,
 }
 
 impl Log {
     /// A log not yet named, for a tier of `drives` cache files, whose
     /// files take paths of up to `path_max` bytes.
-    pub(crate) fn new(path_max: u32, drives: u32) -> Log {
+    /// Past `most` bytes it is rewritten; 0 for never.
+    pub(crate) fn new(path_max: u32, drives: u32, most: u64) -> Log {
         Log {
             step: Step::Idle,
             file: None,
@@ -194,6 +204,9 @@ impl Log {
             dir: None,
             dirs: vec![0; (drives as usize + 1) * path_max as usize].into_boxed_slice(),
             dir_lens: vec![0; drives as usize + 1].into_boxed_slice(),
+            out: 0,
+            seq: 1,
+            re: Relog::new(most),
         }
     }
 

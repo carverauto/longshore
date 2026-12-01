@@ -31,11 +31,14 @@ pub const OWNED: &str = "every completion is the store's";
 pub const MOVING: &str = "the tier is never off, and the simulator never stuck, before the end";
 const INVARIANTS: [&str; 5] = [BYTES, BOOKS, TRUE, OWNED, MOVING];
 
-const CASES: [&str; 4] = [
+const CASES: [&str; 7] = [
     "a block read back from disk",
     "the process killed with a read, a write or an append in flight",
     "a start that takes blocks back from the log",
     "an object that changes with work in flight",
+    "the log rewritten while the store runs",
+    "the process killed while the log is rewritten",
+    "a start that takes blocks back from a log that was rewritten",
 ];
 
 const DRIVE: &str = "drive.cache";
@@ -70,14 +73,16 @@ const RUN: [Act; 12] = [
     Act::Look(0, 0),
 ];
 
-/// Two chunks in memory, two on one drive, two objects, and a log.
-fn sizes() -> StoreSizes {
+/// Two chunks in memory, two on one drive, two objects, and a log that
+/// is rewritten past `most` bytes: never, for 0.
+fn sizes(most: u64) -> StoreSizes {
     StoreSizes::new(2, 2)
         .with_block(BLOCK_MIN)
         .with_key_max(8)
         .with_disk(2, 1)
         .with_disk_ops(2, 2)
         .with_log()
+        .with_log_most(most)
         .with_token_base(1 << 40)
 }
 
@@ -100,17 +105,23 @@ pub struct World {
     /// What the driver goes on with when a check is done.
     after: Phase,
     kills: u8,
+    /// The length of the log when it was last looked at, and whether it
+    /// has been rewritten in this run of the scenario.
+    log_was: u64,
+    rewrote: bool,
     broken: [bool; 5],
     cases: u8,
 }
 
 impl World {
-    fn new(chooser: Chooser, faults: Faults) -> World {
+    fn new(chooser: Chooser, faults: Faults, most: u64) -> World {
         let mut world = World {
-            stage: Stage::new(chooser, faults, sizes(), (4, 2)),
+            stage: Stage::new(chooser, faults, sizes(most), (5, 2)),
             phase: Phase::Acts(0),
             after: Phase::Done,
             kills: 0,
+            log_was: 0,
+            rewrote: false,
             broken: [false; 5],
             cases: 0,
         };
@@ -133,8 +144,11 @@ impl World {
         if !self.stage.store.at_rest() && self.stage.store.disk_state() == DiskState::Ready {
             self.cases |= 1 << 1;
         }
+        if self.stage.store.log_rewriting() {
+            self.cases |= 1 << 5;
+        }
         self.stage.io.process_exit();
-        self.kills += 1;
+        (self.kills, self.log_was) = (self.kills + 1, 0);
         self.stage.fresh();
         // The start that follows first asks for all its log gave it, and
         // then goes on where the driver was.
@@ -204,11 +218,20 @@ impl World {
     fn poll(&mut self) {
         let s = &mut self.stage;
         s.store.poll(&mut s.io, &mut s.x);
+        // A log that is shorter than it was has been rewritten.
+        let log = self.stage.store.log_bytes();
+        if log < self.log_was {
+            (self.cases, self.rewrote) = (self.cases | 1 << 4, true);
+        }
+        self.log_was = log;
         while let Some(event) = self.stage.store.next_event() {
             match event {
                 StoreEvent::DiskReady => {
                     if self.kills > 0 && self.stage.store.disk_blocks() > 0 {
                         self.cases |= 1 << 2;
+                        if self.rewrote {
+                            self.cases |= 1 << 6;
+                        }
                     }
                 }
                 StoreEvent::DiskOff { .. }
@@ -237,6 +260,8 @@ pub struct Tiers {
     bounds: Bounds,
     kills: u8,
     faults: Faults,
+    /// The length past which the store's log is rewritten; 0 for never.
+    most: u64,
     cases: &'static [&'static str],
 }
 
@@ -247,6 +272,7 @@ impl Tiers {
             bounds,
             kills,
             faults: Faults::NONE,
+            most: 0,
             cases: &[],
         }
     }
@@ -260,9 +286,16 @@ impl Tiers {
         self
     }
 
-    /// Require every case.
+    /// The store rewrites its log whenever it has doubled: several
+    /// times in a run. Every case is required, those of a rewrite too.
+    pub fn rewriting(mut self) -> Tiers {
+        (self.most, self.cases) = (1, &CASES);
+        self
+    }
+
+    /// Require every case of a log that is not rewritten.
     pub fn all_cases(mut self) -> Tiers {
-        self.cases = &CASES;
+        self.cases = &CASES[..4];
         self
     }
 }
@@ -271,7 +304,7 @@ impl Scenario for Tiers {
     type Run = World;
 
     fn build(&self, chooser: Chooser) -> World {
-        World::new(chooser, self.faults)
+        World::new(chooser, self.faults, self.most)
     }
 
     fn chooser<'r>(&self, run: &'r World) -> &'r Chooser {
@@ -326,7 +359,7 @@ impl Scenario for Tiers {
         run.stage.digest(d);
         d.add(&run.phase);
         d.add(&run.after);
-        d.add(&run.kills);
+        d.add(&(run.kills, run.rewrote));
         d.add(&run.broken);
     }
 

@@ -29,6 +29,10 @@ Every path of the cache SHALL run on `SimIo` with a simulated origin, clients, a
 - **WHEN** power is lost, the process is killed, or an operation fails at each point in turn of a planned stop, of the mark, and of the start that takes the mark back, across a reboot and within one boot
 - **THEN** the start that follows finds what the rules of the log and the mark say it finds, each block as itself, and the store comes to rest
 
+#### Scenario: A rewrite of the log, step by step
+- **WHEN** a store rewrites its log under load and each operation of the run fails in turn, or the process is killed at each tick of the rewrite
+- **THEN** the store comes to rest, the next start has every block that was on disk before the rewrite began, each as itself, and a store that rewrites its log does the same work tick for tick as one that does not
+
 #### Scenario: Equivalence with the origin
 - **WHEN** the equivalence fuzzer interleaves reads, writes through and around the cache, evictions, restarts and faults
 - **THEN** every read's answer is one the origin's history and the prefix's mode allow

@@ -124,7 +124,10 @@ impl<P: Placement> Store<P> {
         let Some(log) = tier.log.as_mut().filter(|log| log.stop == Stop::Draining) else {
             return;
         };
-        let idle = quiet && log.fill == 0 && log.flying == 0 && !log.owes_saving;
+        // A log that is being rewritten is first put in place, or given
+        // up.
+        let rewriting = log.re.phase != super::relog::Phase::Idle;
+        let idle = quiet && log.fill == 0 && log.flying == 0 && !log.owes_saving && !rewriting;
         if idle && tier.state == DiskState::Ready {
             log.stop = Stop::File(0);
             self.stop_step(io, x);

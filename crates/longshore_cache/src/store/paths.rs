@@ -29,10 +29,12 @@ pub(crate) struct PathSlot {
     /// Blocks of this version cached, in any tier, and in memory.
     pub(crate) blocks: u32,
     pub(crate) in_memory: u32,
-    /// The disk tier's log, as far as it is written into a buffer, says
-    /// this slot is of this object: what an entry that adds a block of it
-    /// goes behind.
-    pub(crate) logged: bool,
+    /// The number of the last log that, as far as it is written into a
+    /// buffer, says this slot is of this object: what an entry that adds
+    /// a block of it goes behind. 0 for none. The log in use says it if
+    /// the number is its own or a later one, that of a log written to
+    /// take its place, which says nothing the one in use has not said.
+    pub(crate) named: u32,
 }
 
 impl PathSlot {
@@ -47,7 +49,7 @@ impl PathSlot {
         confirmed_ns: 0,
         blocks: 0,
         in_memory: 0,
-        logged: false,
+        named: 0,
     };
 
     pub(crate) fn etag(&self) -> &[u8] {

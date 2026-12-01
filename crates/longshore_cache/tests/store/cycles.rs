@@ -35,6 +35,8 @@ fn sum(into: &mut Tally, of: &Tally) {
     into.warm += of.warm;
     into.cold += of.cold;
     into.reloaded += of.reloaded;
+    into.rewrites += of.rewrites;
+    into.rewrites_failed += of.rewrites_failed;
     into.read += of.read;
     into.refused += of.refused;
     into.found += of.found;
@@ -55,6 +57,8 @@ fn lives_that_end_every_way_leave_starts_that_name_what_is_there() {
     assert!(total.reloaded >= 40 && total.cut >= 30, "{total:?}");
     assert!(total.read >= 200 && total.found >= 400, "{total:?}");
     assert_eq!((total.off, total.faults), (0, 0), "{total:?}");
+    assert!(total.rewrites >= 100, "{total:?}");
+    assert_eq!(total.rewrites_failed, 0, "{total:?}");
 }
 
 #[test]
@@ -77,4 +81,8 @@ fn lives_on_drives_that_fail_never_give_bytes_that_are_not_the_blocks() {
     assert!(total.faults >= 100 && total.off >= 5, "{total:?}");
     assert!(total.marked >= 10 && total.warm >= 20, "{total:?}");
     assert!(total.read >= 100 && total.found >= 200, "{total:?}");
+    assert!(
+        total.rewrites >= 20 && total.rewrites_failed >= 5,
+        "{total:?}"
+    );
 }

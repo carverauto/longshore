@@ -14,15 +14,15 @@ its tests, lints and the other checks pass.
 - [x] 0.3 Exploration target for the cache in `scripts/test-explore.sh`: digest, bounds, the first property (every request ends exactly once) and its deliberate bug under `--cfg longshore_mutant`; run on macOS and in the Linux container
 - [x] 0.4 Loom target for the cache in `scripts/test-model.sh`, on `longshore_mailbox`'s `sync` shim, with the sequential-specification check of histories
 - [x] 0.5 `scripts/test-mutants.sh` over `cargo-mutants` (27.1, installed locally): `--in-diff` against the base for a pull request's changed lines, `--full` for a whole crate, `--jobs N` to run several mutants at once; `.cargo/mutants.toml` with what is mutated, the time limit and the exclusions (one pattern each, a reason in a comment, none to start with); `mutants.out*/` in `.gitignore`; a survivor or a timeout fails the script
-- [ ] 0.6 Continuous integration runs all four on every pull request, `cargo-mutants` installed there at a pinned version and run on the changed lines; `docs/testing.md` says how to run each and how to read a surviving or hanging mutant; `openspec/project.md`'s testing strategy names the mutation run
 
 Group 0 as closed on 2026-11-30: 87 tests on macOS and in the Linux
 container; explorations of 1,129, 27,769 and 160,385 states, the same on
 both, and the deliberate bug found; three loom models; the full mutation
 run (cargo-mutants 27.1.0) of 273 mutants, 228 caught, 45 that do not
-build, none surviving, none hung, with no exclusion listed. 0.6 stays open
-until the workflow has run once on a runner: it is written and has not
-been pushed.
+build, none surviving, none hung, with no exclusion listed. The task that
+continuous integration runs all four was 0.6 and is 7.4, the last (the
+user, 2026-11-30): the workflow is written and has not been pushed, and
+it is done when it has run once on a runner.
 
 ## 1. Storage, in the simulator (`cache-storage`)
 - [x] 1.2 Path table and block table of fixed capacity, version numbers never reissued; property tests of the block arithmetic (blocks of a range, last block, no overflow)
@@ -123,6 +123,17 @@ now names its boot. 337 tests. No mutation run.
 
 - [ ] 1.13 The log rewritten while the cache runs (the user, 2026-11-30): past a bound on its length the tier writes a new log under the temporary name, holding what it keeps, from a cursor over the chunk table and a bounded amount a poll, while entries go on being appended to the old log and, for chunks the cursor has passed, to the new; renamed over the old when whole; reads and demotions never wait for it; kills at every point of it, and a rewrite that fails leaves the old log in use; full mutation run clean
 
+Task 1.13 as built on 2026-11-30, the group's mutation run still to be
+made: past its bound the log is rewritten beside the one in use, from
+a cursor over the chunk table and what is said meanwhile of the chunks
+it has passed; when the two say the same every record goes to both, and
+the new one is renamed over the old. A store that rewrites its log does
+the same work tick for tick as one that does not; kills at every tick,
+every operation failed in turn under load, a stop begun at every tick,
+the campaign of lives, the allocation guard, and an exploration with a
+kill anywhere. 344 tests. The box is ticked when the mutation run of the
+group is clean.
+
 ## 2. Filling (`cache-filling`)
 - [ ] 2.1 Claims: one fetch a block, waiters, failure answered to all
 - [ ] 2.2 Fills through `S3::get` with `Expect` into the chunk; the checks before a block is entered; 412 and 404 handling; first sight of a path
@@ -167,3 +178,4 @@ now names its boot. 337 tests. No mutation run.
 - [ ] 7.1 `docs/cache.md`: what it is and is not, the modes and what each cannot see, sizing, security, running it; `docs/limits.md`, `docs/status.md`, README
 - [ ] 7.2 `cargo fmt`, clippy with `--all-features` and with `--no-default-features`, tests, model checks, explorations with their mutants, the full mutation run with its summary recorded, license headers, `openspec validate --strict`
 - [ ] 7.3 `openspec/project.md`: the twelfth crate, the program, and the cache's place in the testing strategy
+- [ ] 7.4 Continuous integration runs all four on every pull request, `cargo-mutants` installed there at a pinned version and run on the changed lines; `docs/testing.md` says how to run each and how to read a surviving or hanging mutant; `openspec/project.md`'s testing strategy names the mutation run

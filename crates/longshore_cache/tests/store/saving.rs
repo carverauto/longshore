@@ -28,7 +28,7 @@ pub fn warm() -> (Deck<Scripted>, Version) {
     let v = d.s.learn("a", "etag-a", 4).unwrap();
     for block in 0..4 {
         let chunk = d.keep("a", v, block);
-        assert_eq!(d.s.number(chunk), block + 2, "behind the log's two");
+        assert_eq!(d.s.number(chunk), block + 3, "behind the log's three");
     }
     let _: Vec<Told> = d.s.store.policy_mut().take();
     (d, v)
@@ -36,7 +36,7 @@ pub fn warm() -> (Deck<Scripted>, Version) {
 
 /// The chunk block `block` of [`warm`] is in.
 pub const fn chunk(block: u32) -> u32 {
-    block + 2
+    block + 3
 }
 
 /// The blocks of `a` the store that starts after a kill has, in memory

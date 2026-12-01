@@ -180,7 +180,7 @@ fn a_disk_tier_that_does_not_fit_the_backend_is_refused() {
 }
 
 #[test]
-fn a_log_adds_two_chunks_two_files_and_an_operation_of_its_own() {
+fn a_log_adds_three_chunks_two_files_and_three_operations_of_its_own() {
     let sizes = StoreSizes::new(4, 4)
         .with_block(BLOCK_MIN)
         .with_disk(9, 3)
@@ -190,15 +190,21 @@ fn a_log_adds_two_chunks_two_files_and_an_operation_of_its_own() {
     assert_eq!((without.memory(), without.chunks()), (4, 4));
     let (limits, logged) = StoreConfig::plan(with_small(), sizes.with_log()).unwrap();
     assert!(logged.log());
-    // Two chunks of the memory tier's class are the log's own.
-    assert_eq!((logged.memory(), logged.chunks()), (4, 6));
-    assert_eq!(limits.aligned_buffers(), plain.aligned_buffers() + 2);
-    assert_eq!(logged.extents(&limits).count(), 6);
-    // The old log and the new are open together while one is taken back;
-    // one read or write of a log is in flight, and one rename.
+    // Three chunks of the memory tier's class are the log's own: two it
+    // appends from in turn, and one a new log is written from.
+    assert_eq!((logged.memory(), logged.chunks()), (4, 7));
+    assert_eq!(limits.aligned_buffers(), plain.aligned_buffers() + 3);
+    assert_eq!(logged.extents(&limits).count(), 7);
+    // The old log and the new are open together, while one is taken
+    // back and while one is rewritten; an append to each of them is in
+    // flight then, and the rename.
     assert_eq!(limits.files_max(), plain.files_max() + 2);
-    assert_eq!(limits.ops_max(), plain.ops_max() + 2 + 1 + 1);
-    assert_eq!(logged.tokens(), without.tokens() + 2 * 2 + 1 + 1);
+    assert_eq!(limits.ops_max(), plain.ops_max() + 2 + 3 + 1);
+    assert_eq!(logged.tokens(), without.tokens() + 2 * 2 + 3 + 1);
+    // It is rewritten past sixteen blocks, unless the plan says where.
+    assert_eq!(logged.log_most(), 16 * u64::from(BLOCK_MIN));
+    let (_, bound) = StoreConfig::plan(with_small(), sizes.with_log().with_log_most(4096)).unwrap();
+    assert_eq!(bound.log_most(), 4096);
     // A log is of a disk tier.
     let none = StoreSizes::new(4, 4).with_block(BLOCK_MIN).with_log();
     assert_eq!(plan(with_small(), none), Some(ConfigError::Disk));

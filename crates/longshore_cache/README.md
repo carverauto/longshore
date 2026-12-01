@@ -21,6 +21,10 @@ a replaceable policy (CLOCK unless given another). A block read from a
 drive is checked against the CRC-32C taken when it was written. With a
 log, a store built on the same files after the process ended, in the same
 boot, finds the blocks the last one wrote; after a reboot the tier starts
-cold. The cache does not use the store yet.
+cold, unless the store was stopped as planned: a planned stop writes the
+memory tier to disk and marks the log, and the start after it, in any
+boot, has both tiers back. A log that has grown is rewritten while the
+store runs, and nothing waits for that. The cache does not use the store
+yet.
 
 See `docs/testing.md` for how to run each check.

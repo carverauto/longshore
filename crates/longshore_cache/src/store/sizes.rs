@@ -26,8 +26,9 @@ pub const DISK_READS_DEFAULT: u32 = 16;
 pub const DISK_WRITES_DEFAULT: u32 = 8;
 
 /// Chunks of the memory tier's class a log takes for itself: one it
-/// fills while the other is appended.
-pub(crate) const LOG_CHUNKS: u32 = 2;
+/// fills while the other is appended, and one a new log is written from
+/// while it takes the place of one that has grown.
+pub(crate) const LOG_CHUNKS: u32 = 3;
 
 /// The counts a store is planned with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,6 +44,9 @@ pub struct StoreSizes {
     pub(crate) reads: u32,
     pub(crate) writes: u32,
     pub(crate) log: bool,
+    /// The length past which a log is rewritten; `None` for the plan's
+    /// own.
+    pub(crate) log_most: Option<u64>,
     pub(crate) save: bool,
     pub(crate) token_base: u64,
 }
@@ -64,6 +68,7 @@ impl StoreSizes {
             reads: DISK_READS_DEFAULT,
             writes: DISK_WRITES_DEFAULT,
             log: false,
+            log_most: None,
             save: false,
             token_base: 0,
         }
@@ -89,11 +94,22 @@ impl StoreSizes {
     /// Keep a log of the disk tier, so that a store built on the same
     /// files after the process ended, in the same boot, finds the blocks
     /// this one wrote. The log is a file of its own, appended and never
-    /// synced, and two more chunks of the memory tier's class, which the
-    /// plan adds.
+    /// synced, and three more chunks of the memory tier's class, which
+    /// the plan adds.
     #[must_use]
     pub const fn with_log(mut self) -> StoreSizes {
         self.log = true;
+        self
+    }
+
+    /// The length in bytes past which the log is rewritten while the
+    /// store runs: a new one that holds only what the disk tier keeps
+    /// takes its place, and the next is due when that one has grown to
+    /// twice its length, and past this. 0 for a log that is never
+    /// rewritten. Unset, it is sixteen blocks.
+    #[must_use]
+    pub const fn with_log_most(mut self, bytes: u64) -> StoreSizes {
+        self.log_most = Some(bytes);
         self
     }
 
@@ -158,15 +174,16 @@ pub struct StoreConfig {
 
 /// The files of a disk tier of `s`, planned into `limits`: one a drive,
 /// with an operation slot for every read and write in flight. A log adds
-/// two files, the one taken back and the one written, an operation for
-/// its one read or write in flight, and one on paths, to rename it.
+/// two files, the one taken back or in use and the one written; three
+/// operations, for an append to each of the two and the rename; and one
+/// path, to rename it.
 fn plan_disk(limits: Limits, s: &StoreSizes) -> Result<(Limits, FileConfig), ConfigError> {
     if s.drives == 0 || s.drives > s.disk || s.reads == 0 || s.writes == 0 {
         return Err(ConfigError::Disk);
     }
     let (logs, saves) = (u32::from(s.log), u32::from(s.save));
     let more = |n: u32, by: u32| n.checked_add(by).ok_or(ConfigError::Tokens);
-    let ops = more(more(s.reads, s.writes)?, logs)?;
+    let ops = more(more(s.reads, s.writes)?, 3 * logs)?;
     // And one for the directory a planned stop syncs, one at a time.
     let sizes = FileSizes::new(more(s.drives, 2 * logs + saves)?, ops)
         .with_shared(ops)
@@ -247,7 +264,7 @@ impl StoreConfig {
     }
 
     /// Chunks of the memory tier's class the store has: the memory tier's,
-    /// and two more for a log. A chunk's number, as a policy hears it, is
+    /// and three more for a log. A chunk's number, as a policy hears it, is
     /// below this.
     #[must_use]
     pub const fn chunks(&self) -> u32 {
@@ -258,6 +275,16 @@ impl StoreConfig {
     #[must_use]
     pub const fn log(&self) -> bool {
         self.sizes.log
+    }
+
+    /// The length in bytes past which the log is rewritten; 0 if it
+    /// never is.
+    #[must_use]
+    pub const fn log_most(&self) -> u64 {
+        match self.sizes.log_most {
+            Some(bytes) => bytes,
+            None => 16 * self.sizes.block as u64,
+        }
     }
 
     /// Whether the store keeps room on disk for its memory tier.

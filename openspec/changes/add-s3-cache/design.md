@@ -451,6 +451,67 @@ of it, so it comes first.
     name may have gone back to this log after chunks were written.
   - The explorations' driver is one stage both scenarios stand on
     (`tests/explore/stage.rs`).
+- **As built (task 1.13): the log rewritten while the store runs.**
+  - **The old log stays the true one until the rename.** It hears
+    everything, as before, and a chunk it named is written again only
+    when it has been told. Nothing of the tier waits for the new log.
+  - **The new log, in three stretches.** *Its base:* a cursor goes over
+    the chunk table, 256 chunks a poll at most, and says of each chunk
+    the old log names what it keeps; what the old log is told meanwhile
+    of a chunk the cursor has passed, the new one is told too. Both go
+    into a chunk of the new log's own, used as two halves so that one
+    is filled while the other is appended. *Level:* a chunk the old log
+    named when the cursor passed, whose block was gone already, is one
+    the new log never named; such chunks are counted, and when the old
+    log has been told of the last that it is free, the two logs say the
+    same of every chunk. *Both:* from there every record is written to
+    both files, the same bytes from the same buffer, and is appended,
+    and its chunks freed, when both writes have ended. So the new log
+    too names no chunk that is written again, and when what it had in
+    its own chunk is appended it is renamed over the old.
+  - **Why both at the end.** A base and its changes never meet under
+    load: there is always one more change. Writing every record to both
+    makes the two logs equal for good, and the moment of the rename
+    stops mattering: killed before it or after it, the log in place is
+    whole and true. The cost is one more write a record for the few
+    records of that stretch.
+  - **While the rename is in flight nobody knows which log is in
+    place.** A write to either that fails then is held, no chunk freed,
+    until the rename has ended: a failure on the log that turns out not
+    to be in place is nothing, and one on the log that is in place is
+    the log failing, as ever.
+  - **A path is named in a log by number.** Each log has a number, and
+    a path carries the number of the last log that named it. The log in
+    use has named a path whose number is its own or a later one, since
+    a new log says nothing the one in use has not said; the new log has
+    named the paths that carry its own. No table is cleared when a
+    rewrite begins or ends.
+  - **When.** Past the bound the plan gives (`with_log_most`, sixteen
+    blocks unset, never for 0); after a rewrite, when the new log has
+    grown to twice its length and past the bound, so that a log whose
+    base alone is longer than the bound is not rewritten for ever. A
+    rewrite that fails is given up, counted, and tried again when the
+    log has grown by a quarter of the bound.
+  - **A planned stop** that begins meanwhile writes its blocks, and
+    syncs and marks when the rewrite has ended.
+  - **What it costs the plan:** a third chunk of the memory tier's
+    class, two more operations (an append to each log and the rename
+    at once), no file: the old log and the new were already two.
+  - **Tests.** A store that rewrites its log does the same work, tick
+    for tick, as one that never does; a kill at every tick of a
+    rewrite; every operation of a rewrite under load failed in turn, in
+    runs of three shapes, which reaches each way a write can fail
+    around the rename; a stop begun at every tick; the campaign of
+    lives with a log so short that it is rewritten well over a hundred
+    times; the
+    allocation guard; and an exploration with the log rewritten
+    whenever it has doubled and a kill anywhere (44,853 states).
+  - **No deliberate bug of its own.** The one tried, a chunk freed that
+    the new log is not told of, is not reached by the exploration's
+    run, and the others either fail safe (the next start refuses the
+    log and starts cold) or need two operations held back and a kill.
+    The sweeps reach that path; the group's mutation run will say what
+    they do not check.
 - **A planned stop saves the memory tier, when set to** (the user,
   2026-11-30: a rolling update should not cost a node its warmth). The
   saved blocks go to the disk tier, by the disk tier's own means: its

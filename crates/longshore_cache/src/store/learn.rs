@@ -83,7 +83,7 @@ impl<P: Placement> Store<P> {
         known.etag_len = etag.len() as u8;
         (known.version, known.size, known.confirmed_ns) = (version, size, now_ns);
         // A log that named the slot named another object, or version.
-        known.logged = false;
+        known.named = 0;
         Ok(Version(version))
     }
 

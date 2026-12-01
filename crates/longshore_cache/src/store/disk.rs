@@ -37,6 +37,10 @@ pub(crate) struct Disk {
     /// For each of the log's two buffers, the chunks whose freeing is
     /// written into it: the first of a list.
     pub(super) freeing: [u32; 2],
+    /// Chunks the cursor of a rewrite of the log has passed, and how
+    /// many of them the log in use names and the new one does not.
+    pub(super) passed: u32,
+    pub(super) unbased: u32,
 }
 
 impl Disk {
@@ -54,6 +58,8 @@ impl Disk {
             logging: false,
             queue: (NONE, NONE),
             freeing: [NONE; 2],
+            passed: 0,
+            unbased: 0,
         }
     }
 
@@ -67,6 +73,7 @@ impl Disk {
         self.chunks.fill(FREE);
         self.free_len = 0;
         (self.queue, self.freeing) = ((NONE, NONE), [NONE; 2]);
+        (self.passed, self.unbased) = (0, 0);
         for d in (0..self.chunks.len() as u32).rev() {
             self.free[self.free_len] = d;
             self.free_len += 1;

@@ -70,13 +70,16 @@ fn tiered() -> (
         .with_disk(8, 2)
         .with_disk_ops(2, 2)
         .with_log()
+        // Short enough to be rewritten many times in a run.
+        .with_log_most(512)
         .with_save();
     let before = Limits::BASE.with_small_buffer_size(1024);
     let (limits, config) = StoreConfig::plan(before, sizes).unwrap();
     let mut io = SimIo::new(limits, 3, Faults::NONE);
     io.setup_disk(
         DiskConfig::BASE
-            .with_max_files(4)
+            // A log renamed over is kept until its directory is synced.
+            .with_max_files(256)
             .with_max_dirs(1)
             .with_max_bytes_per_file(1 << 20)
             .with_max_name_len(32)
@@ -99,6 +102,7 @@ fn happened(c: longshore_cache::store::StoreCounts) {
         ("invalidated", c.invalidated()),
         ("versions", c.versions()),
         ("log_appends", c.log_appends()),
+        ("log_rewrites", c.log_rewrites()),
     ];
     for (what, times) in counts {
         assert!(times >= 10, "{what}: {times}, of {c:?}");

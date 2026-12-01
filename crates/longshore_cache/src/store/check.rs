@@ -24,6 +24,8 @@ pub(crate) const DISK: &str =
     "a disk chunk is not what the index and the tier's reads and writes say";
 pub(crate) const DISK_FREE: &str = "the disk tier's free chunks are not those that hold nothing";
 pub(crate) const RESERVE: &str = "more blocks are cached than the disk tier could hold at a stop";
+pub(crate) const REWRITE: &str =
+    "a log being written names a chunk the log in use does not, or the two are counted apart wrongly";
 
 impl<P: Placement> Store<P> {
     /// Whether the store's books agree, with `x` the hold counts of its
@@ -91,7 +93,10 @@ impl<P: Placement> Store<P> {
         let flying = flying.filter(|e| !of_held(e) && nobodys(e)).count();
         // And the chunks a log writes from are the store's own.
         let logs = self.tier.iter().filter_map(|tier| tier.log.as_ref());
-        let own = logs.flat_map(|log| log.buffers).flatten().count();
+        let own = logs
+            .flat_map(|log| log.buffers.into_iter().chain([log.re.buffer]))
+            .flatten()
+            .count();
         if x.free_count() + owned + out + flying + own != self.owners.len() {
             return Some(FREE);
         }
@@ -151,6 +156,22 @@ impl<P: Placement> Store<P> {
         }
         if writing != tier.writes as usize {
             return Some(DISK);
+        }
+        // While a log is written beside the one in use, from a chunk of
+        // its own, it names a chunk only if that one does, and the
+        // chunks the cursor has passed that only the one in use names
+        // are counted. Once every record goes to both they say the same
+        // and nobody keeps count; and with no rewrite under way the
+        // cursor is at the start.
+        let passed = || tier.disk.iter().take(tier.disk.passed() as usize);
+        let apart = passed().filter(|(_, c)| c.logged && !c.based && !c.freeing);
+        let ahead = passed().any(|(_, c)| c.based && !c.logged);
+        let beside = tier.log.as_ref().is_some_and(|log| log.re.mirrors());
+        let both = tier.log.as_ref().is_some_and(|log| log.re.both());
+        if (beside && (ahead || apart.count() != tier.disk.unbased() as usize))
+            || (!beside && !both && tier.disk.passed() != 0)
+        {
+            return Some(REWRITE);
         }
         None
     }

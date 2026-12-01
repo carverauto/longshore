@@ -29,7 +29,12 @@ const KEYS: [&str; 3] = ["a", "b", "c"];
 /// Four chunks in memory, six on two drives, a log, and room kept for a
 /// save.
 fn sizes() -> StoreSizes {
-    deck::sizes(4, 4, (6, 2)).with_log().with_save()
+    // A log this short is rewritten many times a life: a life ends, and
+    // a drive fails, at every point of that too.
+    deck::sizes(4, 4, (6, 2))
+        .with_log()
+        .with_log_most(150)
+        .with_save()
 }
 
 fn policy() -> Eager {
@@ -69,6 +74,10 @@ pub struct Tally {
     pub cold: u64,
     /// Blocks a start read back into memory on its own.
     pub reloaded: u64,
+    /// Times a log was rewritten while its store ran, and rewrites that
+    /// were given up.
+    pub rewrites: u64,
+    pub rewrites_failed: u64,
     /// Blocks read from disk and found to be theirs, reads the tier said
     /// gave nothing, and blocks found in memory.
     pub read: u64,
@@ -299,8 +308,16 @@ impl Lives {
         self.take_events();
     }
 
+    /// What the store of this life counted, before it is gone.
+    fn count(&mut self) {
+        let counts = self.d.s.store.counts();
+        self.tally.rewrites += counts.log_rewrites();
+        self.tally.rewrites_failed += counts.log_rewrites_failed();
+    }
+
     /// The life ends as `end` says, and the next begins.
     pub fn end(mut self, end: End) -> Lives {
+        self.count();
         let stops = !matches!(end, End::Kill | End::PowerLoss);
         if matches!(end, End::StopKilled | End::StopLost) {
             self.d.ticks = self.dice.below(40) as usize;
@@ -351,6 +368,7 @@ impl Lives {
     pub fn finish(mut self) -> Tally {
         self.d.settle();
         self.take_events();
+        self.count();
         assert!(self.reading.is_empty(), "a read without its event");
         let c = self.d.io.disk_fault_counters();
         self.tally.faults = c.short_write()

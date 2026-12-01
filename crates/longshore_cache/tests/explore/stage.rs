@@ -133,12 +133,19 @@ impl Stage {
     /// A store of `sizes` whose policy counts `chunks` chunks in memory
     /// and on disk, on a backend that asks `chooser` and has `faults`.
     pub fn new(chooser: Chooser, faults: Faults, sizes: StoreSizes, chunks: (u32, u32)) -> Stage {
+        // A log renamed over is kept until its directory is synced: a
+        // store that rewrites its log needs a file for each rewrite.
+        let files = if sizes == sizes.with_log_most(0) {
+            4
+        } else {
+            12
+        };
         let before = Limits::BASE.with_small_buffer_size(1024);
         let (limits, config) = StoreConfig::plan(before, sizes).expect("a plan");
         let mut io = SimIo::with_chooser(limits, 1, faults, chooser);
         io.setup_disk(
             DiskConfig::BASE
-                .with_max_files(4)
+                .with_max_files(files)
                 .with_max_dirs(1)
                 .with_max_bytes_per_file(256 << 10)
                 .with_max_name_len(32)

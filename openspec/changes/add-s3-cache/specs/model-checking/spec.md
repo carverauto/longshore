@@ -22,6 +22,10 @@ The model checker SHALL explore `longshore_cache`'s `Cache` on one simulated `Io
 - **WHEN** the machine loses power at each point of a stop, of the start that follows it in the same boot or the next, and of that start's writes to chunks the stop wrote, with all, none or a part of each write that was not synced left on the drive
 - **THEN** every block the start after it names is there with its own bytes, and what a stop that ended left on disk the start that follows it undisturbed has
 
+#### Scenario: A kill at any point of a rewrite of the log
+- **WHEN** the store's log is rewritten several times in a run and the process is killed at each point before, in and after each rewrite
+- **THEN** the store rebuilt on the same files names only blocks that are there, each with its own bytes, and the exploration reaches a kill in the middle of a rewrite and a start that takes blocks back from a log that was rewritten
+
 #### Scenario: Through mode, write against read
 - **WHEN** a write through the cache and reads of the same key are interleaved in every order within the bounds
 - **THEN** no read that starts after the write was answered returns the object as it was before

@@ -11,11 +11,12 @@
 
 use super::blocks::Blocks;
 use super::clock::{Clock, Hand};
-use super::disk::Disk;
+use super::disk::{Disk, DiskChunk};
 use super::fifo::Fifo;
 use super::format::RECORD_HEAD;
 use super::logfile::{Log, Step};
 use super::paths::{PathSlot, Paths};
+use super::relog::Relog;
 use super::tier::Tier;
 use super::{Placement, Store};
 use core::hash::{Hash, Hasher};
@@ -42,12 +43,12 @@ impl<P: Placement> Store<P> {
             .filter(|(_, owner)| owner.key != 0)
             .map(move |(at, _)| (BufId::new(self.first + at as u32), 0, block));
         let log = self.tier.iter().filter_map(|tier| tier.log.as_ref());
-        blocks.chain(log.flat_map(log_spans))
+        blocks.chain(log.flat_map(move |log| log_spans(log, block as usize)))
     }
 }
 
 /// The bytes of a log's two chunks that will be read again.
-fn log_spans(log: &Log) -> impl Iterator<Item = (BufId, u32, u32)> {
+fn log_spans(log: &Log, block: usize) -> impl Iterator<Item = (BufId, u32, u32)> {
     let head = RECORD_HEAD as u32;
     let (filling, flying) = (log.buffers[log.filling], log.buffers[1 - log.filling]);
     let reading = matches!(log.step, Step::OldHead | Step::Owner(_) | Step::Replay);
@@ -60,6 +61,16 @@ fn log_spans(log: &Log) -> impl Iterator<Item = (BufId, u32, u32)> {
         log.buffers[0]
             .filter(|_| reading)
             .map(|b| (b.buf(), log.at as u32, log.got as u32)),
+        // What a new log is told and has not appended, and its record
+        // being appended.
+        log.re.buffer.map(|b| {
+            let at = (log.re.half * (block / 2)) as u32 + head;
+            (b.buf(), at, at + log.re.fill as u32)
+        }),
+        log.re.buffer.map(|b| {
+            let at = ((1 - log.re.half) * (block / 2)) as u32;
+            (b.buf(), at, at + log.re.flying as u32)
+        }),
     ];
     spans.into_iter().flatten()
 }
@@ -129,10 +140,10 @@ impl Digest for Paths {
                 confirmed_ns,
                 blocks,
                 in_memory,
-                logged,
+                named,
             } = path;
             d.add(&(used, origin, version, size, confirmed_ns));
-            d.add(&(blocks, in_memory, logged));
+            d.add(&(blocks, in_memory, named));
         }
         d.add(&free[..*free_len]);
         d.add(&hand);
@@ -206,8 +217,16 @@ impl Digest for Disk {
             logging: _,
             queue,
             freeing,
+            passed,
+            unbased,
         } = self;
-        d.add(&chunks);
+        // Whether a new log was told of a chunk means something only
+        // for the chunks the cursor of its rewrite has passed.
+        for (at, chunk) in chunks.iter().enumerate() {
+            let based = chunk.based && (at as u32) < *passed;
+            d.add(&DiskChunk { based, ..*chunk });
+        }
+        d.add(&(passed, unbased));
         d.add(&free[..*free_len]);
         d.add(&queue);
         d.add(&freeing);
@@ -288,7 +307,29 @@ impl Digest for Log {
             dir,
             dirs,
             dir_lens,
+            out,
+            seq,
+            re,
         } = self;
+        let Relog {
+            phase,
+            file: new,
+            buffer,
+            half,
+            fill: own,
+            flying: own_flying,
+            off: new_off,
+            tail,
+            ops,
+            part,
+            doubt,
+            attempt,
+            at: due,
+            // Fixed when the tier is built.
+            most: _,
+        } = re;
+        d.add(&(out, seq, phase, new, buffer, own, own_flying));
+        d.add(&(new_off, ops, part, doubt, attempt, due, half, tail));
         d.add(&(marked, retracted, stop, owes_saving, rank, dir));
         d.add(&dir_lens);
         for (i, len) in dir_lens.iter().enumerate() {

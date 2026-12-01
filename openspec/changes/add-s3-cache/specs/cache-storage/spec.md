@@ -167,7 +167,27 @@ The system SHALL, when a log file is configured, keep the disk half of the index
 
 #### Scenario: A log that has grown
 - **WHEN** the log has grown past the bound the cache is configured with while the cache runs
-- **THEN** the cache writes a new log that holds only what the disk tier keeps and puts it in the old one's place, without a read or a write to the tier waiting for it; killed at any point of that, the next start finds a log that is whole and true, the old one or the new
+- **THEN** the cache writes a new log that holds only what the disk tier keeps and puts it in the old one's place; the next rewrite is due when that log has grown to twice its length, and past the bound; and a bound of nothing means the log is never rewritten
+
+#### Scenario: Nothing waits for a rewrite
+- **WHEN** blocks are read from the disk tier, written to it and dropped from it while its log is rewritten
+- **THEN** each read and each write ends when it would have ended with no rewrite under way, and a chunk is free again as soon: the log in use hears everything as before, and the new one is written beside it
+
+#### Scenario: Killed while the log is rewritten
+- **WHEN** the process is killed at any point of a rewrite
+- **THEN** the next start finds the old log or the new, each whole and true, and loses no block either held: the new log is put in place only when it says of every chunk what the old one says, and from before the rename is begun a chunk is written again only when both have been told it is free
+
+#### Scenario: A step of a rewrite fails
+- **WHEN** the new log cannot be made, written or renamed
+- **THEN** the log that had grown stays in use and the tier goes on as before; the rewrite is counted as given up, and tried again when the log has grown some more
+
+#### Scenario: A write fails while the rename is in flight
+- **WHEN** an append to the old log or to the new one fails while the rename of the new over the old has not ended
+- **THEN** no chunk is freed until the rename has ended; then the failure counts only if it was on the log that is in place: the tier goes on with the new log if the old one failed and the rename ended well, with the old one if the new one failed and the rename did not, and takes no more blocks otherwise
+
+#### Scenario: A planned stop while the log is rewritten
+- **WHEN** a cache is told to stop while its log is being rewritten
+- **THEN** the stop writes its blocks meanwhile, and syncs and marks when the rewrite has ended or been given up: the mark is in the log that is in place
 
 #### Scenario: A log that cannot be appended to
 - **WHEN** an append to the log fails while the cache runs
@@ -312,6 +332,10 @@ The system SHALL count, without allocating, hits a tier, misses, fills started, 
 #### Scenario: A read from a drive, by how it ended
 - **WHEN** a read of the disk tier ends
 - **THEN** exactly one count rises: the block's bytes given, the read failed, the bytes not the ones written, or the block dropped while it was read; and bytes that were not the ones written are counted apart from a read that failed, so that a drive that returns wrong bytes can be told from one that returns errors
+
+#### Scenario: A log rewritten, or not
+- **WHEN** a rewrite of the disk tier's log ends
+- **THEN** exactly one count rises: rewritten, or given up
 
 #### Scenario: A victim, by what became of it
 - **WHEN** a block leaves the memory tier as a victim

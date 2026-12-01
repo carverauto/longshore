@@ -49,6 +49,8 @@ mod restarts;
 #[cfg(test)]
 mod restoring;
 #[cfg(test)]
+mod rewriting;
+#[cfg(test)]
 mod saving;
 #[cfg(test)]
 mod scripted;

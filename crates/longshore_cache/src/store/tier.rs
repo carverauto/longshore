@@ -55,6 +55,13 @@ pub(crate) enum Job {
     Boot,
     /// An append to the log.
     Log,
+    /// A step of a new log written to take the place of the one in use:
+    /// its making, its header, an append from its own chunk.
+    Rebase,
+    /// The append to that new log of a record that goes to both.
+    Mirror,
+    /// Its rename over the log in use.
+    Swap,
     /// A step of ending a planned stop: a sync, or the mark.
     Stop,
     /// The write of the block in memory chunk `chunk` to disk chunk
@@ -123,8 +130,10 @@ impl Tier {
             // Every read's event, and the tier ready or off.
             events: Fifo::new(s.reads as usize + 1, StoreEvent::DiskReady),
             victims: [0; BATCH_MOST],
-            log: s.log.then(|| Log::new(files.path_max(), s.drives)),
-            by_rank: vec![0; if s.save { config.chunks() as usize } else { 0 }].into_boxed_slice(),
+            log: s
+                .log
+                .then(|| Log::new(files.path_max(), s.drives, config.log_most())),
+            by_rank: vec![0; if s.save { s.memory as usize } else { 0 }].into_boxed_slice(),
             saved: 0,
             restored: 0,
             restore_most: (s.reads / 2).max(1),
@@ -147,6 +156,9 @@ impl Tier {
             | Job::Close
             | Job::Boot
             | Job::Log
+            | Job::Rebase
+            | Job::Mirror
+            | Job::Swap
             | Job::Stop => None,
         })
     }
@@ -197,10 +209,10 @@ impl Tier {
     }
 
     /// The log `files` names, for a tier that keeps one, with two chunks
-    /// taken for its writes. Refused if the tier keeps a log and is given
-    /// none, or the other way round; if the log is one of the cache
-    /// files, or its path longer than the files take; or if no two
-    /// chunks are free.
+    /// taken for its writes, and one for a new log's. Refused if the tier
+    /// keeps a log and is given none, or the other way round; if the log
+    /// is one of the cache files, or its path longer than the files
+    /// take; or if no three chunks are free.
     fn log_at(&mut self, x: &mut Extents, files: &DiskFiles<'_>) -> Result<(), StoreError> {
         let (Some(log), Some((path, boot, run))) = (self.log.as_mut(), files.log) else {
             let neither = self.log.is_none() && files.log.is_none();
@@ -213,11 +225,12 @@ impl Tier {
         if files.drives.contains(&path) || !log.name(path) {
             return Err(StoreError::Drives);
         }
-        if x.free_count() < log.buffers.len() {
+        if x.free_count() <= log.buffers.len() {
             return Err(StoreError::Full);
         }
         (log.boot, log.run) = (boot, run);
         log.buffers = [x.take(), x.take()];
+        log.re.buffer = x.take();
         // A path the files take has a directory they take.
         for (i, drive) in files.drives.iter().enumerate() {
             log.dir_of(i, drive);
@@ -254,7 +267,7 @@ impl Tier {
         }
     }
 
-    fn close<IO: Io>(&mut self, io: &mut IO, file: File) {
+    pub(crate) fn close<IO: Io>(&mut self, io: &mut IO, file: File) {
         if let Ok(ticket) = self.files.close(io, file) {
             self.jobs[ticket.index() as usize] = Job::Close;
         }

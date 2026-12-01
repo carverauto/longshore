@@ -69,6 +69,10 @@ pub(crate) struct DiskChunk {
     pub(crate) queued: bool,
     /// The entry that frees the chunk is in a buffer not yet appended.
     pub(crate) freeing: bool,
+    /// A log being written to take the place of the one in use has been
+    /// told that this chunk holds its block. It means something only for
+    /// a chunk the cursor of that rewrite has passed.
+    pub(crate) based: bool,
     /// The chunk behind this one in the list it is in.
     pub(super) next: u32,
 }
@@ -101,5 +105,6 @@ pub(super) const FREE: DiskChunk = DiskChunk {
     logged: false,
     queued: false,
     freeing: false,
+    based: false,
     next: NONE,
 };

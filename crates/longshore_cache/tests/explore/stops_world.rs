@@ -53,6 +53,7 @@ fn sizes() -> StoreSizes {
         .with_disk(2, 1)
         .with_disk_ops(2, 2)
         .with_log()
+        .with_log_most(0)
         .with_save()
         .with_token_base(1 << 40)
 }
@@ -114,7 +115,7 @@ pub struct World {
 impl World {
     pub fn new(chooser: Chooser) -> World {
         let mut world = World {
-            stage: Stage::new(chooser, Faults::NONE, sizes(), (4, 2)),
+            stage: Stage::new(chooser, Faults::NONE, sizes(), (5, 2)),
             phase: Phase::Acts(0),
             after: Phase::Done,
             ends: 0,

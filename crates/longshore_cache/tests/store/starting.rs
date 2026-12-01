@@ -102,9 +102,9 @@ fn a_tier_is_given_a_log_if_and_only_if_it_keeps_one() {
         let opened = d.s.store.open_disk(&mut d.io, &mut d.s.x, &files);
         assert_eq!(opened, Err(StoreError::Drives), "{why}");
         assert_eq!(d.s.store.disk_state(), DiskState::Closed);
-        assert_eq!(d.s.x.free_count(), 6, "{why}: no chunk was taken");
+        assert_eq!(d.s.x.free_count(), 7, "{why}: no chunk was taken");
     }
-    // Two chunks are the log's: with one free there is no log.
+    // Three chunks are the log's: with two free there is no log.
     let held: Vec<Extent> = (0..5).map(|_| d.s.take().unwrap()).collect();
     let files = DiskFiles::new(&names).with_log(deck::LOG, boot, run);
     let full = d.s.store.open_disk(&mut d.io, &mut d.s.x, &files);
