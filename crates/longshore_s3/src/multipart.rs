@@ -98,27 +98,41 @@ pub fn error_code_in(doc: &[u8]) -> Option<&[u8]> {
     Some(element(&doc[at..], "Code").unwrap_or(b""))
 }
 
-/// Whether `doc` is a document whose root element is `CopyObjectResult`,
-/// as Amazon S3 answers a copy that succeeded.
-pub(crate) fn is_copy_result(doc: &[u8]) -> bool {
-    root_element(doc).is_some_and(|(name, _)| name == b"CopyObjectResult")
-}
-
-/// The longest error code [`root_error_code`] reads.
+/// The longest error code [`copy_answer`] reads.
 pub(crate) const CODE_MAX: usize = 64;
 
-/// The code of an error document whose root element is `Error`, as Amazon
-/// S3 sends one, gathered into `buf` past any comments within it, its
-/// references decoded and CDATA kept as written: empty
-/// when it names none, or one that is not plain text of at most
-/// [`CODE_MAX`] bytes. `None` when `doc` is not such a document, so an
-/// `<Error>` inside a comment or another element is not read as one.
-pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Option<&'b [u8]> {
-    let (name, inner) = root_element(doc)?;
-    if name != b"Error" {
-        return None;
+/// What Amazon S3's answer to a copy says, read from its XML document.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CopyAnswer<'b> {
+    /// The root element is `CopyObjectResult`: the object was copied.
+    Copied,
+    /// The root element is `Error`, with this code: empty when it names
+    /// none, or one that is not plain text of at most [`CODE_MAX`] bytes.
+    Error(&'b [u8]),
+    /// The document is neither, or is not well-formed XML 1.0, so an
+    /// `<Error>` inside a comment or another element is not read as one.
+    Invalid,
+}
+
+/// Read a copy answer in one pass over `doc`, gathering an error's code
+/// into `buf` past any comments within it, its references decoded and
+/// CDATA kept as written.
+pub(crate) fn copy_answer<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> CopyAnswer<'b> {
+    match root_element(doc) {
+        Some((b"CopyObjectResult", _)) => CopyAnswer::Copied,
+        Some((b"Error", inner)) => CopyAnswer::Error(error_code(inner, buf)),
+        _ => CopyAnswer::Invalid,
     }
-    let mut scan = Scan { doc: inner, at: 0 };
+}
+
+/// The code of the direct `Code` child in `inner`, the content of a
+/// well-formed `Error` element.
+fn error_code<'b>(inner: &str, buf: &'b mut [u8; CODE_MAX]) -> &'b [u8] {
+    let mut scan = Scan {
+        doc: inner,
+        at: 0,
+        us_ascii: false,
+    };
     let mut depth = 0u32;
     while let Some(tok) = scan.next() {
         match tok {
@@ -129,7 +143,7 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
                         Some(Tok::Other) => {}
                         Some(Tok::Cdata(text)) => {
                             let Some(to) = buf.get_mut(len..len + text.len()) else {
-                                return Some(&[]);
+                                return &[];
                             };
                             to.copy_from_slice(text);
                             len += text.len();
@@ -139,7 +153,7 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
                                 let mut utf8 = [0; 4];
                                 let (piece, used): (&[u8], usize) = if first == b'&' {
                                     let Some((c, used)) = reference(text) else {
-                                        return Some(&[]);
+                                        return &[];
                                     };
                                     (c.encode_utf8(&mut utf8).as_bytes(), used)
                                 } else {
@@ -148,15 +162,15 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
                                     (&text[..plain], plain)
                                 };
                                 let Some(to) = buf.get_mut(len..len + piece.len()) else {
-                                    return Some(&[]);
+                                    return &[];
                                 };
                                 to.copy_from_slice(piece);
                                 len += piece.len();
                                 text = &text[used..];
                             }
                         }
-                        Some(Tok::Close(b"Code")) => return Some(&buf[..len]),
-                        _ => return Some(&[]),
+                        Some(Tok::Close(b"Code")) => return &buf[..len],
+                        _ => return &[],
                     }
                 }
             }
@@ -166,7 +180,7 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
             Tok::Bad => break,
         }
     }
-    Some(&[])
+    &[]
 }
 
 /// Whether `b` is XML 1.0 white space: space, tab, line feed or carriage
@@ -250,14 +264,23 @@ const DEPTH_MAX: usize = 16;
 /// root, a second root, an end tag that does not match the element it
 /// closes, an element that does not close, elements nested deeper than
 /// [`DEPTH_MAX`], markup that is not well formed, a reference to an entity
-/// XML does not predefine or to a character it does not allow, or bytes
-/// that are not UTF-8 or characters XML does not allow.
-fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
-    let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
-    if !std::str::from_utf8(doc).is_ok_and(|text| text.chars().all(is_xml_char)) {
+/// XML does not predefine or to a character it does not allow, bytes that
+/// are not UTF-8 or characters XML does not allow, or a declared encoding
+/// those bytes are not in.
+fn root_element(doc: &[u8]) -> Option<(&[u8], &str)> {
+    let (doc, bom) = match doc.strip_prefix(b"\xEF\xBB\xBF") {
+        Some(rest) => (rest, true),
+        None => (doc, false),
+    };
+    let doc = std::str::from_utf8(doc).ok()?;
+    if !doc.chars().all(is_xml_char) {
         return None;
     }
-    let mut scan = Scan { doc, at: 0 };
+    let mut scan = Scan {
+        doc,
+        at: 0,
+        us_ascii: !bom && doc.is_ascii(),
+    };
     let mut open: [&[u8]; DEPTH_MAX] = [b""; DEPTH_MAX];
     let mut depth = 0usize;
     let mut content_at = 0;
@@ -317,20 +340,24 @@ const ATTRIBUTES_MAX: usize = 16;
 
 /// Reads `doc` one [`Tok`] at a time from `at`, without allocating.
 struct Scan<'a> {
-    doc: &'a [u8],
+    doc: &'a str,
     at: usize,
+    /// Whether a declaration may name US-ASCII: the document is all ASCII
+    /// and has no UTF-8 byte order mark.
+    us_ascii: bool,
 }
 
 impl<'a> Scan<'a> {
     fn next(&mut self) -> Option<Tok<'a>> {
-        let rest = self.doc.get(self.at..).filter(|r| !r.is_empty())?;
+        let text = self.doc.get(self.at..).filter(|r| !r.is_empty())?;
+        let rest = text.as_bytes();
         let (tok, len) = if rest[0] != b'<' {
             let len = rest.iter().position(|b| *b == b'<').unwrap_or(rest.len());
-            let text = &rest[..len];
-            if text.windows(3).any(|w| w == b"]]>") || !references_valid(text) {
+            let data = &rest[..len];
+            if data.windows(3).any(|w| w == b"]]>") || !references_valid(data) {
                 return self.bad();
             }
-            (Tok::Text(text), len)
+            (Tok::Text(data), len)
         } else if let Some(body) = rest.strip_prefix(b"<!--") {
             match body.windows(3).position(|w| w == b"-->") {
                 Some(end)
@@ -346,14 +373,15 @@ impl<'a> Scan<'a> {
                 Some(end) => (Tok::Cdata(&body[..end]), 9 + end + 3),
                 None => return self.bad(),
             }
-        } else if let Some(body) = rest.strip_prefix(b"<?") {
-            let name_len = Self::name_len(body);
+        } else if rest.starts_with(b"<?") {
+            let body = &rest[2..];
+            let name_len = xml_name_len(&text[2..]);
             let target = &body[..name_len];
             let Some(end) = body.windows(2).position(|w| w == b"?>") else {
                 return self.bad();
             };
             let well_formed = if target == b"xml" {
-                self.at == 0 && Self::declaration(&body[name_len..end])
+                self.at == 0 && self.declaration(&body[name_len..end])
             } else {
                 name_len > 0
                     && !target.eq_ignore_ascii_case(b"xml")
@@ -366,7 +394,7 @@ impl<'a> Scan<'a> {
         } else if rest.starts_with(b"<!") {
             (Tok::Bad, rest.len())
         } else if let Some(body) = rest.strip_prefix(b"</") {
-            let name_len = Self::name_len(body);
+            let name_len = xml_name_len(&text[2..]);
             if name_len == 0 {
                 return self.bad();
             }
@@ -377,9 +405,11 @@ impl<'a> Scan<'a> {
                 _ => (Tok::Bad, rest.len()),
             }
         } else {
-            let body = &rest[1..];
+            let body = &text[1..];
             match Self::start_tag(body) {
-                Some((name_len, closes, len)) => (Tok::Open(&body[..name_len], closes), 1 + len),
+                Some((name_len, closes, len)) => {
+                    (Tok::Open(&body.as_bytes()[..name_len], closes), 1 + len)
+                }
                 None => (Tok::Bad, rest.len()),
             }
         };
@@ -389,8 +419,10 @@ impl<'a> Scan<'a> {
 
     /// Whether `decl`, what follows `<?xml` up to `?>`, is an XML 1.0
     /// declaration: a version `1.` and digits, then optionally an encoding
-    /// name, then optionally `standalone` `yes` or `no`, in that order.
-    fn declaration(decl: &[u8]) -> bool {
+    /// the document is in (UTF-8, or US-ASCII for a document of ASCII
+    /// bytes without a byte order mark), then optionally `standalone` `yes`
+    /// or `no`, in that order.
+    fn declaration(&self, decl: &[u8]) -> bool {
         let Some((version, mut at)) = Self::pseudo(decl, 0, b"version") else {
             return false;
         };
@@ -399,11 +431,9 @@ impl<'a> Scan<'a> {
             return false;
         }
         if let Some((encoding, next)) = Self::pseudo(decl, at, b"encoding") {
-            let named = encoding.first().is_some_and(u8::is_ascii_alphabetic)
-                && encoding
-                    .iter()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
-            if !named {
+            let matches_bytes = encoding.eq_ignore_ascii_case(b"UTF-8")
+                || (self.us_ascii && encoding.eq_ignore_ascii_case(b"US-ASCII"));
+            if !matches_bytes {
                 return false;
             }
             at = next;
@@ -451,14 +481,15 @@ impl<'a> Scan<'a> {
     /// there may only be attributes, each after white space, written
     /// `name = "value"` or with single quotes, no `<` in a value, and no
     /// name twice: at most [`ATTRIBUTES_MAX`] of them.
-    fn start_tag(body: &[u8]) -> Option<(usize, bool, usize)> {
+    fn start_tag(text: &str) -> Option<(usize, bool, usize)> {
+        let body = text.as_bytes();
         let skip = |mut i: usize| {
             while body.get(i).is_some_and(|b| is_xml_ws(*b)) {
                 i += 1;
             }
             i
         };
-        let name_len = Self::name_len(body);
+        let name_len = xml_name_len(text);
         if name_len == 0 {
             return None;
         }
@@ -473,7 +504,7 @@ impl<'a> Scan<'a> {
                 _ if i == at => return None,
                 _ => {}
             }
-            let attr_len = Self::name_len(&body[i..]);
+            let attr_len = xml_name_len(&text[i..]);
             let attr = &body[i..i + attr_len];
             if attr_len == 0 || names[..count].contains(&attr) {
                 return None;
@@ -494,22 +525,18 @@ impl<'a> Scan<'a> {
             at = i + 1 + end + 1;
         }
     }
+}
 
-    /// The length of the XML name at the start of `body`: 0 if none starts
-    /// there.
-    fn name_len(body: &[u8]) -> usize {
-        let text = match std::str::from_utf8(body) {
-            Ok(text) => text,
-            Err(e) => std::str::from_utf8(&body[..e.valid_up_to()]).unwrap_or_default(),
-        };
-        let mut chars = text.char_indices();
-        if !chars.next().is_some_and(|(_, c)| is_name_start(c)) {
-            return 0;
-        }
-        chars
-            .find(|(_, c)| !is_name_char(*c))
-            .map_or(text.len(), |(at, _)| at)
+/// The length of the XML name at the start of `text`: 0 if none starts
+/// there. Only the name is read.
+fn xml_name_len(text: &str) -> usize {
+    let mut chars = text.char_indices();
+    if !chars.next().is_some_and(|(_, c)| is_name_start(c)) {
+        return 0;
     }
+    chars
+        .find(|(_, c)| !is_name_char(*c))
+        .map_or(text.len(), |(at, _)| at)
 }
 
 /// Write the completion document for `parts` into `out` and return its

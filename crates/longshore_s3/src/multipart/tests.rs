@@ -98,9 +98,18 @@ fn refuses_a_manifest_that_a_store_would_refuse_or_that_does_not_fit() {
     assert!(write_manifest(&mut out[..need], &[part(1, t)]).is_some());
 }
 
-/// [`root_error_code`], copied out of its buffer.
+/// The code [`copy_answer`] reads from an error document, copied out of
+/// its buffer.
 fn code_of(doc: &[u8]) -> Option<Vec<u8>> {
-    root_error_code(doc, &mut [0; CODE_MAX]).map(<[u8]>::to_vec)
+    match copy_answer(doc, &mut [0; CODE_MAX]) {
+        CopyAnswer::Error(code) => Some(code.to_vec()),
+        CopyAnswer::Copied | CopyAnswer::Invalid => None,
+    }
+}
+
+/// Whether [`copy_answer`] reads `doc` as a copy made.
+fn is_copy_result(doc: &[u8]) -> bool {
+    copy_answer(doc, &mut [0; CODE_MAX]) == CopyAnswer::Copied
 }
 
 #[test]
@@ -420,5 +429,65 @@ fn characters_names_and_references_follow_xml_1_0() {
     assert_eq!(
         code_of(b"<Error><Code><![CDATA[NoSuch&#75;ey]]></Code></Error>"),
         Some(b"NoSuch&#75;ey".to_vec())
+    );
+}
+
+/// XML 1.0 section 4.3.3: a document's declared encoding must be the one
+/// its bytes are in. These bytes are UTF-8, which US-ASCII is a subset of
+/// only when every byte is ASCII and there is no UTF-8 byte order mark.
+#[test]
+fn a_declared_encoding_must_be_the_documents_own() {
+    let doc = |prefix: &str, encoding: &str, root: &str| {
+        format!("{prefix}<?xml version=\"1.0\" encoding=\"{encoding}\"?>{root}")
+    };
+    for (prefix, encoding, root, good) in [
+        (
+            "\u{FEFF}",
+            "UTF-16",
+            "<Error><Code>NoSuchKey</Code></Error>",
+            false,
+        ),
+        ("", "UTF-16LE", "<CopyObjectResult/>", false),
+        ("", "ISO-8859-1", "<CopyObjectResult/>", false),
+        (
+            "\u{FEFF}",
+            "UTF-8",
+            "<Error><Code>NoSuchKey</Code></Error>",
+            true,
+        ),
+        ("", "utf-8", "<CopyObjectResult/>", true),
+        ("", "US-ASCII", "<CopyObjectResult/>", true),
+        ("\u{FEFF}", "US-ASCII", "<CopyObjectResult/>", false),
+        (
+            "",
+            "US-ASCII",
+            "<CopyObjectResult>\u{E9}</CopyObjectResult>",
+            false,
+        ),
+    ] {
+        let text = doc(prefix, encoding, root);
+        assert_ne!(
+            copy_answer(text.as_bytes(), &mut [0; CODE_MAX]) == CopyAnswer::Invalid,
+            good,
+            "{text:?}"
+        );
+    }
+}
+
+/// A document of many short siblings is read in one pass: each name is
+/// read alone, not the rest of the document after it.
+#[test]
+fn many_siblings_are_read_in_linear_time() {
+    let mut doc = b"<CopyObjectResult>".to_vec();
+    for _ in 0..200_000 {
+        doc.extend_from_slice(b"<a/>");
+    }
+    doc.extend_from_slice(b"</CopyObjectResult>");
+    let start = std::time::Instant::now();
+    assert!(is_copy_result(&doc));
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
     );
 }
