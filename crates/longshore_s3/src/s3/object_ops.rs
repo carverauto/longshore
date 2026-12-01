@@ -144,7 +144,11 @@ impl S3 {
 
     /// Copy the object at `from_key` to `to_key` inside the store. No bytes
     /// pass through the client. The outcome is [`Outcome::Copied`], or
-    /// [`Outcome::NotFound`] if there is nothing at `from_key`.
+    /// [`Outcome::NotFound`] for a missing source. For S3, success requires
+    /// HTTP 200 with a valid UTF-8 XML 1.0 `CopyObjectResult` document.
+    /// S3 reports a missing source with a valid `NoSuchKey` error document
+    /// in either HTTP 200 or 404. An HTTP 404 from Google Cloud Storage
+    /// also maps to [`Outcome::NotFound`].
     ///
     /// The source bucket is this store's own. With the bucket in the host
     /// name it is found by [`bucket_in_host`]; on a store whose endpoint

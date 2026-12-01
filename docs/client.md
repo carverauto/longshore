@@ -143,25 +143,11 @@ long-running program needs:
   stores and multipart uploads. A conditional store always sends one, because when a retry
   is refused as already existing, the checksum is how the client tells its
   own earlier write from another writer's object.
-- `request_timeout`, `attempts_max`, `backoff`, `backoff_max`: per-attempt
-  timeout (60 s by default), attempt limit (4 by default) and slow-down
-  backoff (200 ms doubling up to 5 s). Lowering them bounds both operation
-  latency and shutdown drain against an unresponsive store or a name that
-  does not resolve: an operation ends within about
-  `2 × attempts_max × (2 × request_timeout + backoff_max)`, not counting
-  time it waits for a free connection. An I/O thread runs its timers every
-  50 ms, so `build` refuses a `request_timeout` or `backoff` below that.
-- IP-literal hosts: passing an IPv4 or IPv6 literal (bracketed or bare) to
-  `Builder::new` connects straight to that address on `port` without
-  reading `/etc/resolv.conf` or running DNS, unless `address` overrides it.
-  The Host header and signature carry the literal, bracketed for IPv6, with
-  the port unless it is the scheme's default (for example `[::1]:9000`).
-  An IP address names no bucket, so `copy` on such a host needs
-  `bucket_in_path` and fails with `Error::BadKey` without it.
-  An IPv4 literal works with `tls(true)`. An IPv6 literal works over plain
-  HTTP only: `build` refuses it with `tls(true)`, because the certificate
-  name is taken from the Host value, which brackets the address. Use a DNS
-  name for an HTTPS store on IPv6.
+- Use `request_timeout`, `attempts_max`, `backoff` and `backoff_max` to
+  tune operation latency and shutdown drain. Use an IP-literal host in
+  `Builder::new` to connect without DNS. See the
+  [builder settings](../crates/longshore_s3/src/client/threads/setters.rs)
+  for defaults, limits and endpoint rules.
 
 ## How it is tested
 

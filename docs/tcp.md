@@ -56,10 +56,11 @@ deadline is due.
   or `Event::Closed`. `addr` is a `SocketAddr` or `Addr::unix(path)`.
 - `ConnOpts` sets the framing, the receive mode, the connect, handshake and
   idle timeouts, how much frame memory the caller may hold before the
-  connection stops reading, and reconnecting. The idle timeout is off by
-  default (`0`); when set, a connection that completes neither a receive
-  nor a send within that time ends with `Why::Timeout`, including a peer
-  that stops reading while sends wait. A reconnecting connection
+  connection stops reading, and reconnecting. The idle timeout
+  (`with_idle_timeout_ns`) defaults to `0` (disabled). When enabled, the
+  connection ends with `Why::Timeout` if no send or receive completes
+  within the interval, including when a peer stops reading while sends
+  wait. A reconnecting connection
   keeps its handle: `Event::Down`, then `Event::Up` again, with delays that
   double to a maximum, with jitter.
 - `listen(io, addr, ListenConfig)` returns a `Listener`. A listener can

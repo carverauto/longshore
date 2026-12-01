@@ -100,7 +100,7 @@ pub struct Builder {
 
 impl Builder {
     /// One I/O thread, 64 connections, 64 buffers of 8 MiB, plain HTTP on
-    /// port 80, IPv4.
+    /// port 80 and IPv4 DNS lookups. See [`Builder::host`] for IP literals.
     pub fn new(host: &str, region: &str, credentials: Credentials) -> Builder {
         Builder {
             host: host.into(),
