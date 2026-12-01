@@ -9,6 +9,7 @@
 
 use crate::answer::ReadStatus;
 use crate::fill::Waiter;
+use crate::forget::Forgets;
 use crate::refusal::Refusal;
 use crate::request::{Kind, Span};
 use crate::store::Version;
@@ -129,6 +130,16 @@ pub(crate) struct Read {
     /// The client asked for the object's checksums
     /// (`x-amz-checksum-mode: ENABLED`).
     pub(crate) checksums: bool,
+    /// Nothing of it is served from the tiers or kept: of a version or a
+    /// part, with overrides, with a customer's key, or of an object the
+    /// origin refused to the cache. Relayed, its answer the origin's.
+    pub(crate) uncached: bool,
+    /// The status of the origin's answer to the HEAD a read relayed
+    /// without caching began with: the status of the read's answer.
+    pub(crate) said_status: u16,
+    /// The read was sent on to the origin whole, and is answered as the
+    /// origin answered it.
+    pub(crate) forwarded: bool,
 }
 
 impl Read {
@@ -151,6 +162,9 @@ impl Read {
         etag_len: 0,
         heads_len: 0,
         checksums: false,
+        uncached: false,
+        said_status: 0,
+        forwarded: false,
     };
 }
 
@@ -210,6 +224,20 @@ pub(crate) struct Write {
     pub(crate) said_len: u32,
     /// Where the document of the origin's answer is.
     pub(crate) doc: Doc,
+    /// The chunk the answer to a call sent on whole lands in: apart from
+    /// the body's, which an attempt sent again must still find whole.
+    pub(crate) into: Option<Extent>,
+    /// What of the store a call sent on whole changes at the origin.
+    pub(crate) forgets: Forgets,
+    /// The status of the origin's answer, once it came; 0 before, or if
+    /// none came.
+    pub(crate) said_status: u16,
+    /// The `Content-Length` of the origin's answer, for one without a
+    /// body: to a HEAD, a 204 or a 304.
+    pub(crate) said_length: Option<u64>,
+    /// The write is under a customer's key (SSE-C): what it stores the
+    /// cache cannot read without the key, and keeps nothing of.
+    pub(crate) customer_key: bool,
 }
 
 impl Write {
@@ -227,7 +255,19 @@ impl Write {
         wrote: 0,
         said_len: 0,
         doc: Doc::None,
+        into: None,
+        forgets: Forgets::Nothing,
+        said_status: 0,
+        said_length: None,
+        customer_key: false,
     };
+
+    /// Whether the call may change what is at its key, or keys, at the
+    /// origin: the reads of them are relayed while it is there, and what
+    /// the store holds of them is forgotten after.
+    pub(crate) const fn changes(&self) -> bool {
+        crate::relayed::changes(self.kind) || !matches!(self.forgets, Forgets::Nothing)
+    }
 
     /// Whether the call takes a body. Read by the digest only.
     #[cfg(feature = "sim")]

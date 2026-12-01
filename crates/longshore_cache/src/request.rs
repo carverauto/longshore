@@ -76,8 +76,11 @@ pub(crate) enum Kind {
     /// the client says it wrote the object at the origin, around the
     /// cache. The cache's own call, never relayed.
     Notice,
-    /// Any other call: one on a bucket, the service, or an object's
-    /// other resources.
+    /// Any other call: one on a bucket, or on an object's other
+    /// resources (its tags, its ACL, a version, ...). Sent on to the
+    /// origin as it came, and answered as the origin answered.
+    Forward,
+    /// No call: a connection's write when it has none.
     Other,
 }
 
@@ -95,7 +98,7 @@ impl Kind {
             | Kind::CompleteMultipart
             | Kind::AbortMultipart
             | Kind::Notice => true,
-            Kind::ListV2 | Kind::Other => false,
+            Kind::ListV2 | Kind::Forward | Kind::Other => false,
         }
     }
 }
@@ -146,6 +149,12 @@ pub(crate) struct Request {
     /// as it is relayed): of an upload of a part, a completion and an
     /// abort, and of no other call.
     pub(crate) upload: Option<Span>,
+    /// A read the cache relays whole and keeps nothing of: of a version
+    /// or a part, with overrides of its answer, or with a customer's
+    /// key (SSE-C).
+    pub(crate) uncached: bool,
+    /// The request carries a customer's key (SSE-C).
+    pub(crate) customer_key: bool,
 }
 
 /// Why a request names nothing the cache can act on.
@@ -205,6 +214,16 @@ impl Request {
         let method = Method::of(head.method(buf));
         let copy = fields.header(buf, "x-amz-copy-source").is_some();
         let kind = classify(method, &query, target, (copy, !raw.is_empty()))?;
+        let customer_key = fields
+            .header(buf, "x-amz-server-side-encryption-customer-algorithm")
+            .is_some();
+        // A read on another's account, or that guards whose bucket it is,
+        // is the origin's to weigh: it goes to the origin whole.
+        let account = ["x-amz-request-payer", "x-amz-expected-bucket-owner"]
+            .iter()
+            .any(|name| fields.header(buf, name).is_some());
+        let uncached = matches!(kind, Kind::GetObject | Kind::HeadObject)
+            && (!query.plain() || customer_key || account);
         if kind.of_object() && raw.is_empty() {
             return Err(RequestError::NoKey);
         }
@@ -221,6 +240,7 @@ impl Request {
             | Kind::CreateMultipart
             | Kind::ListV2
             | Kind::Notice
+            | Kind::Forward
             | Kind::Other => None,
         };
         Ok(Request {
@@ -228,6 +248,8 @@ impl Request {
             kind,
             target: Target { origin, key_len },
             upload,
+            uncached,
+            customer_key,
         })
     }
 }
@@ -262,8 +284,8 @@ fn classify(
 ) -> Result<Kind, RequestError> {
     let kind = match method {
         Method::Get if !key && q.listing() => Kind::ListV2,
-        Method::Get if key && q.plain() => Kind::GetObject,
-        Method::Head if key && q.plain() => Kind::HeadObject,
+        Method::Get if key && q.object_read() => Kind::GetObject,
+        Method::Head if key && q.object_read() => Kind::HeadObject,
         Method::Put if q.part_upload() && !copy => Kind::UploadPart {
             part: part_number(q, target)?,
         },
@@ -279,7 +301,7 @@ fn classify(
         | Method::Put
         | Method::Delete
         | Method::Post
-        | Method::Other => Kind::Other,
+        | Method::Other => Kind::Forward,
     };
     let names_upload = matches!(
         kind,

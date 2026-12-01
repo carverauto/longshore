@@ -37,15 +37,77 @@ pub(crate) enum Verdict {
 /// a GET and a HEAD alike. `*` matches any object, and the object is
 /// there. A tag sent without its quotes is compared as if it had them,
 /// as S3 accepts it. A header that lists no tag is ignored.
-pub(crate) fn check(fields: &Fields, buf: &[u8], etag: &[u8]) -> Verdict {
+pub(crate) fn check(fields: &Fields, buf: &[u8], etag: &[u8], modified: Option<u64>) -> Verdict {
     let held = Tag::of(etag);
-    if matches(fields, buf, "if-match", held, true) == Some(false) {
-        return Verdict::Failed;
+    // RFC 9110, 13.2.2, as S3 weighs them: a date is weighed only where
+    // no ETag condition of its kind was given, and one that does not
+    // read, or an object of no known date, does not count.
+    let at = |name| Some((date(fields.header(buf, name)?)?, modified?));
+    match matches(fields, buf, "if-match", held, true) {
+        Some(false) => return Verdict::Failed,
+        Some(true) => {}
+        None => {
+            if at("if-unmodified-since").is_some_and(|(since, at)| at > since) {
+                return Verdict::Failed;
+            }
+        }
     }
-    if matches(fields, buf, "if-none-match", held, false) == Some(true) {
-        return Verdict::NotModified;
+    match matches(fields, buf, "if-none-match", held, false) {
+        Some(true) => return Verdict::NotModified,
+        Some(false) => {}
+        None => {
+            if at("if-modified-since").is_some_and(|(since, at)| at <= since) {
+                return Verdict::NotModified;
+            }
+        }
     }
     Verdict::Serve
+}
+
+/// When an object of describing `lines` was last modified, in seconds
+/// since 1970, if they say and it reads.
+pub(crate) fn last_modified(lines: &[u8]) -> Option<u64> {
+    let (_, value) =
+        crate::heads::lines(lines).find(|(name, _)| name.eq_ignore_ascii_case(b"last-modified"))?;
+    date(value)
+}
+
+/// The moment an HTTP date in IMF-fixdate form names, `Sun, 06 Nov 1994
+/// 08:49:37 GMT`, in seconds since 1970; `None` for any other text.
+pub(crate) fn date(text: &[u8]) -> Option<u64> {
+    const MONTHS: [&[u8]; 12] = [
+        b"Jan", b"Feb", b"Mar", b"Apr", b"May", b"Jun", b"Jul", b"Aug", b"Sep", b"Oct", b"Nov",
+        b"Dec",
+    ];
+    let t = text.trim_ascii();
+    if t.len() != 29 || &t[3..5] != b", " || &t[25..] != b" GMT" {
+        return None;
+    }
+    let num = |s: &[u8]| -> Option<u64> {
+        s.iter().try_fold(0u64, |n, d| {
+            d.is_ascii_digit().then(|| n * 10 + u64::from(d - b'0'))
+        })
+    };
+    let day = num(&t[5..7])?;
+    let month = MONTHS.iter().position(|m| *m == &t[8..11])? as u64 + 1;
+    let year = num(&t[12..16])?;
+    let (h, m, s) = (num(&t[17..19])?, num(&t[20..22])?, num(&t[23..25])?);
+    let seps = t[7] == b' ' && t[11] == b' ' && t[16] == b' ' && t[19] == b':' && t[22] == b':';
+    if !seps || !(1..=31).contains(&day) || h > 23 || m > 59 || s > 60 || year < 1970 {
+        return None;
+    }
+    // Days since 1970 of a civil date (Howard Hinnant's algorithm).
+    let (y, mo) = if month <= 2 {
+        (year - 1, month + 9)
+    } else {
+        (year, month - 3)
+    };
+    let era = y / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * mo + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = (era * 146_097 + doe).checked_sub(719_468)?;
+    Some(days * 86_400 + h * 3600 + m * 60 + s)
 }
 
 /// Whether a tag listed by any `name` header matches `held`, strongly if

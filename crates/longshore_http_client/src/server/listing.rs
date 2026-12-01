@@ -70,7 +70,7 @@ impl Server {
         for o in self
             .objects
             .iter()
-            .filter(|o| o.used && !o.target[..o.target_len].contains(&b'?'))
+            .filter(|o| o.live() && !o.target[..o.target_len].contains(&b'?'))
         {
             let mut key = [0u8; TARGET_MAX];
             let len = percent_decode(&o.target[1..o.target_len], &mut key);

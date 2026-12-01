@@ -136,6 +136,7 @@ impl S3 {
         query: &[u8],
         options: &Options,
     ) -> Result<(), SubmitError> {
+        self.check_headers(options)?;
         let i = self.prepare(io, token, key, kind, body, None, checksum, query)?;
         self.give_options(i, options);
         self.attempt(io, i);

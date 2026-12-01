@@ -92,6 +92,7 @@ mod counts;
 mod digest;
 mod event;
 pub mod fill;
+mod forget;
 mod heads;
 mod keep;
 pub mod keys;

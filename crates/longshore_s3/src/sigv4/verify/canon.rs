@@ -88,7 +88,7 @@ pub(super) fn path<'b>(raw: &[u8], out: &'b mut [u8; URI_MAX]) -> Result<&'b str
 /// The canonical pairs of a raw query, in the order they came (the signer
 /// sorts them), their text in `text`. A piece with no `=` is a name with
 /// an empty value; empty pieces are skipped. Returns how many there are.
-pub(super) fn query<'b>(
+pub(crate) fn query<'b>(
     raw: &[u8],
     text: &'b mut [u8; QUERY_TEXT_MAX],
     pairs: &mut [(&'b str, &'b str); QUERY_MAX],

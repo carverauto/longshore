@@ -24,13 +24,15 @@
 
 use crate::cache::Cache;
 use crate::conn::{Answer, State, Write, K_RECV, K_SEND};
+use crate::forget::Forgets;
 use crate::refusal::Refusal;
-use crate::request::{self, Kind, Request};
+use crate::request::{self, Kind, Method, Request};
 use crate::serve::len_of;
 use crate::store::KEY_MOST;
 
+use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
-use longshore_http_client::head::RequestHead;
+use longshore_http_client::head::{parse_request, RequestHead};
 
 /// Room on the stack for a key: the longest a store keeps.
 pub(crate) const KEY_ROOM: usize = KEY_MOST as usize;
@@ -98,8 +100,10 @@ pub(crate) fn ask(head: &RequestHead, buf: &[u8], have: u32) -> Ask {
 
 /// The key a copy names as its source, in `head` parsed from `buf`,
 /// decoded into `out`: its origin, found by `origin_of`, and its
-/// length. A source of another version is not served; one that does not
-/// read is refused 400.
+/// length, for its client's right to read it to be weighed: of any
+/// version of it (`?versionId=`), which the copy, sent on whole, names
+/// to the origin as the client did. One that does not read is refused
+/// 400.
 pub(crate) fn copy_source<F>(
     (head, buf): (&RequestHead, &[u8]),
     origin_of: F,
@@ -111,9 +115,11 @@ where
     let value = head.fields().header(buf, "x-amz-copy-source");
     let value = value.ok_or(Refusal::Bad)?.trim_ascii();
     let value = value.strip_prefix(b"/").unwrap_or(value);
-    if value.contains(&b'?') {
-        return Err(Refusal::NotImplemented);
-    }
+    let value = match value.iter().position(|b| *b == b'?') {
+        Some(at) if value[at + 1..].starts_with(b"versionId=") => &value[..at],
+        Some(_) => return Err(Refusal::Bad),
+        None => value,
+    };
     let slash = value.iter().position(|b| *b == b'/').ok_or(Refusal::Bad)?;
     let (bucket, raw) = (&value[..slash], &value[slash + 1..]);
     let origin = origin_of(bucket).ok_or(Refusal::NotImplemented)?;
@@ -164,25 +170,21 @@ impl Cache {
     pub(crate) fn admit<IO: Io>(&mut self, io: &mut IO, i: usize, request: &Request, ask: Ask) {
         let kind = request.kind;
         let origin = request.target.origin;
-        let body = matches!(
+        // A call sent on whole may have a body or not; these must.
+        let sized = matches!(
             kind,
             Kind::PutObject | Kind::UploadPart { .. } | Kind::CompleteMultipart
         );
+        let whole = matches!(kind, Kind::Forward | Kind::CopyObject | Kind::ListV2);
+        let body = sized || kind == Kind::Forward;
         let declared = ask.length.unwrap_or(0);
         let follows = ask.chunked || declared > 0;
         let no_clobber = ask.no_clobber && kind == Kind::PutObject;
         // A condition goes on with a call whose request carries the
         // client's headers; one that does not is refused, never dropped.
-        let carries = matches!(
-            kind,
-            Kind::PutObject
-                | Kind::CopyObject
-                | Kind::CreateMultipart
-                | Kind::UploadPart { .. }
-                | Kind::CompleteMultipart
-        );
+        let carries = true;
         let room = self.writing.get(usize::from(origin)).copied();
-        let why = if ask.chunked || (body && ask.length.is_none()) {
+        let why = if ask.chunked || (sized && ask.length.is_none()) {
             Some(Refusal::LengthRequired)
         } else if !body && follows {
             Some(Refusal::NotImplemented)
@@ -199,17 +201,22 @@ impl Cache {
         if let Some(why) = why {
             return self.refuse(io, i, why, close);
         }
-        let chunk = if body || kind == Kind::ListV2 {
-            // None free now, as when every victim is being written to
-            // disk: the call waits for one, its body left in the socket,
-            // and is read again at the next poll, within the answer's
-            // bound (`bounds`).
-            let Some(chunk) = self.store.take(&mut self.x) else {
-                return self.short_of_chunk(i, ask.have);
-            };
-            Some(chunk)
+        // None free now, as when every victim is being written to disk:
+        // the call waits for one, its body left in the socket, and is
+        // read again at the next poll, within the answer's bound
+        // (`bounds`).
+        // The body's chunk, which a listing's document lands in; and the
+        // chunk the answer to a call sent on whole lands in.
+        let held = sized || declared > 0;
+        let needs = usize::from(held) + usize::from(whole);
+        let Some((first, second)) = self.take_chunks(needs) else {
+            return self.short_of_chunk(i, ask.have);
+        };
+        let (chunk, into) = if held { (first, second) } else { (None, first) };
+        let forgets = if kind == Kind::Forward {
+            self.forgets_of(io, i, request)
         } else {
-            None
+            Forgets::Nothing
         };
         self.writing[usize::from(origin)] += 1;
         let c = &mut self.conns[i];
@@ -225,6 +232,9 @@ impl Cache {
             relaying: false,
             overlapped: false,
             wrote: self.wrote,
+            into,
+            forgets,
+            customer_key: request.customer_key,
             ..Write::NONE
         };
         (c.close_after, c.ahead) = (ask.close, ask.have - ask.head_len);
@@ -232,6 +242,50 @@ impl Cache {
             return self.take_body(io, i, ask.expect);
         }
         self.relay(io, i);
+    }
+
+    /// `needs` chunks of the store, at most two, or none if it has not
+    /// that many free now.
+    fn take_chunks(&mut self, needs: usize) -> Option<(Option<Extent>, Option<Extent>)> {
+        let first = match needs {
+            0 => return Some((None, None)),
+            _ => self.store.take(&mut self.x)?,
+        };
+        if needs == 1 {
+            return Some((Some(first), None));
+        }
+        match self.store.take(&mut self.x) {
+            Some(second) => Some((Some(first), Some(second))),
+            None => {
+                let _: bool = self.store.release(&mut self.x, first);
+                None
+            }
+        }
+    }
+
+    /// What of the store the call `request` of `i`, sent on whole, may
+    /// change at the origin: a read nothing; a DeleteObjects every key
+    /// its body names; any other call the object at its key, if it has
+    /// one.
+    fn forgets_of<IO: Io>(&self, io: &mut IO, i: usize, request: &Request) -> Forgets {
+        let bytes: &[u8] = &io.buf(self.rx(i))[..self.conns[i].head_len as usize];
+        let target = parse_request(bytes, self.cfg.head_max as usize)
+            .ok()
+            .flatten()
+            .map(|head| head.target(bytes));
+        let deletes = target.is_some_and(|t| request::param(t, b"delete").is_some());
+        match request.method {
+            Method::Get | Method::Head => Forgets::Nothing,
+            Method::Post if deletes && request.target.key_len == 0 => Forgets::Keys,
+            Method::Put | Method::Post | Method::Delete | Method::Other
+                if request.target.key_len > 0 =>
+            {
+                Forgets::Key
+            }
+            // A call on the bucket changes no object, but for those its
+            // body names.
+            Method::Put | Method::Post | Method::Delete | Method::Other => Forgets::Nothing,
+        }
     }
 
     /// The call of `i`, whose head is the first `have` bytes received,
@@ -304,7 +358,7 @@ impl Cache {
     /// chunk.
     pub(crate) fn end_write(&mut self, i: usize) {
         let w = self.conns[i].write;
-        if let Some(chunk) = w.chunk {
+        for chunk in [w.chunk, w.into].into_iter().flatten() {
             let _: bool = self.store.release(&mut self.x, chunk);
         }
         if w.counted {

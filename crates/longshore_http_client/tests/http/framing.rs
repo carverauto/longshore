@@ -245,7 +245,7 @@ fn bytes_after_a_response_in_a_later_read_are_not_taken_for_the_next_response() 
     w.server.script(Behavior::Raw(reply));
     ok(200, body_len as u32)(w.request("GET", "/k", None));
     // The next request must get its own answer, from a new connection.
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!((w.client.idle_dirty(), w.client.connects()), (1, 2));
 
     // Without the check the next request does not get its own answer. On a

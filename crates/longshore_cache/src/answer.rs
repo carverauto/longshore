@@ -111,6 +111,46 @@ pub(crate) fn write_read(buf: &mut [u8], head: &ReadHead<'_>) -> Option<usize> {
 
 /// The longest `Content-Range` value: `bytes `, three numbers of 20
 /// digits, and their `-` and `/`.
+/// Write into `buf` the head of the answer to a read relayed without
+/// caching whose body goes in blocks: the status the origin gave its
+/// HEAD, and every line of its, as it gave them, `lines`; with the
+/// body's `length`. Its length, or `None` if it does not fit.
+pub(crate) fn write_origin(
+    buf: &mut [u8],
+    status: u16,
+    lines: &[u8],
+    (length, range): (u64, Option<(u64, u64, u64)>),
+    close: bool,
+) -> Option<usize> {
+    let reason = match status {
+        200 => "OK",
+        206 => "Partial Content",
+        _ => return None,
+    };
+    let mut w = HeadWriter::response(buf, status, reason);
+    for (name, value) in heads::lines(lines) {
+        let _: &mut HeadWriter<'_> =
+            w.header(core::str::from_utf8(name).unwrap_or_default(), value);
+    }
+    // A range the cache weighed, of an origin that did not.
+    let said = heads::lines(lines).any(|(name, _)| name.eq_ignore_ascii_case(b"content-range"));
+    let mut room = [0u8; RANGE_MOST];
+    let w = match range.filter(|_| status == 206 && !said) {
+        Some((first, last, size)) => w.header(
+            "Content-Range",
+            content_range(&mut room, Some((first, last)), size),
+        ),
+        None => &mut w,
+    };
+    let w = w.header_u64("Content-Length", length);
+    let w = if close {
+        w.header("Connection", b"close")
+    } else {
+        w
+    };
+    w.finish().ok()
+}
+
 pub(crate) const RANGE_MOST: usize = 6 + 3 * 20 + 2;
 
 /// Write a `Content-Range` value into `out`: `bytes first-last/size`, or

@@ -208,6 +208,14 @@ pub fn ok(status: u16, body_len: u32) -> impl Fn(Result<Response, Error>) {
     }
 }
 
+/// The length of the `NoSuchKey` document the server answers a GET of the
+/// missing `key` with, as S3 does: its key is named in it.
+pub const fn no_such_key_len(key: &str) -> u32 {
+    let around = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchKey</Code>\
+        <Message>The specified key does not exist.</Message><Key></Key></Error>";
+    (around.len() + key.len()) as u32
+}
+
 /// A response's status, body length and connection, to compare at once.
 pub fn parts(r: Response) -> (u16, u32, u32) {
     (r.status(), r.body_len(), r.conn())

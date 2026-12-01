@@ -138,9 +138,9 @@ fn an_object_put_again_is_refused_under_its_old_etag() {
     let block = Some((0, u64::from(BLOCK) - 1));
     ask_get(&mut w, 1, "k", block, &only(&old), into.buf(), ONCE);
     let got = answer(&w.done());
-    assert_eq!((got.status(), got.body_len()), (412, 0));
+    assert_eq!(got.status(), 412);
     assert_eq!((got.content_range(), got.etag()), (None, None));
-    assert!(w.io.buf(into.buf()).iter().all(|b| *b == UNTOUCHED));
+    refusal_only(&mut w, into.buf(), got.body_len(), "PreconditionFailed");
     ask_head(&mut w, 2, "k", &only(&old), ONCE);
     assert_eq!(answer(&w.done()).status(), 412);
     ask_head(&mut w, 3, "k", &only(&new), ONCE);
@@ -163,9 +163,19 @@ fn a_missing_object_is_a_404_and_an_erased_one_too() {
         let block = Some((0, u64::from(BLOCK) - 1));
         ask_get(&mut w, 2, key, block, &only(&etag), into.buf(), ONCE);
         let got = answer(&w.done());
-        assert_eq!((got.status(), got.body_len()), (404, 0));
-        assert!(w.io.buf(into.buf()).iter().all(|b| *b == UNTOUCHED));
+        assert_eq!(got.status(), 404);
+        refusal_only(&mut w, into.buf(), got.body_len(), "NoSuchKey");
+        w.io.buf(into.buf()).fill(UNTOUCHED);
     }
+}
+
+/// What landed in `buf`, `len` bytes, is S3's document of the refusal
+/// `code`, and no byte of the object follows it.
+fn refusal_only(w: &mut World, buf: BufId, len: u32, code: &str) {
+    let landed = w.io.buf(buf);
+    let doc = String::from_utf8_lossy(&landed[..len as usize]).into_owned();
+    assert!(doc.contains(&format!("<Code>{code}</Code>")), "{doc}");
+    assert!(landed[len as usize..].iter().all(|b| *b == UNTOUCHED));
 }
 
 #[test]
@@ -254,8 +264,7 @@ fn an_answer_larger_than_the_chunk_is_refused_and_ends_inside_it() {
 #[test]
 fn a_range_answered_with_a_whole_object_is_a_200() {
     let mut w = world();
-    let bytes = body(9, WHOLE / 2);
-    let etag = w.put("k", &bytes);
+    let etag = w.put("k", &body(9, WHOLE / 2));
     let into = chunk(&mut w);
     w.server.script(Behavior::StatusWithBody(200, 1000));
     let block = Some((0, u64::from(BLOCK) - 1));
@@ -267,14 +276,14 @@ fn a_range_answered_with_a_whole_object_is_a_200() {
         (None, None)
     );
 
-    // This origin does it by itself for a range that starts at or past
-    // the object's end, where Amazon S3 answers 416.
+    // A range that starts at or past the object's end this origin, as
+    // Amazon S3, answers 416, with nothing of the object.
+    w.io.buf(into.buf()).fill(UNTOUCHED);
     let past = Some((u64::from(BLOCK), 2 * u64::from(BLOCK) - 1));
     ask_get(&mut w, 2, "k", past, &only(&etag), into.buf(), ONCE);
-    let whole = answer(&w.done());
-    assert_eq!((whole.status(), whole.body_len()), (200, BLOCK / 2));
-    assert_eq!((whole.content_range(), whole.verified()), (None, None));
-    assert_eq!(&w.io.buf(into.buf())[..WHOLE / 2], &bytes[..]);
+    let refused = answer(&w.done());
+    assert_eq!((refused.status(), refused.content_range()), (416, None));
+    refusal_only(&mut w, into.buf(), refused.body_len(), "InvalidRange");
 }
 
 #[test]

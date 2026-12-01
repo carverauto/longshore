@@ -53,10 +53,10 @@ use crate::body::{SIGHT, TAG_EACH};
 use crate::cache::Cache;
 use crate::conn::{Answer, State, K_SEND};
 use crate::fill::Parts;
+use crate::forget::Forgets;
 use crate::modes::{Mode, Modes};
 use crate::read::refused_fill;
 use crate::refusal::Refusal;
-use crate::relayed::changes;
 use crate::reply::{self, Reply};
 use crate::request::Request;
 use crate::store::{Path, Version};
@@ -101,8 +101,10 @@ impl Cache {
         let key_max = self.cfg.store.sizes.key_max as usize;
         self.conns.iter().enumerate().any(|(j, c)| {
             let (w, from) = (c.write, j * key_max);
-            let at = w.relaying && changes(w.kind) && w.origin == path.origin();
-            at && self.keys[from..from + w.key_len as usize] == *path.key()
+            let at = w.relaying && w.changes() && w.origin == path.origin();
+            // A DeleteObjects names its keys in its body: any may be one.
+            let any = w.forgets == Forgets::Keys;
+            at && (any || self.keys[from..from + w.key_len as usize] == *path.key())
         })
     }
 
@@ -120,7 +122,7 @@ impl Cache {
         let mut others = false;
         for j in 0..self.conns.len() {
             let w = self.conns[j].write;
-            let at = j != i && w.relaying && changes(w.kind) && w.origin == origin;
+            let at = j != i && w.relaying && w.changes() && w.origin == origin;
             let theirs = &self.keys[j * key_max..j * key_max + w.key_len as usize];
             if at && theirs == path.key() {
                 self.conns[j].write.overlapped = true;
@@ -131,13 +133,13 @@ impl Cache {
     }
 
     /// Whether what the origin acknowledged of the write of `i` is
-    /// kept: its key is under a mode, and no other write of it was at
-    /// the origin with it.
+    /// kept: its key is under a mode, no other write of it was at the
+    /// origin with it, and it is not under a customer's key.
     pub(crate) fn keeps(&self, i: usize) -> bool {
         let w = self.conns[i].write;
         let from = i * self.cfg.store.sizes.key_max as usize;
         let path = Path::new(w.origin, &self.keys[from..from + w.key_len as usize]);
-        !w.overlapped && self.mode_of(path).is_some()
+        !w.overlapped && !w.customer_key && self.mode_of(path).is_some()
     }
 
     /// Ask the origin whether the path of the read of `i` is still at

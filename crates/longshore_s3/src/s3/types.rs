@@ -297,6 +297,9 @@ pub enum SubmitError {
     BadPart,
     /// This store has no such operation.
     Unsupported,
+    /// The request does not fit what one request carries: a query of more
+    /// parameters than are signed, or a target longer than a slot holds.
+    TooLarge,
 }
 
 /// The bucket named by a host of the form `bucket.endpoint`: what is left

@@ -53,6 +53,36 @@ pub fn etag_of(head: &str) -> String {
 }
 
 /// The head of a 200 for an object of `len` bytes at `etag`.
+/// The head of a read the cache relayed from the origin: the origin's
+/// lines as it gave them, its request id as `masked` writes it, and the
+/// body's length.
+pub fn origin_head(len: usize, etag: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\
+x-amz-request-id: sim-request-??????????\r\nContent-Length: {len}\r\n\r\n"
+    )
+}
+
+/// `head` with the digits of the request id the in-tree origin names,
+/// `sim-request-` and ten of them, as `?`: of the same length, and the
+/// same from answer to answer.
+pub fn masked(head: &str) -> String {
+    const ID: &str = "x-amz-request-id: sim-request-";
+    match head.find(ID) {
+        Some(at) => {
+            let digits = at + ID.len();
+            let end = (digits + 10).min(head.len());
+            format!(
+                "{}{}{}",
+                &head[..digits],
+                "?".repeat(end - digits),
+                &head[end..]
+            )
+        }
+        None => head.to_string(),
+    }
+}
+
 pub fn ok_head(len: usize, etag: &str) -> String {
     format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\r\n"
@@ -193,8 +223,9 @@ fn a_delete_forgets_the_path_and_the_next_read_asks_the_origin() {
     let want = ok_head(300, &etag);
     let _: (String, Vec<u8>) = exchange(&mut f, 0, &get("obj", ""), want.len() + 300);
     let delete = call("DELETE", "obj", "", b"");
-    let (head, _) = exchange(&mut f, 1, &delete, "HTTP/1.1 204 No Content\r\n\r\n".len());
-    assert_eq!(head, "HTTP/1.1 204 No Content\r\n\r\n");
+    let (head, _) = ask(&mut f, 1, &delete);
+    // The origin's answer, as it gave it.
+    assert_eq!(head, "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n");
     assert_eq!(f.server.object("/obj"), None);
     assert_eq!(f.cache.store().paths(), 0);
     let (missing, missing_doc) = ask(&mut f, 2, &get("obj", ""));
@@ -230,14 +261,12 @@ fn what_s3_would_not_take_is_refused_without_the_origin() {
     let chunked =
         b"PUT /bucket/obj HTTP/1.1\r\nHost: cache.test\r\nTransfer-Encoding: chunked\r\n\r\n";
     let no_length = b"PUT /bucket/obj HTTP/1.1\r\nHost: cache.test\r\n\r\n";
-    // A DELETE is sent on without the client's headers: its condition
-    // is refused, not dropped.
-    let conditional = call("DELETE", "obj", "If-Match: \"e\"\r\n", b"");
+    // A copy from a bucket the cache does not know: whether the client
+    // may read its source is not the cache's to say.
     let elsewhere = call("PUT", "obj", "x-amz-copy-source: /other/src\r\n", b"");
-    let cases: [(&[u8], &str); 4] = [
+    let cases: [(&[u8], &str); 3] = [
         (chunked, "411 Length Required"),
         (no_length, "411 Length Required"),
-        (&conditional, "501 Not Implemented"),
         (&elsewhere, "501 Not Implemented"),
     ];
     for (i, (request, status)) in cases.iter().enumerate() {

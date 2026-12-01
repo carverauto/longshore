@@ -39,7 +39,7 @@ pub(crate) enum Judged {
 /// How the call `kind` ended with `outcome`.
 pub(crate) fn judge(kind: Kind, outcome: &Outcome) -> Judged {
     let fits = match (kind, outcome) {
-        (Kind::PutObject, Outcome::Report(r)) => {
+        (Kind::PutObject | Kind::CopyObject | Kind::ListV2 | Kind::Forward, Outcome::Report(r)) => {
             return match r.end() {
                 End::Answered(a) if (200..300).contains(&a.status()) => Judged::Done,
                 End::Answered(a) => Judged::Refused(a.status()),
@@ -98,7 +98,7 @@ impl Cache {
         let judged = judge(w.kind, outcome);
         // A refusal changed nothing; a failure of the origin may have.
         let refused = matches!(judged, Judged::Refused(status) if status < 500);
-        if changes(w.kind) {
+        if w.changes() {
             self.changing -= 1;
             // What is in flight of the path is of the object before; a
             // write of it at the origin with this one keeps nothing,
@@ -118,13 +118,14 @@ impl Cache {
         // write that changes its key answered with its path not forgotten,
         // where it was not learned anew.
         #[cfg(longshore_mutant = "cache_write_not_forgotten")]
-        let known = known || changes(w.kind);
-        if changes(w.kind) && !known && !refused {
+        let known = known || w.changes();
+        if w.changes() && !known && !refused {
             let from = i * self.cfg.store.sizes.key_max as usize;
             let key = &self.keys[from..from + w.key_len as usize];
             let _: bool = self.store.forget(&mut self.x, Path::new(w.origin, key));
             self.counts.writes_forgotten += 1;
         }
+
         if self.conns[i].state == State::Closing {
             self.end_write(i);
             return self.free_if_closed(io, i);
@@ -133,7 +134,8 @@ impl Cache {
     }
 
     /// Answer the call of `i`, which ended `judged` with `outcome`, as
-    /// the origin answered it.
+    /// the origin answered it: with the origin's answer whole if it came
+    /// whole, and else as the cache understood it.
     fn answer_relayed<IO: Io>(
         &mut self,
         io: &mut IO,
@@ -143,14 +145,7 @@ impl Cache {
     ) {
         let c = self.conns[i];
         let w = c.write;
-        let status = match judged {
-            Judged::Unknown => {
-                return self.refuse(io, i, Refusal::Unavailable, (c.close_after, false));
-            }
-            Judged::Refused(status) => status,
-            Judged::Done if matches!(w.kind, Kind::DeleteObject | Kind::AbortMultipart) => 204,
-            Judged::Done => 200,
-        };
+        // What the cache's own answer names, if it answers with its own.
         let (code, doc_etag) = (said.code(), said.etag());
         let put_etag = if let Outcome::Report(r) = outcome {
             match r.end() {
@@ -160,36 +155,31 @@ impl Cache {
         } else {
             None
         };
-        let from = i * self.cfg.store.sizes.key_max as usize;
-        let key = &self.keys[from..from + w.key_len as usize];
-        let bucket = self
-            .buckets
-            .get(usize::from(w.origin))
-            .map_or(&[][..], |b| b);
-        let reply = match (judged, outcome) {
-            (Judged::Refused(_), _) => Reply::Refused {
-                status,
-                code: code.as_ref().map(|named| named.as_bytes()),
-            },
-            (_, Outcome::PartStored { tag, .. }) => Reply::Stored(Some(tag.as_bytes())),
-            (_, Outcome::Begun { upload }) => Reply::Begun {
-                bucket,
-                key,
-                upload: upload.as_bytes(),
-            },
-            (_, Outcome::Stored) => Reply::Completed {
-                bucket,
-                key,
-                etag: doc_etag.as_ref().map(|e| e.as_bytes()),
-            },
-            (_, Outcome::Copied) => Reply::Copied(doc_etag.as_ref().map(|e| e.as_bytes())),
-            (_, Outcome::Listed { len }) => Reply::Listing(*len),
-            (_, Outcome::Erased | Outcome::Aborted) => Reply::NoContent,
-            _ => Reply::Stored(put_etag.as_ref().map(|e| e.as_bytes())),
+        let named = Named {
+            code: code.as_ref().map(|named| named.as_bytes()),
+            doc_etag: doc_etag.as_ref().map(|e| e.as_bytes()),
+            put_etag: put_etag.as_ref().map(|e| e.as_bytes()),
         };
-        // The origin's lines go with every answer of its, whole.
-        let Some(passing) = self.passing(i, (judged, outcome)) else {
-            return self.refuse(io, i, Refusal::Internal, (c.close_after, false));
+        let origin = (w.said_status != 0)
+            .then(|| self.passing_whole(i, outcome))
+            .flatten()
+            .map(|passing| (self.origin_reply(i), passing));
+        let (status, (reply, passing)) = match (judged, origin) {
+            (_, Some((reply, passing))) => (w.said_status, (reply, passing)),
+            // No answer came, or none whole: the client may try again.
+            (Judged::Unknown, None) => {
+                return self.refuse(io, i, Refusal::Unavailable, (c.close_after, false));
+            }
+            (Judged::Refused(_) | Judged::Done, None) => {
+                let status = status_of(w.kind, judged);
+                match self.passing(i, (judged, outcome)) {
+                    Some(passing) => {
+                        let reply = self.own_reply(i, status, (judged, outcome), named);
+                        (status, (reply, passing))
+                    }
+                    None => return self.refuse(io, i, Refusal::Internal, (c.close_after, false)),
+                }
+            }
         };
         let after = matches!(passing.doc, Passed::After(_));
         let written = reply::write_said(io.buf(self.tx(i)), &reply, &passing, c.close_after);
@@ -208,6 +198,72 @@ impl Cache {
         slot.answer = Answer::Relayed(status);
         (slot.state, slot.since) = (State::Answer { off: 0, len }, 0);
         self.submit(io, i, K_SEND);
+    }
+
+    /// The origin's answer to the call of `i`, as it came: its status,
+    /// and, for one without a body, the length it said.
+    fn origin_reply(&self, i: usize) -> Reply<'static> {
+        let c = self.conns[i];
+        let w = c.write;
+        let bodiless = c.read.bodiless || matches!(w.said_status, 204 | 304);
+        let length = match w.said_length {
+            Some(said) if bodiless => Some(said),
+            // A HEAD's, or a 304's, that said none: no body.
+            None if bodiless && w.said_status != 204 => Some(0),
+            Some(_) | None => None,
+        };
+        Reply::Origin {
+            status: w.said_status,
+            length,
+        }
+    }
+
+    /// The cache's own answer to the call of `i`, answered `status`, for
+    /// an origin whose answer did not come whole.
+    fn own_reply<'a>(
+        &'a self,
+        i: usize,
+        status: u16,
+        (judged, outcome): (Judged, &'a Outcome),
+        named: Named<'a>,
+    ) -> Reply<'a> {
+        let w = self.conns[i].write;
+        let from = i * self.cfg.store.sizes.key_max as usize;
+        let key = &self.keys[from..from + w.key_len as usize];
+        let bucket = self
+            .buckets
+            .get(usize::from(w.origin))
+            .map_or(&[][..], |b| b);
+        match (judged, outcome) {
+            (Judged::Refused(_), _) => Reply::Refused {
+                status,
+                code: named.code,
+            },
+            (_, Outcome::PartStored { tag, .. }) => Reply::Stored(Some(tag.as_bytes())),
+            (_, Outcome::Begun { upload }) => Reply::Begun {
+                bucket,
+                key,
+                upload: upload.as_bytes(),
+            },
+            (_, Outcome::Stored) => Reply::Completed {
+                bucket,
+                key,
+                etag: named.doc_etag,
+            },
+            (_, Outcome::Copied) => Reply::Copied(named.doc_etag),
+            (_, Outcome::Listed { len }) => Reply::Listing(*len),
+            (_, Outcome::Erased | Outcome::Aborted) => Reply::NoContent,
+            (_, Outcome::Report(_)) => Reply::Stored(named.put_etag),
+            (
+                _,
+                Outcome::AlreadyExists { .. }
+                | Outcome::Fetched { .. }
+                | Outcome::NotFound
+                | Outcome::Stat(_)
+                | Outcome::ErasedMany { .. }
+                | Outcome::Fatal(_),
+            ) => Reply::Stored(None),
+        }
     }
 
     /// What of the origin's answer to the call of `i`, which ended
@@ -234,12 +290,44 @@ impl Cache {
     /// as the new version, a part under its upload, an upload begun, the
     /// objects a listing names. Whether the store knows the path as the
     /// call left it.
+    /// What of the origin's answer to the call of `i` goes on whole: its
+    /// lines and its document, if they came whole and are kept.
+    fn passing_whole(&self, i: usize, outcome: &Outcome) -> Option<Passing<'_>> {
+        let w = self.conns[i].write;
+        let lines = self.said_lines(i)?;
+        // A listing's document is the outcome's, in the call's chunk.
+        if let Outcome::Listed { len } = outcome {
+            return Some(Passing {
+                lines,
+                doc: Passed::After(*len),
+            });
+        }
+        let doc = match (w.doc, self.said_doc(i)) {
+            (Doc::Room(_), Some(doc)) => Passed::Here(doc),
+            (Doc::Chunk, _) => Passed::After(w.len),
+            (Doc::None, _) => Passed::No,
+            (Doc::Room(_), None) | (Doc::Lost, _) => return None,
+        };
+        Some(Passing { lines, doc })
+    }
+
     fn acted<IO: Io>(&mut self, io: &mut IO, i: usize, outcome: &Outcome, said: &Said) -> bool {
         match outcome {
-            Outcome::Report(r) => match r.end() {
+            Outcome::Report(r) if self.conns[i].write.kind == Kind::PutObject => match r.end() {
                 End::Answered(a) => self.keep_put(io, i, a.etag().as_ref()),
                 End::NotSent(_) | End::Unknown(_) => false,
             },
+            // A listing teaches the ETag and size of what it names.
+            Outcome::Report(_) if self.conns[i].write.kind == Kind::ListV2 => {
+                let w = self.conns[i].write;
+                if w.doc == Doc::Chunk {
+                    self.learn_listing(io, i, w.len);
+                }
+                false
+            }
+            // A call sent on whole keeps nothing: what it changed is
+            // forgotten.
+            Outcome::Report(_) => false,
             Outcome::PartStored { tag, .. } => {
                 self.keep_part(io, i, tag);
                 false
@@ -276,4 +364,25 @@ impl Cache {
             }
         }
     }
+}
+
+/// The status the cache answers a call of `kind` with that ended
+/// `judged`, when the origin's own answer did not come whole.
+const fn status_of(kind: Kind, judged: Judged) -> u16 {
+    match judged {
+        Judged::Refused(status) => status,
+        Judged::Done if matches!(kind, Kind::DeleteObject | Kind::AbortMultipart) => 204,
+        Judged::Done | Judged::Unknown => 200,
+    }
+}
+
+/// What the cache's own answer to a call names that the origin said.
+#[derive(Clone, Copy)]
+struct Named<'a> {
+    /// The code of the origin's refusal.
+    code: Option<&'a [u8]>,
+    /// The ETag in the origin's document.
+    doc_etag: Option<&'a [u8]>,
+    /// The ETag the origin gave a PUT.
+    put_etag: Option<&'a [u8]>,
 }

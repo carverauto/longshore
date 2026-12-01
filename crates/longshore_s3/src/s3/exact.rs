@@ -149,6 +149,7 @@ impl S3 {
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
         }
+        self.check_headers(options)?;
         // A header value is visible ASCII; anything else could not be sent
         // as it was given.
         let visible = |tag: &ETag| tag.as_bytes().iter().all(|b| (b' '..=b'~').contains(b));
@@ -171,8 +172,7 @@ impl S3 {
         let query = &query[..query_len];
         let i = self.prepare(io, token, key, kind, body, response_buf, checksum, query)?;
         self.give_options(i, options);
-        asked.attempts_max = limit.attempts.clamp(1, self.cfg.attempts_max);
-        asked.deadline = limit.deadline_ns;
+        asked.set_limit(limit, self.slots[i].attempts_max);
         self.slots[i].exact = Some(asked);
         self.attempt(io, i);
         Ok(())
@@ -395,6 +395,12 @@ impl Exact {
             encryption,
             ..Exact::default()
         }
+    }
+
+    /// Within `limit`, of at most `most` attempts.
+    pub(super) fn set_limit(&mut self, limit: Limit, most: u32) {
+        self.attempts_max = limit.attempts.clamp(1, most);
+        self.deadline = limit.deadline_ns;
     }
 
     /// How the operation ended. The last request sent decides: its answer

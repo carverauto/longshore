@@ -105,6 +105,9 @@ impl Digest for super::object::Object {
             describing,
             describing_len,
             kept,
+            tags,
+            tags_len,
+            tags_count,
         } = self;
         d.add(&used);
         if !*used {
@@ -117,5 +120,7 @@ impl Digest for super::object::Object {
         d.add(&tag);
         d.add(&describing[..*describing_len]);
         d.add(&kept);
+        d.add(&tags[..*tags_len]);
+        d.add(&tags_count);
     }
 }

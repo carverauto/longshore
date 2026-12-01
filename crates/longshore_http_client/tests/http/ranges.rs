@@ -136,17 +136,21 @@ fn half_range_serves_the_first_half_of_the_range_and_says_so() {
 }
 
 /// Only a GET of a range is halved. Any other request scripted with it is
-/// served as usual, and uses the script up.
+/// served as usual, and uses the script up: a HEAD of a range as S3
+/// answers it, 206 with the range's length and no bytes.
 #[test]
 fn half_range_leaves_a_get_of_the_whole_object_and_a_head_alone() {
     let (mut w, object) = world_with_object(12);
     for (method, range) in [("GET", None), ("HEAD", None), ("HEAD", Some((100, 199)))] {
         w.server.script(Behavior::HalfRange);
-        assert_eq!(
-            answer(&mut w, method, range),
-            whole(&object, method),
-            "{method} {range:?}"
-        );
+        let usual = match range {
+            Some((first, last)) => Answer {
+                body: Vec::new(),
+                ..partial(&object, first, last)
+            },
+            None => whole(&object, method),
+        };
+        assert_eq!(answer(&mut w, method, range), usual, "{method} {range:?}");
         assert_eq!(
             answer(&mut w, "GET", Some((100, 199))),
             partial(&object, 100, 199),

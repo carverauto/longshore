@@ -25,7 +25,15 @@ pub(super) struct Object {
     pub(super) describing_len: usize,
     /// Its version, encryption and SHA-256.
     pub(super) kept: identity::Kept,
+    /// Its tags: the `Tagging` document they were put with.
+    pub(super) tags: [u8; TAGS_MAX],
+    pub(super) tags_len: usize,
+    /// How many tags the document holds.
+    pub(super) tags_count: u16,
 }
+
+/// The longest `Tagging` document an object keeps.
+pub(super) const TAGS_MAX: usize = 1024;
 
 impl Object {
     /// An unused object slot, with room for `buffer_size` bytes of data.
@@ -41,6 +49,22 @@ impl Object {
             describing: [0; DESCRIBING_MAX],
             describing_len: 0,
             kept: Default::default(),
+            tags: [0; TAGS_MAX],
+            tags_len: 0,
+            tags_count: 0,
         }
+    }
+
+    /// Whether the slot holds an object: it is used, and not by a delete
+    /// marker.
+    #[inline]
+    pub(super) const fn live(&self) -> bool {
+        self.used && !self.kept.marker
+    }
+
+    /// Forget its tags.
+    #[inline]
+    pub(super) const fn untag(&mut self) {
+        (self.tags_len, self.tags_count) = (0, 0);
     }
 }

@@ -27,6 +27,7 @@ mod canon;
 mod claim;
 mod head;
 
+pub(crate) use canon::query as canonical_query;
 pub use canon::{QUERY_TEXT_MAX, URI_MAX};
 pub use claim::{Claim, ACCESS_KEY_MAX};
 pub use head::{Head, Received};

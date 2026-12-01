@@ -17,6 +17,7 @@
 
 use crate::cache::Cache;
 use crate::conn::{Doc, State};
+use crate::forget::Forgets;
 use crate::heads;
 use crate::request::Kind;
 use crate::store::HEADS_UNKNOWN;
@@ -79,6 +80,11 @@ impl Cache {
     /// The origin's store `n` has just been polled for the call of `i`:
     /// keep what its answer said that the client of `i` is told.
     pub(crate) fn take_said<IO: Io>(&mut self, io: &mut IO, i: usize, n: usize) {
+        // A DeleteObjects may have deleted every key its body names,
+        // however it was answered: forgotten before its chunk is let go.
+        if self.conns[i].write.forgets == Forgets::Keys {
+            self.forget_named(io, i);
+        }
         let size = self.cfg.heads_room() as usize;
         let block = self.cfg.store.block() as usize;
         let Some(s3) = self.origins.get(n) else {
@@ -88,19 +94,28 @@ impl Cache {
         let said = s3.said_head();
         let c = &mut self.conns[i];
         if matches!(c.write.kind, Kind::GetObject | Kind::HeadObject) {
-            // The HEAD the read began with: a block's GET adds nothing.
+            // The HEAD the read began with: every line of its answer goes
+            // with the read's, as the origin gave it. A block's GET adds
+            // nothing.
             if c.state == State::Relay {
-                let lines = said.headers().filter(|(name, _)| heads::describing(name));
+                let lines = said.headers().filter(|(name, _)| heads::passed(name));
                 let len = heads::put(room, lines).filter(|_| said.complete());
                 c.read.heads_len = len.map_or(HEADS_UNKNOWN, |len| len as u32);
+                c.read.said_status = said.status().unwrap_or(0);
             }
             return;
         }
         let lines = said.headers().filter(|(name, _)| heads::passed(name));
         let len = heads::put(room, lines).filter(|_| said.complete());
         c.write.said_len = len.map_or(HEADS_UNKNOWN, |len| len as u32);
+        c.write.said_status = said.status().unwrap_or(0);
+        c.write.said_length = said.header("content-length").and_then(decimal);
         let at = len.unwrap_or(0);
         let refused = said.status().is_some_and(|s| s >= 300) || s3.said().code().is_some();
+        let whole = matches!(
+            c.write.kind,
+            Kind::Forward | Kind::CopyObject | Kind::ListV2
+        );
         c.write.doc = match said.body() {
             SaidBody::Kept([]) => Doc::None,
             SaidBody::Kept(doc) => match room.get_mut(at..at + doc.len()) {
@@ -108,9 +123,15 @@ impl Cache {
                     into.copy_from_slice(doc);
                     Doc::Room(doc.len() as u32)
                 }
-                // Only a refusal's: the chunk of any other may still be
-                // the body the origin acknowledged.
-                None => match c.write.chunk.filter(|_| refused && doc.len() <= block) {
+                // Only a refusal's, or that of a call sent on whole: the
+                // chunk of any other may still be the body the origin
+                // acknowledged.
+                None => match c
+                    .write
+                    .into
+                    .or(c.write.chunk)
+                    .filter(|_| (refused || whole) && doc.len() <= block)
+                {
                     Some(chunk) => {
                         io.buf(chunk.buf())[..doc.len()].copy_from_slice(doc);
                         c.write.len = doc.len() as u32;
@@ -120,8 +141,34 @@ impl Cache {
                 },
             },
             // A listing's, in its chunk: its length is the outcome's.
-            SaidBody::InBuffer { .. } => Doc::None,
+            SaidBody::InBuffer { .. } if !whole => Doc::None,
+            // That of a call sent on whole, in the chunk it landed in.
+            SaidBody::InBuffer { len: 0 } => Doc::None,
+            SaidBody::InBuffer { len: doc } => {
+                c.write.len = doc;
+                Doc::Chunk
+            }
             SaidBody::NotKept { .. } => Doc::Lost,
         };
+        // The answer of a call sent on whole is in the chunk for it: the
+        // body's, sent, is let go of, and the answer's is the call's.
+        if whole {
+            if let Some(into) = c.write.into.take() {
+                if let Some(body) = c.write.chunk.replace(into) {
+                    let _: bool = self.store.release(&mut self.x, body);
+                }
+            }
+        }
     }
+}
+
+/// The number `digits` says in decimal, if it is one.
+pub(crate) fn decimal(digits: &[u8]) -> Option<u64> {
+    let digits = digits.trim_ascii();
+    if digits.is_empty() || digits.len() > 19 {
+        return None;
+    }
+    digits.iter().try_fold(0u64, |n, d| {
+        d.is_ascii_digit().then(|| n * 10 + u64::from(d - b'0'))
+    })
 }

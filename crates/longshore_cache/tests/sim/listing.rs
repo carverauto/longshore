@@ -35,12 +35,10 @@ fn a_listing_is_relayed_whole_and_teaches_each_objects_etag_and_size() {
     let request = b"GET /bucket/?list-type=2&prefix=logs%2F HTTP/1.1\r\nHost: cache.test\r\n\r\n";
     let (head, doc) = ask(&mut f, 0, request);
     let want = listing(&[("logs/1", &e1, 300), ("logs/2", &e2, 70_000)]);
+    // The origin's head, as it gave it: this origin names no type.
     assert_eq!(
         head,
-        format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/xml\r\nContent-Length: {}\r\n\r\n",
-            want.len()
-        )
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", want.len())
     );
     assert_eq!(String::from_utf8(doc).unwrap(), want, "byte for byte");
     let counts = f.cache.counts();

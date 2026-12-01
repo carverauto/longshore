@@ -4,60 +4,44 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A call sent on to the origin through its store, with the cache's own
-//! credentials: the body from the chunk it was received into, the
-//! listing's document into a chunk. What the call names besides its key
-//! (an upload's id, a copy's source, a listing's arguments) is read
-//! again from its head, which stays in the connection's buffer until the
-//! call is answered, into room on the stack.
+//! credentials and every end-to-end header of its client's, once: its
+//! client decides whether to try again. The body goes from the chunk it
+//! was received into. What the call names besides its key (an upload's
+//! id) is read again from its head, which stays in the connection's
+//! buffer until the call is answered, into room on the stack.
 //!
-//! A listing asks the origin for no more keys than the document of a
-//! page can hold in one block, as S3 lets a store answer with fewer keys
-//! than asked for, and the client asks again.
+//! A write whose body the cache keeps, and the steps of an upload, go
+//! through the store's own calls for them. Every other call, a copy and
+//! a listing among them, is sent on whole (`S3::forward`): its method,
+//! its query as the client wrote it, its headers and its body, the
+//! answer landing in a chunk of its own. A listing whose document is
+//! more than a block is not held, and is answered 503.
 
 use crate::cache::Cache;
 use crate::carry;
 use crate::conn::State;
 use crate::refusal::Refusal;
-use crate::relayed::changes;
 use crate::request::{self, Kind};
-use crate::write::{copy_source, KEY_ROOM};
 use longshore_common::io::Io;
 use longshore_http_client::head::parse_request;
 use longshore_s3::multipart::{UploadId, UPLOAD_ID_MAX};
 use longshore_s3::options::Options;
 use longshore_s3::report::{Limit, Put};
-use longshore_s3::s3::{Checksum, SubmitError, LIST_TOKEN_ENCODED_MAX};
+use longshore_s3::s3::{Checksum, Forward, Method, SubmitError};
+use longshore_s3::sigv4::verify::QUERY_TEXT_MAX;
 
 /// The tokens of the calls relayed, one a connection from here: far
 /// above the fills'.
 pub(crate) const RELAYED: u64 = 1 << 62;
 
-/// The bytes a listing's entry may take, its key long and escaped: what a
-/// page asks for at most is the block over this.
-const ENTRY_MOST: u32 = 1536;
-/// The most keys S3 lists a page.
-const KEYS_MOST: u32 = 1000;
-/// The longest delimiter relayed.
-const DELIMITER_MOST: usize = 256;
-
-/// What a listing asks for besides its prefix, decoded.
-struct ListArgs {
-    delimiter: ([u8; DELIMITER_MOST], usize),
-    after: ([u8; KEY_ROOM], usize),
-    token: ([u8; LIST_TOKEN_ENCODED_MAX], usize),
-    max_keys: u16,
-}
-
-/// The first `len` bytes of `bytes`, decoded already, as text.
-fn text(bytes: &[u8], len: usize) -> &str {
-    core::str::from_utf8(&bytes[..len]).unwrap_or_default()
-}
-
 /// What a submission refused is answered with.
 const fn refused(why: SubmitError) -> Refusal {
     match why {
         SubmitError::Busy => Refusal::Busy,
-        SubmitError::BadKey | SubmitError::BadRange | SubmitError::BadPart => Refusal::Bad,
+        SubmitError::BadKey
+        | SubmitError::BadRange
+        | SubmitError::BadPart
+        | SubmitError::TooLarge => Refusal::Bad,
         SubmitError::Unsupported => Refusal::NotImplemented,
     }
 }
@@ -77,51 +61,44 @@ impl Cache {
         if let (Kind::AbortMultipart, Some(id)) = (w.kind, &upload) {
             self.drop_upload(i, id);
         }
-        let mut source = [0u8; KEY_ROOM];
-        let source_len = if w.kind == Kind::CopyObject {
-            match self.source_of(io, i, &mut source) {
-                Ok(len) => len,
-                Err(why) => return self.refuse(io, i, why, close),
-            }
-        } else {
-            0
-        };
-        let list = if w.kind == Kind::ListV2 {
-            match self.list_args(io, i) {
-                Some(args) => Some(args),
-                None => return self.refuse(io, i, Refusal::Bad, close),
-            }
-        } else {
-            None
-        };
-        let source = core::str::from_utf8(&source[..source_len]).unwrap_or_default();
-        // Every end-to-end header of the client's goes on with the call.
+        // Every end-to-end header of the client's goes on with the call;
+        // with one sent on whole, also those it names itself.
         let head = &io.buf(self.rx(i))[..self.conns[i].head_len as usize];
-        let options = match carry::options_of(head) {
-            Ok(options) => options,
+        let whole = matches!(w.kind, Kind::Forward | Kind::CopyObject | Kind::ListV2);
+        let options = if whole {
+            carry::forwarded_of(head)
+        } else {
+            carry::options_of(head)
+        };
+        // Sent once: its client decides whether to try again, and is told
+        // what the origin answered the first time.
+        let options = match options {
+            Ok(options) => options.once(),
             Err(why) => return self.refuse(io, i, why, close),
         };
-        let call = (upload.as_ref(), source, &options);
-        match self.submit_call(io, i, call, list.as_ref()) {
+        let submitted = if whole {
+            self.submit_whole(io, i, &options)
+        } else {
+            self.submit_call(io, i, (upload.as_ref(), &options))
+        };
+        match submitted {
             Ok(()) => {
                 let c = &mut self.conns[i];
                 (c.state, c.since, c.write.relaying) = (State::Relay, 0, true);
                 // The reads of its key go to the origin until it is answered.
-                self.changing += u32::from(changes(w.kind));
+                self.changing += u32::from(w.changes());
             }
             Err(why) => self.refuse(io, i, refused(why), close),
         }
     }
 
-    /// Submit the call of `i` to its origin's store: with the upload
-    /// it names, the source a copy names, the client's headers, and what
-    /// a listing asks for.
+    /// Submit the call of `i` to its origin's store: with the upload it
+    /// names and the client's headers.
     fn submit_call<IO: Io>(
         &mut self,
         io: &mut IO,
         i: usize,
-        (upload, source, options): (Option<&UploadId>, &str, &Options),
-        list: Option<&ListArgs>,
+        (upload, options): (Option<&UploadId>, &Options),
     ) -> Result<(), SubmitError> {
         let w = self.conns[i].write;
         let token = RELAYED + i as u64;
@@ -134,7 +111,10 @@ impl Cache {
         let lacking = SubmitError::Unsupported;
         match w.kind {
             Kind::PutObject => {
-                let put = Put::default().with_no_clobber(w.no_clobber);
+                // The checksums the client sent, and no other.
+                let put = Put::default()
+                    .with_no_clobber(w.no_clobber)
+                    .with_checksum(Checksum::None);
                 let limit = Limit::new(u32::MAX, None);
                 let body = body.ok_or(lacking)?;
                 s3.put_with(io, token, key, body, w.len, &put, options, limit)
@@ -154,24 +134,75 @@ impl Cache {
                 let (id, manifest) = (upload.ok_or(lacking)?, body.ok_or(lacking)?);
                 s3.multipart_complete_with(io, token, key, id, manifest, w.len, None, options)
             }
-            Kind::AbortMultipart => s3.multipart_abort(io, token, key, upload.ok_or(lacking)?),
-            Kind::CreateMultipart => s3.multipart_begin_with(io, token, key, false, options),
-            Kind::DeleteObject => s3.erase(io, token, key),
-            Kind::CopyObject => s3.copy_with(io, token, source, key, options),
-            Kind::ListV2 => {
-                let a = list.ok_or(lacking)?;
-                let delimiter = Some(text(&a.delimiter.0, a.delimiter.1));
-                let into = body.ok_or(lacking)?;
-                if a.token.1 > 0 {
-                    let t = text(&a.token.0, a.token.1);
-                    s3.list_continue(io, token, key, t, a.max_keys, delimiter, into)
-                } else {
-                    let after = Some(text(&a.after.0, a.after.1)).filter(|s| !s.is_empty());
-                    s3.list_with(io, token, key, after, a.max_keys, delimiter, into)
-                }
+            Kind::AbortMultipart => {
+                s3.multipart_abort_with(io, token, key, upload.ok_or(lacking)?, options)
             }
-            Kind::GetObject | Kind::HeadObject | Kind::Notice | Kind::Other => Err(lacking),
+            Kind::CreateMultipart => s3.multipart_begin_with(io, token, key, false, options),
+            Kind::DeleteObject => s3.erase_with(io, token, key, options),
+            Kind::CopyObject
+            | Kind::ListV2
+            | Kind::Forward
+            | Kind::GetObject
+            | Kind::HeadObject
+            | Kind::Notice
+            | Kind::Other => Err(lacking),
         }
+    }
+
+    /// Send the call of `i` on to its origin whole, with `options`: its
+    /// method, its key or none, its query as the client wrote it, and
+    /// its body if it has one; the answer landing in the call's chunk
+    /// for it.
+    pub(crate) fn submit_whole<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        i: usize,
+        options: &Options,
+    ) -> Result<(), SubmitError> {
+        let c = self.conns[i];
+        let w = c.write;
+        let bytes: &[u8] = &io.buf(self.rx(i))[..c.head_len as usize];
+        let head = parse_request(bytes, self.cfg.head_max as usize);
+        let head = head.ok().flatten().ok_or(SubmitError::BadKey)?;
+        let method = match request::Method::of(head.method(bytes)) {
+            request::Method::Get => Method::Get,
+            request::Method::Head => Method::Head,
+            request::Method::Put => Method::Put,
+            request::Method::Post => Method::Post,
+            request::Method::Delete => Method::Delete,
+            request::Method::Other => return Err(SubmitError::Unsupported),
+        };
+        let target = head.target(bytes);
+        let query = target
+            .iter()
+            .position(|b| *b == b'?')
+            .map_or(&[][..], |at| &target[at + 1..]);
+        let mut query_room = [0u8; QUERY_TEXT_MAX];
+        let query_room = query_room
+            .get_mut(..query.len())
+            .ok_or(SubmitError::TooLarge)?;
+        query_room.copy_from_slice(query);
+        // A listing's key is the prefix it asks for: it is of the bucket.
+        let from = i * self.cfg.store.sizes.key_max as usize;
+        let len = if w.kind == Kind::ListV2 {
+            0
+        } else {
+            w.key_len as usize
+        };
+        let key = core::str::from_utf8(&self.keys[from..from + len]);
+        let key = key.map_err(|_| SubmitError::BadKey)?;
+        let mut call = Forward::new(method, key).with_query(query_room);
+        if let (Some(chunk), true) = (w.chunk, w.len > 0) {
+            call = call.with_body(chunk.buf(), w.len);
+        }
+        if let Some(into) = w.into {
+            call = call.into_buf(into.buf());
+        }
+        let limit = Limit::new(u32::MAX, None);
+        let token = RELAYED + i as u64;
+        let s3 = self.origins.get_mut(usize::from(w.origin));
+        s3.ok_or(SubmitError::Unsupported)?
+            .forward(io, token, &call, options, limit)
     }
 
     /// The upload the call of `i` names, read again from its head.
@@ -183,58 +214,5 @@ impl Cache {
         let mut id = [0u8; UPLOAD_ID_MAX];
         let len = request::decode(span.get(head.target(bytes)), &mut id).ok()?;
         UploadId::new(&id[..len])
-    }
-
-    /// The key the copy of `i` names as its source, read again from its
-    /// head into `out`: its length.
-    fn source_of<IO: Io>(
-        &mut self,
-        io: &mut IO,
-        i: usize,
-        out: &mut [u8; KEY_ROOM],
-    ) -> Result<usize, Refusal> {
-        let c = self.conns[i];
-        let bytes: &[u8] = &io.buf(self.rx(i))[..c.head_len as usize];
-        let Ok(Some(head)) = parse_request(bytes, self.cfg.head_max as usize) else {
-            return Err(Refusal::Internal);
-        };
-        let buckets = &self.buckets;
-        let found = copy_source((&head, bytes), |b| Cache::origin_of(buckets, b), out)?;
-        Ok(found.1)
-    }
-
-    /// What the listing of `i` asks for besides its prefix, read again
-    /// from its head. `None` if a value is malformed or too long.
-    fn list_args<IO: Io>(&mut self, io: &mut IO, i: usize) -> Option<ListArgs> {
-        let c = self.conns[i];
-        let bytes: &[u8] = &io.buf(self.rx(i))[..c.head_len as usize];
-        let head = parse_request(bytes, self.cfg.head_max as usize).ok()??;
-        let target = head.target(bytes);
-        let mut a = ListArgs {
-            delimiter: ([0; DELIMITER_MOST], 0),
-            after: ([0; KEY_ROOM], 0),
-            token: ([0; LIST_TOKEN_ENCODED_MAX], 0),
-            max_keys: 0,
-        };
-        let param = |name: &[u8], out: &mut [u8]| match request::param(target, name) {
-            Some(raw) => request::decode(raw, out).ok(),
-            None => Some(0),
-        };
-        a.delimiter.1 = param(b"delimiter", &mut a.delimiter.0)?;
-        a.after.1 = param(b"start-after", &mut a.after.0)?;
-        a.token.1 = param(b"continuation-token", &mut a.token.0)?;
-        let asked = match request::param(target, b"max-keys") {
-            None => KEYS_MOST,
-            Some(digits) if !digits.is_empty() && digits.len() <= 9 => {
-                let digit = |d: &u8| d.is_ascii_digit().then(|| u32::from(d - b'0'));
-                digits
-                    .iter()
-                    .try_fold(0u32, |n, d| Some(n * 10 + digit(d)?))?
-            }
-            Some(_) => return None,
-        };
-        let page = (self.cfg.store.block() / ENTRY_MOST).max(1);
-        a.max_keys = asked.min(KEYS_MOST).min(page) as u16;
-        Some(a)
     }
 }

@@ -155,6 +155,8 @@ fn method_and_payload(s: &Slot) -> (&'static str, &'static str) {
         Kind::Stat => ("HEAD", EMPTY_SHA256),
         Kind::Copy => ("PUT", EMPTY_SHA256),
         Kind::EraseMany => ("POST", UNSIGNED_PAYLOAD),
+        Kind::Forward { method } if s.body.is_some() => (method.as_str(), UNSIGNED_PAYLOAD),
+        Kind::Forward { method } => (method.as_str(), EMPTY_SHA256),
     }
 }
 
@@ -279,10 +281,17 @@ pub(super) fn s3_headers<'h>(
     );
     // A listing's target carries a query; it is signed as sorted pairs.
     let (uri, query) = match head.path.split_once('?') {
-        Some((uri, query)) if matches!(head.s.kind, Kind::List | Kind::EraseMany) => (uri, query),
+        Some((uri, query))
+            if matches!(
+                head.s.kind,
+                Kind::List | Kind::EraseMany | Kind::Forward { .. }
+            ) =>
+        {
+            (uri, query)
+        }
         _ => (head.path, head.multipart_query.unwrap_or("")),
     };
-    let mut pairs = [("", ""); 5];
+    let mut pairs = [("", ""); sigv4::QUERY_MAX];
     let mut pair_count = 0;
     for kv in query.split('&').filter(|kv| !kv.is_empty()) {
         pairs[pair_count] = kv.split_once('=').unwrap_or((kv, ""));

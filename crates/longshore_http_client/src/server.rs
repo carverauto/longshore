@@ -66,23 +66,30 @@ pub struct Server {
 
 mod behavior;
 mod build;
+mod conditions;
 mod conn;
 mod consts;
+mod dates;
+mod deletes;
 mod describing;
 #[cfg(feature = "sim")]
 mod digest;
+mod errors;
 mod events;
 mod identity;
 mod listing;
 mod multipart;
 mod object;
 mod objects;
+mod query;
+mod reads;
 mod request;
 mod scripted;
 mod server_config;
 mod server_config_builder;
 mod server_config_error;
 mod state;
+mod tagging;
 mod transport;
 mod xml;
 
@@ -211,7 +218,7 @@ impl Server {
     pub fn object_len(&self, target: &str) -> Option<u32> {
         self.objects
             .iter()
-            .find(|o| o.used && &o.target[..o.target_len] == target.as_bytes())
+            .find(|o| o.live() && &o.target[..o.target_len] == target.as_bytes())
             .map(|o| o.len)
     }
 
@@ -246,7 +253,7 @@ impl Server {
     pub fn object(&self, target: &str) -> Option<&[u8]> {
         self.objects
             .iter()
-            .find(|o| o.used && &o.target[..o.target_len] == target.as_bytes())
+            .find(|o| o.live() && &o.target[..o.target_len] == target.as_bytes())
             .map(|o| &o.data[..o.len as usize])
     }
 

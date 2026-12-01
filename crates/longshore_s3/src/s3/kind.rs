@@ -29,6 +29,11 @@ pub(super) enum Kind {
     Copy,
     /// Erase the keys named in the body.
     EraseMany,
+    /// A caller's request sent on as it came: its method; its target,
+    /// query and all, is the slot's path.
+    Forward {
+        method: super::forward::Method,
+    },
 }
 
 impl Kind {

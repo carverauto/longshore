@@ -91,7 +91,7 @@ impl S3 {
         let ours = self.checksum_value(s.crc.expect("only completions with a checksum compare"));
         let class = classify(&result);
         if matches!(class, Class::Retry | Class::RetryDelayed) {
-            if s.attempts < self.cfg.attempts_max {
+            if s.attempts < s.attempts_max {
                 return self.attempt(io, i);
             }
             // The comparison could not be made, so whether the upload
@@ -133,7 +133,7 @@ impl S3 {
             // The upload is gone after an earlier attempt was sent: that
             // attempt may have completed it.
             (Kind::Complete, 404)
-                if s.attempts > 1 && s.crc.is_some() && s.attempts < self.cfg.attempts_max =>
+                if s.attempts > 1 && s.crc.is_some() && s.attempts < s.attempts_max =>
             {
                 self.slots[i].comparing = true;
                 self.store_comparisons += 1;
@@ -201,7 +201,7 @@ impl S3 {
                 }
             }
             // The object went away between the refusal and the comparison: store it again.
-            (Kind::Store { .. }, 404) if s.comparing && s.attempts < self.cfg.attempts_max => {
+            (Kind::Store { .. }, 404) if s.comparing && s.attempts < s.attempts_max => {
                 self.slots[i].comparing = false;
                 self.attempt(io, i);
                 return ControlFlow::Break(());
@@ -209,7 +209,7 @@ impl S3 {
             // A refusal on the first attempt is someone else's object. After a
             // retry it may be ours, written by an attempt whose response was lost.
             (Kind::Store { no_clobber: true }, STATUS_PRECONDITION_FAILED) => {
-                if s.attempts > 1 && s.crc.is_some() && s.attempts < self.cfg.attempts_max {
+                if s.attempts > 1 && s.crc.is_some() && s.attempts < s.attempts_max {
                     self.slots[i].comparing = true;
                     self.store_comparisons += 1;
                     self.attempt(io, i);
@@ -277,8 +277,7 @@ impl S3 {
         // plain failure would lose that: a caller who tried again would be told
         // the object is someone else's.
         if s.comparing
-            && (class == Class::Fatal
-                || (class != Class::Success && s.attempts >= self.cfg.attempts_max))
+            && (class == Class::Fatal || (class != Class::Success && s.attempts >= s.attempts_max))
         {
             return self.finish(i, &Outcome::AlreadyExists { after_retry: true });
         }
@@ -294,8 +293,7 @@ impl S3 {
             // A deliberate bug the explorations must find: one attempt more
             // than allowed.
             _ if s.attempts
-                >= self.cfg.attempts_max
-                    + u32::from(cfg!(longshore_mutant = "s3_retry_past_limit")) =>
+                >= s.attempts_max + u32::from(cfg!(longshore_mutant = "s3_retry_past_limit")) =>
             {
                 self.finish(
                     i,
@@ -338,6 +336,8 @@ fn succeeded(s: &Slot, result: Result<client::Response, Error>, verified: bool) 
         Kind::List => Outcome::Listed {
             len: result.map_or(0, |r| r.body_len()),
         },
+        // It ends with a report, as `put`, `head` and `get` do.
+        Kind::Forward { .. } => Outcome::Fatal(Fatal::BadResponse),
     }
 }
 

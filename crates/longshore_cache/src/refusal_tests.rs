@@ -13,7 +13,7 @@ use crate::HEAD_MIN;
 use longshore_http_client::head::parse_response;
 
 /// Every answer, with the status and code it carries.
-const ALL: [(Refusal, u16, &str); 12] = [
+const ALL: [(Refusal, u16, &str); 11] = [
     (Refusal::Busy, 503, "SlowDown"),
     (Refusal::Bad, 400, "BadRequest"),
     (Refusal::Denied, 403, "AccessDenied"),
@@ -24,7 +24,6 @@ const ALL: [(Refusal, u16, &str); 12] = [
         416,
         "InvalidRange",
     ),
-    (Refusal::PreconditionFailed, 412, "PreconditionFailed"),
     (Refusal::NotImplemented, 501, "NotImplemented"),
     (Refusal::TooLarge, 400, "EntityTooLarge"),
     (Refusal::LengthRequired, 411, "MissingContentLength"),
@@ -34,7 +33,7 @@ const ALL: [(Refusal, u16, &str); 12] = [
 
 fn written(what: Refusal, close: bool, bodiless: bool) -> String {
     let mut buf = [0u8; HEAD_MIN as usize];
-    let n = write(&mut buf, what, close, bodiless) as usize;
+    let n = write(&mut buf, what, (close, bodiless)) as usize;
     String::from_utf8(buf[..n].to_vec()).unwrap()
 }
 

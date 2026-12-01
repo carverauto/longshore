@@ -183,12 +183,19 @@ fn an_object_gone_from_the_origin_is_answered_404() {
 }
 
 #[test]
-fn a_call_the_cache_does_not_serve_is_answered_501() {
+fn a_call_the_cache_has_no_name_for_is_sent_on_whole() {
     let (mut f, _, _) = front(1, 10);
     let acl = b"GET /bucket/obj?acl HTTP/1.1\r\nHost: cache.test\r\n\r\n";
     f.start(0, acl, 10_000);
     f.steps(100);
-    let (got_head, _) = answer(&mut f, 0);
-    assert!(got_head.starts_with("HTTP/1.1 501 "), "{got_head}");
-    assert_eq!(f.server.requests(), 0);
+    let (got_head, doc) = answer(&mut f, 0);
+    // The origin's answer to it, whatever it is: this one has no object.
+    assert!(
+        got_head.starts_with("HTTP/1.1 404 Not Found\r\n"),
+        "{got_head}"
+    );
+    assert!(String::from_utf8(doc)
+        .unwrap()
+        .contains("<Code>NoSuchKey</Code>"));
+    assert_eq!(f.server.requests(), 1);
 }

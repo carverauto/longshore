@@ -32,11 +32,11 @@ fn a_notice_with_anything_else_is_no_notice() {
         "/photos/k?x-longshore-notice&x-longshore-notice",
         "/photos/k?x-longshore-notice&acl",
     ] {
-        assert_eq!(kind("POST", target), Ok(Kind::Other), "{target}");
+        assert_eq!(kind("POST", target), Ok(Kind::Forward), "{target}");
     }
     for method in ["GET", "PUT", "DELETE", "HEAD"] {
         let got = kind(method, "/photos/k?x-longshore-notice");
-        assert_eq!(got, Ok(Kind::Other), "{method}");
+        assert_eq!(got, Ok(Kind::Forward), "{method}");
     }
     assert_eq!(
         kind("POST", "/photos?x-longshore-notice"),

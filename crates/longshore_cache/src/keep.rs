@@ -226,7 +226,13 @@ impl Cache {
         }
         let now = io.now_ns();
         let doc = io.buf(chunk.buf());
-        let Ok(listing) = Listing::parse(&doc[..(len as usize).min(doc.len())]) else {
+        let doc = &doc[..(len as usize).min(doc.len())];
+        // Keys the client asked to have encoded are not the keys: such a
+        // listing teaches nothing.
+        if doc.windows(14).any(|piece| piece == b"<EncodingType>") {
+            return;
+        }
+        let Ok(listing) = Listing::parse(doc) else {
             return;
         };
         let (key_max, paths) = (self.cfg.store.sizes.key_max, self.cfg.store.sizes.paths);

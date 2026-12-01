@@ -39,7 +39,8 @@ fn misses_and_hits_allocate_nothing() {
     assert!(served, "{:?}", f.peers);
     let counts = f.cache.counts();
     assert!(counts.misses() >= 4 && counts.memory_hits() + counts.disk_hits() >= 4);
-    assert_eq!(counts.reads(), 3);
+    // The 404 too: the origin's own answer, the read sent on whole.
+    assert_eq!((counts.reads(), counts.passed()), (4, 1));
 }
 
 #[test]

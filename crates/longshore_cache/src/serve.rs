@@ -111,6 +111,8 @@ impl Cache {
         // What follows a head with no body is the next request.
         (c.head_len, c.ahead) = (head_len, if close { 0 } else { have - head_len });
         (c.close_after, c.read) = (close, Read::NONE);
+        // Whatever it is, the answer to a HEAD has no body.
+        c.read.bodiless = bodiless;
         self.counts.requests += u64::from(!again);
         let (request, ask) = match self.check((&head, bytes), i, have, now_secs) {
             Ok(checked) => checked,
@@ -122,6 +124,7 @@ impl Cache {
                 (read.origin, read.key_len) =
                     (request.target.origin, request.target.key_len as u32);
                 read.bodiless = request.kind == Kind::HeadObject;
+                read.uncached = request.uncached;
                 self.look_up(io, i);
             }
             (Kind::Notice, _) => self.notice(io, i, &request, close),
@@ -155,6 +158,7 @@ impl Cache {
             request.kind,
             Kind::GetObject | Kind::HeadObject | Kind::Notice | Kind::Other
         );
+        // A call the cache has no name for goes on whole.
         Ok((request, relayed.then(|| write::ask(head, buf, have))))
     }
 
@@ -174,7 +178,7 @@ impl Cache {
             return self.close(io, i);
         }
         self.abandon(i);
-        let len = refusal::write(io.buf(self.tx(i)), what, close, bodiless);
+        let len = refusal::write(io.buf(self.tx(i)), what, (close, bodiless));
         let c = &mut self.conns[i];
         // No body of the read goes out.
         c.read.count = 0;
@@ -236,6 +240,11 @@ impl Cache {
                 self.counts.passed += u64::from(c.read.pass);
             }
             Answer::Noticed => self.counts.notices += 1,
+            // A read sent on whole is a read relayed without caching.
+            Answer::Relayed(_) if c.read.forwarded => {
+                self.counts.reads += 1;
+                self.counts.passed += 1;
+            }
             Answer::Relayed(_) => {
                 self.counts.relayed += 1;
                 self.counts.listings += u64::from(c.write.kind == Kind::ListV2);
@@ -247,7 +256,6 @@ impl Cache {
                 Refusal::Denied
                 | Refusal::NoSuchKey
                 | Refusal::Unsatisfiable { .. }
-                | Refusal::PreconditionFailed
                 | Refusal::NotImplemented
                 | Refusal::TooLarge
                 | Refusal::LengthRequired

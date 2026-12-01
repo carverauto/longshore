@@ -53,7 +53,7 @@ fn a_stalled_server_times_out_and_the_slot_is_freed() {
         "timed out after {waited} ms, expected about 2000"
     );
     w.settle(50);
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(w.client.in_flight(), 0);
 }
 

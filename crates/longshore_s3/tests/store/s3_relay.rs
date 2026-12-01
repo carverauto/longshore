@@ -323,7 +323,8 @@ fn an_upload_carries_the_clients_headers_at_every_step() {
     let part = [
         ("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg=="),
         ("x-amz-checksum-crc32", "AAAAAA=="),
-        ("x-amz-server-side-encryption-customer-algorithm", "AES256"),
+        // An SSE-C header alone S3 refuses: one it takes alone instead.
+        ("x-amz-request-payer", "requester"),
     ];
     let part_headers = options(&part);
     w.fill_tx(LEN, 6);

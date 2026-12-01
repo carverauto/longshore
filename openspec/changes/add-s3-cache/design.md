@@ -1070,15 +1070,60 @@ of it, so it comes first.
     anything is sent. The client is answered the origin's own lines and,
     for an error or a copy, its document byte for byte
     (`S3::said_head`).
-  - **Still open, defects by the rule above:** a read the origin refuses
-    (404, 403) is answered with the cache's own document, without the
-    origin's lines; a client's SSE-C and conditional-read headers on GET
-    and HEAD are not forwarded (`head_with`, `get_with` exist), and an
-    SSE-C object must not be served from the cache to a reader without its
-    key; DELETE and abort with a condition or a header that changes them
-    are refused 501 (an `erase_with` and `multipart_abort_with` are
-    needed); a completion's success document is the cache's own; a request
-    head too large to relay ends as 503 instead of being refused up front.
+  - **What the cache does not serve, the origin answers whole.** Every
+    call the cache has no name for (a bucket's, an object's tags, ACL,
+    retention, attributes, versions, a DeleteObjects, ListParts, ...),
+    a copy, and a listing, is sent on as the client made it
+    (`S3::forward`: its method, its query as written, every end-to-end
+    header, `Range` and `x-amz-copy-source` included, its body) and
+    answered with the origin's status, lines and document whole
+    (`Reply::Origin`). The cache adds nothing to such an answer and takes
+    nothing from it. What a call sent on whole may change is forgotten
+    once it is answered, however it was answered: its key, or every
+    `<Key>` of a DeleteObjects' body; the reads of its origin are relayed
+    while a DeleteObjects is there. A listing still teaches each object's
+    ETag and size, unless its keys are URL-encoded; one whose document is
+    more than a block is not held, and is answered 503.
+  - **Reads the cache does not serve from its tiers** are relayed whole:
+    of a version, a part or with `response-*` overrides; with a customer's
+    key (SSE-C), a payer (`x-amz-request-payer`) or an expected owner;
+    and any read the origin refused to the cache's own fill or question,
+    so that the client gets the origin's 404, 403, 400 and its document,
+    never the cache's. A HEAD is sent on whole. A GET is first asked of
+    the origin as a HEAD with the client's headers and query, which
+    weighs its range and conditions; unless that is an object's bytes of
+    more than a block with an ETag, the GET is sent on whole. Larger
+    bodies go a block at a time, each a GET with the client's headers
+    but for its range and conditions, at the HEAD's ETag, under the
+    HEAD's status and lines; a range the origin's HEAD ignored is
+    weighed as S3 weighs it.
+  - **Conditions on a hit** are weighed as S3 weighs them (RFC 9110,
+    13.2.2): `If-Match` and `If-None-Match` on the ETag, and, where no
+    ETag condition of its kind was given, `If-Unmodified-Since` and
+    `If-Modified-Since` on the object's `Last-Modified`. One that does
+    not hold sends the read to the origin, which answers its 412 or 304
+    itself.
+  - **A write under a customer's key** is never kept: the cache cannot
+    read it back without the key. **A relayed call is sent once**
+    (`Options::once`): its client decides whether to try again, and is
+    told what the origin answered the first time, an error inside a 200
+    included; and no checksum is added to a client's PUT.
+  - **No request id is made up.** An answer the origin gave carries the
+    origin's `x-amz-request-id`; a hit, which no request to S3 answered,
+    names none, rather than one S3 never gave.
+  - **Still open:** a PUT of more than one block (`block`, at most
+    16 MiB) is refused 400 before its body is read; relaying it needs
+    request bodies of several buffers in `longshore_http_client` and
+    `longshore_s3`. When a cache's bucket has another name at the origin,
+    a document passed on whole names the origin's bucket.
+  - **Verified** by `tests/transparent`: each call of S3's object API,
+    with every header S3 takes, sent to the origin directly on one
+    simulated backend and through the cache on another, under each mode,
+    on a miss and on hits from memory and disk; the answers held line for
+    line and byte for byte, and the requests the origin heard compared
+    header for header. The in-tree origin answers as S3 does where the
+    comparison needs it: conditions, overrides, parts, delete markers,
+    SSE-C, tagging, error documents, open and suffix ranges and 416.
   - **Settings** (`settings.rs`): every default a cache is planned with,
     43 of them, in one table with its unit and range; overridden by a
     `name = value` file and then by `LONGSHORE_CACHE_*` variables; an

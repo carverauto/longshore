@@ -82,6 +82,11 @@ pub(crate) enum Reply<'a> {
     /// The origin refused, with this status and this code; a code of the
     /// status's own if the origin named none.
     Refused { status: u16, code: Option<&'a [u8]> },
+    /// The origin's answer, as it came: its status, its lines (the
+    /// `Said`) and its document, and nothing of the cache's but the
+    /// framing. `length` is the origin's `Content-Length` of an answer
+    /// without a body: to a HEAD, a 204 or a 304.
+    Origin { status: u16, length: Option<u64> },
 }
 
 /// A piece of a document: as it is, or escaped as XML text.
@@ -125,6 +130,7 @@ fn write_with(
         Reply::Listing(len) => (200, u64::from(len)),
         Reply::NoContent => (204, 0),
         Reply::Refused { status, .. } => (status, 0),
+        Reply::Origin { status, length } => (status, length.unwrap_or(0)),
         Reply::Stored(_) | Reply::Begun { .. } | Reply::Completed { .. } | Reply::Copied(_) => {
             (200, 0)
         }
@@ -154,15 +160,15 @@ fn write_with(
         Some((name, value)) => w.header(name, value),
         None => &mut w,
     };
-    let w = if status == 503 && !said.has("retry-after") {
+    let origin = matches!(reply, Reply::Origin { .. });
+    let w = if status == 503 && !said.has("retry-after") && !origin {
         w.header("Retry-After", b"1")
     } else {
         w
     };
-    let w = if status == 204 {
-        w
-    } else {
-        w.header_u64("Content-Length", length + body as u64)
+    let w = match content_length(reply, said, status, length + body as u64) {
+        Some(n) => w.header_u64("Content-Length", n),
+        None => w,
     };
     let w = if close {
         w.header("Connection", b"close")
@@ -180,11 +186,39 @@ fn write_with(
 
 /// The field of the cache's own `reply` carries, if the origin's lines
 /// have none of its name: the ETag of a store, or the type of a document.
+/// The `Content-Length` of an answer of `status` to `reply`, if it has
+/// one: what the origin said of an answer of its without a body, or
+/// nothing if it said nothing; else `length`, of what follows the head.
+fn content_length(reply: &Reply<'_>, said: &Said<'_>, status: u16, length: u64) -> Option<u64> {
+    let bodiless = match *reply {
+        Reply::Origin {
+            length: said_length,
+            ..
+        } => Some(said_length),
+        Reply::Stored(_)
+        | Reply::NoContent
+        | Reply::Begun { .. }
+        | Reply::Completed { .. }
+        | Reply::Copied(_)
+        | Reply::Listing(_)
+        | Reply::Refused { .. } => None,
+    };
+    match bodiless.filter(|_| said.doc == Passed::No) {
+        Some(Some(said_length)) => Some(said_length),
+        Some(None) if status == 204 || status == 304 => None,
+        _ if status == 204 => None,
+        _ => Some(length),
+    }
+}
+
 fn own_field<'a>(
     reply: &Reply<'a>,
     said: &Said<'_>,
     documented: bool,
 ) -> Option<(&'static str, &'a [u8])> {
+    if let Reply::Origin { .. } = *reply {
+        return None;
+    }
     if let Reply::Stored(Some(etag)) = *reply {
         return (!said.has("etag")).then_some(("ETag", etag));
     }
@@ -250,7 +284,7 @@ fn document<'a>(reply: &Reply<'a>, with_key: bool, out: &mut [Piece<'a>; 12]) ->
                 b"</Code><Message>The origin refused the request.</Message></Error>",
             )]);
         }
-        Reply::Stored(_) | Reply::NoContent | Reply::Listing(_) => {}
+        Reply::Stored(_) | Reply::NoContent | Reply::Listing(_) | Reply::Origin { .. } => {}
     }
     n
 }
@@ -300,22 +334,49 @@ const fn escaped(b: u8) -> Option<&'static [u8]> {
 
 /// The reason phrase of `status`.
 const fn reason(status: u16) -> &'static str {
+    // RFC 9110, 15, and those S3 answers with besides.
     match status {
+        100 => "Continue",
         200 => "OK",
+        201 => "Created",
+        202 => "Accepted",
+        203 => "Non-Authoritative Information",
         204 => "No Content",
+        205 => "Reset Content",
+        206 => "Partial Content",
+        300 => "Multiple Choices",
         301 => "Moved Permanently",
+        302 => "Found",
+        303 => "See Other",
+        304 => "Not Modified",
         307 => "Temporary Redirect",
+        308 => "Permanent Redirect",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        406 => "Not Acceptable",
+        408 => "Request Timeout",
         409 => "Conflict",
+        410 => "Gone",
         411 => "Length Required",
         412 => "Precondition Failed",
+        413 => "Content Too Large",
+        414 => "URI Too Long",
+        415 => "Unsupported Media Type",
         416 => "Requested Range Not Satisfiable",
+        417 => "Expectation Failed",
+        422 => "Unprocessable Content",
+        428 => "Precondition Required",
+        429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",
+        502 => "Bad Gateway",
         503 => "Service Unavailable",
+        504 => "Gateway Timeout",
+        505 => "HTTP Version Not Supported",
         _ => "Error",
     }
 }

@@ -22,7 +22,11 @@ impl S3 {
         clippy::expect_used,
         reason = "QUERY_MAX is sized for UPLOAD_ID_MAX bytes encoded, the most an UploadId holds"
     )]
-    fn upload_query(prefix: &[u8], upload: &UploadId, out: &mut [u8; QUERY_MAX]) -> usize {
+    pub(super) fn upload_query(
+        prefix: &[u8],
+        upload: &UploadId,
+        out: &mut [u8; QUERY_MAX],
+    ) -> usize {
         let mut n = prefix.len();
         out[..n].copy_from_slice(prefix);
         out[n..n + 9].copy_from_slice(b"uploadId=");
@@ -266,7 +270,8 @@ impl S3 {
             | Kind::List
             | Kind::Abort
             | Kind::Stat
-            | Kind::EraseMany => None,
+            | Kind::EraseMany
+            | Kind::Forward { .. } => None,
         }
     }
 }

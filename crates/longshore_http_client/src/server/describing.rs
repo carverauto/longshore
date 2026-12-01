@@ -75,6 +75,48 @@ impl Conn {
 }
 
 impl Server {
+    /// Write the lines that describe object `slot` on a response that
+    /// serves it: its tag, date and describing lines, with the request's
+    /// `response-*` values in place of the lines they name if `overrides`,
+    /// and how many tags it has.
+    pub(super) fn describe(&self, w: &mut HeadWriter, i: usize, slot: usize, overrides: bool) {
+        let o = &self.objects[slot];
+        let _: &mut HeadWriter<'_> = w.header("ETag", &o.tag);
+        let _: &mut HeadWriter<'_> = w.header("Last-Modified", LAST_MODIFIED);
+        let mut values = [0u8; LIST_TARGET_MAX];
+        let asked = if overrides {
+            query::overrides(self.conns[i].query_bytes(), &mut values)
+        } else {
+            [None; query::OVERRIDES.len()]
+        };
+        let mut written = [false; query::OVERRIDES.len()];
+        for (name, value) in lines(&o.describing[..o.describing_len]) {
+            let replaced = query::OVERRIDES
+                .iter()
+                .position(|(_, header)| header.eq_ignore_ascii_case(name))
+                .and_then(|k| Some((k, asked[k]?)));
+            match replaced {
+                Some((k, (at, len))) => {
+                    written[k] = true;
+                    let header = query::OVERRIDES[k].1;
+                    let _: &mut HeadWriter<'_> = w.header(header, &values[at..at + len]);
+                }
+                None => {
+                    let _: &mut HeadWriter<'_> = w.header(name, value);
+                }
+            }
+        }
+        for (k, value) in asked.iter().enumerate() {
+            if let Some((at, len)) = value.filter(|_| !written[k]) {
+                let header = query::OVERRIDES[k].1;
+                let _: &mut HeadWriter<'_> = w.header(header, &values[at..at + len]);
+            }
+        }
+        if o.tags_count > 0 {
+            let _: &mut HeadWriter<'_> = w.header_u64("x-amz-tagging-count", o.tags_count.into());
+        }
+    }
+
     /// Copy the object named by the request's copy source to its target.
     pub(super) fn copy<IO: Io>(&mut self, io: &mut IO, i: usize, apply_then_close: bool) {
         let c = self.conns[i];
@@ -88,7 +130,7 @@ impl Server {
         let from = self
             .objects
             .iter()
-            .position(|o| o.used && o.target[..o.target_len] == source[key_at..]);
+            .position(|o| o.live() && o.target[..o.target_len] == source[key_at..]);
         let Some(from) = from else {
             return self.error_document(io, i, 404, "NoSuchKey");
         };
@@ -123,6 +165,12 @@ impl Server {
                     self.objects[from].describing_len,
                 )
             };
+            // A copy keeps the source's tags, as S3's does by default.
+            let (tags, tags_len, tags_count) = (
+                self.objects[from].tags,
+                self.objects[from].tags_len,
+                self.objects[from].tags_count,
+            );
             // Through the connection's body buffer: two objects cannot be
             // borrowed at once.
             let scratch = BufId::new(self.cfg.first_buf() + i as u32 * 2 + 1);
@@ -134,6 +182,7 @@ impl Server {
             o.target_len = c.target_len;
             (o.len, o.checksum, o.tag, o.used) = (len, checksum, tag, true);
             (o.describing, o.describing_len) = (describing, describing_len);
+            (o.tags, o.tags_len, o.tags_count) = (tags, tags_len, tags_count);
             o.kept = Default::default();
         }
         if apply_then_close {
@@ -178,7 +227,7 @@ impl Server {
                         refused_count += 1;
                     }
                 } else {
-                    for o in self.objects.iter_mut().filter(|o| o.used) {
+                    for o in self.objects.iter_mut().filter(|o| o.live()) {
                         let mut decoded = [0u8; TARGET_MAX];
                         let n = percent_decode(&o.target[1..o.target_len], &mut decoded);
                         if &decoded[..n] == key {

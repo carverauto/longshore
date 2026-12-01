@@ -70,6 +70,9 @@ impl Cache {
                     self.conns[i].read.asked |= which == CONFIRM;
                     self.start_over(io, i);
                 }
+                // The origin's own answer, refusal and all, goes to the
+                // read: it is sent on whole.
+                Outcome::Failed(Failure::Origin(_)) => self.forward_read(io, i),
                 Outcome::Failed(failure) => self.fail(io, i, refusal_of(failure)),
             };
         }
@@ -94,6 +97,7 @@ impl Cache {
             // none of it: the piece waits for one, and is looked for at
             // the next poll, within the answer's bound.
             Outcome::Failed(Failure::Unkept) => {}
+            Outcome::Failed(Failure::Origin(_)) => self.forward_read(io, i),
             Outcome::Failed(failure) => self.fail(io, i, refusal_of(failure)),
         }
     }

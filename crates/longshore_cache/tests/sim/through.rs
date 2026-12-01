@@ -11,7 +11,7 @@
 //! it wrote around the cache forgets the path.
 
 use crate::front::{body, call, get, split, Front, Plan};
-use crate::writes::{ask, etag_of, exchange, ok_head, STORED};
+use crate::writes::{ask, etag_of, exchange, ok_head, origin_head, STORED};
 use longshore_cache::store::Path;
 use longshore_http_client::server::Behavior;
 
@@ -64,12 +64,13 @@ fn a_delete_answered_then_a_read_is_a_404() {
 
 #[test]
 fn a_read_that_meets_a_write_in_flight_is_answered_from_the_origin() {
-    let mut f = front(4);
+    let mut f = front(5);
     let (old, new) = (body(1, 700), body(2, 700));
-    let want = ok_head(700, &f.put("k", &old)).len() + 700;
+    let etag = f.put("k", &old);
+    let want = origin_head(700, &etag).len() + 700;
     assert_eq!(read(&mut f, 0, "k"), old);
-    // The write reaches the origin, which does not answer it at once:
-    // the origin's store sends it again later.
+    // The write reaches the origin, which never answers it. The cache
+    // sends a client's write once: the client is told to try again.
     f.server.script(Behavior::Stall);
     let before = f.server.requests();
     f.start(1, &call("PUT", "k", "", &new), STORED);
@@ -87,11 +88,17 @@ fn a_read_that_meets_a_write_in_flight_is_answered_from_the_origin() {
     assert_eq!(got, &old[..], "the origin has not taken the write yet");
     assert_eq!(f.server.requests(), before + 3, "the PUT, a HEAD and a GET");
     let counts = f.cache.counts();
-    assert_eq!((counts.memory_hits(), counts.passed_blocks()), (hits, 1));
-    // Once the write is answered, its version is what the cache holds.
+    // Of no more than a block: the origin answers the GET whole.
+    assert_eq!((counts.memory_hits(), counts.passed_blocks()), (hits, 0));
     f.wait(10_000_000_000);
+    let (unanswered, _) = split(&f.received(1));
+    assert!(unanswered.starts_with("HTTP/1.1 503 "), "{unanswered}");
+    assert_eq!(f.server.object("/k"), Some(&old[..]));
+    // Tried again and answered, its version is what the cache holds.
+    let (stored, _) = exchange(&mut f, 3, &call("PUT", "k", "", &new), STORED);
+    assert!(stored.starts_with("HTTP/1.1 200 OK\r\n"), "{stored}");
     assert_eq!(f.server.object("/k"), Some(&new[..]));
-    assert_eq!(read(&mut f, 3, "k"), new);
+    assert_eq!(read(&mut f, 4, "k"), new);
     assert_eq!(
         f.cache.counts().memory_hits(),
         hits + 1,

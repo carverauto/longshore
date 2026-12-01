@@ -63,6 +63,18 @@ pub fn is_reserved(name: &str) -> bool {
     RESERVED.iter().any(|r| r.eq_ignore_ascii_case(name))
 }
 
+/// The reserved names a request sent on whole with
+/// [`S3::forward`](crate::s3::S3::forward) carries as its client gave
+/// them ([`Options::forwarded`]).
+pub const FORWARDED: [&str; 2] = ["range", "x-amz-copy-source"];
+
+/// Whether `name` is one a request sent on whole carries, though
+/// [`is_reserved`].
+#[must_use]
+pub fn is_forwarded(name: &str) -> bool {
+    FORWARDED.iter().any(|r| r.eq_ignore_ascii_case(name))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum Naming {
     /// The name is sent as stored.
@@ -96,6 +108,7 @@ pub struct Options {
     used: u16,
     entries: [Entry; OPTIONS_MAX],
     count: u8,
+    once: bool,
 }
 
 impl Default for Options {
@@ -107,7 +120,7 @@ impl Default for Options {
 /// Two values are equal when they hold the same headers in the same order.
 impl PartialEq for Options {
     fn eq(&self, other: &Options) -> bool {
-        self.held() == other.held()
+        self.held() == other.held() && self.once == other.once
     }
 }
 
@@ -116,7 +129,7 @@ impl Eq for Options {}
 /// Only what is held: the bytes past it are left over from before.
 impl core::hash::Hash for Options {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-        self.held().hash(state);
+        (self.held(), self.once).hash(state);
     }
 }
 
@@ -143,7 +156,23 @@ impl Options {
             used: 0,
             entries: [none; OPTIONS_MAX],
             count: 0,
+            once: false,
         }
+    }
+
+    /// The operation these go with is sent once, never again: for a
+    /// relay, whose client decides itself whether to try again, and must
+    /// be told what the store answered the first time.
+    #[must_use]
+    pub const fn once(mut self) -> Options {
+        self.once = true;
+        self
+    }
+
+    /// Whether the operation is sent once ([`Options::once`]).
+    #[must_use]
+    pub const fn is_once(&self) -> bool {
+        self.once
     }
 
     /// Whether there are no options.
@@ -174,10 +203,21 @@ impl Options {
         let (bytes, entries) = from.held();
         self.bytes[..bytes.len()].copy_from_slice(bytes);
         self.entries[..entries.len()].copy_from_slice(entries);
-        (self.used, self.count) = (from.used, from.count);
+        (self.used, self.count, self.once) = (from.used, from.count, from.once);
     }
 
-    fn push(mut self, naming: Naming, parts: &[&str], value: &str) -> Option<Options> {
+    fn push(self, naming: Naming, parts: &[&str], value: &str) -> Option<Options> {
+        self.push_allowing(naming, parts, value, &[])
+    }
+
+    /// As `push`, a reserved name in `allowed` taken as any other.
+    fn push_allowing(
+        mut self,
+        naming: Naming,
+        parts: &[&str],
+        value: &str,
+        allowed: &[&str],
+    ) -> Option<Options> {
         let name_len: usize = parts.iter().map(|p| p.len()).sum();
         let token = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b);
         let name_ok = name_len > 0
@@ -215,7 +255,9 @@ impl Options {
                 }
             })
         };
-        let reserved = naming == Naming::Plain && RESERVED.iter().any(|r| r.as_bytes() == name);
+        let reserved = naming == Naming::Plain
+            && RESERVED.iter().any(|r| r.as_bytes() == name)
+            && !allowed.iter().any(|a| a.as_bytes() == name);
         if reserved || taken(&self) {
             return None;
         }
@@ -259,6 +301,15 @@ impl Options {
     /// values joined by `", "`, which means the same.
     pub fn header(self, name: &str, value: &str) -> Option<Options> {
         self.push(Naming::Plain, &[name], value)
+    }
+
+    /// A header of a client's request a relay sends on whole with
+    /// [`S3::forward`](crate::s3::S3::forward): as [`Options::header`],
+    /// and also `Range` and `x-amz-copy-source`, which every other call
+    /// names itself and refuses in its options
+    /// ([`SubmitError::BadRange`](crate::s3::SubmitError::BadRange)).
+    pub fn forwarded(self, name: &str, value: &str) -> Option<Options> {
+        self.push_allowing(Naming::Plain, &[name], value, &FORWARDED)
     }
 
     /// The value of the header given by `name` in full, in lower case.

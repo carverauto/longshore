@@ -56,8 +56,10 @@ pub fn parse(bytes: &[u8]) -> Option<Answer<'_>> {
             "content-length" => answer.length = value.parse().ok(),
             "etag" => answer.etag = Some(value),
             "content-range" => answer.range = content_range(value),
-            // The answer's own.
-            "accept-ranges" | "connection" => {}
+            // The answer's own, not the object's: of the connection, or
+            // naming the request the origin answered, when it was asked.
+            "accept-ranges" | "connection" | "date" | "server" | "x-amz-request-id"
+            | "x-amz-id-2" => {}
             _ => answer.lines.push((name, value)),
         }
     }

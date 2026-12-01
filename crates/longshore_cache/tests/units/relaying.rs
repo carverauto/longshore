@@ -115,22 +115,23 @@ Content-Type: video/mp4\r\nx-amz-meta-camera: two\r\nx-amz-storage-class: STANDA
         ),
         "{got}"
     );
-    // The client's bucket and key, and the origin's upload.
-    assert!(got.contains("<Bucket>bucket</Bucket><Key>big</Key><UploadId>u1</UploadId>"));
+    // The origin's document, whole.
+    assert!(got.ends_with(doc), "{got}");
 }
 
 #[test]
-fn a_condition_on_a_delete_is_refused_and_not_dropped() {
-    let mut b = relaying(1);
-    let delete = b"DELETE /bucket/obj HTTP/1.1\r\nHost: cache.test\r\nIf-Match: \"e\"\r\n\r\n";
-    let got = b.exchange(0, delete);
-    assert!(got.starts_with("HTTP/1.1 501 Not Implemented\r\n"), "{got}");
-    let mut other = relaying(1);
-    let governed = b"DELETE /bucket/obj HTTP/1.1\r\nHost: cache.test\r\n\
+fn a_condition_on_a_delete_goes_on_with_it() {
+    let delete = b"DELETE /bucket/obj HTTP/1.1\r\nHost: cache.test\r\nIf-Match: \"e\"\r\n\
 x-amz-bypass-governance-retention: true\r\n\r\n";
-    let refused = other.exchange(0, governed);
-    assert!(
-        refused.starts_with("HTTP/1.1 501 Not Implemented\r\n"),
-        "{refused}"
-    );
+    let mut b = relaying(1);
+    b.deliver(0, delete);
+    let sent = head_of(&origin_said(&mut b, b"HTTP/1.1 204 No Content\r\n\r\n"));
+    for line in [
+        "if-match: \"e\"\r\n",
+        "x-amz-bypass-governance-retention: true\r\n",
+    ] {
+        assert!(sent.contains(line), "{line:?} in {sent}");
+    }
+    let got = String::from_utf8(b.sent(0)).unwrap();
+    assert!(got.starts_with("HTTP/1.1 204 No Content\r\n"), "{got}");
 }

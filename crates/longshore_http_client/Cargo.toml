@@ -116,6 +116,10 @@ path = "tests/http/stored.rs"
 name = "http_described"
 path = "tests/http/described.rs"
 
+[[test]]
+name = "http_s3_semantics"
+path = "tests/http/s3_semantics.rs"
+
 [lints]
 workspace = true
 

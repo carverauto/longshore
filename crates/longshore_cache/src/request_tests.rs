@@ -114,26 +114,41 @@ fn a_target_that_is_not_a_path_is_refused() {
 }
 
 #[test]
-fn reads_with_more_than_the_bytes_asked_are_other_calls() {
+fn reads_of_a_version_a_part_or_with_overrides_are_reads_not_kept() {
     assert_eq!(kind("GET", "/photos/k?x-id=GetObject"), Ok(Kind::GetObject));
     assert_eq!(kind("HEAD", "/photos/k"), Ok(Kind::HeadObject));
-    for query in [
-        "versionId=3",
-        "partNumber=2",
-        "acl",
-        "uploadId=u",
-        "response-content-type=t",
+    let plain = read_with("GET", "/photos/k", "", 64).unwrap().0;
+    assert!(!plain.uncached);
+    for query in ["versionId=3", "partNumber=2", "response-content-type=t"] {
+        for (method, read) in [("GET", Kind::GetObject), ("HEAD", Kind::HeadObject)] {
+            let target = format!("/photos/k?{query}");
+            let (request, _) = read_with(method, &target, "", 64).unwrap();
+            assert_eq!(
+                (request.kind, request.uncached),
+                (read, true),
+                "{method} {query}"
+            );
+        }
+    }
+    // With a customer's key, or on another's account: the origin's to weigh.
+    for header in [
+        "x-amz-server-side-encryption-customer-algorithm: AES256\r\n",
+        "x-amz-request-payer: requester\r\n",
+        "x-amz-expected-bucket-owner: 111122223333\r\n",
     ] {
+        let (request, _) = read_with("GET", "/photos/k", header, 64).unwrap();
         assert_eq!(
-            kind("GET", &format!("/photos/k?{query}")),
-            Ok(Kind::Other),
-            "{query}"
+            (request.kind, request.uncached),
+            (Kind::GetObject, true),
+            "{header}"
         );
-        assert_eq!(
-            kind("HEAD", &format!("/photos/k?{query}")),
-            Ok(Kind::Other),
-            "{query}"
-        );
+    }
+    // Any other resource of the object is another call, sent on whole.
+    for query in ["acl", "uploadId=u", "tagging", "attributes"] {
+        for method in ["GET", "HEAD"] {
+            let target = format!("/photos/k?{query}");
+            assert_eq!(kind(method, &target), Ok(Kind::Forward), "{method} {query}");
+        }
     }
 }
 
@@ -146,8 +161,8 @@ fn writes_are_told_apart() {
         .unwrap()
         .0;
     assert_eq!(r.kind, Kind::CopyObject);
-    assert_eq!(kind("PUT", "/photos/k?tagging"), Ok(Kind::Other));
-    assert_eq!(kind("DELETE", "/photos/k?versionId=1"), Ok(Kind::Other));
+    assert_eq!(kind("PUT", "/photos/k?tagging"), Ok(Kind::Forward));
+    assert_eq!(kind("DELETE", "/photos/k?versionId=1"), Ok(Kind::Forward));
 }
 
 #[test]
@@ -172,8 +187,8 @@ fn the_multipart_calls_are_told_apart_with_their_upload() {
     let copied = read_with("PUT", "/photos/k?partNumber=1&uploadId=u", copy, 64)
         .unwrap()
         .0;
-    assert_eq!((copied.kind, copied.upload), (Kind::Other, None));
-    assert_eq!(kind("GET", "/photos/k?uploadId=u"), Ok(Kind::Other));
+    assert_eq!((copied.kind, copied.upload), (Kind::Forward, None));
+    assert_eq!(kind("GET", "/photos/k?uploadId=u"), Ok(Kind::Forward));
 }
 
 #[test]
@@ -197,7 +212,7 @@ fn a_malformed_part_or_upload_is_a_bad_argument() {
     // Twice is not one call.
     assert_eq!(
         kind("POST", "/photos/k?uploadId=a&uploadId=b"),
-        Ok(Kind::Other)
+        Ok(Kind::Forward)
     );
 }
 
@@ -229,17 +244,17 @@ fn a_listing_is_a_get_of_a_bucket_with_list_type_2() {
         "/photos?versions&list-type=2",
         "/photos/k?list-type=2",
     ] {
-        assert_eq!(kind("GET", target), Ok(Kind::Other), "{target}");
+        assert_eq!(kind("GET", target), Ok(Kind::Forward), "{target}");
     }
 }
 
 #[test]
 fn calls_on_a_bucket_are_other_calls_and_calls_on_no_object_are_refused() {
     for method in ["GET", "HEAD", "PUT", "DELETE"] {
-        assert_eq!(kind(method, "/photos"), Ok(Kind::Other), "{method}");
-        assert_eq!(kind(method, "/photos/"), Ok(Kind::Other), "{method}");
+        assert_eq!(kind(method, "/photos"), Ok(Kind::Forward), "{method}");
+        assert_eq!(kind(method, "/photos/"), Ok(Kind::Forward), "{method}");
     }
-    assert_eq!(kind("POST", "/photos?delete"), Ok(Kind::Other));
+    assert_eq!(kind("POST", "/photos?delete"), Ok(Kind::Forward));
     assert_eq!(kind("POST", "/photos?uploads"), Err(RequestError::NoKey));
     assert_eq!(
         kind("POST", "/photos/?uploadId=u"),

@@ -78,7 +78,9 @@ impl Cache {
         let read = self.conns[i].read;
         let from = i * self.cfg.store.sizes.key_max as usize;
         let path = Path::new(read.origin, &self.keys[from..from + read.key_len as usize]);
-        let mode = self.mode_of(path).filter(|_| !self.writing_path(path));
+        let mode = self
+            .mode_of(path)
+            .filter(|_| !self.writing_path(path) && !read.uncached);
         let Some(mode) = mode else {
             return self.pass(io, i);
         };
@@ -135,9 +137,13 @@ impl Cache {
         let fields = head.fields();
         let mode = fields.header(bytes, "x-amz-checksum-mode");
         let checksums = mode.is_some_and(|m| m.trim_ascii().eq_ignore_ascii_case(b"ENABLED"));
-        let (status, first, last) = match conditions::check(fields, bytes, etag) {
-            Verdict::Failed => return self.refuse(io, i, Refusal::PreconditionFailed, close),
-            Verdict::NotModified => (ReadStatus::NotModified, 0, 0),
+        let known = self.store.known(self.path_of(i));
+        let modified = known
+            .and_then(|k| k.headers())
+            .and_then(conditions::last_modified);
+        let (status, first, last) = match conditions::check(fields, bytes, etag, modified) {
+            // The origin answers what does not hold, as it does.
+            Verdict::Failed | Verdict::NotModified => return self.forward_read(io, i),
             Verdict::Serve => match Range::of(fields, bytes).resolve(size) {
                 Resolved::Whole => (ReadStatus::Ok, 0, size.saturating_sub(1)),
                 Resolved::Part { first, last } => (ReadStatus::Partial, first, last),
@@ -195,7 +201,15 @@ impl Cache {
             close: c.close_after,
         };
         let written = if r.pass {
-            answer::write_read(io.buf(tx), &head(self.pass_etag(i), self.pass_heads(i)))
+            let lines = self.pass_heads(i);
+            let range = Some((r.first, r.last, r.size));
+            answer::write_origin(
+                io.buf(tx),
+                r.said_status,
+                lines,
+                (length, range),
+                c.close_after,
+            )
         } else {
             let known = self.store.known(self.path_of(i));
             let current = known.filter(|known| known.version() == r.version);

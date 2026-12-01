@@ -12,8 +12,8 @@
 use crate::front::{body, call, get, Front, Plan, BLOCK};
 use crate::writes::{ask, etag_of, exchange, ok_head};
 
-/// The head of the 200 a part is answered with: the origin's ETag of 18
-/// bytes, then the length.
+/// The head of the 200 a part is answered with, as the origin gives it:
+/// its ETag of 18 bytes, then the length.
 const STORED: usize =
     "HTTP/1.1 200 OK\r\nETag: \"0123456789abcdef\"\r\nContent-Length: 0\r\n\r\n".len();
 
@@ -155,8 +155,9 @@ fn an_abort_lets_go_of_the_parts() {
     let _: String = part(&mut f, 1, ("obj", &id), 1, &body(1, BLOCK as usize));
     assert!(!f.let_go(&[]), "the part is kept");
     let abort = call("DELETE", &format!("obj?uploadId={id}"), "", b"");
-    let (head, _) = exchange(&mut f, 2, &abort, "HTTP/1.1 204 No Content\r\n\r\n".len());
-    assert_eq!(head, "HTTP/1.1 204 No Content\r\n\r\n");
+    let (head, _) = ask(&mut f, 2, &abort);
+    // The origin's answer, as it gave it.
+    assert_eq!(head, "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n");
     assert!(f.let_go(&[]), "let go of");
     assert_eq!(f.server.uploads_in_progress(), 0);
 }

@@ -102,5 +102,9 @@ path = "tests/explore/main.rs"
 name = "cache_model"
 path = "tests/model/main.rs"
 
+[[test]]
+name = "cache_transparent"
+path = "tests/transparent/main.rs"
+
 [lints]
 workspace = true

@@ -79,7 +79,11 @@ impl Cache {
         held.clear();
         let room = held.capacity();
         let parts = self.parts.iter().filter_map(|p| p.at.chunk());
-        let calls = self.conns.iter().filter_map(|c| c.write.chunk);
+        let calls = self
+            .conns
+            .iter()
+            .flat_map(|c| [c.write.chunk, c.write.into])
+            .flatten();
         let held_all = parts
             .chain(self.fills.held())
             .chain(calls)
@@ -191,7 +195,7 @@ impl Cache {
     /// it; every chunk a call or an upload holds is held; an upload
     /// that is not open keeps no part.
     fn calls_broken(&self) -> Option<&'static str> {
-        let changing = |c: &&Conn| c.write.relaying && crate::relayed::changes(c.write.kind);
+        let changing = |c: &&Conn| c.write.relaying && c.write.changes();
         if self.conns.iter().filter(changing).count() != self.changing as usize {
             return Some(CHANGING);
         }
@@ -210,11 +214,15 @@ impl Cache {
             }
             let idle = w.kind == Kind::Other;
             if (w.relaying && (!at_origin || !w.counted))
-                || (idle && (w.counted || w.chunk.is_some()))
+                || (idle && (w.counted || w.chunk.is_some() || w.into.is_some()))
             {
                 return Some(CALL);
             }
-            if w.chunk.is_some_and(|chunk| !self.held_enough(chunk)) {
+            if [w.chunk, w.into]
+                .into_iter()
+                .flatten()
+                .any(|chunk| !self.held_enough(chunk))
+            {
                 return Some(CALL_HOLD);
             }
         }
@@ -247,7 +255,11 @@ impl Cache {
     fn held_enough(&self, chunk: Extent) -> bool {
         let same = |other: &Extent| other.buf() == chunk.buf();
         let parts = self.parts.iter().filter_map(|p| p.at.chunk());
-        let calls = self.conns.iter().filter_map(|c| c.write.chunk);
+        let calls = self
+            .conns
+            .iter()
+            .flat_map(|c| [c.write.chunk, c.write.into])
+            .flatten();
         let holders = parts.filter(same).count()
             + self.fills.held().filter(same).count()
             + calls.filter(same).count()

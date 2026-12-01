@@ -27,9 +27,6 @@ pub(crate) enum Refusal {
     /// answer whose head carries a number of the request's, so the only
     /// one whose length varies.
     Unsatisfiable { size: u64 },
-    /// A condition of the request did not hold: 412
-    /// `PreconditionFailed`.
-    PreconditionFailed,
     /// The request asks for what the cache does not serve, such as a
     /// presigned query or an `aws-chunked` body: 501 `NotImplemented`.
     NotImplemented,
@@ -101,12 +98,6 @@ impl Refusal {
                 "The requested range is not satisfiable",
                 false,
             ),
-            Refusal::PreconditionFailed => parts(
-                "412 Precondition Failed",
-                "PreconditionFailed",
-                "At least one of the pre-conditions you specified did not hold",
-                false,
-            ),
             Refusal::NotImplemented => parts(
                 "501 Not Implemented",
                 "NotImplemented",
@@ -164,7 +155,7 @@ impl From<RequestError> for Refusal {
 /// (`tests/units` and `refusal_tests.rs` write each): with `Connection:
 /// close` if `close`, and without its body if `bodiless`, as the answer
 /// to a `HEAD` is. Its length.
-pub(crate) fn write(buf: &mut [u8], what: Refusal, close: bool, bodiless: bool) -> u32 {
+pub(crate) fn write(buf: &mut [u8], what: Refusal, (close, bodiless): (bool, bool)) -> u32 {
     let p = what.parts();
     let body_len = XML.len() + p.code.len() + MID.len() + p.message.len() + END.len();
     let (mut digits, mut range) = ([0u8; 20], [0u8; RANGE_MOST]);

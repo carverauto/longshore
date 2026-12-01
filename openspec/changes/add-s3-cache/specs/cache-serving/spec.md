@@ -15,8 +15,8 @@ The system SHALL serve, over HTTP/1.1 on kept-alive connections, S3's GET of an 
 - **THEN** it receives 416 in S3's form
 
 #### Scenario: Conditions on a read
-- **WHEN** a GET or HEAD carries `If-Match` or `If-None-Match`
-- **THEN** it is answered 412, 304 or with the object by comparing the ETag the cache holds, as S3 would
+- **WHEN** a GET or HEAD carries `If-Match`, `If-None-Match`, `If-Modified-Since` or `If-Unmodified-Since`
+- **THEN** they are weighed in RFC 9110's order on the ETag and `Last-Modified` the cache holds, the object is served if they hold, and the origin answers the read itself, 412 or 304, if they do not
 
 #### Scenario: Several requests on one connection
 - **WHEN** a client sends requests back to back on one connection
@@ -151,6 +151,22 @@ The system SHALL relay every end-to-end header of a client's request to the orig
 - **THEN** its reads are relayed uncached, each with all of its headers
 
 #### Scenario: An origin's error passed on
-- **WHEN** the origin refuses a write
+- **WHEN** the origin refuses a write, or refuses the cache's own fetch for a read
 - **THEN** the client receives the origin's status, headers and error document byte for byte
+
+#### Scenario: A call the cache has no name for
+- **WHEN** a client sends a call the cache does not serve itself, such as an object's tags, its ACL, a DeleteObjects or a call on the bucket
+- **THEN** it reaches the origin as the client made it, every end-to-end header and its query as written, and the client receives the origin's answer whole
+
+#### Scenario: A read the cache does not serve from its tiers
+- **WHEN** a client reads a version, a part or with `response-*` overrides, or with a customer's key, a payer or an expected owner
+- **THEN** the read is relayed with all of it, and nothing of it is kept
+
+#### Scenario: An object under a customer's key
+- **WHEN** an object written through the cache under a customer's key (SSE-C) is read without that key
+- **THEN** the client receives the origin's refusal, never the object
+
+#### Scenario: A relayed write fails
+- **WHEN** the origin answers a relayed write with an error, an error inside a 200 among them
+- **THEN** the client receives that answer, and the cache has not tried the write again itself
 

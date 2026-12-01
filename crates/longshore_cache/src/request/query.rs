@@ -42,6 +42,9 @@ pub(super) struct Query {
     notice: bool,
     /// One of the parameters of a listing other than `list-type`.
     listing_args: bool,
+    /// `versionId=` or a `response-*` override: a read of the object, but
+    /// not one the cache serves from its tiers.
+    reading: bool,
     /// Any other parameter, or one of those above twice. `x-id`, which
     /// AWS's SDKs add to name the call, is ignored.
     other: bool,
@@ -79,6 +82,10 @@ impl Query {
             NOTICE => core::mem::replace(&mut self.notice, true),
             b"uploadId" => self.upload.replace(value).is_some(),
             b"partNumber" => self.part.replace(value).is_some(),
+            _ if name == b"versionId" || name.starts_with(b"response-") => {
+                self.reading = true;
+                false
+            }
             _ if LISTING.contains(&name) => {
                 self.listing_args = true;
                 false
@@ -94,7 +101,8 @@ impl Query {
 
     /// Nothing but `x-id`: a plain call on an object or a bucket.
     pub(super) fn plain(&self) -> bool {
-        !self.list_v2
+        !self.reading
+            && !self.list_v2
             && !self.uploads
             && self.upload.is_none()
             && self.part.is_none()
@@ -104,8 +112,20 @@ impl Query {
     }
 
     /// `list-type=2` and a listing's parameters.
+    /// A read of an object the cache relays whole: by its version, by a
+    /// part's number, or with overrides of what its answer says.
+    pub(super) fn object_read(&self) -> bool {
+        !self.list_v2
+            && !self.uploads
+            && self.upload.is_none()
+            && !self.listing_args
+            && !self.notice
+            && !self.other
+    }
+
     pub(super) fn listing(&self) -> bool {
-        self.list_v2
+        !self.reading
+            && self.list_v2
             && !self.uploads
             && self.upload.is_none()
             && self.part.is_none()
@@ -115,7 +135,8 @@ impl Query {
 
     /// [`NOTICE`], and nothing else.
     pub(super) fn notice_only(&self) -> bool {
-        self.notice
+        !self.reading
+            && self.notice
             && !self.list_v2
             && !self.uploads
             && self.upload.is_none()
@@ -126,7 +147,8 @@ impl Query {
 
     /// `uploadId` and `partNumber`, and nothing else.
     pub(super) fn part_upload(&self) -> bool {
-        self.upload.is_some()
+        !self.reading
+            && self.upload.is_some()
             && self.part.is_some()
             && !self.uploads
             && !self.list_v2
@@ -137,7 +159,8 @@ impl Query {
 
     /// `uploadId`, and nothing else.
     pub(super) fn upload_only(&self) -> bool {
-        self.upload.is_some()
+        !self.reading
+            && self.upload.is_some()
             && self.part.is_none()
             && !self.uploads
             && !self.list_v2
@@ -148,7 +171,8 @@ impl Query {
 
     /// `uploads`, and nothing else.
     pub(super) fn uploads_only(&self) -> bool {
-        self.uploads
+        !self.reading
+            && self.uploads
             && self.upload.is_none()
             && self.part.is_none()
             && !self.list_v2

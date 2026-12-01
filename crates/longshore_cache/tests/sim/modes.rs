@@ -12,7 +12,7 @@
 
 use crate::front::{body, call, get, head, split, Front, Plan, BLOCK};
 use crate::peer::End;
-use crate::writes::{ask, exchange, ok_head, STORED};
+use crate::writes::{ask, exchange, masked, ok_head, origin_head, STORED};
 use longshore_cache::modes::Mode;
 
 /// A front of `peers` clients whose cache keeps `data/` under
@@ -35,11 +35,11 @@ fn a_key_under_no_mode_is_relayed_and_nothing_of_it_is_kept() {
     let len = 3 * BLOCK as usize + 99;
     let bytes = body(1, len);
     let etag = f.put("other/x", &bytes);
-    let want = ok_head(len, &etag);
+    let want = origin_head(len, &etag);
     for i in 0..2 {
         let before = f.server.requests();
-        let got = exchange(&mut f, i, &get("other/x", ""), want.len() + len);
-        assert_eq!(got, (want.clone(), bytes.clone()));
+        let (head, got) = exchange(&mut f, i, &get("other/x", ""), want.len() + len);
+        assert_eq!((masked(&head), got), (want.clone(), bytes.clone()));
         assert_eq!(f.server.requests() - before, 5, "a HEAD and a GET a block");
     }
     // A range across two blocks, and a HEAD.
@@ -52,15 +52,17 @@ fn a_key_under_no_mode_is_relayed_and_nothing_of_it_is_kept() {
     );
     assert_eq!(got, &bytes[first..first + 20]);
     let (only, nothing) = ask(&mut f, 3, &head("other/x", ""));
-    assert_eq!((only, nothing.len()), (want, 0));
+    assert_eq!((masked(&only), nothing.len()), (want, 0));
     let (missing, _) = ask(&mut f, 4, &get("other/none", ""));
     assert!(
         missing.starts_with("HTTP/1.1 404 Not Found\r\n"),
         "{missing}"
     );
+    // Each relayed, the 404 too: the origin answers it, as it answers a
+    // range of less than a block, whole.
     let counts = f.cache.counts();
-    assert_eq!((counts.passed(), counts.misses()), (4, 0));
-    assert_eq!(counts.passed_blocks(), 8 + 2);
+    assert_eq!((counts.passed(), counts.misses()), (5, 0));
+    assert_eq!(counts.passed_blocks(), 8);
     assert_eq!(f.cache.store().paths(), 0, "nothing learned");
     assert!(all_free(&f), "nothing held");
 }

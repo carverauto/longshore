@@ -78,6 +78,7 @@ mod digest;
 mod exact;
 mod exact_with;
 mod fatal;
+mod forward;
 mod head;
 mod kind;
 mod multipart_ops;
@@ -90,6 +91,7 @@ mod slot;
 mod state;
 mod submit;
 mod types;
+pub use forward::{Forward, Method};
 pub use said_head::{SaidBody, SaidHead, SaidHeaders};
 pub use types::*;
 
@@ -145,6 +147,7 @@ impl S3 {
             body: None,
             response_buf: None,
             attempts: 0,
+            attempts_max: 0,
             delays: 0,
             address_waits: 0,
             candidate: false,

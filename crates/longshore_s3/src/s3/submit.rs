@@ -51,8 +51,10 @@ impl S3 {
         let s = &mut self.slots[i];
         s.candidate = false;
         s.comparing = false;
+        s.attempts_max = self.cfg.attempts_max;
         (s.sha256, s.exact) = (None, None);
-        if key.is_empty() {
+        // Only a request sent on as it came may be of the bucket itself.
+        if key.is_empty() && !matches!(kind, Kind::Forward { .. }) {
             return Err(SubmitError::BadKey);
         }
         let at = root.len();
@@ -114,6 +116,9 @@ impl S3 {
     /// so has none to compare a stored object's with.
     pub(super) fn give_options(&mut self, i: usize, options: &Options) {
         self.options[i].assign(options);
+        if options.is_once() {
+            self.slots[i].attempts_max = 1;
+        }
         if options.carries_checksum() {
             (self.slots[i].crc, self.slots[i].sha256) = (None, None);
         }

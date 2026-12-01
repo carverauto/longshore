@@ -242,10 +242,10 @@ fn reads_of_another_object_or_version_are_refused_not_served() {
     w.s3.get(&mut w.io, 3, "k", Some((0, 9)), &other_tag, RX, ONCE)
         .unwrap();
     let a = answer(&mut w);
-    assert_eq!(
-        (a.status(), a.body_len(), a.content_range()),
-        (412, 0, None)
-    );
+    assert_eq!((a.status(), a.content_range()), (412, None));
+    // What lands is S3's document of the refusal, never the object.
+    assert_refusal_document(&mut w, a.body_len(), "PreconditionFailed");
+    w.io.buf(RX)[..LEN as usize].fill(0xEE);
 
     let other_version = Expect::default()
         .with_etag(stored.etag())
@@ -325,8 +325,17 @@ fn an_entity_tag_longer_than_the_one_stored_does_not_match_it() {
     w.s3.get(&mut w.io, 3, "k", None, &other_tag, RX, ONCE)
         .unwrap();
     let a = answer(&mut w);
-    assert_eq!((a.status(), a.body_len()), (412, 0));
-    assert!(w.io.buf(RX)[..LEN as usize].iter().all(|b| *b == 0xEE));
+    assert_eq!(a.status(), 412);
+    assert_refusal_document(&mut w, a.body_len(), "PreconditionFailed");
+}
+
+/// The `len` bytes in RX are S3's error document of `code`, and none of
+/// the object follows them.
+fn assert_refusal_document(w: &mut World, len: u32, code: &str) {
+    let doc = String::from_utf8_lossy(&w.io.buf(RX)[..len as usize]).into_owned();
+    assert!(doc.contains(&format!("<Code>{code}</Code>")), "{doc}");
+    let rest = &w.io.buf(RX)[len as usize..LEN as usize];
+    assert!(rest.iter().all(|b| *b == 0xEE), "no byte of the object");
 }
 
 #[test]

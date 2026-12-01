@@ -24,7 +24,7 @@ fn cancel_in_closing_then_connect_and_host_len_over_253() {
         Faults::default(),
         client_builder_with(1, BUF).build().unwrap(),
     );
-    ok(404, 0)(w1.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w1.request("GET", "/missing", None));
     let req2 = Request::new("GET", "/k", "other.test", 1, ADDR).with_response_buf(Some(RX));
     w1.client.start(&mut w1.io, 777, &req2).unwrap();
     let Handled::Done(cancelled) = w1.client.cancel(&mut w1.io, 777) else {
@@ -52,7 +52,7 @@ fn head_len_equals_head_max_skips_idle_check_on_reuse() {
         .build()
         .unwrap();
     let mut w = world_with(101, Faults::default(), small_head_cfg);
-    ok(404, 0)(w.request("GET", "/a", None));
+    ok(404, no_such_key_len("a"))(w.request("GET", "/a", None));
 
     // Measure exact request size for a minimal GET and pad target to hit head_max == 128.
     let base_len = b"GET / HTTP/1.1\r\nHost: objects.test\r\n\r\n".len();

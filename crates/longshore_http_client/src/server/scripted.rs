@@ -86,7 +86,7 @@ impl Server {
     /// in chunks of `chunk` bytes.
     fn chunked_body<IO: Io>(&mut self, io: &mut IO, i: usize, chunk: u32) {
         let c = &self.conns[i];
-        let Some(slot) = self.find(&c.target[..c.target_len]) else {
+        let Some(slot) = self.find_live(&c.target[..c.target_len]) else {
             return self.status(io, i, 404, "Not Found", 0, 0, false);
         };
         // Encode the object into the body buffer, chunk by chunk.

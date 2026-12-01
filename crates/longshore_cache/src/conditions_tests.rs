@@ -6,6 +6,7 @@
 //! The conditions of a read: each of S3's cases by hand, and by property
 //! against a model of RFC 9110's rules over lists of tags.
 
+use super::date;
 use super::{check, Verdict};
 use hegel::generators as gs;
 use hegel::TestCase;
@@ -17,7 +18,80 @@ fn verdict(headers: &str, etag: &str) -> Verdict {
     let head = format!("GET /b/k HTTP/1.1\r\nHost: s3\r\n{headers}\r\n");
     let buf = head.as_bytes();
     let parsed = parse_request(buf, 8192).unwrap().unwrap();
-    check(parsed.fields(), buf, etag.as_bytes())
+    check(parsed.fields(), buf, etag.as_bytes(), None)
+}
+
+/// As `verdict`, of an object last modified at `modified`.
+fn dated(headers: &str, modified: &str) -> Verdict {
+    let head = format!("GET /b/k HTTP/1.1\r\nHost: s3\r\n{headers}\r\n");
+    let buf = head.as_bytes();
+    let parsed = parse_request(buf, 8192).unwrap().unwrap();
+    check(
+        parsed.fields(),
+        buf,
+        ETAG.as_bytes(),
+        date(modified.as_bytes()),
+    )
+}
+
+const MODIFIED: &str = "Wed, 21 Oct 2015 07:28:00 GMT";
+const BEFORE: &str = "Tue, 20 Oct 2015 07:28:00 GMT";
+const AFTER: &str = "Thu, 22 Oct 2015 07:28:00 GMT";
+
+#[test]
+fn an_http_date_is_read_as_its_moment() {
+    assert_eq!(date(MODIFIED.as_bytes()), Some(1_445_412_480));
+    assert_eq!(date(b"Thu, 01 Jan 1970 00:00:00 GMT"), Some(0));
+    assert_eq!(date(b"Tue, 29 Feb 2028 23:59:59 GMT"), Some(1_835_481_599));
+    for bad in [
+        &b"Wednesday, 21-Oct-15 07:28:00 GMT"[..],
+        b"Wed Oct 21 07:28:00 2015",
+        b"Wed, 21 Okt 2015 07:28:00 GMT",
+        b"Wed, 21 Oct 2015 24:28:00 GMT",
+        b"",
+    ] {
+        assert_eq!(date(bad), None, "{}", String::from_utf8_lossy(bad));
+    }
+}
+
+#[test]
+fn dates_are_weighed_in_rfc_9110_order() {
+    let h = |name: &str, at: &str| format!("{name}: {at}\r\n");
+    // Modified since a moment before: served; since the moment, or after: not.
+    assert_eq!(
+        dated(&h("If-Modified-Since", BEFORE), MODIFIED),
+        Verdict::Serve
+    );
+    assert_eq!(
+        dated(&h("If-Modified-Since", MODIFIED), MODIFIED),
+        Verdict::NotModified
+    );
+    assert_eq!(
+        dated(&h("If-Modified-Since", AFTER), MODIFIED),
+        Verdict::NotModified
+    );
+    // Unmodified since a moment after: served; since one before: failed.
+    assert_eq!(
+        dated(&h("If-Unmodified-Since", AFTER), MODIFIED),
+        Verdict::Serve
+    );
+    assert_eq!(
+        dated(&h("If-Unmodified-Since", BEFORE), MODIFIED),
+        Verdict::Failed
+    );
+    // An ETag condition of a kind wins over the date of that kind.
+    let matched = format!("If-Match: {ETAG}\r\n{}", h("If-Unmodified-Since", BEFORE));
+    assert_eq!(dated(&matched, MODIFIED), Verdict::Serve);
+    let none = format!(
+        "If-None-Match: \"other\"\r\n{}",
+        h("If-Modified-Since", AFTER)
+    );
+    assert_eq!(dated(&none, MODIFIED), Verdict::Serve);
+    // A date that does not read counts for nothing.
+    assert_eq!(
+        dated("If-Modified-Since: yesterday\r\n", MODIFIED),
+        Verdict::Serve
+    );
 }
 
 const ETAG: &str = "\"abc\"";

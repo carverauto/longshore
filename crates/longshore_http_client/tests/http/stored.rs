@@ -130,7 +130,10 @@ fn storing_again_replaces_the_object_under_a_new_entity_tag() {
     );
     // A request that names the object it knew is refused.
     let stale = answer(&mut w, "GET", "/s", &[("if-match", &old)]);
-    assert_eq!((stale.status, stale.body.len()), (412, 0));
+    assert_eq!(stale.status, 412);
+    // S3's document of the refusal, and nothing of the object.
+    let doc = String::from_utf8_lossy(&stale.body).into_owned();
+    assert!(doc.contains("<Code>PreconditionFailed</Code>"), "{doc}");
     let fresh = answer(&mut w, "GET", "/s", &[("if-match", &new)]);
     assert_eq!(fresh, served("GET", &second, &new));
     // The first bytes again are the first tag again.

@@ -96,12 +96,23 @@ impl Server {
         body_len: u32,
         close: bool,
     ) {
+        // The answer to a HEAD has no body, whatever its length says
+        // (RFC 9110, 9.3.2): S3 sends none, refusals included.
+        let c = &self.conns[i];
+        let body_len = if &c.method[..c.method_len] == b"HEAD" {
+            0
+        } else {
+            body_len
+        };
         let limit = self.cfg.head_max() as usize;
         let buf = &mut io.buf(self.head_buf(i))[..limit];
         let mut w = HeadWriter::response(buf, status, reason);
         let _: &mut HeadWriter<'_> = w.header_u64("Content-Length", content_length);
         if close {
             let _: &mut HeadWriter<'_> = w.header("Connection", b"close");
+        }
+        if core::mem::take(&mut self.conns[i].reply_xml) {
+            let _: &mut HeadWriter<'_> = w.header("Content-Type", b"application/xml");
         }
         if let Some(sum) = self.conns[i].reply_checksum.take() {
             if sum[8..] == [0; 4] {
@@ -113,22 +124,45 @@ impl Server {
             }
         }
         if let Some(slot) = self.conns[i].reply_object.take() {
-            let o = &self.objects[slot as usize];
-            let _: &mut HeadWriter<'_> = w.header("ETag", &o.tag);
-            let _: &mut HeadWriter<'_> = w.header("Last-Modified", describing::LAST_MODIFIED);
-            for (name, value) in describing::lines(&o.describing[..o.describing_len]) {
-                let _: &mut HeadWriter<'_> = w.header(name, value);
-            }
+            let overrides = core::mem::take(&mut self.conns[i].reply_overrides);
+            self.describe(&mut w, i, slot as usize, overrides);
         }
         if let Some(tag) = self.conns[i].reply_tag.take() {
             let _: &mut HeadWriter<'_> = w.header("ETag", &tag);
         }
         self.identify(&mut w, i);
-        #[expect(
-            clippy::expect_used,
-            reason = "a reply head is fields the server wrote or already parsed as valid, far below head_max"
-        )]
-        let n = w.finish().expect("server heads are small and well-formed");
-        self.respond(io, i, n, body_len, close);
+        self.charge(&mut w, i);
+        let written = w.finish();
+        self.send_head(io, i, written.ok(), body_len, close);
+    }
+
+    /// Send a response head of `written` bytes, then `body_len` bytes of
+    /// the body buffer. A head that did not fit its room, `None`, is
+    /// replaced by a bare 500 rather than sent in part: every line the
+    /// server writes is one it wrote or parsed as valid, so only its
+    /// length can make a head fail.
+    pub(super) fn send_head<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        i: usize,
+        written: Option<usize>,
+        body_len: u32,
+        close: bool,
+    ) {
+        if let Some(n) = written {
+            return self.respond(io, i, n, body_len, close);
+        }
+        let bare =
+            b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        io.buf(self.head_buf(i))[..bare.len()].copy_from_slice(bare);
+        self.respond(io, i, bare.len(), 0, true);
+    }
+
+    /// Say a requester who agreed to pay was charged, as S3 does on every
+    /// answer to such a request.
+    pub(super) fn charge(&self, w: &mut HeadWriter, i: usize) {
+        if self.conns[i].request_payer {
+            let _: &mut HeadWriter<'_> = w.header("x-amz-request-charged", b"requester");
+        }
     }
 }

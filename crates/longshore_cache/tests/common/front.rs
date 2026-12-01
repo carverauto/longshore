@@ -129,7 +129,7 @@ fn base(peers: u32) -> (Limits, ServerConfig) {
         SERVER_AT,
     )
     .head_max(SMALL)
-    .objects_max(8)
+    .objects_max(16)
     .checksum(|bytes: &[u8]| longshore_crc::crc64_header_value(longshore_crc::crc64_nvme(bytes)))
     .build()
     .expect("the origin's configuration");

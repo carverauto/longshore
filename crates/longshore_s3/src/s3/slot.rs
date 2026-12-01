@@ -38,6 +38,9 @@ pub(super) struct Slot {
     /// attempt asks for the stored object's checksum to see whether an
     /// earlier attempt of the same operation is what created it.
     pub(super) comparing: bool,
+    /// The most attempts the operation makes: the store's, or one for
+    /// options sent once.
+    pub(super) attempts_max: u32,
     /// CRC-64/NVME of the body, computed once and reused by every attempt.
     pub(super) crc: Option<u64>,
     /// The caller's SHA-256 of the body, sent instead of a CRC-64/NVME.
@@ -70,6 +73,7 @@ impl longshore_common::sim::digest::Digest for Slot {
             address_waits,
             candidate,
             comparing,
+            attempts_max,
             crc,
             sha256,
             exact,
@@ -87,6 +91,6 @@ impl longshore_common::sim::digest::Digest for Slot {
             &query[..*query_len],
         ));
         d.add(&(body, response_buf, attempts, delays, address_waits));
-        d.add(&(candidate, comparing, crc, sha256, exact, said));
+        d.add(&(candidate, comparing, attempts_max, crc, sha256, exact, said));
     }
 }
