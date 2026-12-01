@@ -54,7 +54,7 @@ mod drive;
 mod fifo;
 mod format;
 mod handover;
-mod key;
+pub(crate) mod key;
 mod learn;
 mod log;
 mod logfile;

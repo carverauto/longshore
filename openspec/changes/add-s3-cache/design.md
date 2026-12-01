@@ -585,6 +585,29 @@ of it, so it comes first.
   requests for it wait on the claim. Claims are a fixed table. As each key
   has one owning shard, this is fetch-once for the whole cluster with no
   protocol between nodes.
+- **As built (task 2.1): claims.** `longshore_cache::fill::Claims`, a
+  table of its own that does no I/O, as the store's index does none.
+  - **Every request waits, the first one too.** `claim` tells the first
+    request for a block to fetch and the later ones to wait, and each is
+    one of those that wait for the claim. `end` says how the fetch
+    ended; `next_answer` hands out the answers, one a request, claims in
+    the order they ended and of each claim the requests in the order
+    they came. So the request that fetched is answered like the rest,
+    and the code that serves has one path for both.
+  - **Ending takes the same time whoever waits.** A claim that ended
+    goes to the end of a list of the ended with its waiters as they are;
+    its key leaves the table at once, so the next request for the block
+    fetches anew, and its place is free when its last answer is taken.
+  - **A request is a number its caller chooses**, and a place it is
+    given: with the place it leaves, in no time that depends on how
+    many wait. A claim and a place carry a generation, so that one kept
+    past its end names nothing.
+  - **Why a fetch gave no block** is one of three for now: the status
+    the origin answered, an answer that was not the block, no answer.
+    Task 2.2 says which is which.
+  - Checked by its own audit after every call of its tests, against a
+    model in a property test, and under the allocation guard. Its
+    digest comes with the exploration of fills (task 2.5).
 - **Every fill names the version.** `S3::get` with `Expect::with_etag`: a
   412 means the object changed, so the path is forgotten, every block of
   the old version becomes unreachable (its number is never issued again),

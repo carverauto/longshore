@@ -27,4 +27,8 @@ boot, has both tiers back. A log that has grown is rewritten while the
 store runs, and nothing waits for that. The cache does not use the store
 yet.
 
+`longshore_cache::fill` is the filling half, begun: `Claims`, the table
+by which a block no tier holds is fetched once however many requests
+need it, each of them answered when the fetch ends.
+
 See `docs/testing.md` for how to run each check.

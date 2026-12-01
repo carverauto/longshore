@@ -147,7 +147,16 @@ and their four deliberate bugs, the loom models and the tests pass on
 macOS and in the Linux container.
 
 ## 2. Filling (`cache-filling`)
-- [ ] 2.1 Claims: one fetch a block, waiters, failure answered to all
+- [x] 2.1 Claims: one fetch a block, waiters, failure answered to all
+
+Task 2.1 as done on 2026-12-01: `fill::Claims`, a table of fixed size
+that does no I/O. The first request for a block is told to fetch, the
+rest wait; each is answered once, in the order it came, with how the
+fetch ended, and the next request after a fetch has ended fetches anew.
+A request that goes away leaves, and the fetch goes on. 407 tests: the
+behaviour, a property test against a model, the table's own check shown
+each kind of broken books, and the allocation guard. No mutation run.
+
 - [ ] 2.2 Fills through `S3::get` with `Expect` into the chunk; the checks before a block is entered; 412 and 404 handling; first sight of a path
 - [ ] 2.3 The cap and its waiting room; the late race from the cache's own fill times
 - [ ] 2.4 Simulated origin (the in-tree server) with stalls, resets, short bodies, wrong ranges and changed objects; trace hashes for every path

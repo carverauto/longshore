@@ -48,6 +48,7 @@ mod counts;
 #[cfg(feature = "sim")]
 mod digest;
 mod event;
+pub mod fill;
 mod listen;
 mod refusal;
 mod serve;

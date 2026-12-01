@@ -10,6 +10,18 @@ The system SHALL fetch a block that no tier holds with one request to the origin
 - **WHEN** the one fetch of a block fails
 - **THEN** every request waiting for it is answered with the origin's failure, and the next request for the block starts a new fetch
 
+#### Scenario: Answered once, in the order they came
+- **WHEN** a fetch ends with requests waiting for it
+- **THEN** each of them is answered exactly once, in the order it came, and of several fetches those that ended first are answered first
+
+#### Scenario: A request that goes away while it waits
+- **WHEN** a request that waits for a fetch goes away, its connection closed, before the fetch has ended or before its answer is taken
+- **THEN** it is never answered, the fetch goes on, and the others that wait are answered as before; a fetch nobody waits for any more still runs to its end
+
+#### Scenario: No room to wait
+- **WHEN** as many blocks are being fetched, or as many requests wait, as the cache is planned for
+- **THEN** a request for a block that would need one more is refused with a typed error, and nothing that waits is disturbed
+
 ### Requirement: Fetched into the chunk it is served from
 The system SHALL fetch a block through the S3 store on the same backend, as a ranged GET of exactly the block's bytes, into the memory chunk the block will occupy.
 

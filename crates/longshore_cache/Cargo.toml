@@ -51,6 +51,10 @@ name = "cache_store"
 path = "tests/store/main.rs"
 
 [[test]]
+name = "cache_fill"
+path = "tests/fill/main.rs"
+
+[[test]]
 name = "cache_units"
 path = "tests/units/main.rs"
 
