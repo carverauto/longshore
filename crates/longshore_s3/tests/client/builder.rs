@@ -106,8 +106,17 @@ fn an_ipv6_literal_host_is_refused_with_tls_and_an_ipv4_literal_is_not() {
             }
         }
     }
+    // A fixed address does not lift the limit for a host in authority form.
+    let fixed = plain("[::1]:9443")
+        .address(Some("[::1]:9443".parse().unwrap()))
+        .tls(true);
+    match fixed.build() {
+        Err(BuildError::Setting(msg)) => assert!(msg.contains("IPv6"), "{msg}"),
+        Err(e) => panic!("[::1]:9443: expected a setting error naming IPv6, got {e}"),
+        Ok(_) => panic!("[::1]:9443: an IPv6 literal with TLS must be refused"),
+    }
     #[cfg(feature = "tls-core")]
-    assert!(!refused(plain("127.0.0.1").tls(true)));
+    assert!(plain("127.0.0.1").tls(true).build().is_ok());
 }
 
 #[test]

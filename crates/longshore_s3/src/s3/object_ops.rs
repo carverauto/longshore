@@ -167,7 +167,9 @@ impl S3 {
         let mut source = [0u8; QUERY_MAX];
         let bucket = match &self.cfg.bucket_in_path {
             Some(bucket) => bucket.as_bytes(),
-            None if is_ip_literal(&self.cfg.host) => return Err(SubmitError::BadKey),
+            None if ip_literal_authority(&self.cfg.host).is_some() => {
+                return Err(SubmitError::BadKey)
+            }
             None => bucket_in_host(self.cfg.vendor, &self.cfg.host).as_bytes(),
         };
         let key_at = bucket.len() + 2;
@@ -353,10 +355,18 @@ impl S3 {
     }
 }
 
-/// Whether `host` is an IP address, with or without a port, IPv6 bare or
-/// in brackets, rather than a name.
-fn is_ip_literal(host: &str) -> bool {
-    host.starts_with('[')
-        || host.parse::<std::net::IpAddr>().is_ok()
-        || host.parse::<SocketAddr>().is_ok()
+/// The IP address `host` names, if it is an address rather than a name:
+/// IPv4 or bare IPv6, or either in authority form with a port, IPv6 in
+/// brackets with or without one.
+pub(crate) fn ip_literal_authority(host: &str) -> Option<std::net::IpAddr> {
+    if let Ok(at) = host.parse::<SocketAddr>() {
+        return Some(at.ip());
+    }
+    if let Some(inner) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        return inner
+            .parse::<std::net::Ipv6Addr>()
+            .ok()
+            .map(std::net::IpAddr::V6);
+    }
+    host.parse::<std::net::IpAddr>().ok()
 }

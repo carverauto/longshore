@@ -11,7 +11,7 @@ use super::{Client, TlsProvider};
 use crate::creds::Credentials;
 use crate::s3::{KeyPrefix, Validate};
 use longshore_dns::Family;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -161,7 +161,12 @@ impl Builder {
 
     fn check(&self) -> Result<(), BuildError> {
         let bad = |what| Err(BuildError::Setting(what));
-        if self.tls && matches!(parse_host_ip(&self.host), Some(IpAddr::V6(_))) {
+        if self.tls
+            && matches!(
+                crate::s3::ip_literal_authority(&self.host),
+                Some(IpAddr::V6(_))
+            )
+        {
             return bad("an IPv6 literal host works over plain HTTP only: use a DNS name for TLS");
         }
         if self.tls {
@@ -397,12 +402,10 @@ impl Drop for Threads {
     }
 }
 
-/// Parse an IPv4 literal, a bare IPv6 literal, or a bracketed `[IPv6]` literal.
+/// Parse an IPv4 literal, a bare IPv6 literal, or a bracketed `[IPv6]`
+/// literal: an address with no port.
 fn parse_host_ip(host: &str) -> Option<IpAddr> {
-    if let Some(inner) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-        return inner.parse::<Ipv6Addr>().ok().map(IpAddr::V6);
-    }
-    host.parse::<IpAddr>().ok()
+    crate::s3::ip_literal_authority(host).filter(|_| host.parse::<SocketAddr>().is_err())
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]

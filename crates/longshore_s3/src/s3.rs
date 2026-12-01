@@ -86,6 +86,7 @@ pub(crate) use config::{ATTEMPTS_MAX_DEFAULT, BACKOFF_MAX_NS_DEFAULT, BACKOFF_NS
 pub use consts::{BUCKET_MAX, CREDENTIALS_FILE_MAX, KEY_ENCODED_MAX, LIST_TOKEN_ENCODED_MAX};
 use consts::{CHECKSUM_HEADER, PATH_MAX, QUERY_MAX, TARGET_MAX};
 use kind::Kind;
+pub(crate) use object_ops::ip_literal_authority;
 use provider::Provider;
 use slot::Slot;
 use state::State;
