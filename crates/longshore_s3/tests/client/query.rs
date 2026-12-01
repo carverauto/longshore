@@ -150,3 +150,34 @@ fn list_next_refuses_a_length_beyond_the_buffer() {
     let (next, _page) = r.run(r.client.list_next("", None, 10, page, too_long));
     assert_eq!(next, Err(Error::TooLong));
 }
+
+#[test]
+fn copy_duplicates_an_object_reports_missing_and_allocates_nothing() {
+    let mut r = rig(1);
+    put(&mut r, "a/src");
+    let into = r.buffer();
+    let mut fetched = None;
+    sealed(|| {
+        assert_eq!(r.run(r.client.copy("a/src", "b/dst")), Ok(true));
+        assert_eq!(r.run(r.client.copy("absent", "c/dst")), Ok(false));
+        let (len, buf) = r.run(r.client.fetch("b/dst", into));
+        let n = len.expect("fetch copied").expect("copied object exists");
+        assert_eq!(n, LEN);
+        let pattern = b"a/src".len() as u8;
+        assert!(buf.as_slice()[..n]
+            .iter()
+            .enumerate()
+            .all(|(i, &b)| b == (i as u8).wrapping_mul(31) ^ pattern));
+        fetched = Some(n);
+    });
+    assert_eq!(fetched, Some(LEN));
+}
+
+#[test]
+fn copy_refuses_empty_or_overlong_keys_before_sending() {
+    let mut r = rig(1);
+    assert_eq!(r.run(r.client.copy("", "dst")), Err(Error::BadKey));
+    assert_eq!(r.run(r.client.copy("src", "")), Err(Error::BadKey));
+    let half = "k".repeat(longshore_s3::client::KEY_MAX / 2 + 1);
+    assert_eq!(r.run(r.client.copy(&half, &half)), Err(Error::BadKey));
+}

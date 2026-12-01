@@ -101,7 +101,16 @@ impl<T: Output> Pending<T> {
             Some(e) => Err(e),
             None => request(0, key, kind, buf.unwrap_or(0), len),
         };
-        let (stage, request) = match built {
+        Self::from_built((lane, alive), &built, buf, map)
+    }
+
+    pub(super) fn from_built(
+        (lane, alive): (Arc<Lane>, Alive),
+        built: &Result<Request, Error>,
+        buf: Option<u32>,
+        map: fn(&Finished, u32) -> Result<T::Value, Error>,
+    ) -> Self {
+        let (stage, request) = match *built {
             Ok(r) => (Stage::Slot, Some(r)),
             Err(e) => (Stage::Early(e), None),
         };

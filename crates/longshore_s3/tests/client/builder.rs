@@ -9,6 +9,7 @@
 use longshore_s3::client::{BuildError, Builder, TlsProvider};
 use longshore_s3::creds::Credentials;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 #[cfg(test)]
 fn settings(host: &str) -> Builder {
@@ -58,6 +59,53 @@ fn ordinary_settings_pass_the_checks() {
             "192.0.2.54:53".parse().unwrap(),
         ]);
     assert!(!refused(b));
+}
+
+#[test]
+fn ip_literal_hosts_pass_validation_without_nameservers_or_address() {
+    let credentials = Credentials::new("AKIDEXAMPLE", "secret").unwrap();
+    for host in ["127.0.0.1", "::1", "[::1]", "2001:db8::1", "[2001:db8::1]"] {
+        let b = Builder::new(host, "us-east-1", credentials)
+            .port(9000)
+            .bucket_in_path(Some("horizon".into()))
+            .connections(1)
+            .buffers(1)
+            .operations(1)
+            .streams(0)
+            .portable(true);
+        assert!(!refused(b), "{host:?} should be accepted as an IP literal");
+    }
+    let bad_bracketed_v4 = Builder::new("[127.0.0.1]", "us-east-1", credentials);
+    assert!(refused(bad_bracketed_v4));
+}
+
+#[test]
+fn timing_and_retry_settings_are_validated() {
+    let base = || {
+        settings("bucket.s3.example.com")
+            .address(Some("127.0.0.1:1".parse().unwrap()))
+            .connections(1)
+            .buffers(1)
+            .operations(1)
+            .streams(0)
+            .portable(true)
+    };
+    assert!(refused(base().request_timeout(Duration::ZERO)));
+    assert!(refused(base().request_timeout(Duration::MAX)));
+    assert!(refused(base().attempts_max(0)));
+    assert!(refused(base().backoff(Duration::MAX)));
+    assert!(refused(base().backoff_max(Duration::MAX)));
+    assert!(refused(
+        base()
+            .backoff(Duration::from_secs(2))
+            .backoff_max(Duration::from_secs(1))
+    ));
+    let ok = base()
+        .request_timeout(Duration::from_secs(10))
+        .attempts_max(2)
+        .backoff(Duration::from_millis(50))
+        .backoff_max(Duration::from_millis(500));
+    assert!(!refused(ok));
 }
 
 #[test]

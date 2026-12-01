@@ -11,9 +11,10 @@ use super::{Client, TlsProvider};
 use crate::creds::Credentials;
 use crate::s3::{KeyPrefix, Validate};
 use longshore_dns::Family;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 /// Why a client could not be built.
 #[derive(Debug)]
@@ -86,6 +87,10 @@ pub struct Builder {
     prefer_large_segments: Option<usize>,
     nameservers: Vec<SocketAddr>,
     address: Option<SocketAddr>,
+    request_timeout: Duration,
+    attempts_max: u32,
+    backoff: Duration,
+    backoff_max: Duration,
 }
 
 impl Builder {
@@ -118,6 +123,10 @@ impl Builder {
             prefer_large_segments: None,
             nameservers: Vec::new(),
             address: None,
+            request_timeout: Duration::from_secs(60),
+            attempts_max: 4,
+            backoff: Duration::from_millis(200),
+            backoff_max: Duration::from_secs(5),
         }
     }
 
@@ -126,6 +135,21 @@ impl Builder {
     pub(super) fn streams_or_default(&self) -> u32 {
         self.streams
             .unwrap_or(4.min(self.operations.saturating_sub(1)))
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn request_timeout_ns(&self) -> u64 {
+        self.request_timeout.as_nanos() as u64
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn backoff_ns(&self) -> u64 {
+        self.backoff.as_nanos() as u64
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn backoff_max_ns(&self) -> u64 {
+        self.backoff_max.as_nanos() as u64
     }
 
     fn check(&self) -> Result<(), BuildError> {
@@ -162,15 +186,21 @@ impl Builder {
         if self.buffer_size < 8192 {
             return bad("buffer_size must be at least 8192");
         }
-        if self.host.is_empty() || self.host.len() > 253 {
-            return bad("host must be 1 to 253 bytes");
-        }
         if self
             .credentials_file
             .as_ref()
             .is_some_and(|p| !p.is_absolute() || p.to_str().is_none())
         {
             return bad("credentials_file must be an absolute path in UTF-8");
+        }
+        self.check_endpoint()?;
+        self.check_timing()
+    }
+
+    fn check_endpoint(&self) -> Result<(), BuildError> {
+        let bad = |what| Err(BuildError::Setting(what));
+        if self.host.is_empty() || self.host.len() > 253 {
+            return bad("host must be 1 to 253 bytes");
         }
         if let Some(bucket) = &self.bucket_in_path {
             let valid = (3..=63).contains(&bucket.len())
@@ -189,9 +219,30 @@ impl Builder {
         }
         let mut query = [0u8; 512];
         if self.address.is_none()
+            && parse_host_ip(&self.host).is_none()
             && longshore_dns::codec::encode_query(&self.host, 0, &mut query).is_err()
         {
             return bad("host is not a name DNS can look up");
+        }
+        Ok(())
+    }
+
+    fn check_timing(&self) -> Result<(), BuildError> {
+        let bad = |what| Err(BuildError::Setting(what));
+        if self.request_timeout.is_zero() || u64::try_from(self.request_timeout.as_nanos()).is_err()
+        {
+            return bad("request_timeout must be non-zero and fit in u64 nanoseconds");
+        }
+        if self.attempts_max == 0 {
+            return bad("attempts_max must be at least 1");
+        }
+        if u64::try_from(self.backoff.as_nanos()).is_err()
+            || u64::try_from(self.backoff_max.as_nanos()).is_err()
+        {
+            return bad("backoff and backoff_max must fit in u64 nanoseconds");
+        }
+        if self.backoff > self.backoff_max {
+            return bad("backoff must not exceed backoff_max");
         }
         Ok(())
     }
@@ -200,6 +251,14 @@ impl Builder {
     /// client will use is allocated here.
     pub fn build(mut self) -> Result<Client, BuildError> {
         self.check()?;
+        if self.address.is_none() {
+            if let Some(ip) = parse_host_ip(&self.host) {
+                self.address = Some(SocketAddr::new(ip, self.port));
+                if ip.is_ipv6() && !self.host.starts_with('[') {
+                    self.host = format!("[{}]", self.host);
+                }
+            }
+        }
         if self.address.is_none() && self.nameservers.is_empty() {
             let conf = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
             self.nameservers = longshore_dns::codec::parse_resolv_conf(&conf)
@@ -319,6 +378,14 @@ impl Drop for Threads {
             let _: Option<()> = j.join().ok();
         }
     }
+}
+
+/// Parse an IPv4 literal, a bare IPv6 literal, or a bracketed `[IPv6]` literal.
+fn parse_host_ip(host: &str) -> Option<IpAddr> {
+    if let Some(inner) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        return inner.parse::<Ipv6Addr>().ok().map(IpAddr::V6);
+    }
+    host.parse::<IpAddr>().ok()
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]

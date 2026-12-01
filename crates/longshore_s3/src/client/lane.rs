@@ -77,6 +77,11 @@ pub(super) enum Kind {
         range: Option<(u64, u64)>,
     },
     Erase,
+    /// Copy the object at `key[..from_len]` to `key[from_len..key_len]`
+    /// inside the store.
+    Copy {
+        from_len: u16,
+    },
     /// Begin a multipart upload, asking the store to keep a checksum of
     /// the whole object or not.
     Begin {

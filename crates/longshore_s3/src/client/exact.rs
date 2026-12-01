@@ -157,8 +157,9 @@ impl Client {
 
 impl Budget {
     /// Requests the operation may send, counting the first. Zero is read
-    /// as one, and more than the client's own limit of four as four. With
-    /// one, a request is signed once and sent at most once.
+    /// as one, and more than the client's own limit ([`super::Builder::attempts_max`],
+    /// four by default) as that limit. With one, a request is signed once
+    /// and sent at most once.
     #[inline]
     pub const fn attempts(self) -> u32 {
         self.attempts

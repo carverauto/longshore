@@ -244,6 +244,7 @@ fn store_config(b: &Builder, limits: Limits, endpoint: Endpoint) -> std::io::Res
         limits.buffer_size(),
         1 << 40,
     )
+    .request_timeout_ns(b.request_timeout_ns())
     .build()
     .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
     let config = Config::new(
@@ -257,9 +258,9 @@ fn store_config(b: &Builder, limits: Limits, endpoint: Endpoint) -> std::io::Res
     .with_bucket_in_path(b.bucket_in_path.clone())
     .with_port(b.port)
     .with_requests_max(b.operations)
-    .with_attempts_max(4)
-    .with_backoff_ns(200 * MS)
-    .with_backoff_max_ns(5_000 * MS);
+    .with_attempts_max(b.attempts_max)
+    .with_backoff_ns(b.backoff_ns())
+    .with_backoff_max_ns(b.backoff_max_ns());
     #[cfg(feature = "tls-core")]
     let config = config.with_tls(match (b.tls, b.tls_provider.or(TlsProvider::preferred())) {
         (true, Some(p)) => {
