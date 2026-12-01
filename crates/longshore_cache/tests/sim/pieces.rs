@@ -24,7 +24,7 @@ fn read(f: &mut Front, i: usize, request: &[u8], expect: usize) -> Vec<u8> {
 /// The head of a 200 of `len` bytes at `etag`.
 fn ok_head(len: usize, etag: &str) -> usize {
     format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\n\r\n"
+        "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\r\n"
     )
     .len()
 }
@@ -34,7 +34,7 @@ fn part_head((first, last, size): (usize, usize, usize), etag: &str) -> usize {
     let len = last - first + 1;
     format!(
         "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\n\
-         Content-Range: bytes {first}-{last}/{size}\r\nETag: {etag}\r\n\r\n"
+         Content-Range: bytes {first}-{last}/{size}\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\r\n"
     )
     .len()
 }

@@ -125,7 +125,7 @@ impl S3 {
         clippy::too_many_arguments,
         reason = "`prepare`'s arguments plus the optional headers that the `_with` methods pass through"
     )]
-    fn submit_with<IO: Io>(
+    pub(super) fn submit_with<IO: Io>(
         &mut self,
         io: &mut IO,
         token: u64,
@@ -137,7 +137,7 @@ impl S3 {
         options: &Options,
     ) -> Result<(), SubmitError> {
         let i = self.prepare(io, token, key, kind, body, None, checksum, query)?;
-        self.slots[i].options = *options;
+        self.give_options(i, options);
         self.attempt(io, i);
         Ok(())
     }
@@ -156,6 +156,23 @@ impl S3 {
         token: u64,
         from_key: &str,
         to_key: &str,
+    ) -> Result<(), SubmitError> {
+        self.copy_with(io, token, from_key, to_key, &consts::NO_OPTIONS)
+    }
+
+    /// [`S3::copy`], also sending `headers`, every one signed: the
+    /// directives (`x-amz-metadata-directive`, `x-amz-tagging-directive`),
+    /// the conditions on the source (`x-amz-copy-source-if-match` and the
+    /// like) and its customer key, and the new object's metadata,
+    /// encryption, storage class and so on. The source itself is named by
+    /// `from_key`.
+    pub fn copy_with<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        from_key: &str,
+        to_key: &str,
+        headers: &Options,
     ) -> Result<(), SubmitError> {
         if from_key.is_empty() {
             return Err(SubmitError::BadKey);
@@ -177,16 +194,8 @@ impl S3 {
         let n = key_at
             + uri_encode(from_key.as_bytes(), false, &mut source[key_at..])
                 .ok_or(SubmitError::BadKey)?;
-        self.submit(
-            io,
-            token,
-            to_key,
-            Kind::Copy,
-            None,
-            None,
-            Checksum::None,
-            &source[..n],
-        )
+        let (kind, none) = (Kind::Copy, Checksum::None);
+        self.submit_with(io, token, to_key, kind, None, none, &source[..n], headers)
     }
 
     /// Erase the keys named in `manifest`, `len` bytes written by
@@ -214,12 +223,12 @@ impl S3 {
         let crc = longshore_crc::crc64_nvme(&io.buf(manifest)[..len as usize]);
         let target = b"/?delete=";
         let at = self.root.len();
+        self.options[i].clear();
         let s = &mut self.slots[i];
         s.path[..at].copy_from_slice(self.root.as_bytes());
         s.path[at..at + target.len()].copy_from_slice(target);
         s.path_len = at + target.len();
         s.query_len = 0;
-        s.options = Options::new();
         s.token = token;
         s.kind = Kind::EraseMany;
         s.body = Some((manifest, len));

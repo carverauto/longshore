@@ -16,6 +16,13 @@
 //! while the period from its sending runs. Else it asks its own, beside
 //! the one in flight.
 //!
+//! It is also how the cache learns what describes an object it knows
+//! without: a version learned from a write, a listing or a log is
+//! confirmed before its first hit, in every mode, and the answer's
+//! describing lines are kept with it (`Store::describe`); an answer at
+//! the same ETag with other lines replaces them. A "not modified"
+//! describes nothing, and leaves them as they are.
+//!
 //! What the origin answers decides, of the path as the cache knows it
 //! when the answer comes:
 //!
@@ -41,6 +48,7 @@
 //! own question found it.
 
 use super::claims::{Failure, Outcome, Waiter};
+use super::ended::describe;
 use super::fills::{Fills, Kind, NONE_SENT};
 use super::judge::{self, Confirm};
 use super::parts::{FillError, Parts};
@@ -109,9 +117,10 @@ pub(super) fn confirm_ended<IO: Io, P: Placement>(
         since,
     };
     let failure = match judge::confirm(&judge::facts(answer, Some(&etag[..len]))) {
-        Confirm::Unchanged => return learn(on, asked, (&etag[..len], size)),
+        // A "not modified" says only part of what describes the object.
+        Confirm::Unchanged => return learn(on, asked, (&etag[..len], size), false),
         Confirm::Object(bytes) => match answer.etag() {
-            Some(theirs) => return learn(on, asked, (theirs.as_bytes(), bytes)),
+            Some(theirs) => return learn(on, asked, (theirs.as_bytes(), bytes), true),
             // An object without an ETag: nothing tells it from the
             // version known.
             None => Failure::Body,
@@ -143,13 +152,16 @@ struct Question<'p> {
 }
 
 /// The origin says the path `asked` was of is `object` now: the store
-/// learns it, confirmed as of when the question was sent. The same as
-/// `version` is confirmed; another is the object changed. Of a path that
-/// left the version meanwhile, only the object known now is learned.
+/// learns it, confirmed as of when the question was sent, and, if
+/// `described`, what the answer says describes it, which may have
+/// changed at the same ETag. The same as `version` is confirmed; another
+/// is the object changed. Of a path that left the version meanwhile,
+/// only the object known now is learned.
 fn learn<IO: Io, P: Placement>(
     on: &mut Parts<'_, IO, P>,
     asked: Question<'_>,
     object: (&[u8], u64),
+    described: bool,
 ) -> Outcome {
     let Question {
         path,
@@ -167,7 +179,11 @@ fn learn<IO: Io, P: Placement>(
         let _: bool = on.store.forget(on.x, path);
         return Outcome::Failed(Failure::Changed);
     }
-    match on.store.learn(on.x, path, object, since) {
+    let learned = on.store.learn(on.x, path, object, since);
+    if let (Ok(learned), true) = (learned, described) {
+        describe(on, path, learned);
+    }
+    match learned {
         Ok(learned) if learned == version => Outcome::Filled,
         Ok(_) => Outcome::Failed(Failure::Changed),
         // An object the store does not keep: it is not ready, or the

@@ -19,6 +19,8 @@ mod deck;
 #[cfg(test)]
 mod demoting;
 #[cfg(test)]
+mod describing;
+#[cfg(test)]
 mod drives;
 #[cfg(test)]
 mod evicting;

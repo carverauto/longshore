@@ -92,12 +92,20 @@ impl Cache {
         let sent = sent_from(mode, now);
         if let Some(known) = self.store.known(path) {
             let fresh = fresh(mode, known.confirmed_ns(), now);
+            // Nothing of an object is served without what describes it:
+            // the origin is asked about it first, and an object whose
+            // lines the cache cannot keep is relayed.
+            let described = known.headers().is_some();
             let mut etag = [0u8; ETAG_MOST];
             let len = known.etag().len();
             etag[..len].copy_from_slice(known.etag());
             let object = (known.version(), known.size());
-            if fresh == Freshness::Confirm && !read.asked {
+            if (fresh == Freshness::Confirm || !described) && !read.asked {
                 return self.confirm(io, i, (object.0, sent));
+            }
+            if !described {
+                self.counts.undescribed += 1;
+                return self.pass(io, i);
             }
             return self.serve_known(io, i, object, &etag[..len]);
         }
@@ -125,6 +133,8 @@ impl Cache {
             return self.refuse(io, i, Refusal::Internal, close);
         };
         let fields = head.fields();
+        let mode = fields.header(bytes, "x-amz-checksum-mode");
+        let checksums = mode.is_some_and(|m| m.trim_ascii().eq_ignore_ascii_case(b"ENABLED"));
         let (status, first, last) = match conditions::check(fields, bytes, etag) {
             Verdict::Failed => return self.refuse(io, i, Refusal::PreconditionFailed, close),
             Verdict::NotModified => (ReadStatus::NotModified, 0, 0),
@@ -145,10 +155,11 @@ impl Cache {
         };
         let read = &mut self.conns[i].read;
         (read.version, read.size, read.status) = (version, size, status);
+        read.checksums = checksums;
         (read.first, read.last) = (first, last);
         (read.count, read.placed, read.sent) = (count, 0, 0);
         if count == 0 {
-            return self.write_head(io, i, etag);
+            return self.write_head(io, i);
         }
         self.conns[i].state = State::Wait;
         self.pump(io, i);
@@ -157,25 +168,15 @@ impl Cache {
     /// The first piece of the body of the read of `i` is in hand: send
     /// the head, if the object is still the version the pieces are of.
     pub(crate) fn head_ready<IO: Io>(&mut self, io: &mut IO, i: usize) {
-        let mut etag = [0u8; ETAG_MOST];
-        if self.conns[i].read.pass {
-            // Every piece was asked for at the HEAD's ETag.
-            let len = self.pass_etag(i).len();
-            etag[..len].copy_from_slice(self.pass_etag(i));
-            return self.write_head(io, i, &etag[..len]);
-        }
-        let version = self.conns[i].read.version;
-        let known = self.store.known(self.path_of(i));
-        let Some(known) = known.filter(|known| known.version() == version) else {
-            return self.start_over(io, i);
-        };
-        let len = known.etag().len();
-        etag[..len].copy_from_slice(known.etag());
-        self.write_head(io, i, &etag[..len]);
+        self.write_head(io, i);
     }
 
-    /// Write the head of the answer to the read of `i`, and send it.
-    fn write_head<IO: Io>(&mut self, io: &mut IO, i: usize, etag: &[u8]) {
+    /// Write the head of the answer to the read of `i`, and send it: of
+    /// the object the HEAD of a read relayed without caching described,
+    /// every piece having been asked for at its ETag; else of the version
+    /// the pieces are of, if the store still knows the path at it and
+    /// what describes it, the read starting over if not.
+    fn write_head<IO: Io>(&mut self, io: &mut IO, i: usize) {
         let c = self.conns[i];
         let r = c.read;
         let length = match r.status {
@@ -183,14 +184,27 @@ impl Cache {
             ReadStatus::Ok | ReadStatus::Partial if r.size == 0 => 0,
             ReadStatus::Ok | ReadStatus::Partial => r.last - r.first + 1,
         };
-        let head = ReadHead {
+        let tx = self.tx(i);
+        let head = |etag, heads| ReadHead {
             status: r.status,
             etag,
             length,
             range: (r.status == ReadStatus::Partial).then_some((r.first, r.last, r.size)),
+            heads,
+            checksums: r.checksums,
             close: c.close_after,
         };
-        let Some(len) = answer::write_read(io.buf(self.tx(i)), &head) else {
+        let written = if r.pass {
+            answer::write_read(io.buf(tx), &head(self.pass_etag(i), self.pass_heads(i)))
+        } else {
+            let known = self.store.known(self.path_of(i));
+            let current = known.filter(|known| known.version() == r.version);
+            let Some((etag, heads)) = current.and_then(|k| Some((k.etag(), k.headers()?))) else {
+                return self.start_over(io, i);
+            };
+            answer::write_read(io.buf(tx), &head(etag, heads))
+        };
+        let Some(len) = written else {
             return self.refuse(io, i, Refusal::Internal, (c.close_after, r.bodiless));
         };
         let slot = &mut self.conns[i];

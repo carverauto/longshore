@@ -40,6 +40,11 @@ pub(super) struct Conn {
     /// The request's content type and metadata headers, as raw lines.
     pub(super) describing: [u8; DESCRIBING_MAX],
     pub(super) describing_len: usize,
+    /// Some of those headers did not fit in `describing`.
+    pub(super) describing_overflow: bool,
+    /// A copy asked with `x-amz-metadata-directive: REPLACE` to describe
+    /// the new object by its own headers.
+    pub(super) metadata_replace: bool,
     /// The request's copy source, `/bucket/key`, if it is a copy.
     pub(super) copy_source: [u8; TARGET_MAX],
     pub(super) copy_source_len: usize,
@@ -71,6 +76,8 @@ impl Conn {
         reply_tag: None,
         describing: [0; DESCRIBING_MAX],
         describing_len: 0,
+        describing_overflow: false,
+        metadata_replace: false,
         copy_source: [0; TARGET_MAX],
         copy_source_len: 0,
         reply_object: None,

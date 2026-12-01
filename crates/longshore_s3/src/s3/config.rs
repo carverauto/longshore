@@ -40,6 +40,7 @@ impl Config {
             backoff_ns: 200 * MS,
             backoff_max_ns: 5_000 * MS,
             require_checksums: false,
+            head_capture: None,
             http,
             #[cfg(feature = "tls-core")]
             tls: None,
@@ -204,6 +205,23 @@ impl Config {
     #[must_use]
     pub fn with_require_checksums(mut self, require_checksums: bool) -> Config {
         self.require_checksums = require_checksums;
+        self
+    }
+
+    /// Bytes kept of each operation's last answer for
+    /// [`S3::said_head`](super::S3::said_head): its head, and its body when
+    /// the HTTP client kept that beside the head. The HTTP client's head
+    /// size unless set, which holds every head the client accepts.
+    #[inline]
+    pub fn head_capture(&self) -> u32 {
+        self.head_capture.unwrap_or(self.http.head_max())
+    }
+
+    /// This configuration keeping `head_capture` bytes of each answer. A
+    /// head larger than that is kept in part, and said to be.
+    #[must_use]
+    pub fn with_head_capture(mut self, head_capture: u32) -> Config {
+        self.head_capture = Some(head_capture);
         self
     }
 

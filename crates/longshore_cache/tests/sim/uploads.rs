@@ -10,7 +10,12 @@
 //! of. Each step is a client of its own.
 
 use crate::front::{body, call, get, Front, Plan, BLOCK};
-use crate::writes::{ask, etag_of, exchange, ok_head, STORED};
+use crate::writes::{ask, etag_of, exchange, ok_head};
+
+/// The head of the 200 a part is answered with: the origin's ETag of 18
+/// bytes, then the length.
+const STORED: usize =
+    "HTTP/1.1 200 OK\r\nETag: \"0123456789abcdef\"\r\nContent-Length: 0\r\n\r\n".len();
 
 /// The id in an answer to the beginning of an upload.
 fn upload_id(doc: &[u8]) -> String {
@@ -96,7 +101,11 @@ fn an_upload_in_whole_blocks_is_read_back_as_hits_of_every_block() {
     let want = ok_head(whole.len(), core::str::from_utf8(&etag).unwrap());
     let (got_head, got) = exchange(&mut f, 5, &get("obj", ""), want.len() + whole.len());
     assert_eq!((got_head, got), (want, whole));
-    assert_eq!(f.server.requests(), asked, "nothing of the origin");
+    assert_eq!(
+        f.server.requests(),
+        asked + 1,
+        "nothing of the origin but the HEAD that describes the object"
+    );
     let counts = f.cache.counts();
     assert_eq!(
         (counts.memory_hits(), counts.misses(), counts.writes_kept()),

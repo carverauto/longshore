@@ -8,8 +8,10 @@
 //!
 //! A call is admitted only if the origin has room for one more relayed
 //! call, and only as S3 would take it: a body of a declared length, of
-//! one block at most, as the store sends one buffer a request; no
-//! condition but `If-None-Match: *` on a PUT. A body is received into a
+//! one block at most, as the store sends one buffer a request. Its
+//! headers go on with it (`carry`), its conditions among them; a
+//! condition on a call whose request the origin's store sends without
+//! the client's headers (a DELETE, an abort) is refused 501. A body is received into a
 //! memory chunk taken from the store, the chunk it is stored from and,
 //! if the origin acknowledges it, served from: the bytes that came
 //! behind the head in the connection's buffer are moved there, the rest
@@ -50,12 +52,16 @@ pub(crate) struct Ask {
     pub(crate) expect: bool,
     /// `If-None-Match: *`.
     pub(crate) no_clobber: bool,
-    /// Any other condition.
+    /// Any other condition, or another header that changes what a
+    /// DELETE does ([`CONDITIONS`]).
     pub(crate) conditional: bool,
 }
 
-/// The conditions S3 weighs on a write or a copy's source.
-const CONDITIONS: [&str; 7] = [
+/// The conditions S3 weighs on a write or a copy's source, and the other
+/// headers that change what a DELETE does: a call whose request goes to
+/// the origin without the client's headers is refused if it carries one,
+/// as it would do something else without it.
+const CONDITIONS: [&str; 13] = [
     "if-match",
     "if-modified-since",
     "if-unmodified-since",
@@ -63,6 +69,12 @@ const CONDITIONS: [&str; 7] = [
     "x-amz-copy-source-if-none-match",
     "x-amz-copy-source-if-modified-since",
     "x-amz-copy-source-if-unmodified-since",
+    "x-amz-if-match-last-modified-time",
+    "x-amz-if-match-size",
+    "x-amz-mfa",
+    "x-amz-bypass-governance-retention",
+    "x-amz-expected-bucket-owner",
+    "x-amz-request-payer",
 ];
 
 /// What `head`, parsed from the first `have` bytes of `buf`, says of its
@@ -159,6 +171,16 @@ impl Cache {
         let declared = ask.length.unwrap_or(0);
         let follows = ask.chunked || declared > 0;
         let no_clobber = ask.no_clobber && kind == Kind::PutObject;
+        // A condition goes on with a call whose request carries the
+        // client's headers; one that does not is refused, never dropped.
+        let carries = matches!(
+            kind,
+            Kind::PutObject
+                | Kind::CopyObject
+                | Kind::CreateMultipart
+                | Kind::UploadPart { .. }
+                | Kind::CompleteMultipart
+        );
         let room = self.writing.get(usize::from(origin)).copied();
         let why = if ask.chunked || (body && ask.length.is_none()) {
             Some(Refusal::LengthRequired)
@@ -166,7 +188,7 @@ impl Cache {
             Some(Refusal::NotImplemented)
         } else if declared > u64::from(self.cfg.store.block()) {
             Some(Refusal::TooLarge)
-        } else if ask.conditional || (ask.no_clobber && !no_clobber) {
+        } else if (ask.conditional || ask.no_clobber) && !carries {
             Some(Refusal::NotImplemented)
         } else if room.is_none_or(|n| n >= self.cfg.relays()) {
             Some(Refusal::Busy)
@@ -203,6 +225,7 @@ impl Cache {
             relaying: false,
             overlapped: false,
             wrote: self.wrote,
+            ..Write::NONE
         };
         (c.close_after, c.ahead) = (ask.close, ask.have - ask.head_len);
         if body && declared > 0 {

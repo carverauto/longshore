@@ -134,3 +134,44 @@ fn a_value_that_would_break_the_head_is_refused() {
         None
     );
 }
+
+#[test]
+fn the_origins_lines_go_first_and_its_fields_take_the_place_of_the_caches() {
+    use super::{write_said, Passed, Said};
+    let lines = b"ETag: \"e\"\r\nx-amz-version-id: v1\r\nRetry-After: 5\r\n";
+    let said = Said {
+        lines,
+        doc: Passed::No,
+    };
+    let mut buf = [0u8; HEAD_MIN as usize];
+    let n = write_said(&mut buf, &Reply::Stored(Some(b"\"other\"")), &said, false).unwrap();
+    assert_eq!(
+        &buf[..n as usize],
+        b"HTTP/1.1 200 OK\r\nETag: \"e\"\r\nx-amz-version-id: v1\r\nRetry-After: 5\r\n\
+          Content-Length: 0\r\n\r\n"
+    );
+    let doc = b"<Error><Code>SlowDown</Code></Error>";
+    let refused = Said {
+        lines: b"Content-Type: application/xml\r\nRetry-After: 5\r\n",
+        doc: Passed::Here(doc),
+    };
+    let reply = Reply::Refused {
+        status: 503,
+        code: None,
+    };
+    let len = write_said(&mut buf, &reply, &refused, false).unwrap();
+    let text = String::from_utf8(buf[..len as usize].to_vec()).unwrap();
+    assert_eq!(read(&text), (503, String::from_utf8(doc.to_vec()).unwrap()));
+    assert_eq!(text.matches("Retry-After").count(), 1, "{text}");
+    assert_eq!(text.matches("Content-Type").count(), 1, "{text}");
+    let after = Said {
+        lines: b"",
+        doc: Passed::After(4000),
+    };
+    let head_len = write_said(&mut buf, &reply, &after, true).unwrap();
+    let head = String::from_utf8(buf[..head_len as usize].to_vec()).unwrap();
+    assert!(
+        head.ends_with("Content-Length: 4000\r\nConnection: close\r\n\r\n"),
+        "{head}"
+    );
+}

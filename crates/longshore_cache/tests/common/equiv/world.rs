@@ -279,6 +279,8 @@ impl World {
             if let Some(bytes) = self.history.current(k) {
                 let stored = self.server.store_object(&format!("/{key}"), bytes);
                 assert!(stored.is_some(), "the origin holds {key} again");
+                // Its bytes only: what described it is not stored again.
+                self.history.stored_again(k);
             }
         }
         let planned = (&self.limits, &self.config);

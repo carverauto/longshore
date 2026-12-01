@@ -26,7 +26,7 @@ fn listing(entries: &[(&str, &str, usize)]) -> String {
 }
 
 #[test]
-fn a_listing_is_relayed_whole_and_a_listed_object_is_read_with_no_head() {
+fn a_listing_is_relayed_whole_and_teaches_each_objects_etag_and_size() {
     let mut f = Front::new(Plan::new(3, 8));
     let (one, two) = (body(1, 300), body(2, 70_000));
     let e1 = f.put("logs/1", &one);
@@ -51,16 +51,18 @@ fn a_listing_is_relayed_whole_and_a_listed_object_is_read_with_no_head() {
     let read = ok_head(300, &e1);
     let (got_head, got) = ask(&mut f, 1, &get("logs/1", ""));
     assert_eq!((got_head, got), (read, one));
+    // A listing says nothing of what describes an object: one HEAD
+    // learns that, at the ETag the listing taught, and a GET the block.
     assert_eq!(
         f.server.requests(),
-        asked + 1,
-        "one GET of the block, no HEAD"
+        asked + 2,
+        "one HEAD that describes it, one GET of the block"
     );
-    // An object of two blocks: a ranged GET of each, and nothing first.
+    // An object of two blocks: its HEAD, and a ranged GET of each.
     let (_, got_two) = ask(&mut f, 2, &get("logs/2", ""));
     assert_eq!(got_two, two);
-    assert_eq!(f.server.requests(), asked + 3, "a GET a block, no HEAD");
-    assert_eq!(f.cache.fills().counts().sights(), 0, "nothing asked first");
+    assert_eq!(f.server.requests(), asked + 5, "a HEAD, and a GET a block");
+    assert_eq!(f.cache.fills().counts().sights(), 0, "no path was unknown");
 }
 
 #[test]

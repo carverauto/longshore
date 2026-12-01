@@ -12,18 +12,20 @@
 //! all it holds of it, if it still knows the path as the fetch did. A
 //! block is entered under the version its fetch named, and only while
 //! the path is at that version: so no block of one version is ever
-//! found under another.
+//! found under another. A sight keeps, with the object it learns, every
+//! line of the answer that describes it, whole or not at all.
 
 use super::claims::{Failure, Outcome};
 use super::confirm::confirm_ended;
 use super::fills::{Fills, Kind, Stage};
 use super::judge::{self, Asked, Sight, Verdict};
 use super::parts::Parts;
+use crate::heads;
 use crate::store::{Path, Placement, StoreError, Version};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
 use longshore_s3::report::Answer;
-use longshore_s3::s3::Done;
+use longshore_s3::s3::{Done, SaidHead, S3};
 
 impl Fills {
     /// An operation of an origin's store ended. `false` if it was not a
@@ -181,7 +183,10 @@ fn sight_ended<IO: Io, P: Placement>(
         (Sight::Object(size), Some(etag)) => {
             let object = (etag.as_bytes(), size);
             match on.store.learn(on.x, path, object, since) {
-                Ok(_) => return Outcome::Filled,
+                Ok(version) => {
+                    describe(on, path, version);
+                    return Outcome::Filled;
+                }
                 // An object the store does not keep: it has no room, or
                 // the object is none it can name.
                 Err(_) => Failure::Unkept,
@@ -197,6 +202,26 @@ fn sight_ended<IO: Io, P: Placement>(
         (Sight::Refused(status), _) => Failure::Origin(status),
     };
     Outcome::Failed(failure)
+}
+
+/// The answer the origin's store just gave about `path`, which the
+/// cache's store knows at `version` from it, describes the object: the
+/// store keeps its every describing header line, in the order they came,
+/// or knows none of them if they did not come whole or do not fit, and
+/// the object's reads are then relayed.
+pub(super) fn describe<IO: Io, P: Placement>(
+    on: &mut Parts<'_, IO, P>,
+    path: Path<'_>,
+    version: Version,
+) {
+    let said = on.s3.get(usize::from(path.origin())).map(S3::said_head);
+    match said.filter(SaidHead::complete) {
+        Some(said) => {
+            let lines = said.headers().filter(|(name, _)| heads::describing(name));
+            let _: bool = on.store.describe(path, version, lines);
+        }
+        None => on.store.undescribe(path, version),
+    }
 }
 
 /// The origin says the object at `path` is not what the cache knows:

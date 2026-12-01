@@ -93,7 +93,7 @@ fn a_handshake_that_fails_closes_only_its_own_connection() {
     s.clients[1] = s.tls_client(1, &[&other.cert]);
     let request = get("obj", "");
     let want = format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\r\n",
         bytes.len()
     )
     .len()

@@ -21,7 +21,7 @@ const PUT: &[u8] = b"PUT /bucket/obj HTTP/1.1\r\nHost: cache.test\r\nContent-Len
 
 /// A cache with one origin and room to relay `relays` calls to it, a
 /// connection accepted into slot 0 with its receive in flight.
-fn relaying(relays: u32) -> Bench {
+pub(crate) fn relaying(relays: u32) -> Bench {
     let base = Limits::BASE.with_small_buffer_size(HEAD);
     let fills = FillSizes::new(1, 4);
     let planned = sizes(1)
@@ -56,6 +56,35 @@ fn relaying(relays: u32) -> Bench {
     b
 }
 
+/// The origin answers the next request its client sends with `answer`,
+/// on a connection made now or before; the cache is polled to hear of
+/// it. The bytes the request was sent as.
+pub(crate) fn origin_said(b: &mut Bench, answer: &[u8]) -> Vec<u8> {
+    let mut sent = Vec::new();
+    loop {
+        match origin_op(b) {
+            (token, Op::Connect { .. }) => assert!(b.feed_token(token, 0)),
+            (token, Op::RecvNow { .. }) => {
+                assert!(b.feed_token(token, -longshore_cache::io::EAGAIN));
+            }
+            (token, Op::Send { buf, off, len, .. } | Op::SendZc { buf, off, len, .. }) => {
+                let at = off as usize;
+                sent.extend_from_slice(&b.io_buf(buf)[at..at + len as usize]);
+                assert!(b.feed_token(token, i32::try_from(len).unwrap()));
+            }
+            (token, Op::Recv { buf, off, .. }) => {
+                let at = off as usize;
+                b.io_buf(buf)[at..at + answer.len()].copy_from_slice(answer);
+                assert!(b.feed_token(token, i32::try_from(answer.len()).unwrap()));
+                break;
+            }
+            (_, other) => panic!("the origin's client did {other:?}"),
+        }
+    }
+    b.poll(1);
+    sent
+}
+
 /// The operations in flight that are not the cache's own: its origin's.
 fn origin_ops(b: &mut Bench) -> Vec<(u64, Op)> {
     let _: Vec<Op> = b.ops();
@@ -82,12 +111,21 @@ fn origin_answers(b: &mut Bench, answer: &[u8]) -> Vec<BufId> {
     let (connect, op) = origin_op(b);
     assert!(matches!(op, Op::Connect { .. }), "{op:?}");
     assert!(b.feed_token(connect, 0));
+    origin_answers_again(b, answer)
+}
+
+/// As [`origin_answers`], on the connection to the origin made before.
+fn origin_answers_again(b: &mut Bench, answer: &[u8]) -> Vec<BufId> {
     let mut sent_from = Vec::new();
     loop {
         match origin_op(b) {
             (token, Op::Send { buf, len, .. } | Op::SendZc { buf, len, .. }) => {
                 sent_from.push(buf);
                 assert!(b.feed_token(token, i32::try_from(len).unwrap()));
+            }
+            // A kept connection is looked at first: nothing is waiting.
+            (token, Op::RecvNow { .. }) => {
+                assert!(b.feed_token(token, -longshore_cache::io::EAGAIN));
             }
             (token, Op::Recv { buf, off, .. }) => {
                 let at = off as usize;
@@ -133,12 +171,17 @@ fn a_body_is_received_sent_and_served_from_one_chunk() {
         answer,
         "HTTP/1.1 200 OK\r\nETag: \"e\"\r\nContent-Length: 0\r\n\r\n"
     );
-    // The next read of the key is sent from the very same chunk.
+    // The next read of the key is sent from the very same chunk, once
+    // the origin has said what describes the object.
     b.deliver(0, b"GET /bucket/obj HTTP/1.1\r\nHost: cache.test\r\n\r\n");
+    let described = b"HTTP/1.1 200 OK\r\nETag: \"e\"\r\nContent-Length: 10\r\n\
+        Content-Type: text/plain\r\nx-amz-meta-k: v\r\n\r\n";
+    let _: Vec<BufId> = origin_answers_again(&mut b, described);
     let head = String::from_utf8(b.sent(0)).unwrap();
-    assert!(
-        head.starts_with("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n"),
-        "{head}"
+    assert_eq!(
+        head,
+        "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nAccept-Ranges: bytes\r\nETag: \"e\"\r\n\
+         Content-Type: text/plain\r\nx-amz-meta-k: v\r\n\r\n"
     );
     let Some(Op::SendZc {
         buf,

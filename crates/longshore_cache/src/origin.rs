@@ -75,6 +75,7 @@ impl Cache {
                 let at = slot.filter(|i| self.conns.get(*i).is_some_and(|c| c.write.relaying));
                 if let Some(i) = at.filter(|i| usize::from(self.conns[*i].write.origin) == n) {
                     let said = self.origins[n].said();
+                    self.take_said(io, i, n);
                     self.relayed(io, i, &done.outcome(), &said);
                     continue;
                 }

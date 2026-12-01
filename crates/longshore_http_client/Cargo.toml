@@ -112,6 +112,10 @@ path = "tests/http/ranges.rs"
 name = "http_stored"
 path = "tests/http/stored.rs"
 
+[[test]]
+name = "http_described"
+path = "tests/http/described.rs"
+
 [lints]
 workspace = true
 

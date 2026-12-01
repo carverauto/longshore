@@ -158,9 +158,19 @@ impl Signed {
         self.canonical_request_sha256
     }
 
-    /// The names of the signed headers, in lower case, joined by `;`.
+    /// The names of the signed headers, in lower case, joined by `;`:
+    /// all of them, or as many whole names from the first as fit in
+    /// [`SIGNED_HEADERS_MAX`] bytes when
+    /// [`Signed::signed_headers_complete`] is false.
     #[inline]
     pub const fn signed_headers(self) -> Fixed<SIGNED_HEADERS_MAX> {
         self.signed_headers
+    }
+
+    /// Whether [`Signed::signed_headers`] names every signed header. The
+    /// canonical request's hash covers them all either way.
+    #[inline]
+    pub const fn signed_headers_complete(self) -> bool {
+        self.signed_headers_complete
     }
 }

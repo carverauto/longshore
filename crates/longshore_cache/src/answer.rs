@@ -3,14 +3,21 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! The head of the answer to a read, written into a buffer: the status
-//! and the fields S3 sends that a client acts on. Its body, if any, is
-//! sent after it from the chunks.
-//!
-//! `Last-Modified` is not written: the cache keeps no modification time
-//! yet. Nor is `Content-Type`, which the cache does not keep either.
+//! The head of the answer to a read, written into a buffer: the status,
+//! the fields of the answer's own (its length, its range, the ETag), and
+//! every header line that describes the object as the origin sent it
+//! (`heads`), each where S3 sends it. Its body, if any, is sent after it
+//! from the chunks.
 
+use crate::heads::{self, Sent};
 use longshore_http_client::head::HeadWriter;
+
+/// The most bytes the head of an answer to a read takes beside the lines
+/// that describe its object: its status line, `Content-Length`,
+/// `Accept-Ranges`, `Content-Range`, an ETag of the longest a store
+/// keeps, `Connection: close` and the blank line, rounded up. An answer
+/// buffer holds this and the most lines a path keeps.
+pub(crate) const READ_OWN: u32 = 512;
 
 /// The status of the answer to a read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -36,14 +43,21 @@ pub(crate) struct ReadHead<'a> {
     /// The range sent, `(first, last, size)`, for a 206; ignored for any
     /// other status.
     pub(crate) range: Option<(u64, u64, u64)>,
+    /// The lines that describe the object, `name: value\r\n` each, in
+    /// the order the origin sent them: those S3 sends with this answer
+    /// are written.
+    pub(crate) heads: &'a [u8],
+    /// Whether the client asked for the object's checksums, which go
+    /// only with the whole object.
+    pub(crate) checksums: bool,
     /// Whether the connection closes after the answer.
     pub(crate) close: bool,
 }
 
 /// Write the head of `head` at the start of `buf`: its length. None if
-/// it does not fit, if the ETag holds a byte a field may not, or if a
-/// 206 has no range, a range outside its object, or a length that is not
-/// the range's.
+/// it does not fit, if the ETag or a line holds a byte a field may not,
+/// or if a 206 has no range, a range outside its object, or a length
+/// that is not the range's.
 pub(crate) fn write_read(buf: &mut [u8], head: &ReadHead<'_>) -> Option<usize> {
     let (code, reason) = match head.status {
         ReadStatus::Ok => (200, "OK"),
@@ -73,6 +87,20 @@ pub(crate) fn write_read(buf: &mut [u8], head: &ReadHead<'_>) -> Option<usize> {
         None => w,
     };
     let w = w.header("ETag", head.etag);
+    let sent = match head.status {
+        ReadStatus::Ok => Sent::Whole {
+            checksums: head.checksums,
+        },
+        ReadStatus::Partial => Sent::Partial,
+        ReadStatus::NotModified => Sent::NotModified,
+    };
+    for (name, value) in heads::lines(head.heads) {
+        if heads::sent_with(name, sent) {
+            // A name that is no text is no token: the head is refused.
+            let _: &mut HeadWriter<'_> =
+                w.header(core::str::from_utf8(name).unwrap_or_default(), value);
+        }
+    }
     let w = if head.close {
         w.header("Connection", b"close")
     } else {

@@ -37,9 +37,11 @@ pub fn ask(f: &mut Front, i: usize, request: &[u8]) -> (String, Vec<u8>) {
 }
 
 /// The head of the 200 a PUT is answered with, for an ETag the origin
-/// gives as eighteen bytes.
-pub const STORED: usize =
-    "HTTP/1.1 200 OK\r\nETag: \"0123456789abcdef\"\r\nContent-Length: 0\r\n\r\n".len();
+/// gives as eighteen bytes: the origin's lines, the ETag and the id of
+/// its request, then the length.
+pub const STORED: usize = "HTTP/1.1 200 OK\r\nETag: \"0123456789abcdef\"\r\n\
+    x-amz-request-id: sim-request-0000000001\r\nContent-Length: 0\r\n\r\n"
+    .len();
 
 /// The ETag in `head`.
 pub fn etag_of(head: &str) -> String {
@@ -53,7 +55,7 @@ pub fn etag_of(head: &str) -> String {
 /// The head of a 200 for an object of `len` bytes at `etag`.
 pub fn ok_head(len: usize, etag: &str) -> String {
     format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\n\r\n"
+        "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\r\n"
     )
 }
 
@@ -69,7 +71,11 @@ fn a_put_is_stored_at_the_origin_and_read_back_from_memory() {
     let want = ok_head(1000, &etag);
     let (got_head, got) = exchange(&mut f, 1, &get("obj", ""), want.len() + 1000);
     assert_eq!((got_head, got), (want, bytes));
-    assert_eq!(f.server.requests(), 1, "nothing more of the origin");
+    assert_eq!(
+        f.server.requests(),
+        2,
+        "nothing more of the origin than the HEAD that describes it"
+    );
     let counts = f.cache.counts();
     assert_eq!((counts.memory_hits(), counts.misses()), (1, 0));
     assert_eq!(
@@ -224,7 +230,9 @@ fn what_s3_would_not_take_is_refused_without_the_origin() {
     let chunked =
         b"PUT /bucket/obj HTTP/1.1\r\nHost: cache.test\r\nTransfer-Encoding: chunked\r\n\r\n";
     let no_length = b"PUT /bucket/obj HTTP/1.1\r\nHost: cache.test\r\n\r\n";
-    let conditional = call("PUT", "obj", "If-Match: \"e\"\r\n", b"x");
+    // A DELETE is sent on without the client's headers: its condition
+    // is refused, not dropped.
+    let conditional = call("DELETE", "obj", "If-Match: \"e\"\r\n", b"");
     let elsewhere = call("PUT", "obj", "x-amz-copy-source: /other/src\r\n", b"");
     let cases: [(&[u8], &str); 4] = [
         (chunked, "411 Length Required"),

@@ -212,6 +212,9 @@ impl World {
         let path = Path::new(0, key.as_bytes());
         let object = (etag.as_bytes(), body.len() as u64);
         let version = store.learn(x, path, object, 0).expect("learned");
+        // Described as the origin describes it, as a HEAD would have.
+        let lines: [(&[u8], &[u8]); 1] = [(b"Last-Modified", b"Wed, 21 Oct 2015 07:28:00 GMT")];
+        assert!(store.describe(path, version, lines));
         for &n in blocks {
             let from = (n * BLOCK) as usize;
             let bytes = &body[from..body.len().min(from + BLOCK as usize)];

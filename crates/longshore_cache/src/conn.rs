@@ -123,6 +123,12 @@ pub(crate) struct Read {
     /// The length of the ETag of a read relayed without caching, in the
     /// connection's room for one.
     pub(crate) etag_len: u8,
+    /// The length of the lines that describe the object of a read
+    /// relayed without caching, in the connection's room for them.
+    pub(crate) heads_len: u32,
+    /// The client asked for the object's checksums
+    /// (`x-amz-checksum-mode: ENABLED`).
+    pub(crate) checksums: bool,
 }
 
 impl Read {
@@ -143,7 +149,26 @@ impl Read {
         pass: false,
         asked: false,
         etag_len: 0,
+        heads_len: 0,
+        checksums: false,
     };
+}
+
+/// Where the document of the origin's answer to a call is, for the
+/// client's answer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub(crate) enum Doc {
+    /// It has none, or the cache writes its own.
+    None,
+    /// Of this many bytes, in the connection's room behind the answer's
+    /// header lines.
+    Room(u32),
+    /// In the call's chunk, `len` bytes of it: a listing's, or a
+    /// refusal's that the room does not hold. It follows the head.
+    Chunk,
+    /// The origin's store did not keep it whole, or nothing here holds
+    /// it.
+    Lost,
 }
 
 /// A call a connection relays to the origin: a write, or a listing.
@@ -179,6 +204,12 @@ pub(crate) struct Write {
     /// listing that comes back after another write was answered
     /// teaches nothing.
     pub(crate) wrote: u32,
+    /// The length of the header lines of the origin's answer passed on,
+    /// at the start of the connection's room for them; `HEADS_UNKNOWN`
+    /// when they did not come whole or do not fit.
+    pub(crate) said_len: u32,
+    /// Where the document of the origin's answer is.
+    pub(crate) doc: Doc,
 }
 
 impl Write {
@@ -194,6 +225,8 @@ impl Write {
         relaying: false,
         overlapped: false,
         wrote: 0,
+        said_len: 0,
+        doc: Doc::None,
     };
 
     /// Whether the call takes a body. Read by the digest only.

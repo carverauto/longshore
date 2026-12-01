@@ -123,8 +123,10 @@ impl Digest for Cache {
             writing,
             uploads,
             access,
-            // With the connections: each read's ETag, if it needs one.
+            // With the connections: each read's ETag, if it needs one,
+            // and the lines of an answer from the origin it passes on.
             etags: _,
+            heads: _,
             wrote,
             changing,
             stop,
@@ -201,7 +203,8 @@ impl Cache {
             if !matches!(c.state, State::Free | State::Accepting | State::Head { .. }) {
                 d.add(&self.path_of(i).key());
                 d.add(&self.keys[i * key_max..i * key_max + c.write.key_len as usize]);
-                d.add(&(c.read.pass, self.pass_etag(i)));
+                d.add(&(c.read.pass, self.pass_etag(i), self.pass_heads(i)));
+                d.add(self.said_of(i));
             }
         }
     }

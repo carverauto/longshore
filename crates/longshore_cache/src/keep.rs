@@ -13,6 +13,12 @@
 //! taking a hold of its own. An upload's parts become its blocks in the
 //! same way once its completion is acknowledged ([`uploads`]).
 //!
+//! What describes the new version (its modification time, its
+//! encryption, its version id, all the origin says of it) is not all in
+//! the write, nor in its answer: the store keeps it not known, and the
+//! first read asks the origin about it before it is served from the
+//! block kept meanwhile (`fill::confirm`).
+//!
 //! A listing teaches the store only paths it knows already, or has a free
 //! slot for: learning a path with no free slot would make the store give
 //! up another, and what it caches of it, for an object nobody has read.

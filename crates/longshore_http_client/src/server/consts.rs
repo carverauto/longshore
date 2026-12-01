@@ -12,8 +12,9 @@ pub(super) const TARGET_MAX: usize = 256;
 /// to `TARGET_MAX` bytes.
 pub(super) const LIST_TARGET_MAX: usize =
     4 * TARGET_MAX + b"continuation-token=t&".len() + 2 * TARGET_MAX;
-/// Room for the headers that describe an object: content type and metadata.
-pub(super) const DESCRIBING_MAX: usize = 192;
+/// Room for the headers that describe an object: its content headers and
+/// metadata, a little more than the 2 KiB of user metadata S3 allows.
+pub(super) const DESCRIBING_MAX: usize = 3072;
 
 /// Token kinds, added to a connection's token: a receive, a send, a close.
 pub(super) const K_RECV: u64 = 0;

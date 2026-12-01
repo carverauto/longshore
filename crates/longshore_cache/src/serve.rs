@@ -15,7 +15,7 @@
 //! with a body the cache does not read is answered and closed.
 
 use crate::cache::Cache;
-use crate::conn::{bit, Answer, Conn, Read, State, Want, K_CLOSE, K_PART, K_RECV, K_SEND};
+use crate::conn::{bit, Answer, Conn, Doc, Read, State, Want, K_CLOSE, K_PART, K_RECV, K_SEND};
 use crate::refusal::{self, Refusal};
 use crate::request::{Kind, Request};
 use crate::write::{self, Ask, KEY_ROOM};
@@ -211,8 +211,9 @@ impl Cache {
             }
             // The client sends its body now.
             Answer::Continue => return self.receive(io, i, 0),
-            // A listing's document follows its head.
-            Answer::Relayed(_) if c.write.kind == Kind::ListV2 && c.write.len > 0 => {
+            // A listing's document follows its head, and a refusal's
+            // that its connection's room did not hold.
+            Answer::Relayed(_) if c.write.doc == Doc::Chunk && c.write.len > 0 => {
                 let doc = State::Doc {
                     off: 0,
                     len: c.write.len,

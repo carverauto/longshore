@@ -12,6 +12,8 @@ mod asking;
 #[cfg(test)]
 mod bounds;
 #[cfg(test)]
+mod described;
+#[cfg(test)]
 #[path = "../common/equiv/mod.rs"]
 mod equiv;
 #[cfg(test)]

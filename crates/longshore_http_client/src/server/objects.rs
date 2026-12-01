@@ -82,6 +82,10 @@ impl Server {
         if found.is_some() && c.if_none_match {
             return self.status(io, i, 412, "Precondition Failed", 0, 0, false);
         }
+        // Headers that describe it and do not fit are refused, not dropped.
+        if c.describing_overflow {
+            return self.error_document(io, i, 400, "MetadataTooLarge");
+        }
         let Some(slot) = found.or_else(|| self.objects.iter().position(|o| !o.used)) else {
             return self.status(io, i, 507, "Insufficient Storage", 0, 0, false);
         };

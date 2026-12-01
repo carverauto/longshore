@@ -8,6 +8,7 @@
 
 use super::blocks::Place;
 use super::key::block_key;
+use super::paths::HEADS_UNKNOWN;
 use super::tier::DiskState;
 use super::{
     block_count, Known, Path, Placement, Store, StoreError, Version, BLOCKS_MOST, ETAG_MOST,
@@ -19,13 +20,46 @@ impl<P: Placement> Store<P> {
     /// What the store knows of `path`.
     #[must_use]
     pub fn known(&self, path: Path<'_>) -> Option<Known<'_>> {
-        let slot = self.paths.get(self.paths.find(path.origin, path.key)?);
+        let at = self.paths.find(path.origin, path.key)?;
+        let slot = self.paths.get(at);
         Some(Known {
             version: Version(slot.version),
             etag: slot.etag(),
             size: slot.size,
             confirmed_ns: slot.confirmed_ns,
+            headers: self.paths.heads(at),
         })
+    }
+
+    /// The origin says `version` of `path` is described by `lines`, the
+    /// headers of its answer about it that describe the object (see
+    /// [`Known::headers`]), in the order given. They replace what was
+    /// known of it. Lines that do not fit the path's room, or one that is
+    /// not a header, leave them not known: the object's reads are then
+    /// relayed, as nothing of it is served without them. `false`, and
+    /// nothing changed, if the path is not known at `version`.
+    pub fn describe<'h, I>(&mut self, path: Path<'_>, version: Version, lines: I) -> bool
+    where
+        I: IntoIterator<Item = (&'h [u8], &'h [u8])>,
+    {
+        let Some(slot) = self.paths.find(path.origin, path.key) else {
+            return false;
+        };
+        if self.paths.get(slot).version != version.0 {
+            return false;
+        }
+        self.paths.describe(slot, lines)
+    }
+
+    /// What describes `version` of `path` is not known: the lines the
+    /// origin gave did not come whole.
+    pub fn undescribe(&mut self, path: Path<'_>, version: Version) {
+        if let Some(slot) = self.paths.find(path.origin, path.key) {
+            let known = self.paths.get_mut(slot);
+            if known.version == version.0 {
+                known.heads_len = HEADS_UNKNOWN;
+            }
+        }
     }
 
     /// The origin says `path` is `size` bytes at `etag`, at `now_ns`.
@@ -84,6 +118,8 @@ impl<P: Placement> Store<P> {
         (known.version, known.size, known.confirmed_ns) = (version, size, now_ns);
         // A log that named the slot named another object, or version.
         known.named = 0;
+        // Nor is what described the old object known of the new.
+        known.heads_len = HEADS_UNKNOWN;
         Ok(Version(version))
     }
 

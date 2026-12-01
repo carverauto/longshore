@@ -40,6 +40,7 @@ pub struct Counts {
     pub(crate) passed: Count,
     pub(crate) passed_blocks: Count,
     pub(crate) notices: Count,
+    pub(crate) undescribed: Count,
 }
 
 impl Counts {
@@ -230,5 +231,13 @@ impl Counts {
     #[must_use]
     pub const fn notices(&self) -> u64 {
         self.notices.get()
+    }
+
+    /// Reads relayed without caching because the headers that describe
+    /// their object did not fit the room the store keeps for them, or
+    /// came cut short. Each is among the reads relayed.
+    #[must_use]
+    pub const fn undescribed(&self) -> u64 {
+        self.undescribed.get()
     }
 }

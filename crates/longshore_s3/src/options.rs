@@ -10,34 +10,58 @@
 //! before the request and each method fails if the addition does not fit or
 //! is not allowed, so nothing is found out halfway through a request. The
 //! operation keeps a copy, and every attempt sends and signs the same headers.
+//!
+//! It holds what a client may send with a write: [`OPTIONS_MAX`] headers in
+//! [`OPTIONS_BYTES`] of names and values, more than a store accepts in a
+//! request head. A header the store would set itself for the same request,
+//! such as a checksum or `If-None-Match`, is replaced by the one given here:
+//! see the methods that take options.
 
 /// Entries one value holds.
-pub const OPTIONS_MAX: usize = 8;
+pub const OPTIONS_MAX: usize = 64;
 /// Bytes of names and values one value holds in total.
-pub const OPTIONS_BYTES: usize = 512;
+pub const OPTIONS_BYTES: usize = 8192;
 /// The longest name, so that a prefixed name always fits where it is built.
 pub(crate) const NAME_MAX: usize = 96;
+/// The longest vendor prefix a name may be given: `x-goog-`.
+pub(crate) const PREFIX_MAX: usize = 7;
 
-/// Headers the client sets itself. An option may not replace them.
-const RESERVED: [&str; 17] = [
+/// Headers an option may not carry: the ones the client sets itself on
+/// every request from its own state (the signature, the date, the payload
+/// hash, the session token, the framing), the ones that name what the
+/// operation is about (a range, a copy's source), and the hop-by-hop
+/// headers that belong to one connection, not to the object.
+const RESERVED: [&str; 21] = [
     "authorization",
     "connection",
     "content-length",
+    "expect",
     "host",
-    "if-none-match",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "proxy-connection",
     "range",
+    "te",
+    "trailer",
     "transfer-encoding",
-    "x-amz-checksum-algorithm",
-    "x-amz-checksum-crc64nvme",
-    "x-amz-checksum-mode",
-    "x-amz-checksum-type",
+    "upgrade",
     "x-amz-content-sha256",
     "x-amz-copy-source",
     "x-amz-date",
     "x-amz-security-token",
+    "x-goog-copy-source",
     "x-goog-hash",
     "x-goog-if-generation-match",
 ];
+
+/// Whether [`Options::header`] refuses `name`, in any case: a header the
+/// client sets itself on every request, one that names what the operation
+/// is about, or a hop-by-hop header. A relay leaves these out; every other
+/// header a client sends can be carried.
+pub fn is_reserved(name: &str) -> bool {
+    RESERVED.iter().any(|r| r.eq_ignore_ascii_case(name))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum Naming {
@@ -66,7 +90,7 @@ struct Entry {
 }
 
 /// Optional request headers, held without allocation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy)]
 pub struct Options {
     bytes: [u8; OPTIONS_BYTES],
     used: u16,
@@ -77,6 +101,32 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Options {
         Options::new()
+    }
+}
+
+/// Two values are equal when they hold the same headers in the same order.
+impl PartialEq for Options {
+    fn eq(&self, other: &Options) -> bool {
+        self.held() == other.held()
+    }
+}
+
+impl Eq for Options {}
+
+/// Only what is held: the bytes past it are left over from before.
+impl core::hash::Hash for Options {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.held().hash(state);
+    }
+}
+
+impl core::fmt::Debug for Options {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut list = f.debug_list();
+        for (prefix, name, value) in self.headers("x-amz-") {
+            let _: &mut core::fmt::DebugList<'_, '_> = list.entry(&(prefix, name, value));
+        }
+        list.finish()
     }
 }
 
@@ -101,18 +151,46 @@ impl Options {
         self.count == 0
     }
 
+    /// How many headers there are.
+    pub fn len(&self) -> usize {
+        usize::from(self.count)
+    }
+
+    /// The bytes and entries in use.
+    fn held(&self) -> (&[u8], &[Entry]) {
+        (
+            &self.bytes[..usize::from(self.used)],
+            &self.entries[..usize::from(self.count)],
+        )
+    }
+
+    /// Hold nothing again, without clearing the bytes.
+    pub(crate) fn clear(&mut self) {
+        (self.used, self.count) = (0, 0);
+    }
+
+    /// Hold what `from` holds, copying only what is in use.
+    pub(crate) fn assign(&mut self, from: &Options) {
+        let (bytes, entries) = from.held();
+        self.bytes[..bytes.len()].copy_from_slice(bytes);
+        self.entries[..entries.len()].copy_from_slice(entries);
+        (self.used, self.count) = (from.used, from.count);
+    }
+
     fn push(mut self, naming: Naming, parts: &[&str], value: &str) -> Option<Options> {
         let name_len: usize = parts.iter().map(|p| p.len()).sum();
         let token = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b);
-        let name_ok =
-            name_len > 0 && name_len <= NAME_MAX - 7 && parts.iter().all(|p| p.bytes().all(token));
-        // A value is visible ASCII, spaces and tabs: no line breaks.
+        let name_ok = name_len > 0
+            && name_len <= NAME_MAX - PREFIX_MAX
+            && parts.iter().all(|p| p.bytes().all(token));
+        // A value is text without control characters: no line breaks. A
+        // tab is allowed, and so is text past ASCII, which a store keeps.
         let value_ok = value
             .bytes()
-            .all(|b| b == b'\t' || (b' '..=b'~').contains(&b));
-        let start = self.used as usize;
+            .all(|b| b == b'\t' || (b >= b' ' && b != 0x7f));
+        let start = usize::from(self.used);
         let end = start + name_len + value.len();
-        if !name_ok || !value_ok || self.count as usize == OPTIONS_MAX || end > OPTIONS_BYTES {
+        if !name_ok || !value_ok || self.len() == OPTIONS_MAX || end > OPTIONS_BYTES {
             return None;
         }
         let mut at = start;
@@ -127,8 +205,7 @@ impl Options {
         // it, which leaves the vendor's prefix off. Neither form may repeat
         // the other.
         let taken = |this: &Options| {
-            (0..this.count as usize).any(|k| {
-                let e = this.entries[k];
+            this.entries[..this.len()].iter().any(|e| {
                 let other = this.slice(e.name);
                 if e.naming == naming {
                     other == name
@@ -142,7 +219,7 @@ impl Options {
         if reserved || taken(&self) {
             return None;
         }
-        self.entries[self.count as usize] = Entry {
+        self.entries[self.len()] = Entry {
             naming,
             name: (start as u16, name_len as u16),
             value: (at as u16, value.len() as u16),
@@ -172,10 +249,42 @@ impl Options {
         self.push(Naming::Vendor, &["storage-class"], value)
     }
 
-    /// Any other request header, sent as given: server-side encryption,
-    /// `cache-control`, and so on. Headers the client sets itself are refused.
+    /// Any other request header, by name and value as a client sent it:
+    /// server-side encryption, `cache-control`, a checksum, a condition,
+    /// and so on. Every one is signed. A name is sent in lower case. A
+    /// value may hold any text but control characters other than a tab.
+    ///
+    /// Refused: a name that [`is_reserved`], one already given, and what
+    /// does not fit. A header sent on several lines is given once, its
+    /// values joined by `", "`, which means the same.
     pub fn header(self, name: &str, value: &str) -> Option<Options> {
         self.push(Naming::Plain, &[name], value)
+    }
+
+    /// The value of the header given by `name` in full, in lower case.
+    /// Names given through [`Options::metadata`] or
+    /// [`Options::storage_class`] are not found this way.
+    pub(crate) fn plain(&self, name: &str) -> Option<&str> {
+        self.entries[..self.len()]
+            .iter()
+            .find(|e| e.naming == Naming::Plain && self.slice(e.name) == name.as_bytes())
+            .map(|e| crate::text::written(self.slice(e.value)))
+    }
+
+    /// Whether a checksum of the body is among the headers: a name that
+    /// starts `x-amz-checksum-` and is not one of the three that ask about
+    /// checksums rather than carry one. Such a header replaces the checksum
+    /// the store would compute and send itself.
+    pub(crate) fn carries_checksum(&self) -> bool {
+        self.entries[..self.len()].iter().any(|e| {
+            let name = self.slice(e.name);
+            e.naming == Naming::Plain
+                && name.starts_with(b"x-amz-checksum-")
+                && !matches!(
+                    &name[b"x-amz-checksum-".len()..],
+                    b"algorithm" | b"mode" | b"type"
+                )
+        })
     }
 
     /// Each header as it goes on the wire: the vendor's prefix for names
@@ -184,7 +293,7 @@ impl Options {
         &'a self,
         vendor_prefix: &'static str,
     ) -> impl Iterator<Item = (&'static str, &'a str, &'a str)> {
-        self.entries[..self.count as usize].iter().map(move |e| {
+        self.entries[..self.len()].iter().map(move |e| {
             let text = |range| crate::text::written(self.slice(range));
             let prefix = match e.naming {
                 Naming::Plain => "",

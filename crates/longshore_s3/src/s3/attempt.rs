@@ -21,7 +21,7 @@ impl S3 {
         let s = self.slots[i];
         let date = amz_date(io.unix_secs());
         let mut text = Text::new();
-        let head = Head::of(&s, self.cfg.vendor, &mut text);
+        let head = Head::of(&s, &self.options[i], self.cfg.vendor, &mut text);
         // Sent with the credentials in use now. A request already sent keeps
         // what it carries; only later attempts see a rotation.
         let creds = &self.creds[if s.candidate {

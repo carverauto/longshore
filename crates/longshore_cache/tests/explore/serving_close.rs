@@ -69,7 +69,7 @@ fn answer(i: usize, etag: &str) -> (Vec<u8>, Vec<u8>) {
     let len = last - first + 1;
     let head = format!(
         "HTTP/1.1 206 Partial Content\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\n\
-         Content-Range: bytes {first}-{last}/{SIZE}\r\nETag: {etag}\r\nConnection: close\r\n\r\n"
+         Content-Range: bytes {first}-{last}/{SIZE}\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nConnection: close\r\n\r\n"
     );
     (head.into_bytes(), object()[first..=last].to_vec())
 }

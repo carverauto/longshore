@@ -80,10 +80,11 @@ pub use drive::StoreEvent;
 pub use key::{Version, BLOCKS_MOST, VERSIONS_MOST};
 pub use logfile::DiskFiles;
 pub use paths::ETAG_MOST;
+pub(crate) use paths::HEADS_UNKNOWN;
 pub use policy::{Fate, MemoryVictim, Placement};
 pub use sizes::{
     StoreConfig, StoreSizes, BLOCK_DEFAULT, BLOCK_MIN, BLOCK_MOST, DISK_READS_DEFAULT,
-    DISK_WRITES_DEFAULT, KEY_MOST,
+    DISK_WRITES_DEFAULT, HEADERS_DEFAULT, HEADERS_MOST, KEY_MOST,
 };
 pub use span::{block_count, block_len, pieces, Piece, Pieces};
 pub use tier::DiskState;
@@ -179,6 +180,7 @@ pub struct Known<'a> {
     etag: &'a [u8],
     size: u64,
     confirmed_ns: u64,
+    headers: Option<&'a [u8]>,
 }
 
 impl<'a> Known<'a> {
@@ -204,6 +206,16 @@ impl<'a> Known<'a> {
     #[must_use]
     pub const fn confirmed_ns(&self) -> u64 {
         self.confirmed_ns
+    }
+
+    /// The header lines that describe it, as the origin's last answer
+    /// about it gave them ([`Store::describe`]): `name: value\r\n` each,
+    /// in the order they came. `None` while they are not known: for a
+    /// version learned from a write, a listing or a log, until the origin
+    /// is asked about it, and for one whose lines did not fit.
+    #[must_use]
+    pub const fn headers(&self) -> Option<&'a [u8]> {
+        self.headers
     }
 }
 
@@ -276,7 +288,7 @@ impl<P: Placement> Store<P> {
         Store {
             cfg: config,
             first: limits.aligned(config.aligned_base).get(),
-            paths: Paths::new(s.paths, s.key_max, s.seed),
+            paths: Paths::new(s.paths, (s.key_max, s.heads_max), s.seed),
             blocks: Blocks::new(config.chunks() as usize + s.disk as usize, s.seed),
             owners: vec![NOBODY; config.chunks() as usize].into_boxed_slice(),
             in_memory: 0,

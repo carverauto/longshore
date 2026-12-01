@@ -16,9 +16,9 @@
 //! clients retry. All of it is done before the answer goes out.
 
 use crate::cache::Cache;
-use crate::conn::{Answer, State, K_SEND};
+use crate::conn::{Answer, Doc, State, K_SEND};
 use crate::refusal::Refusal;
-use crate::reply::{self, Reply};
+use crate::reply::{self, Passed, Reply, Said as Passing};
 use crate::request::Kind;
 use crate::store::Path;
 use longshore_common::io::Io;
@@ -187,20 +187,46 @@ impl Cache {
             (_, Outcome::Erased | Outcome::Aborted) => Reply::NoContent,
             _ => Reply::Stored(put_etag.as_ref().map(|e| e.as_bytes())),
         };
-        let written = reply::write(io.buf(self.tx(i)), &reply, c.close_after);
+        // The origin's lines go with every answer of its, whole.
+        let Some(passing) = self.passing(i, (judged, outcome)) else {
+            return self.refuse(io, i, Refusal::Internal, (c.close_after, false));
+        };
+        let after = matches!(passing.doc, Passed::After(_));
+        let written = reply::write_said(io.buf(self.tx(i)), &reply, &passing, c.close_after);
         let Some(len) = written else {
             return self.refuse(io, i, Refusal::Internal, (c.close_after, false));
         };
-        // A listing's document is sent after the head, from its chunk.
+        // A listing's document is sent after the head, from its chunk, as
+        // is a refusal's that came there.
         if let (Outcome::Listed { len: doc }, Judged::Done) = (outcome, judged) {
-            self.conns[i].write.len = *doc;
-        } else {
+            let write = &mut self.conns[i].write;
+            (write.len, write.doc) = (*doc, Doc::Chunk);
+        } else if !after {
             self.end_write(i);
         }
         let slot = &mut self.conns[i];
         slot.answer = Answer::Relayed(status);
         (slot.state, slot.since) = (State::Answer { off: 0, len }, 0);
         self.submit(io, i, K_SEND);
+    }
+
+    /// What of the origin's answer to the call of `i`, which ended
+    /// `judged` with `outcome`, goes with its client's: its lines, and
+    /// its document with a refusal and a copy. `None` if its lines did
+    /// not come whole, or do not fit.
+    fn passing(&self, i: usize, (judged, outcome): (Judged, &Outcome)) -> Option<Passing<'_>> {
+        let w = self.conns[i].write;
+        let lines = self.said_lines(i)?;
+        let passes = matches!(
+            (judged, outcome),
+            (Judged::Refused(_), _) | (_, Outcome::Copied)
+        );
+        let doc = match (w.doc, self.said_doc(i)) {
+            (Doc::Room(_), Some(doc)) if passes => Passed::Here(doc),
+            (Doc::Chunk, _) if passes => Passed::After(w.len),
+            _ => Passed::No,
+        };
+        Some(Passing { lines, doc })
     }
 
     /// What the origin acknowledged of the call of `i`, which ended with

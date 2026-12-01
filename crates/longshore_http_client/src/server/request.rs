@@ -106,6 +106,9 @@ impl Conn {
         self.reply_tag = None;
         self.reply_object = None;
         self.note_describing(&buf[..fields.head_len()]);
+        self.metadata_replace = fields
+            .header(buf, "x-amz-metadata-directive")
+            .is_some_and(|v| v.eq_ignore_ascii_case(b"REPLACE"));
         let source = fields
             .header(buf, "x-amz-copy-source")
             .or_else(|| fields.header(buf, "x-goog-copy-source"))

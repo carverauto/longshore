@@ -74,6 +74,7 @@ impl S3 {
         };
         let outcome = self.slots[slot].outcome;
         self.slots[slot].state = State::Free;
+        self.captures.forget(slot);
         if matches!(outcome, Outcome::Listed { .. }) {
             self.active = 1 - self.active;
             self.credential_rotations += 1;

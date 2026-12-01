@@ -20,6 +20,12 @@ pub const BLOCK_DEFAULT: u32 = 1 << 20;
 /// The longest object key a store keeps, in bytes: S3's own limit.
 pub const KEY_MOST: u32 = 1024;
 
+/// Bytes of the headers that describe an object a store keeps, unless
+/// set: S3's 2 KiB of user metadata and the standard headers beside it.
+pub const HEADERS_DEFAULT: u32 = 4096;
+/// The most bytes of describing headers a store keeps a path.
+pub const HEADERS_MOST: u32 = 60 * 1024;
+
 /// Reads of the disk tier in flight at once, unless set.
 pub const DISK_READS_DEFAULT: u32 = 16;
 /// Writes to the disk tier in flight at once, unless set.
@@ -36,6 +42,9 @@ pub struct StoreSizes {
     pub(crate) memory: u32,
     pub(crate) paths: u32,
     pub(crate) key_max: u32,
+    pub(crate) heads_max: u32,
+    /// Whether `heads_max` was set, not the default.
+    pub(crate) heads_set: bool,
     pub(crate) block: u32,
     pub(crate) seed: u64,
     /// Chunks of the disk tier; 0 for none.
@@ -64,6 +73,8 @@ impl StoreSizes {
             memory,
             paths,
             key_max: KEY_MOST,
+            heads_max: HEADERS_DEFAULT,
+            heads_set: false,
             block: BLOCK_DEFAULT,
             seed: 0,
             disk: 0,
@@ -165,6 +176,23 @@ impl StoreSizes {
         self
     }
 
+    /// The bytes of the header lines that describe an object (its
+    /// content type, its metadata, its modification time, and every other
+    /// header of the origin's answer but those of the transport), kept
+    /// for each path as they go on the wire, `name: value\r\n` a line,
+    /// up to [`HEADERS_MOST`]. The store sets that many bytes aside for
+    /// each of its paths; an object whose lines do not fit is not cached,
+    /// and its reads are relayed. A cache's answer buffers must hold
+    /// them beside the fields of their own (`HEAD_MIN`): a cache planned
+    /// with buffers that cannot is refused. Unset, it is
+    /// [`HEADERS_DEFAULT`], or, in a cache, as many as its answer buffers
+    /// hold beside their own fields if that is fewer.
+    #[must_use]
+    pub const fn with_headers_max(mut self, bytes: u32) -> StoreSizes {
+        (self.heads_max, self.heads_set) = (bytes, true);
+        self
+    }
+
     /// What the store's tables hash with, so that the keys that fall
     /// together in one store do not in another.
     #[must_use]
@@ -236,7 +264,7 @@ impl StoreConfig {
         {
             return Err(ConfigError::Block);
         }
-        if s.paths == 0 || s.key_max == 0 || s.key_max > KEY_MOST {
+        if s.paths == 0 || s.key_max == 0 || s.key_max > KEY_MOST || s.heads_max > HEADERS_MOST {
             return Err(ConfigError::Paths);
         }
         if limits.aligned_buffers() != 0 && limits.aligned_buffer_size() != s.block {
@@ -346,6 +374,12 @@ impl StoreConfig {
     #[must_use]
     pub const fn memory(&self) -> u32 {
         self.sizes.memory
+    }
+
+    /// Bytes of the header lines kept for each path.
+    #[must_use]
+    pub const fn headers_max(&self) -> u32 {
+        self.sizes.heads_max
     }
 
     /// Bytes of a block.

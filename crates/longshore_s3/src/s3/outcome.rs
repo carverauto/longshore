@@ -18,6 +18,7 @@ impl S3 {
         sent: bool,
     ) {
         let s = self.slots[i];
+        self.capture(io, i, &s, result);
         self.slots[i].said = self.said_by(io, &s, result);
         if s.exact.is_some() {
             return self.on_exact_done(io, i, result, sent);

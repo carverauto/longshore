@@ -15,6 +15,7 @@
 //! than asked for, and the client asks again.
 
 use crate::cache::Cache;
+use crate::carry;
 use crate::conn::State;
 use crate::refusal::Refusal;
 use crate::relayed::changes;
@@ -94,7 +95,14 @@ impl Cache {
             None
         };
         let source = core::str::from_utf8(&source[..source_len]).unwrap_or_default();
-        match self.submit_call(io, i, (upload.as_ref(), source), list.as_ref()) {
+        // Every end-to-end header of the client's goes on with the call.
+        let head = &io.buf(self.rx(i))[..self.conns[i].head_len as usize];
+        let options = match carry::options_of(head) {
+            Ok(options) => options,
+            Err(why) => return self.refuse(io, i, why, close),
+        };
+        let call = (upload.as_ref(), source, &options);
+        match self.submit_call(io, i, call, list.as_ref()) {
             Ok(()) => {
                 let c = &mut self.conns[i];
                 (c.state, c.since, c.write.relaying) = (State::Relay, 0, true);
@@ -106,12 +114,13 @@ impl Cache {
     }
 
     /// Submit the call of `i` to its origin's store: with the upload
-    /// it names, the source a copy names, and what a listing asks for.
+    /// it names, the source a copy names, the client's headers, and what
+    /// a listing asks for.
     fn submit_call<IO: Io>(
         &mut self,
         io: &mut IO,
         i: usize,
-        (upload, source): (Option<&UploadId>, &str),
+        (upload, source, options): (Option<&UploadId>, &str, &Options),
         list: Option<&ListArgs>,
     ) -> Result<(), SubmitError> {
         let w = self.conns[i].write;
@@ -127,9 +136,10 @@ impl Cache {
             Kind::PutObject => {
                 let put = Put::default().with_no_clobber(w.no_clobber);
                 let limit = Limit::new(u32::MAX, None);
-                s3.put(io, token, key, body.ok_or(lacking)?, w.len, &put, limit)
+                let body = body.ok_or(lacking)?;
+                s3.put_with(io, token, key, body, w.len, &put, options, limit)
             }
-            Kind::UploadPart { part } => s3.multipart_store_part(
+            Kind::UploadPart { part } => s3.multipart_store_part_with(
                 io,
                 token,
                 key,
@@ -138,17 +148,16 @@ impl Cache {
                 body.ok_or(lacking)?,
                 w.len,
                 Checksum::None,
+                options,
             ),
             Kind::CompleteMultipart => {
-                let id = upload.ok_or(lacking)?;
-                s3.multipart_complete(io, token, key, id, body.ok_or(lacking)?, w.len, None)
+                let (id, manifest) = (upload.ok_or(lacking)?, body.ok_or(lacking)?);
+                s3.multipart_complete_with(io, token, key, id, manifest, w.len, None, options)
             }
             Kind::AbortMultipart => s3.multipart_abort(io, token, key, upload.ok_or(lacking)?),
-            Kind::CreateMultipart => {
-                s3.multipart_begin_with(io, token, key, false, &Options::new())
-            }
+            Kind::CreateMultipart => s3.multipart_begin_with(io, token, key, false, options),
             Kind::DeleteObject => s3.erase(io, token, key),
-            Kind::CopyObject => s3.copy(io, token, source, key),
+            Kind::CopyObject => s3.copy_with(io, token, source, key, options),
             Kind::ListV2 => {
                 let a = list.ok_or(lacking)?;
                 let delimiter = Some(text(&a.delimiter.0, a.delimiter.1));

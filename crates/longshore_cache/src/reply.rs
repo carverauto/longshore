@@ -10,8 +10,48 @@
 //!
 //! A listing's answer is its head alone: its document follows from the
 //! chunk the origin's answer landed in.
+//!
+//! What the origin's answer said goes with it ([`Said`]): every header
+//! line but those of the connection and the framing, ahead of the
+//! cache's own fields, which give way to the origin's of the same name;
+//! and, for a refusal or a copy, the origin's document whole, in place
+//! of the one the cache would write.
 
+use crate::heads;
 use longshore_http_client::head::HeadWriter;
+
+/// What of the origin's answer to a call goes on with its reply.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Said<'a> {
+    /// Its header lines, `name: value\r\n` each, in the order they came.
+    pub(crate) lines: &'a [u8],
+    /// Its document, sent as the body.
+    pub(crate) doc: Passed<'a>,
+}
+
+/// The origin's document, sent as a reply's body in place of the cache's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Passed<'a> {
+    /// None: the cache writes its own, if the reply has one.
+    No,
+    /// These bytes, after the head.
+    Here(&'a [u8]),
+    /// This many bytes, sent after the head from where they are.
+    After(u32),
+}
+
+impl Said<'_> {
+    /// Nothing of the origin's: an answer of the cache's own.
+    pub(crate) const NONE: Said<'static> = Said {
+        lines: b"",
+        doc: Passed::No,
+    };
+
+    /// Whether the origin's lines name `name`.
+    fn has(&self, name: &str) -> bool {
+        heads::lines(self.lines).any(|(n, _)| n.eq_ignore_ascii_case(name.as_bytes()))
+    }
+}
 
 /// What the answer to a relayed call says.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -58,10 +98,29 @@ const XML: &[u8] = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 /// written without the key it repeats; `None` if even that does not
 /// fit, or a value holds a byte a field may not.
 pub(crate) fn write(buf: &mut [u8], reply: &Reply<'_>, close: bool) -> Option<u32> {
-    write_with(buf, reply, close, true).or_else(|| write_with(buf, reply, close, false))
+    write_said(buf, reply, &Said::NONE, close)
 }
 
-fn write_with(buf: &mut [u8], reply: &Reply<'_>, close: bool, with_key: bool) -> Option<u32> {
+/// As [`write`], with what the origin's answer said: its lines, and its
+/// document in place of the cache's. `None` also if a line of the
+/// origin's is not a header, or they do not fit with it: never part of
+/// them.
+pub(crate) fn write_said(
+    buf: &mut [u8],
+    reply: &Reply<'_>,
+    said: &Said<'_>,
+    close: bool,
+) -> Option<u32> {
+    write_with(buf, reply, said, (close, true))
+        .or_else(|| write_with(buf, reply, said, (close, false)))
+}
+
+fn write_with(
+    buf: &mut [u8],
+    reply: &Reply<'_>,
+    said: &Said<'_>,
+    (close, with_key): (bool, bool),
+) -> Option<u32> {
     let (status, length) = match *reply {
         Reply::Listing(len) => (200, u64::from(len)),
         Reply::NoContent => (204, 0),
@@ -71,18 +130,31 @@ fn write_with(buf: &mut [u8], reply: &Reply<'_>, close: bool, with_key: bool) ->
         }
     };
     let mut pieces = [Piece::Raw(b""); 12];
-    let count = document(reply, with_key, &mut pieces);
+    let count = match said.doc {
+        Passed::No => document(reply, with_key, &mut pieces),
+        Passed::Here(doc) => {
+            pieces[0] = Piece::Raw(doc);
+            1
+        }
+        Passed::After(_) => 0,
+    };
+    let length = match said.doc {
+        Passed::After(len) => u64::from(len),
+        Passed::No | Passed::Here(_) => length,
+    };
     let pieces = &pieces[..count];
     let body: usize = pieces.iter().map(|p| piece_len(*p)).sum();
     let mut w = HeadWriter::response(buf, status, reason(status));
-    let w = if let Reply::Stored(Some(etag)) = *reply {
-        w.header("ETag", etag)
-    } else if count > 0 || matches!(reply, Reply::Listing(_)) {
-        w.header("Content-Type", b"application/xml")
-    } else {
-        &mut w
+    for (name, value) in heads::lines(said.lines) {
+        let _: &mut HeadWriter<'_> =
+            w.header(core::str::from_utf8(name).unwrap_or_default(), value);
+    }
+    let documented = count > 0 || matches!(reply, Reply::Listing(_)) || said.doc != Passed::No;
+    let w = match own_field(reply, said, documented) {
+        Some((name, value)) => w.header(name, value),
+        None => &mut w,
     };
-    let w = if status == 503 {
+    let w = if status == 503 && !said.has("retry-after") {
         w.header("Retry-After", b"1")
     } else {
         w
@@ -104,6 +176,19 @@ fn write_with(buf: &mut [u8], reply: &Reply<'_>, close: bool, with_key: bool) ->
         at += put(&mut out[at..], *p);
     }
     Some((head + body) as u32)
+}
+
+/// The field of the cache's own `reply` carries, if the origin's lines
+/// have none of its name: the ETag of a store, or the type of a document.
+fn own_field<'a>(
+    reply: &Reply<'a>,
+    said: &Said<'_>,
+    documented: bool,
+) -> Option<(&'static str, &'a [u8])> {
+    if let Reply::Stored(Some(etag)) = *reply {
+        return (!said.has("etag")).then_some(("ETag", etag));
+    }
+    (documented && !said.has("content-type")).then_some(("Content-Type", b"application/xml"))
 }
 
 /// The pieces of the document `reply` carries, into `out`: how many.

@@ -17,6 +17,8 @@ fn head(status: ReadStatus, length: u64, range: Option<(u64, u64, u64)>) -> Read
         etag: ETAG,
         length,
         range,
+        heads: b"",
+        checksums: false,
         close: false,
     }
 }
@@ -132,4 +134,68 @@ fn content_ranges_and_numbers_are_written_in_full() {
     assert_eq!(decimal(0, &mut digits), b"0");
     assert_eq!(decimal(1_000_007, &mut digits), b"1000007");
     assert_eq!(decimal(u64::MAX, &mut digits), b"18446744073709551615");
+}
+
+/// What describes an object, as a store keeps it.
+const LINES: &[u8] = b"Last-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nContent-Type: text/csv\r\n\
+x-amz-meta-a: 1\r\nx-amz-checksum-crc32: 2PKHOQ==\r\nCache-Control: no-cache\r\n\
+x-amz-server-side-encryption: AES256\r\n";
+
+fn described(status: ReadStatus, checksums: bool) -> String {
+    let range = (status == ReadStatus::Partial).then_some((0, 9, 1000));
+    let length = if status == ReadStatus::Partial {
+        10
+    } else {
+        1000
+    };
+    written(&ReadHead {
+        heads: LINES,
+        checksums,
+        ..head(status, length, range)
+    })
+}
+
+#[test]
+fn every_line_that_describes_the_object_follows_the_etag_in_order() {
+    let answer = described(ReadStatus::Ok, true);
+    assert_eq!(
+        answer,
+        "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nAccept-Ranges: bytes\r\n\
+         ETag: \"0123456789abcdef0123456789abcdef\"\r\n\
+         Last-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nContent-Type: text/csv\r\n\
+         x-amz-meta-a: 1\r\nx-amz-checksum-crc32: 2PKHOQ==\r\nCache-Control: no-cache\r\n\
+         x-amz-server-side-encryption: AES256\r\n\r\n"
+    );
+}
+
+#[test]
+fn checksums_go_with_the_whole_object_asked_for_them_only() {
+    assert!(!described(ReadStatus::Ok, false).contains("x-amz-checksum-crc32"));
+    let part = described(ReadStatus::Partial, true);
+    assert!(!part.contains("x-amz-checksum-crc32"), "{part}");
+    assert!(
+        part.contains("Content-Type: text/csv\r\nx-amz-meta-a: 1\r\n"),
+        "{part}"
+    );
+}
+
+#[test]
+fn a_304_carries_what_a_cache_updates_its_copy_with() {
+    let answer = described(ReadStatus::NotModified, true);
+    assert_eq!(
+        answer,
+        "HTTP/1.1 304 Not Modified\r\nETag: \"0123456789abcdef0123456789abcdef\"\r\n\
+         Last-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nCache-Control: no-cache\r\n\
+         x-amz-server-side-encryption: AES256\r\n\r\n"
+    );
+}
+
+#[test]
+fn lines_that_do_not_fit_are_no_head_at_all() {
+    let mut room = [0u8; 200];
+    let full = ReadHead {
+        heads: LINES,
+        ..head(ReadStatus::Ok, 1000, None)
+    };
+    assert_eq!(write_read(&mut room, &full), None);
 }

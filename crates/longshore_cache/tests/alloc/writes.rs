@@ -14,6 +14,10 @@ use crate::rig::MS;
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::sim::Faults;
 
+/// What a write carries that describes its object, and goes on with it.
+const DESCRIBED: &str = "Content-Type: text/csv\r\nCache-Control: no-cache\r\n\
+x-amz-meta-a: 1\r\nx-amz-meta-b: two\r\nIf-None-Match: *\r\n";
+
 /// Each client in `clients` sends its request in turn, a second apart.
 fn serve(f: &mut Front, clients: &[(usize, &[u8])]) -> bool {
     sealed(|| {
@@ -77,12 +81,17 @@ fn writes_allocate_nothing() {
     let first = "up?partNumber=1&uploadId=sim-upload-1";
     let second = "up?partNumber=2&uploadId=sim-upload-1";
     let requests = [
-        call("PUT", "obj", "", &body(2, block)),
+        call("PUT", "obj", DESCRIBED, &body(2, block)),
         get("obj", ""),
-        call("PUT", "dst", "x-amz-copy-source: /bucket/src\r\n", b""),
+        call(
+            "PUT",
+            "dst",
+            "x-amz-copy-source: /bucket/src\r\nx-amz-metadata-directive: REPLACE\r\nx-amz-meta-b: 2\r\n",
+            b"",
+        ),
         call("DELETE", "dst", "", b""),
         b"GET /bucket/?list-type=2 HTTP/1.1\r\nHost: cache.test\r\n\r\n".to_vec(),
-        call("POST", "up?uploads", "", b""),
+        call("POST", "up?uploads", DESCRIBED, b""),
         call("PUT", first, "", &body(3, block)),
         call("PUT", second, "", &body(4, 10)),
     ];
@@ -101,6 +110,11 @@ fn writes_allocate_nothing() {
             tags.push(etag.unwrap().replace('"', "&quot;"));
         }
     }
+    let (head, _) = split(&f.received(1));
+    assert!(
+        head.contains("x-amz-meta-b: two\r\n"),
+        "read back described: {head}"
+    );
     complete_and_abort(&mut f, &tags);
     let counts = f.cache.counts();
     assert_eq!(

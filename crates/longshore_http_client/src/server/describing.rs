@@ -20,30 +20,56 @@ pub(super) fn lines(block: &[u8]) -> impl Iterator<Item = (&str, &[u8])> {
     })
 }
 
+/// Headers an object keeps from the request that stored it and is served
+/// with, as S3 serves them: its content headers, its user metadata, its
+/// storage class, its redirect and its object lock.
+const KEPT: [&[u8]; 11] = [
+    b"cache-control",
+    b"content-disposition",
+    b"content-encoding",
+    b"content-language",
+    b"content-type",
+    b"expires",
+    b"x-amz-object-lock-legal-hold",
+    b"x-amz-object-lock-mode",
+    b"x-amz-object-lock-retain-until-date",
+    b"x-amz-storage-class",
+    b"x-amz-website-redirect-location",
+];
+
+/// Whether an object keeps a header of this name.
+fn describes(name: &[u8]) -> bool {
+    let starts = |prefix: &[u8]| {
+        name.len() >= prefix.len() && name[..prefix.len()].eq_ignore_ascii_case(prefix)
+    };
+    starts(b"x-amz-meta-")
+        || starts(b"x-goog-meta-")
+        || name.eq_ignore_ascii_case(b"x-goog-storage-class")
+        || KEPT.iter().any(|k| name.eq_ignore_ascii_case(k))
+}
+
 impl Conn {
-    /// Keep the headers of a request head that describe the object it stores.
+    /// Keep the headers of a request head that describe the object it
+    /// stores, in the order they came. Ones that do not all fit are not
+    /// kept in part: the request is marked, and a store refuses it.
     pub(super) fn note_describing(&mut self, head: &[u8]) {
-        self.describing_len = 0;
+        (self.describing_len, self.describing_overflow) = (0, false);
         for line in head.split(|b| *b == b'\n').skip(1) {
             let line = line.strip_suffix(b"\r").unwrap_or(line);
             let Some(colon) = line.iter().position(|b| *b == b':') else {
                 continue;
             };
-            let name = &line[..colon];
-            let starts = |prefix: &[u8]| {
-                name.len() >= prefix.len() && name[..prefix.len()].eq_ignore_ascii_case(prefix)
-            };
-            let kept = name.eq_ignore_ascii_case(b"content-type")
-                || starts(b"x-amz-meta-")
-                || starts(b"x-goog-meta-")
-                || name.eq_ignore_ascii_case(b"x-amz-storage-class")
-                || name.eq_ignore_ascii_case(b"x-goog-storage-class");
-            let end = self.describing_len + line.len() + 1;
-            if kept && end <= DESCRIBING_MAX {
-                self.describing[self.describing_len..end - 1].copy_from_slice(line);
-                self.describing[end - 1] = b'\n';
-                self.describing_len = end;
+            if !describes(&line[..colon]) {
+                continue;
             }
+            let end = self.describing_len + line.len() + 1;
+            if end > DESCRIBING_MAX {
+                self.describing_overflow = true;
+                continue;
+            }
+            self.describing[self.describing_len..end - 1].copy_from_slice(line);
+            self.describing[end - 1] = b'\n';
+            self.describing_len = end;
         }
     }
 }
@@ -74,16 +100,29 @@ impl Server {
         let Some(to) = to else {
             return self.status(io, i, 507, "Insufficient Storage", 0, 0, false);
         };
+        // With `REPLACE`, the copy is described by the request, not by its source.
+        let replace = c.metadata_replace;
+        if replace && c.describing_overflow {
+            return self.error_document(io, i, 400, "MetadataTooLarge");
+        }
+        if to == from && replace {
+            let o = &mut self.objects[to];
+            (o.describing, o.describing_len) = (c.describing, c.describing_len);
+        }
         if to != from {
             let (len, checksum, tag) = (
                 self.objects[from].len,
                 self.objects[from].checksum,
                 self.objects[from].tag,
             );
-            let (describing, describing_len) = (
-                self.objects[from].describing,
-                self.objects[from].describing_len,
-            );
+            let (describing, describing_len) = if replace {
+                (c.describing, c.describing_len)
+            } else {
+                (
+                    self.objects[from].describing,
+                    self.objects[from].describing_len,
+                )
+            };
             // Through the connection's body buffer: two objects cannot be
             // borrowed at once.
             let scratch = BufId::new(self.cfg.first_buf() + i as u32 * 2 + 1);

@@ -14,7 +14,7 @@ fn key(i: u64) -> Vec<u8> {
 
 #[test]
 fn a_path_entered_is_found_by_its_origin_and_key() {
-    let mut t = Paths::new(4, 8, 0);
+    let mut t = Paths::new(4, (8, 64), 0);
     assert_eq!((t.len(), t.find(0, b"a")), (0, None));
     let a = t.insert(0, b"a").unwrap();
     let b = t.insert(1, b"a").unwrap();
@@ -39,7 +39,7 @@ fn a_path_entered_is_found_by_its_origin_and_key() {
 
 #[test]
 fn a_table_holds_the_paths_it_was_made_for_and_keys_that_fit() {
-    let mut t = Paths::new(2, 4, 0);
+    let mut t = Paths::new(2, (4, 64), 0);
     assert_eq!(t.insert(0, b"12345"), None, "a key too long for a slot");
     assert!(t.insert(0, b"1234").is_some(), "one that just fits");
     assert!(t.insert(0, b"b").is_some());
@@ -57,7 +57,7 @@ fn a_table_holds_the_paths_it_was_made_for_and_keys_that_fit() {
 
 #[test]
 fn removing_a_slot_twice_removes_it_once() {
-    let mut t = Paths::new(2, 4, 0);
+    let mut t = Paths::new(2, (4, 64), 0);
     let a = t.insert(0, b"a").unwrap();
     let b = t.insert(0, b"b").unwrap();
     t.remove(a);
@@ -71,7 +71,7 @@ fn removing_a_slot_twice_removes_it_once() {
 #[test]
 fn a_table_agrees_with_a_map_whatever_is_entered_and_removed() {
     for seed in [0, 7, u64::MAX] {
-        let mut t = Paths::new(24, 8, seed);
+        let mut t = Paths::new(24, (8, 64), seed);
         let mut model: HashMap<(u16, Vec<u8>), u32> = HashMap::new();
         let mut state = seed | 1;
         let mut next = move || {
@@ -111,7 +111,7 @@ fn a_table_agrees_with_a_map_whatever_is_entered_and_removed() {
 
 #[test]
 fn the_path_given_up_has_no_block_in_memory_and_is_the_next_in_turn() {
-    let mut t = Paths::new(4, 4, 0);
+    let mut t = Paths::new(4, (4, 64), 0);
     assert_eq!(t.victim(), None, "no path, none to give up");
     let slots: Vec<u32> = (0..4).map(|i| t.insert(0, &key(i)).unwrap()).collect();
     assert_eq!(slots, [0, 1, 2, 3]);
@@ -135,7 +135,7 @@ fn keys_start_their_probes_apart() {
     // 512 keys in 1024 places: thrown at random they would start at some
     // 400 of them.
     for seed in [0, 7, u64::MAX] {
-        let t = Paths::new(512, 8, seed);
+        let t = Paths::new(512, (8, 64), seed);
         let homes: std::collections::HashSet<usize> = (0..512)
             .map(|i| t.hash((i % 2) as u16, &key(i / 2)))
             .collect();
@@ -145,7 +145,7 @@ fn keys_start_their_probes_apart() {
 
 #[test]
 fn a_log_taken_back_puts_each_path_in_the_slot_it_had() {
-    let mut t = Paths::new(4, 4, 0);
+    let mut t = Paths::new(4, (4, 64), 0);
     assert!(t.put(2, 0, b"a") && t.put(0, 1, b"a"));
     assert_eq!((t.find(0, b"a"), t.find(1, b"a")), (Some(2), Some(0)));
     assert_eq!(t.key(2), b"a");
@@ -177,7 +177,7 @@ fn a_log_taken_back_puts_each_path_in_the_slot_it_had() {
 
 #[test]
 fn a_table_cleared_knows_nothing_and_gives_its_slots_again() {
-    let mut t = Paths::new(3, 4, 0);
+    let mut t = Paths::new(3, (4, 64), 0);
     for i in 0..3 {
         assert!(t.insert(0, &key(i)).is_some());
     }

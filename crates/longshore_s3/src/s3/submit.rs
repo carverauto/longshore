@@ -47,6 +47,7 @@ impl S3 {
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
         let root = self.root.as_bytes();
+        self.options[i].clear();
         let s = &mut self.slots[i];
         s.candidate = false;
         s.comparing = false;
@@ -62,7 +63,6 @@ impl S3 {
             at + 1 + uri_encode(key.as_bytes(), false, key_room).ok_or(SubmitError::BadKey)?;
         s.query[..query.len()].copy_from_slice(query);
         s.query_len = query.len();
-        s.options = Options::new();
         s.token = token;
         s.kind = kind;
         s.body = body;
@@ -107,6 +107,16 @@ impl S3 {
         let i = self.prepare(io, token, key, kind, body, response_buf, checksum, query)?;
         self.attempt(io, i);
         Ok(())
+    }
+
+    /// Send `options` with the operation in slot `i`. A checksum among them
+    /// replaces the one the slot would send: it sends none of its own, and
+    /// so has none to compare a stored object's with.
+    pub(super) fn give_options(&mut self, i: usize, options: &Options) {
+        self.options[i].assign(options);
+        if options.carries_checksum() {
+            (self.slots[i].crc, self.slots[i].sha256) = (None, None);
+        }
     }
 
     /// Store `len` bytes of `body` at `key`, replacing any existing object.
@@ -218,6 +228,7 @@ impl S3 {
         // signing requires: continuation-token, delimiter, list-type,
         // max-keys, prefix, start-after.
         let root = self.root.as_bytes();
+        self.options[i].clear();
         let s = &mut self.slots[i];
         let mut n = 0;
         let mut put = |path: &mut [u8], bytes: &[u8]| -> Option<()> {
@@ -276,7 +287,6 @@ impl S3 {
         }
         s.path_len = n;
         s.query_len = 0;
-        s.options = Options::new();
         s.token = token;
         s.kind = Kind::List;
         s.body = None;

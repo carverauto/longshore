@@ -17,6 +17,8 @@ pub struct Answer<'a> {
     /// `Content-Range`: first, last and the object's size.
     pub range: Option<(u64, u64, u64)>,
     pub etag: Option<&'a str>,
+    /// Every other header line, in order: what describes the object.
+    pub lines: Vec<(&'a str, &'a str)>,
     pub body: &'a [u8],
 }
 
@@ -43,6 +45,7 @@ pub fn parse(bytes: &[u8]) -> Option<Answer<'_>> {
         length: None,
         range: None,
         etag: None,
+        lines: Vec::new(),
         body: &bytes[end..],
     };
     for line in lines {
@@ -53,7 +56,9 @@ pub fn parse(bytes: &[u8]) -> Option<Answer<'_>> {
             "content-length" => answer.length = value.parse().ok(),
             "etag" => answer.etag = Some(value),
             "content-range" => answer.range = content_range(value),
-            _ => {}
+            // The answer's own.
+            "accept-ranges" | "connection" => {}
+            _ => answer.lines.push((name, value)),
         }
     }
     Some(answer)
@@ -101,7 +106,18 @@ fn one(shape: Shape, answer: &Answer<'_>, held: &Held) -> Option<Judged> {
         return (answer.status == 404).then_some(Judged::Absent);
     };
     let len = bytes.len() as u64;
-    let etag = answer.etag == Some(held.etag.as_str());
+    // Of the version, and described as the origin describes it, every
+    // line and in order; a name in any case, as HTTP reads it.
+    let as_given = |lines: &Vec<(String, String)>| {
+        answer.lines.len() == lines.len()
+            && answer
+                .lines
+                .iter()
+                .zip(lines)
+                .all(|((n, v), (name, value))| n.eq_ignore_ascii_case(name) && v == value)
+    };
+    let described = held.lines.iter().any(as_given);
+    let etag = answer.etag == Some(held.etag.as_str()) && described;
     let (first, last) = match (shape, answer.status) {
         (Shape::Head, 200) => {
             let fits = etag && answer.length == Some(len) && answer.body.is_empty();
@@ -160,11 +176,12 @@ pub fn judge<'h>(
             answer.status
         ),
         None => format!(
-            "a {} of {} bytes, ETag {:?}, range {:?}: of no version",
+            "a {} of {} bytes, ETag {:?}, range {:?}, lines {:?}: of no version",
             answer.status,
             answer.body.len(),
             answer.etag,
-            answer.range
+            answer.range,
+            answer.lines
         ),
     })
 }

@@ -59,7 +59,7 @@ pub fn ask(s: &mut Stage, i: usize, request: &[u8]) {
 /// The head of a 200 for an object of `len` bytes at `etag`.
 fn ok_head(len: usize, etag: &str) -> String {
     format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\n\r\n"
+        "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\r\n"
     )
 }
 

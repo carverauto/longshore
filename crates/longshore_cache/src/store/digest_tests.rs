@@ -99,7 +99,7 @@ fn the_bytes_a_log_will_read_again_are_its_entries_and_its_records() {
 #[test]
 fn a_path_is_in_the_digest_by_its_key_and_what_is_known_of_it() {
     let table = |third: &[u8]| {
-        let mut paths = crate::store::paths::Paths::new(4, 8, 1);
+        let mut paths = crate::store::paths::Paths::new(4, (8, 64), 1);
         assert_eq!(paths.insert(0, b"aa"), Some(0));
         assert_eq!(paths.insert(0, b"ab"), Some(1));
         assert_eq!(paths.insert(0, third), Some(2));

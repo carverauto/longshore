@@ -25,6 +25,8 @@ mod listening;
 #[cfg(test)]
 mod plan;
 #[cfg(test)]
+mod relaying;
+#[cfg(test)]
 mod room;
 #[cfg(test)]
 mod routing;

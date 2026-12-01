@@ -6,6 +6,7 @@
 //! The plan: a cache's share of the backend, and of its store's, its
 //! fills' and its origins'.
 
+use crate::answer::READ_OWN;
 use crate::fill::FillSizes;
 use crate::sizes::{FILLS_DEFAULT, TLS_BUFFER_DEFAULT, TLS_BUFFER_MIN, WINDOW_MOST};
 use crate::store::StoreConfig;
@@ -14,7 +15,10 @@ use longshore_common::io::Limits;
 use longshore_http_client::client::{ClientConfig, ClientConfigBuilder, HEAD_MAX_DEFAULT};
 
 /// The smallest small buffer a cache takes: a request head worth reading
-/// fits, and so does every answer the cache writes itself.
+/// fits, and so does every answer the cache writes itself. A cache's
+/// small buffers also hold the head of an answer to a read with every
+/// line that describes its object: 512 bytes and as many as its store
+/// keeps a path (`StoreSizes::with_headers_max`), 4 KiB unless set.
 pub const HEAD_MIN: u32 = 1024;
 
 /// The largest request head read, whatever the small buffers' size: what
@@ -36,7 +40,8 @@ const CLIENT_TOKENS_EACH: u64 = 8;
 pub enum ConfigError {
     /// No connection was asked for, or no time between ticks.
     Zero,
-    /// The pool's small buffers are shorter than [`HEAD_MIN`], the pool's
+    /// The pool's small buffers are shorter than [`HEAD_MIN`], or than an
+    /// answer with the most header lines the store keeps a path, the pool's
     /// block-aligned buffers are taken at a size that is not a store's
     /// block, or the pool would have more buffers than a `u32` names.
     ClassSize,
@@ -46,8 +51,8 @@ pub enum ConfigError {
     /// A store's block is not a power of two from 64 KiB to 16 MiB, or
     /// not a multiple of the backend's block for direct I/O.
     Block,
-    /// A store was asked to know no path, or keys of no byte or of more
-    /// than 1,024.
+    /// A store was asked to know no path, keys of no byte or of more
+    /// than 1,024, or headers of more than 60 KiB a path.
     Paths,
     /// A store's disk tier has no drive, more drives than chunks, or no
     /// read or no write in flight at once.
@@ -190,6 +195,15 @@ impl CacheConfig {
         if size < HEAD_MIN {
             return Err(ConfigError::ClassSize);
         }
+        // An answer to a read carries every line that describes its
+        // object, as many as the store keeps a path, beside its own.
+        let room = size.min(HEAD_MOST) - READ_OWN;
+        let mut s = s;
+        if !s.store.heads_set {
+            s.store.heads_max = s.store.heads_max.min(room);
+        } else if s.store.heads_max > room {
+            return Err(ConfigError::ClassSize);
+        }
         let own_tokens = (u64::from(s.conns) + 1) * TOKENS_EACH;
         let store_base = s
             .token_base
@@ -213,7 +227,7 @@ impl CacheConfig {
             .checked_add(store.tokens())
             .ok_or(ConfigError::Tokens)?;
         let config = CacheConfig {
-            sizes,
+            sizes: s,
             store,
             fills,
             sock_base: limits.sockets_max(),
@@ -271,6 +285,13 @@ impl CacheConfig {
     #[must_use]
     pub const fn head_max(&self) -> u32 {
         self.head_max
+    }
+
+    /// Bytes of each connection's room for the header lines of an answer
+    /// from the origin it passes on: what its answer buffer holds beside
+    /// the fields of the cache's own.
+    pub(crate) const fn heads_room(&self) -> u32 {
+        self.head_max.saturating_sub(READ_OWN)
     }
 
     /// The store's share.

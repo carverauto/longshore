@@ -61,6 +61,9 @@ fn served() -> Bench {
     let version = store
         .learn(x, path, (ETAG.as_bytes(), LEN as u64), 0)
         .unwrap();
+    // Described as the origin described it: nothing is served without.
+    let described: [(&[u8], &[u8]); 0] = [];
+    assert!(store.describe(path, version, described));
     for n in 0..2 {
         let chunk = store.take(x).unwrap();
         b.io.buf(chunk.buf()).fill(n as u8 + 1);

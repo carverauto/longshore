@@ -205,12 +205,15 @@ impl Rig {
 
     /// Put `body` in the cache's store as the object `key` of the bucket
     /// at [`ETAG`], every block of it in memory, as if it had been
-    /// fetched: no origin is asked.
+    /// fetched, and described by no line but its ETag: no origin is
+    /// asked.
     pub fn warm(&mut self, key: &str, body: &[u8]) {
         let (store, x) = self.cache.store_mut();
         let path = Path::new(0, key.as_bytes());
         let object = (ETAG.as_bytes(), body.len() as u64);
         let version = store.learn(x, path, object, 0).expect("learned");
+        let none: [(&[u8], &[u8]); 0] = [];
+        assert!(store.describe(path, version, none));
         for (n, bytes) in body.chunks(BLOCK as usize).enumerate() {
             let chunk = store.take(x).expect("a chunk");
             self.io.buf(chunk.buf())[..bytes.len()].copy_from_slice(bytes);

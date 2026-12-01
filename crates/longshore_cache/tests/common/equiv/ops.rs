@@ -107,7 +107,18 @@ impl World {
             Op::Put { client, key, size } => {
                 self.books.made += 1;
                 let body = bytes(self.books.made, size);
-                let ask = request("PUT", KEYS[key], "", &body);
+                // Lines of its own, which every read of it carries back.
+                let made = self.books.made;
+                let lines = vec![
+                    (
+                        "Content-Type".to_string(),
+                        format!("application/x-made-{made}"),
+                    ),
+                    ("x-amz-meta-made".to_string(), made.to_string()),
+                ];
+                let more: String = lines.iter().map(|(n, v)| format!("{n}: {v}\r\n")).collect();
+                self.history.written_with(&body, lines);
+                let ask = request("PUT", KEYS[key], &more, &body);
                 self.begin(client, (ADDR, ask), What::Put(body), key)
             }
             Op::Delete { client, key } => {

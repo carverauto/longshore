@@ -219,6 +219,9 @@ fn warm(world: &mut World, (body, etag): (&[u8], &str), confirmed_ns: u64) {
     let path = Path::new(0, KEY.as_bytes());
     let object = (etag.as_bytes(), body.len() as u64);
     let version = store.learn(x, path, object, confirmed_ns).expect("learned");
+    // Described as the origin describes it, as a HEAD would have.
+    let lines: [(&[u8], &[u8]); 1] = [(b"Last-Modified", b"Wed, 21 Oct 2015 07:28:00 GMT")];
+    assert!(store.describe(path, version, lines));
     let chunk = store.take(x).expect("a chunk");
     world.io.buf(chunk.buf())[..body.len()].copy_from_slice(body);
     store.insert(x, path, (version, 0), chunk).expect("kept");

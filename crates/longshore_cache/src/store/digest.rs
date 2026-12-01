@@ -112,6 +112,8 @@ impl Digest for Paths {
             slots,
             keys,
             key_max,
+            heads,
+            heads_max,
             // Where in the index a slot's number lies changes no answer
             // of the table: what it finds is in the slots.
             index: _,
@@ -129,6 +131,12 @@ impl Digest for Paths {
             let at = slot * key_max;
             d.add(&keys[at..at + usize::from(path.key_len)]);
             d.add(path.etag());
+            // And of its room for the lines that describe it, those it
+            // holds, if it holds them.
+            if path.heads_len != super::paths::HEADS_UNKNOWN {
+                let from = slot * heads_max;
+                d.add(&heads[from..from + path.heads_len as usize]);
+            }
             let PathSlot {
                 used,
                 origin,
@@ -141,9 +149,10 @@ impl Digest for Paths {
                 blocks,
                 in_memory,
                 named,
+                heads_len,
             } = path;
             d.add(&(used, origin, version, size, confirmed_ns));
-            d.add(&(blocks, in_memory, named));
+            d.add(&(blocks, in_memory, named, heads_len));
         }
         d.add(&free[..*free_len]);
         d.add(&hand);

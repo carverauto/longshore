@@ -295,6 +295,18 @@ impl Client {
         fields.into_iter().flat_map(move |f| f.headers(buf, name))
     }
 
+    /// The head of the last response served by `conn` as it was received:
+    /// the status line and every header line in order, through the blank
+    /// line that ends it. Empty if `conn` has served none. Valid until that
+    /// connection starts another request.
+    pub fn response_head<'a, IO: Io>(&self, io: &'a mut IO, conn: u32) -> &'a [u8] {
+        let c = &self.conns[conn as usize];
+        if c.fields.is_none() {
+            return &[];
+        }
+        &io.buf(self.head_buf(conn as usize))[..c.head_len as usize]
+    }
+
     /// The `Content-Length` of the last response served by `conn`. For a
     /// HEAD this is the length of the body that was not sent.
     pub fn content_length(&self, conn: u32) -> Option<u64> {

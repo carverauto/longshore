@@ -19,12 +19,20 @@ pub struct Stamp {
     pub ns: u64,
 }
 
+/// What the origin says of every object besides its own lines.
+pub const LAST_MODIFIED: (&str, &str) = ("Last-Modified", "Wed, 21 Oct 2015 07:28:00 GMT");
+
 /// One version of a key: its bytes, or absent; held from `from` until
 /// `to`, the moment the next version was found (`None`: it still is).
 pub struct Held {
     pub body: Option<Vec<u8>>,
     /// The ETag the origin gives it.
     pub etag: String,
+    /// The header lines that describe it, as the origin answers about it:
+    /// its modification time, then those its write carried, in order; and
+    /// those it answered with since its restart stored it again without
+    /// them. Either is the version described.
+    pub lines: Vec<Vec<(String, String)>>,
     pub from: Stamp,
     pub to: Option<Stamp>,
 }
@@ -59,13 +67,22 @@ fn same(a: Option<&[u8]>, b: Option<&[u8]>) -> bool {
 /// The versions of each key of the run.
 pub struct History {
     keys: Vec<Vec<Held>>,
+    /// The lines each body was written with, by its ETag: of the PUTs
+    /// through the cache. A body written around it has none.
+    written: Vec<(String, Vec<(String, String)>)>,
 }
 
 impl History {
     pub fn new(keys: usize) -> History {
         History {
             keys: (0..keys).map(|_| Vec::new()).collect(),
+            written: Vec::new(),
         }
+    }
+
+    /// `body` is written with the header lines `lines`.
+    pub fn written_with(&mut self, body: &[u8], lines: Vec<(String, String)>) {
+        self.written.push((tag(body), lines));
     }
 
     /// The versions of key `k`, oldest first.
@@ -87,12 +104,28 @@ impl History {
             }
             last.to = Some(now);
         }
+        let etag = body.map(tag).unwrap_or_default();
+        let given = self.written.iter().find(|(e, _)| *e == etag);
+        let (name, value) = LAST_MODIFIED;
+        let lines = vec![core::iter::once((name.to_string(), value.to_string()))
+            .chain(given.into_iter().flat_map(|(_, l)| l.iter().cloned()))
+            .collect()];
         versions.push(Held {
             body: body.map(<[u8]>::to_vec),
-            etag: body.map(tag).unwrap_or_default(),
+            etag,
+            lines,
             from: now,
             to: None,
         });
+    }
+
+    /// The origin stored key `k`'s version again, as bytes only: from now
+    /// on it describes it by its modification time alone.
+    pub fn stored_again(&mut self, k: usize) {
+        if let Some(last) = self.keys[k].last_mut() {
+            let (name, value) = LAST_MODIFIED;
+            last.lines.push(vec![(name.to_string(), value.to_string())]);
+        }
     }
 
     /// Read each key's object off `server`, the keys named as `names`.
@@ -130,7 +163,13 @@ impl History {
                 .map_or("absent".into(), |b| b.len().to_string());
             let to =
                 h.to.map_or("now".into(), |t| format!("{}@{}ns", t.step, t.ns));
-            format!("{size} {}@{}ns..{to}", h.from.step, h.from.ns)
+            format!(
+                "{size} {} {}@{}ns..{to} ({} lines)",
+                h.etag,
+                h.from.step,
+                h.from.ns,
+                h.lines.iter().map(Vec::len).max().unwrap_or(0)
+            )
         };
         self.keys[k].iter().map(one).collect::<Vec<_>>().join("; ")
     }

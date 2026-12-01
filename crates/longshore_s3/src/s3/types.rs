@@ -60,6 +60,9 @@ pub struct Config {
     pub(crate) backoff_ns: u64,
     pub(crate) backoff_max_ns: u64,
     pub(crate) require_checksums: bool,
+    /// Bytes kept of each answer's head and body; `None` for the HTTP
+    /// client's head size.
+    pub(crate) head_capture: Option<u32>,
     pub(crate) http: client::ClientConfig,
     #[cfg(feature = "tls-core")]
     pub(crate) tls: Option<(longshore_tls::handshake::ClientSetup, u32)>,

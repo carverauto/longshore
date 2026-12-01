@@ -138,3 +138,19 @@ The system SHALL bound the time a connection may take to send a request's head a
 #### Scenario: A client that never finishes its head
 - **WHEN** a connection sends part of a head and no more
 - **THEN** it is closed at the bound
+
+### Requirement: Nothing of an object dropped
+The system SHALL relay every end-to-end header of a client's request to the origin, answer the client with the origin's response headers and error documents whole, and serve every header that describes an object as the origin would send it; and where it cannot keep an object's headers whole, it SHALL relay that object uncached rather than trim them.
+
+#### Scenario: Metadata written through the cache
+- **WHEN** a client PUTs an object with Content-Type, Cache-Control and user metadata through the cache, and reads it back through the cache
+- **THEN** the GET and HEAD carry every one of those headers exactly as a GET and HEAD of the origin do
+
+#### Scenario: Headers too large to keep
+- **WHEN** an object's describing headers do not fit the room the cache planned for them
+- **THEN** its reads are relayed uncached, each with all of its headers
+
+#### Scenario: An origin's error passed on
+- **WHEN** the origin refuses a write
+- **THEN** the client receives the origin's status, headers and error document byte for byte
+

@@ -195,6 +195,14 @@ name = "store_s3_exact"
 path = "tests/store/s3_exact.rs"
 
 [[test]]
+name = "store_s3_relay"
+path = "tests/store/s3_relay.rs"
+
+[[test]]
+name = "store_s3_said_head"
+path = "tests/store/s3_said_head.rs"
+
+[[test]]
 name = "store_s3_listing"
 path = "tests/store/s3_listing.rs"
 

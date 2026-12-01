@@ -79,6 +79,10 @@ pub struct Cache {
     /// Each connection's room for the ETag of a read relayed without
     /// caching: the store's longest a connection.
     pub(crate) etags: Box<[u8]>,
+    /// Each connection's room for the header lines of the origin's
+    /// answer it passes on, and a refusal's document: of a read relayed
+    /// without caching, or of a call relayed.
+    pub(crate) heads: Box<[u8]>,
     /// Writes answered, and notices of writes taken: wrapping.
     pub(crate) wrote: u32,
     /// Writes at the origin that change their object.
@@ -165,6 +169,7 @@ impl Cache {
             access: Access::Nobody,
             modes: None,
             etags: vec![0; conns * crate::store::ETAG_MOST].into_boxed_slice(),
+            heads: vec![0; conns * config.heads_room() as usize].into_boxed_slice(),
             wrote: 0,
             changing: 0,
             stop: None,

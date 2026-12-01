@@ -43,8 +43,8 @@ fn the_read_after_a_write_is_a_hit_with_its_bytes() {
     assert_eq!(got, (want, new));
     assert_eq!(
         f.server.requests(),
-        before,
-        "no request left for the origin"
+        before + 1,
+        "no request left for the origin but the HEAD that describes it"
     );
 }
 

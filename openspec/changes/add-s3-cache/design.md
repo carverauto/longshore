@@ -1046,6 +1046,48 @@ of it, so it comes first.
   two faults now takes one departure from the first order, not two: with
   reads served for real it had grown to three million states.
 
+- **As built (after group 4): headers and metadata kept whole, and
+  settings.** The user, 2026-12-01: "You cannot drop any header or
+  metadata whatsoever just because it's a cache." The rule since: a client
+  pointed at the cache sees what it would see at the origin; what the
+  cache cannot keep whole it relays uncached, and never trims.
+  - **Reads.** Each path keeps its object's describing lines (every header
+    of the origin's HEAD or GET but the transport and per-response ones and
+    the ETag, kept apart) exactly as sent, in order, in a fixed room a path
+    (`StoreSizes::with_headers_max`, 4 KiB by default, at most what an
+    answer buffer holds). A read's head carries them as S3 would for that
+    answer (all on 200 and HEAD, the checksums only when asked, none of
+    them on 206; on 304 the ones S3 sends). A path whose lines are unknown
+    (taken back from the log, a PUT's body kept, a completion, a listing)
+    is confirmed with one HEAD before its first hit, in every mode; one
+    whose lines do not fit, or came cut, is relayed uncached with all of
+    them. The log is unchanged.
+  - **Writes.** Every header of the client's request but the hop-by-hop
+    and signing ones reaches the origin, signed (`longshore_s3`'s `Options`,
+    64 headers in 8 KiB, on `put_with`, `copy_with`, the multipart calls);
+    conditions are relayed, not refused; a client's checksum replaces the
+    cache's. A header that cannot be carried is refused with 400 before
+    anything is sent. The client is answered the origin's own lines and,
+    for an error or a copy, its document byte for byte
+    (`S3::said_head`).
+  - **Still open, defects by the rule above:** a read the origin refuses
+    (404, 403) is answered with the cache's own document, without the
+    origin's lines; a client's SSE-C and conditional-read headers on GET
+    and HEAD are not forwarded (`head_with`, `get_with` exist), and an
+    SSE-C object must not be served from the cache to a reader without its
+    key; DELETE and abort with a condition or a header that changes them
+    are refused 501 (an `erase_with` and `multipart_abort_with` are
+    needed); a completion's success document is the cache's own; a request
+    head too large to relay ends as 503 instead of being refused up front.
+  - **Settings** (`settings.rs`): every default a cache is planned with,
+    43 of them, in one table with its unit and range; overridden by a
+    `name = value` file and then by `LONGSHORE_CACHE_*` variables; an
+    unknown name, a malformed or out-of-range value, a setting given twice
+    or settings that contradict each other are refused, naming the setting
+    and its source. `Settings::sizes()` gives the plan; `describe()` prints
+    a settings file that reads back the same. The table is in the crate's
+    README.
+
 ### Consistency
 - **A mode a prefix, stated.** `immutable`: a path once known is never
   asked about again. `through`: the same, and correct while every writer

@@ -15,6 +15,10 @@ pub const ETAG_MOST: usize = 96;
 /// No slot.
 const NONE: u32 = u32::MAX;
 
+/// The length of a path's describing headers when they are not known:
+/// not yet learned, or more than its room holds.
+pub(crate) const HEADS_UNKNOWN: u32 = u32::MAX;
+
 /// What the store knows of one object.
 #[derive(Clone, Copy, Debug, Hash)]
 pub(crate) struct PathSlot {
@@ -35,6 +39,9 @@ pub(crate) struct PathSlot {
     /// the number is its own or a later one, that of a log written to
     /// take its place, which says nothing the one in use has not said.
     pub(crate) named: u32,
+    /// The length of the lines that describe the object, in the slot's
+    /// room for them; [`HEADS_UNKNOWN`] when they are not known.
+    pub(crate) heads_len: u32,
 }
 
 impl PathSlot {
@@ -50,6 +57,7 @@ impl PathSlot {
         blocks: 0,
         in_memory: 0,
         named: 0,
+        heads_len: HEADS_UNKNOWN,
     };
 
     pub(crate) fn etag(&self) -> &[u8] {
@@ -64,6 +72,9 @@ pub(crate) struct Paths {
     /// The keys, slot `i`'s at `i * key_max`.
     pub(super) keys: Box<[u8]>,
     pub(super) key_max: usize,
+    /// The lines that describe each object, slot `i`'s at `i * heads_max`.
+    pub(super) heads: Box<[u8]>,
+    pub(super) heads_max: usize,
     pub(super) index: Box<[u32]>,
     pub(super) mask: usize,
     pub(super) seed: u64,
@@ -75,13 +86,15 @@ pub(crate) struct Paths {
 }
 
 impl Paths {
-    pub(crate) fn new(paths: u32, key_max: u32, seed: u64) -> Paths {
+    pub(crate) fn new(paths: u32, (key_max, heads_max): (u32, u32), seed: u64) -> Paths {
         let n = paths as usize;
         let slots = (n * 2).next_power_of_two().max(8);
         Paths {
             slots: vec![PathSlot::FREE; n].into_boxed_slice(),
             keys: vec![0; n * key_max as usize].into_boxed_slice(),
             key_max: key_max as usize,
+            heads: vec![0; n * heads_max as usize].into_boxed_slice(),
+            heads_max: heads_max as usize,
             index: vec![NONE; slots].into_boxed_slice(),
             mask: slots - 1,
             seed,
@@ -103,6 +116,28 @@ impl Paths {
     pub(crate) fn key(&self, slot: u32) -> &[u8] {
         let at = slot as usize * self.key_max;
         &self.keys[at..at + self.slots[slot as usize].key_len as usize]
+    }
+
+    /// The lines that describe the object in `slot`, if they are known.
+    pub(crate) fn heads(&self, slot: u32) -> Option<&[u8]> {
+        let len = self.slots[slot as usize].heads_len;
+        let at = slot as usize * self.heads_max;
+        (len != HEADS_UNKNOWN).then(|| &self.heads[at..at + len as usize])
+    }
+
+    /// The object in `slot` is described by `lines`, in the order given;
+    /// not known to be, if one is not a header or they do not fit its
+    /// room. Whether they are kept.
+    pub(crate) fn describe<'h, I>(&mut self, slot: u32, lines: I) -> bool
+    where
+        I: IntoIterator<Item = (&'h [u8], &'h [u8])>,
+    {
+        let at = slot as usize * self.heads_max;
+        let room = &mut self.heads[at..at + self.heads_max];
+        let len = crate::heads::put(room, lines);
+        let len = len.and_then(|len| u32::try_from(len).ok());
+        self.slots[slot as usize].heads_len = len.unwrap_or(HEADS_UNKNOWN);
+        len.is_some()
     }
 
     fn is(&self, slot: u32, origin: u16, key: &[u8]) -> bool {

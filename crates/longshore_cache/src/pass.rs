@@ -15,6 +15,11 @@
 //! is let go of at the send's last completion. Nothing is entered in the
 //! store and nothing is learned.
 //!
+//! The answer's head carries every line of the HEAD's answer that
+//! describes the object, kept in the connection's room as the HEAD was
+//! answered (`said`); an object whose lines did not come whole, or do not
+//! fit, is answered 500, never with some of them.
+//!
 //! A GET names the HEAD's ETag, and its answer is judged as a fill's is
 //! (`fill::judge`): bytes of another version are never sent, so no
 //! answer is of two versions. An object that changed starts the read
@@ -34,7 +39,7 @@ use crate::read::refusal_of;
 use crate::refusal::Refusal;
 use crate::relay::RELAYED;
 use crate::request::Kind;
-use crate::store::{block_len, Version, ETAG_MOST};
+use crate::store::{block_len, Version, ETAG_MOST, HEADS_UNKNOWN};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
 use longshore_s3::report::{ETag, Expect, Limit};
@@ -190,7 +195,11 @@ impl Cache {
             return self.fail(io, i, Refusal::Unavailable);
         };
         let facts = judge::facts(&answer, None);
+        // The lines that describe it go with the answer whole, or the
+        // read is not answered as if they were all there were.
+        let described = self.conns[i].read.heads_len != HEADS_UNKNOWN;
         let failure = match (judge::sight(&facts), answer.etag()) {
+            (Sight::Object(_), Some(_)) if !described => Failure::Body,
             (Sight::Object(size), Some(etag)) if etag.as_bytes().len() <= ETAG_MOST => {
                 let (bytes, mut held) = (etag.as_bytes(), [0u8; ETAG_MOST]);
                 held[..bytes.len()].copy_from_slice(bytes);

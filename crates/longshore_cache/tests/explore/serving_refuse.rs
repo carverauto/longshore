@@ -95,7 +95,7 @@ fn requests(i: usize, secs: u64) -> Vec<u8> {
 /// The 200 of `obj` at `etag`.
 fn hit(etag: &str) -> Vec<u8> {
     let head = format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {LEN}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\n\r\n"
+        "HTTP/1.1 200 OK\r\nContent-Length: {LEN}\r\nAccept-Ranges: bytes\r\nETag: {etag}\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n\r\n"
     );
     [head.into_bytes(), object()].concat()
 }

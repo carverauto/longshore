@@ -10,7 +10,6 @@ use super::exact;
 use super::kind::Kind;
 use super::state::State;
 use super::{Outcome, Said};
-use crate::options::Options;
 use longshore_common::io::BufId;
 
 #[derive(Clone, Copy)]
@@ -27,8 +26,6 @@ pub(super) struct Slot {
     /// for every other kind.
     pub(super) query: [u8; QUERY_MAX],
     pub(super) query_len: usize,
-    /// Optional headers of a store or of beginning an upload.
-    pub(super) options: Options,
     pub(super) body: Option<(BufId, u32)>,
     pub(super) response_buf: Option<BufId>,
     pub(super) attempts: u32,
@@ -66,7 +63,6 @@ impl longshore_common::sim::digest::Digest for Slot {
             path_len,
             query,
             query_len,
-            options,
             body,
             response_buf,
             attempts,
@@ -90,7 +86,7 @@ impl longshore_common::sim::digest::Digest for Slot {
             &path[..*path_len],
             &query[..*query_len],
         ));
-        d.add(&(options, body, response_buf, attempts, delays, address_waits));
+        d.add(&(body, response_buf, attempts, delays, address_waits));
         d.add(&(candidate, comparing, crc, sha256, exact, said));
     }
 }
