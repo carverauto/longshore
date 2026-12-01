@@ -174,25 +174,39 @@ fn copy_duplicates_an_object_reports_missing_and_allocates_nothing() {
 }
 
 /// The keys are refused before anything is sent: the first poll, with no
-/// I/O thread run, already has the answer. Both keys travel together in
-/// one request, so a short destination after a source that fits alone
-/// still overflows [`KEY_MAX`](longshore_s3::client::KEY_MAX) together.
+/// I/O thread run, already has the answer, and running the I/O thread
+/// after it finds nothing to send, so the server sees no request. A valid
+/// copy afterwards reaches the server, which shows the count would move.
+/// Both keys travel together in one request, so a short destination after
+/// a source that fits alone still overflows
+/// [`KEY_MAX`](longshore_s3::client::KEY_MAX) together.
 #[test]
 fn copy_refuses_empty_or_overlong_keys_before_sending() {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};
-    let r = rig(1);
+    let mut r = rig(1);
     let source = "k".repeat(longshore_s3::client::KEY_MAX - 2);
+    let requests = |rig: &Rig| rig.lanes[0].server.requests();
+    let before = requests(&r);
     for (from, to) in [("", "dst"), ("src", ""), (source.as_str(), "dst")] {
-        let mut pending = std::pin::pin!(r.client.copy(from, to));
-        let polled = pending
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop()));
+        let polled = {
+            let mut pending = std::pin::pin!(r.client.copy(from, to));
+            pending
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+        };
         assert!(
             matches!(polled, Poll::Ready(Err(Error::BadKey))),
             "{} + {} bytes",
             from.len(),
             to.len()
         );
+        for _ in 0..100 {
+            r.pump();
+        }
+        assert_eq!(requests(&r), before, "{} + {} bytes", from.len(), to.len());
+        assert_eq!(r.lanes[0].worker.store().in_progress(), 0);
     }
+    assert_eq!(r.run(r.client.copy("absent", "dst")), Ok(false));
+    assert!(requests(&r) > before);
 }
