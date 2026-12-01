@@ -124,7 +124,13 @@ fn block_ended<IO: Io, P: Placement>(
     // The ETag the fetch named, if the path is still at its version.
     let known = on.store.known(path);
     let named = known.filter(|known| known.version() == version);
-    let got = judge::facts(answer, named.map(|at| at.etag()));
+    let named_etag = named.map(|at| at.etag());
+    // The deliberate bug of the start of a fetch, whole: nor is the
+    // answer's ETag compared, so that bytes of another version are
+    // taken for the block.
+    #[cfg(longshore_mutant = "cache_fill_without_if_match")]
+    let named_etag = named_etag.filter(|_| false);
+    let got = judge::facts(answer, named_etag);
     let current = named.is_some();
     let failure = match judge::block(&got, &asked) {
         Verdict::Block => match on.store.insert(on.x, path, (version, block), chunk) {
@@ -138,6 +144,9 @@ fn block_ended<IO: Io, P: Placement>(
             forget(on, path, current);
             Failure::Changed
         }
+        // Of a version the cache has left: what it knows now may be
+        // there, and the request starts over against it.
+        Verdict::Gone if !current => Failure::Changed,
         Verdict::Gone => {
             forget(on, path, current);
             Failure::Origin(404)

@@ -126,7 +126,12 @@ impl Fills {
     ) -> Result<(), FillError> {
         let (slot, path) = (self.slots[at], self.path(at));
         let key = self.key_of(path)?;
-        let token = self.sizes.token_base + 2 * at as u64 + leg as u64;
+        // Wrapping, as `on_done` takes it apart: a base near the top of
+        // the numbers is a base all the same.
+        let token = self
+            .sizes
+            .token_base
+            .wrapping_add(2 * at as u64 + leg as u64);
         let within = self.sizes.within_ns;
         let deadline = (within != 0).then(|| on.io.now_ns().saturating_add(within));
         let limit = Limit::new(self.sizes.attempts, deadline);
@@ -146,6 +151,10 @@ impl Fills {
                 // that is none.
                 let etag = known.and_then(|known| ETag::new(known.etag()));
                 let expect = Expect::default().with_etag(Some(etag.ok_or(FillError::Stale)?));
+                // A deliberate bug the exploration of fills must find: a
+                // fetch that names no version.
+                #[cfg(longshore_mutant = "cache_fill_without_if_match")]
+                let expect = Expect::default().with_etag(expect.etag().filter(|_| false));
                 let chunk = on.store.take(on.x).ok_or(FillError::Chunk)?;
                 // A block that is the whole object is asked for without
                 // a range: the origin's checksum of the object comes

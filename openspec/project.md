@@ -122,7 +122,7 @@ either redesigned or left out.
   thread, `Files` (with power losses and placed disk faults), `Net` over
   plain and TLS connections in each receive mode, the S3 store (operations,
   credential rotation, multipart), a TLS `Stream` pair, and the cache
-  (serving, its store's tiers and log across kills, and planned stops across kills and power losses) are explored; a
+  (serving, its store's tiers and log across kills, planned stops across kills and power losses, and its fills against an origin that stalls and resets while an object changes) are explored; a
   deliberate bug for each (`--cfg longshore_mutant`, `--mutants`) must be
   found, and a failing list of answers replays as an ordinary test.
   Explored builds (`--cfg longshore_explore`) compile out diagnostic state

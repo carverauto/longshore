@@ -56,6 +56,8 @@ mod books;
 mod check;
 mod claims;
 mod counts;
+#[cfg(feature = "sim")]
+mod digest;
 mod ended;
 mod fills;
 mod judge;

@@ -45,6 +45,8 @@ longshore_common = { workspace = true, features = ["sim"] }
 # What shares the ring with a cache: another set's files, and the
 # simulated origin itself.
 longshore_http_client = { workspace = true, features = ["sim"] }
+# The origin's store, with its digest for the explorations.
+longshore_s3 = { workspace = true, features = ["sim"] }
 hegeltest.workspace = true
 
 [[test]]

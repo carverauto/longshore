@@ -140,8 +140,13 @@ fn an_object_gone_for_a_version_the_cache_left_forgets_nothing() {
     d.w.erase("a");
     assert!(d.want("a", 1, 1).is_ok());
     let new = relearn(&mut d);
-    assert_eq!(d.settle(), [(1, GONE)]);
+    // What the cache knows now may be there: the request starts over.
+    assert_eq!(d.settle(), [(1, CHANGED)]);
     assert_eq!(d.version("a"), Some(new));
+    // Of the version it knows, a 404 is the origin's answer.
+    assert!(d.want("a", 1, 2).is_ok());
+    assert_eq!(d.settle(), [(2, GONE)]);
+    assert_eq!(d.w.store.known(A), None);
 }
 
 /// An answer to a fetch of the tail of `a`: its hundred bytes, as of

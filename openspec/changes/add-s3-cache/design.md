@@ -806,6 +806,52 @@ of it, so it comes first.
     connection survives. A block that is the whole object is checked
     against the origin's CRC-64/NVME, and that is tested with a flipped
     bit.
+- **As built (task 2.5): the exploration of fills.** `tests/explore/fills.rs`
+  runs the cache's store, the S3 store and the in-tree origin on one
+  backend whose every choice is the chooser's. Requests read both blocks
+  of an object through fills that allow one fetch at a time, room for
+  one more to wait and one second request; the origin stalls a request,
+  and the object is stored anew underneath with other bytes of the same
+  length (`Server::store_object`, added for this: an object changed by
+  someone else at once, so that the change is one step the explorer can
+  put between any two completions). A request that learned the path, or
+  found the object changed, starts over, as serving will make it.
+  - **What must hold:** a block the fills enter is the bytes of the
+    version it is entered under, compared with every object the origin
+    was ever given; each request that stays is answered exactly once and
+    none that left; the books of fills and store agree after every step;
+    every completion and every ended operation is someone's; and at the
+    end nothing waits and no chunk is held but by a block. The cases it
+    must reach: a request waiting on another's fetch, a fetch waiting its
+    turn, a slow fetch raced, a fetch answered while its other request
+    runs on, an object found changed, a request that started over and got
+    its block of the new version, a request that left.
+  - **The deliberate bug** (`cache_fill_without_if_match`) sends no
+    precondition and, as the note of task 2.2 said it must, no longer
+    compares the answer's ETag either: then a block of the new version
+    is entered under the old, and the exploration finds it.
+  - **Digests.** `Fills` and `Claims` digest what can change what they do
+    next (`fill/digest.rs`): a free slot by its link alone, a free waiter
+    by its link and generation (the request it last held is history),
+    the bytes of a chunk while a request lands in it. The simulator's own
+    choices on zero-copy sends take their usual course here: every body
+    is sent so, and each choice multiplied the runs without changing
+    anything the fills see.
+  - **Decided after a review of the fill code**, which found no defect
+    that serves a wrong byte:
+    - A 404 for a version the cache has left is no 404 to its requests:
+      what the cache knows now may be there, and they start over
+      (`Failed(Changed)`), as the spec says. Of the version it knows, a
+      404 is the origin's answer and forgets the path.
+    - A fetch's deadline (`with_within_ns`) is per request to the origin,
+      from when it is sent: a fetch that waited is timed from its turn,
+      and a second request from its own start.
+    - A fetch that waits its turn is still sent when every request for
+      it has left: the block is wanted, and cheap to keep.
+    - An answer without an ETag is judged by the rest: the precondition
+      is then what names the version. S3 always sends one. An origin
+      whose GET and HEAD give the same object different ETags (a proxy
+      that weakens them) caches nothing, and serves no wrong byte.
 - **A block's bytes are never hashed by the cache** (principle 4).
 
 ### Serving

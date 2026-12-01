@@ -215,7 +215,29 @@ is left in flight or held. Each path of a fill replays to its trace hash
 are left out of these networks: a range carries no checksum, which the
 design now says. 564 tests. No mutation run.
 
-- [ ] 2.5 Exploration of fills (claims, the race, the cap, a changed object during a multi-block read) with its deliberate bug (a fill without `If-Match`); full mutation run clean
+- [x] 2.5 Exploration of fills (claims, the race, the cap, a changed object during a multi-block read) with its deliberate bug (a fill without `If-Match`); full mutation run clean
+
+Task 2.5 as done on 2026-12-01: the fills explored on the cache's store,
+the S3 store and the in-tree origin, every choice the chooser's
+(`tests/explore/fills.rs`). Two scenarios, as small as their properties
+need: the object changed underneath while its two blocks are fetched one
+at a time with room for one more, with up to two departures from the
+first order of completions (100,120 states) and with a reset anywhere
+(24,723); and a fetch stalled and raced, completions in their first
+order (59 states), since at each step of a stall the simulator picks
+where to look first though nothing completes, and a departure there
+changes nothing. A block entered is its version's bytes, each request
+that stays is answered once, the books agree, and nothing is held at the
+end. The deliberate bug `cache_fill_without_if_match` (no precondition,
+and the answer's ETag not compared) is found in 6,163 states. The fills'
+digest (`fill/digest.rs`) leaves out what only records history; the
+origin gained `Server::store_object`. A review of the fill code found no
+defect that serves a wrong byte; a 404 for a version the cache has left
+now starts its requests over, as the spec says.
+
+Group 2's full mutation run was not made: the user chose to skip it on
+2026-12-01 and go on to group 3.
+
 
 ## 3. Serving (`cache-serving`)
 - [ ] 3.1 Connections on armed accept and armed receive; request heads parsed in place; responses for GET, ranged GET and HEAD with conditions; pipelining in order

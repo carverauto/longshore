@@ -87,9 +87,11 @@ impl FillSizes {
         self
     }
 
-    /// How long a fetch may take, on the backend's clock, from when it
-    /// is asked for: past it no request is started, and one in flight is
-    /// given up. 0 for no deadline.
+    /// How long each request to the origin may take, on the backend's
+    /// clock, from when it is sent: past it the origin's store sends it
+    /// no more and gives up the one in flight. A fetch that waited its
+    /// turn is timed from its turn, and the second request of a raced
+    /// one from its own start. 0 for no deadline.
     #[must_use]
     pub const fn with_within_ns(mut self, within_ns: u64) -> FillSizes {
         self.within_ns = within_ns;

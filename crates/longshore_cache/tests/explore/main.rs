@@ -14,6 +14,9 @@
 //! on the same files. A block found or read is the block asked for, the
 //! books agree, and what the log names is there.
 //!
+//! And its fills (`fills.rs`): requests that read an object which
+//! changes underneath, against an origin that stalls and resets.
+//!
 //! Its own test binary: stateright allocates, so the allocation guard is
 //! not here.
 
@@ -25,6 +28,12 @@
     reason = "the explorer is shared by every exploration; this one uses part of it"
 )]
 mod explore;
+#[cfg(test)]
+mod fills;
+#[cfg(test)]
+mod fills_setup;
+#[cfg(test)]
+mod fills_world;
 #[cfg(test)]
 #[path = "../common/peer.rs"]
 #[expect(

@@ -215,6 +215,28 @@ impl Server {
             .map(|o| o.len)
     }
 
+    /// Store `bytes` as the object `target` names, as a PUT would, but
+    /// at once and without a request: an object changed underneath a
+    /// client by someone else. Its `ETag`, as answers about it carry it.
+    /// `None`, and nothing stored, if the bytes do not fit one buffer,
+    /// the target is too long, or every object slot holds another.
+    pub fn store_object(&mut self, target: &str, bytes: &[u8]) -> Option<&[u8]> {
+        let fits = bytes.len() <= self.cfg.buffer_size() as usize && target.len() <= TARGET_MAX;
+        let found = self.find(target.as_bytes());
+        let slot = found.or_else(|| self.objects.iter().position(|o| !o.used))?;
+        if !fits {
+            return None;
+        }
+        let kept = self.keep(&identity::Asked::NOTHING);
+        let checksum = self.cfg.checksum().map(|sum| sum(bytes));
+        let o = &mut self.objects[slot];
+        o.data[..bytes.len()].copy_from_slice(bytes);
+        o.target[..target.len()].copy_from_slice(target.as_bytes());
+        (o.target_len, o.len, o.used) = (target.len(), bytes.len() as u32, true);
+        (o.tag, o.kept, o.checksum, o.describing_len) = (multipart::tag(bytes), kept, checksum, 0);
+        Some(&self.objects[slot].tag[..])
+    }
+
     /// Make a batch erase refuse every key that starts with `prefix`.
     pub fn deny_erase(&mut self, prefix: &'static str) {
         self.erase_denied = prefix;

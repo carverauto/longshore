@@ -126,6 +126,8 @@ if [ "$mutants" -eq 1 ]; then
         a_block_said_to_the_log_before_it_is_written_is_found
     mutant cache_mark_not_retracted longshore_cache cache_explore \
         a_mark_left_to_stand_while_chunks_are_written_again_is_found
+    mutant cache_fill_without_if_match longshore_cache cache_explore \
+        fills::a_fill_without_if_match_is_found
     FEATURES=seeded-tls,sim
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found

@@ -108,6 +108,10 @@ path = "tests/http/client_config.rs"
 name = "http_ranges"
 path = "tests/http/ranges.rs"
 
+[[test]]
+name = "http_stored"
+path = "tests/http/stored.rs"
+
 [lints]
 workspace = true
 
