@@ -19,6 +19,8 @@ mod digest;
 #[path = "../common/fake.rs"]
 mod fake;
 #[cfg(test)]
+mod hits;
+#[cfg(test)]
 mod listening;
 #[cfg(test)]
 mod plan;
@@ -30,3 +32,7 @@ mod routing;
 mod serving;
 #[cfg(test)]
 mod stopping;
+#[cfg(test)]
+mod tls;
+#[cfg(test)]
+mod writes;

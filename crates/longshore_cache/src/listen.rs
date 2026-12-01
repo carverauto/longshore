@@ -68,15 +68,34 @@ impl Cache {
     /// Listen at `addr` and start accepting. The address bound, which
     /// says the port when `addr` asks for any. Initialization-time: it may
     /// block. Refused once the cache listens already, and once it is
-    /// stopping.
+    /// stopping; and, as `InvalidInput`, by a cache planned for TLS that
+    /// was given no certificate.
     pub fn listen<IO: Io>(&mut self, io: &mut IO, addr: SocketAddr) -> io::Result<SocketAddr> {
         if self.listener.st != Listening::Idle || self.stopping {
             return Err(io::Error::from(io::ErrorKind::AddrInUse));
+        }
+        if self.cfg.tls() && !self.secured() {
+            // Planned for TLS and given no certificate: never in the clear.
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
         }
         let bound = io.listen(self.listener_sock(), addr)?;
         self.listener.st = Listening::Open;
         self.accept(io);
         Ok(bound)
+    }
+
+    /// Whether the cache serves TLS: it was given a certificate
+    /// (`Cache::with_tls`). Always false without the `tls` feature.
+    #[must_use]
+    pub const fn secured(&self) -> bool {
+        #[cfg(feature = "tls-core")]
+        {
+            self.secure.is_some()
+        }
+        #[cfg(not(feature = "tls-core"))]
+        {
+            false
+        }
     }
 
     /// Keep an accept in flight, if there should be one and a slot is

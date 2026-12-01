@@ -30,6 +30,14 @@ const ASKED: Asked = Asked {
     whole: true,
 };
 
+/// Questions whether a path is still at a version.
+#[path = "digest_confirm_tests.rs"]
+mod confirm;
+
+/// Sights spoiled by a write.
+#[path = "digest_spoil_tests.rs"]
+mod spoil;
+
 /// One change to fills, named.
 type Change = (&'static str, fn(&mut Fills));
 

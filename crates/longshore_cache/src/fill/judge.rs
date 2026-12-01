@@ -20,40 +20,40 @@ use longshore_s3::s3::Outcome as Ended;
 
 /// What of an answer decides what it is taken for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Facts {
-    pub(super) status: u16,
+pub(crate) struct Facts {
+    pub(crate) status: u16,
     /// Its `Content-Range`: the first byte, the last, and the object's
     /// size where it says one.
-    pub(super) range: Option<(u64, u64, Option<u64>)>,
+    pub(crate) range: Option<(u64, u64, Option<u64>)>,
     /// Its `Content-Length`.
-    pub(super) length: Option<u64>,
+    pub(crate) length: Option<u64>,
     /// Bytes of body received.
-    pub(super) body: u32,
+    pub(crate) body: u32,
     /// Whether they match the answer's checksum; `None` for an answer
     /// with none that covers them.
-    pub(super) verified: Option<bool>,
+    pub(crate) verified: Option<bool>,
     /// A header was there and could not be read.
-    pub(super) malformed: bool,
+    pub(crate) malformed: bool,
     /// Whether its ETag is the one the fetch named; `None` for an answer
     /// without one, or a fetch that named none.
-    pub(super) same: Option<bool>,
+    pub(crate) same: Option<bool>,
 }
 
 /// The block a fetch asked for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub(super) struct Asked {
+pub(crate) struct Asked {
     /// Its first byte in the object, and how many it has: at least one.
-    pub(super) first: u64,
-    pub(super) len: u32,
+    pub(crate) first: u64,
+    pub(crate) len: u32,
     /// The object's size.
-    pub(super) size: u64,
+    pub(crate) size: u64,
     /// The block is the whole object, and was asked for without a range.
-    pub(super) whole: bool,
+    pub(crate) whole: bool,
 }
 
 /// What an answer to the fetch of a block is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Verdict {
+pub(crate) enum Verdict {
     /// The block.
     Block,
     /// The object is not the version asked for.
@@ -68,7 +68,7 @@ pub(super) enum Verdict {
 
 /// What an answer to the first sight of a path is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Sight {
+pub(crate) enum Sight {
     /// An object of this many bytes.
     Object(u64),
     Gone,
@@ -77,9 +77,25 @@ pub(super) enum Sight {
     Wrong,
 }
 
+/// What an answer to a question whether a path is still at a version
+/// is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Confirm {
+    /// The version is current: the origin said it was not modified.
+    Unchanged,
+    /// An object of this many bytes, which is the version asked about if
+    /// its ETag, still to be read from the answer, is the one named.
+    Object(u64),
+    Gone,
+    Refused(u16),
+    /// A success, or a "not modified" of another ETag, that says nothing
+    /// of the version.
+    Wrong,
+}
+
 /// The answer of a fetch that ended with `ended`, if the origin gave
 /// one.
-pub(super) fn answered(ended: &Ended) -> Option<Answer> {
+pub(crate) fn answered(ended: &Ended) -> Option<Answer> {
     let Ended::Report(report) = *ended else {
         return None;
     };
@@ -91,7 +107,7 @@ pub(super) fn answered(ended: &Ended) -> Option<Answer> {
 
 /// What `answer` says, to a fetch that named the version of ETag
 /// `named`, if it named one.
-pub(super) fn facts(answer: &Answer, named: Option<&[u8]>) -> Facts {
+pub(crate) fn facts(answer: &Answer, named: Option<&[u8]>) -> Facts {
     let same = match (answer.etag(), named) {
         (Some(got), Some(named)) => Some(got.as_bytes() == named),
         (None, _) | (_, None) => None,
@@ -110,7 +126,7 @@ pub(super) fn facts(answer: &Answer, named: Option<&[u8]>) -> Facts {
 }
 
 /// What the answer `got` is to the fetch of block `asked`.
-pub(super) fn block(got: &Facts, asked: &Asked) -> Verdict {
+pub(crate) fn block(got: &Facts, asked: &Asked) -> Verdict {
     let ranged = match got.status {
         200 => false,
         206 => true,
@@ -146,12 +162,24 @@ pub(super) fn block(got: &Facts, asked: &Asked) -> Verdict {
 
 /// What the answer `got` is to the first sight of a path. An object it
 /// describes has an ETag still to be read from the answer.
-pub(super) fn sight(got: &Facts) -> Sight {
+pub(crate) fn sight(got: &Facts) -> Sight {
     match (got.status, got.length) {
         (200, Some(size)) if !got.malformed => Sight::Object(size),
         (404, _) => Sight::Gone,
         (other, _) if (200..300).contains(&other) => Sight::Wrong,
         (other, _) => Sight::Refused(other),
+    }
+}
+
+/// What the answer `got` is to a question whether a path is still at
+/// the version whose ETag was named.
+pub(crate) fn confirm(got: &Facts) -> Confirm {
+    match (got.status, sight(got)) {
+        (304, _) if got.same != Some(false) && !got.malformed => Confirm::Unchanged,
+        (304, _) | (_, Sight::Wrong) => Confirm::Wrong,
+        (_, Sight::Object(size)) => Confirm::Object(size),
+        (_, Sight::Gone) => Confirm::Gone,
+        (_, Sight::Refused(status)) => Confirm::Refused(status),
     }
 }
 

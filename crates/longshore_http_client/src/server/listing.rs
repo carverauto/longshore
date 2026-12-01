@@ -39,12 +39,12 @@ impl Server {
         let (mut last, mut emitted, mut truncated) = (q.after, 0usize, false);
         out.put(b"<ListBucketResult>");
         // Emit matching keys in order, smallest first, without sorting the table.
-        while let Some((key, size)) = self.next_key(prefix, &last.0[..last.1]) {
-            if emitted == q.max_keys || out.n + key.1 * 6 + 96 > cap {
+        while let Some((key, size, tag)) = self.next_key(prefix, &last.0[..last.1]) {
+            if emitted == q.max_keys || out.n + key.1 * 6 + 160 > cap {
                 truncated = true;
                 break;
             }
-            last = out.entry(&key, size, prefix, delimiter);
+            last = out.entry(&key, (size, &tag), prefix, delimiter);
             emitted += 1;
         }
         if truncated {
@@ -62,9 +62,10 @@ impl Server {
         out.n
     }
 
-    /// The smallest stored key under `prefix` greater than `last`, and its size.
-    fn next_key(&self, prefix: &[u8], last: &[u8]) -> Option<(Key, u32)> {
-        let mut best: Option<(Key, u32)> = None;
+    /// The smallest stored key under `prefix` greater than `last`, its
+    /// size and its tag.
+    fn next_key(&self, prefix: &[u8], last: &[u8]) -> Option<(Key, u32, [u8; multipart::TAG_LEN])> {
+        let mut best: Option<(Key, u32, [u8; multipart::TAG_LEN])> = None;
         // Parts of uploads in progress are not objects yet.
         for o in self
             .objects
@@ -78,7 +79,7 @@ impl Server {
                 && k > last
                 && best.as_ref().is_none_or(|b| k < &b.0 .0[..b.0 .1])
             {
-                best = Some(((key, len), o.len));
+                best = Some(((key, len), o.len, o.tag));
             }
         }
         best
@@ -169,9 +170,15 @@ impl Out<'_> {
         self.put(&digits[d..]);
     }
 
-    /// Write the entry for `key`, of `size` bytes. Returns the key the
-    /// listing goes on after.
-    fn entry(&mut self, key: &Key, size: u32, prefix: &[u8], delimiter: &[u8]) -> Key {
+    /// Write the entry for `key`, of `size` bytes at `tag`. Returns the
+    /// key the listing goes on after.
+    fn entry(
+        &mut self,
+        key: &Key,
+        (size, tag): (u32, &[u8]),
+        prefix: &[u8],
+        delimiter: &[u8],
+    ) -> Key {
         let (key, len) = *key;
         // A key with the delimiter after the prefix is reported once,
         // as the prefix that ends at the delimiter, for all such keys.
@@ -195,7 +202,9 @@ impl Out<'_> {
         }
         self.put(b"<Contents><Key>");
         self.put_escaped(&key[..len]);
-        self.put(b"</Key><Size>");
+        self.put(b"</Key><ETag>");
+        self.put_escaped(tag);
+        self.put(b"</ETag><Size>");
         self.put_decimal(size);
         self.put(b"</Size></Contents>");
         (key, len)

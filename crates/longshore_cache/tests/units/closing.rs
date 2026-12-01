@@ -45,7 +45,7 @@ fn an_answer_that_cannot_be_sent_closes_the_connection() {
         let _: Vec<u8> = b.sending(0);
         assert!(b.feed(0, SEND, result));
         assert!(matches!(b.ops()[..], [Op::Close { .. }]));
-        assert_eq!(b.cache.counts().busy(), 0, "it was not sent");
+        assert_eq!(b.cache.counts().refused(), 0, "it was not sent");
     }
 }
 
@@ -57,7 +57,7 @@ fn an_answer_that_fails_after_a_short_send_closes_the_connection() {
     let _: Vec<u8> = b.sending(0);
     assert!(b.feed(0, SEND, ECONNRESET));
     assert!(matches!(b.ops()[..], [Op::Close { .. }]));
-    assert_eq!(b.cache.counts().busy(), 0);
+    assert_eq!(b.cache.counts().refused(), 0);
 }
 
 #[test]
@@ -100,5 +100,5 @@ fn a_freed_slot_takes_the_next_connection() {
     assert!(b.feed(b.listener(), ACCEPT, 0));
     assert_eq!(b.cache.counts().accepted(), 2);
     // A slot that served a connection starts the next one clean.
-    assert_eq!(b.exchange(0, GET), crate::bench::BUSY);
+    assert_eq!(b.exchange(0, GET), crate::bench::DENIED);
 }

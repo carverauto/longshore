@@ -128,6 +128,10 @@ if [ "$mutants" -eq 1 ]; then
         a_mark_left_to_stand_while_chunks_are_written_again_is_found
     mutant cache_fill_without_if_match longshore_cache cache_explore \
         fills::a_fill_without_if_match_is_found
+    mutant cache_hold_released_early longshore_cache cache_explore \
+        serving_evict::tests::a_chunk_let_go_at_a_sends_first_completion_is_found
+    mutant cache_write_not_forgotten longshore_cache cache_explore \
+        modes::tests::a_path_not_forgotten_before_a_write_is_answered_is_found
     FEATURES=seeded-tls,sim
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found

@@ -9,7 +9,7 @@ use super::consts::{QUERY_MAX, TARGET_MAX};
 use super::exact;
 use super::kind::Kind;
 use super::state::State;
-use super::Outcome;
+use super::{Outcome, Said};
 use crate::options::Options;
 use longshore_common::io::BufId;
 
@@ -47,6 +47,8 @@ pub(super) struct Slot {
     pub(super) sha256: Option<[u8; 32]>,
     /// Set for `put`, `head` and `get`, which end with a [`Report`](crate::report::Report).
     pub(super) exact: Option<exact::Exact>,
+    /// What the last answer said beyond its status.
+    pub(super) said: Said,
 }
 
 /// A slot in a model checker's digest. A free one is written in full when it
@@ -75,6 +77,7 @@ impl longshore_common::sim::digest::Digest for Slot {
             crc,
             sha256,
             exact,
+            said,
         } = self;
         d.add(&state);
         if *state == State::Free {
@@ -88,6 +91,6 @@ impl longshore_common::sim::digest::Digest for Slot {
             &query[..*query_len],
         ));
         d.add(&(options, body, response_buf, attempts, delays, address_waits));
-        d.add(&(candidate, comparing, crc, sha256, exact));
+        d.add(&(candidate, comparing, crc, sha256, exact, said));
     }
 }

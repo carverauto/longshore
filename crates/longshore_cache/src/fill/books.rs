@@ -6,9 +6,12 @@
 //! The fills' own check of their books: every fetch has the requests
 //! of its stage, a key, and while its requests wait a running claim of
 //! its own; every request to the origin in flight holds its own chunk;
-//! no two fetches are of the same thing; the counts are those of the
-//! table and within what the fills are planned for; and each list
-//! holds the slots it is of, in its order.
+//! no two fetches are of the same block, and no two that wait their
+//! turn ask the same of a path (one in flight may be beside them: a
+//! request that came after it was sent may need a question of its
+//! own); the counts are those of the table and within what the fills
+//! are planned for; and each list holds the slots it is of, in its
+//! order.
 
 use super::fills::{Fills, Kind, Slot, Stage, NONE};
 use crate::Broken;
@@ -23,7 +26,9 @@ pub(crate) const LEGS: &str = "a fetch has not the requests in flight of its sta
 pub(crate) const CLAIM: &str = "a fetch whose requests wait has no running claim of its own";
 pub(crate) const CHUNK: &str = "a request for a block has not a chunk of its own that is held";
 pub(crate) const KEY: &str = "a fetch has no key, or one longer than the fills keep";
-pub(crate) const TWICE: &str = "two fetches are of the same block, or the same path";
+pub(crate) const TWICE: &str =
+    "two fetches are of the same block, or two that wait their turn ask the same of a path";
+pub(crate) const SPOILED: &str = "a fetch is spoiled that is no first sight in flight";
 
 impl Fills {
     /// Whether the books agree, the claims' among them, given the holds
@@ -60,6 +65,9 @@ impl Fills {
             };
             if !staged {
                 return Some(LEGS);
+            }
+            if slot.spoiled && (slot.stage != Stage::Running || slot.kind != Kind::Sight) {
+                return Some(SPOILED);
             }
             if slot.stage == Stage::Free {
                 continue;
@@ -98,22 +106,28 @@ impl Fills {
             Kind::Block { version, block, .. } => {
                 self.claims.claimed(version, block) == Some(slot.claim)
             }
-            Kind::Sight => true,
+            Kind::Sight | Kind::Confirm { .. } => true,
         };
         named && self.claims.running(slot.claim)
     }
 
     /// Whether the fetches in slots `one` and `other` are of the same
-    /// thing: requests wait for both, on one claim, or for the first
-    /// sight of one path.
+    /// thing: requests wait for both, on one claim, or both wait their
+    /// turn to ask the same question about one path: its first sight, or
+    /// whether it is still at one version. Every request joins one that
+    /// waits; one sent is joined only by those whose mode takes its
+    /// answer, so another may be asked beside it.
     fn twice(&self, one: usize, other: usize) -> bool {
         let (earlier, later) = (&self.slots[one], &self.slots[other]);
-        let waits = |slot: &Slot| matches!(slot.stage, Stage::Waiting | Stage::Running);
+        let waits =
+            |slot: &Slot| matches!(slot.stage, Stage::Waiting | Stage::Running) && !slot.spoiled;
         if !waits(earlier) || !waits(later) {
             return false;
         }
-        let sights = earlier.kind == Kind::Sight && later.kind == Kind::Sight;
-        earlier.claim == later.claim || (sights && self.path(one) == self.path(other))
+        let unsent = |slot: &Slot| slot.stage == Stage::Waiting;
+        let block = matches!(earlier.kind, Kind::Block { .. });
+        let asks = !block && unsent(earlier) && unsent(later) && earlier.kind == later.kind;
+        earlier.claim == later.claim || (asks && self.path(one) == self.path(other))
     }
 
     fn counts_broken(&self) -> Option<&'static str> {

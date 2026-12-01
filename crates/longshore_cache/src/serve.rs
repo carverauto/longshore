@@ -6,31 +6,72 @@
 //! A connection's life: its request heads read, each answered once, and
 //! its end.
 //!
-//! The cache holds nothing yet, so every request that can be read is
-//! answered 503 `SlowDown`: the answer of a cache that cannot serve, which
-//! S3 clients retry. What cannot be read as a request is answered 400.
+//! A head is parsed where it was received, and stays there until its
+//! answer is sent: what it names is read from it again when the object
+//! is known. GET and HEAD of an object are read (`read`); PUT, DELETE,
+//! copy, the multipart calls and listing are relayed to the origin
+//! (`write`, `relay`, `relayed`); every other call is answered 501. What
+//! cannot be read as a request is answered 400 and closed, and a request
+//! with a body the cache does not read is answered and closed.
 
 use crate::cache::Cache;
-use crate::conn::{bit, Conn, State, Want, K_CLOSE, K_RECV, K_SEND};
+use crate::conn::{bit, Answer, Conn, Read, State, Want, K_CLOSE, K_PART, K_RECV, K_SEND};
 use crate::refusal::{self, Refusal};
-use longshore_common::io::Io;
-use longshore_http_client::head::parse_request;
+use crate::request::{Kind, Request};
+use crate::write::{self, Ask, KEY_ROOM};
+use longshore_common::io::{Busy, Completion, Io, Op};
+use longshore_http_client::head::{parse_request, RequestHead};
 
 impl Cache {
-    /// A completion of operation `kind` of connection `i`.
-    pub(crate) fn on_conn<IO: Io>(&mut self, io: &mut IO, i: usize, kind: u64, result: i32) {
-        if kind > K_CLOSE || self.conns[i].flying & bit(kind) == 0 {
+    /// A completion of operation `kind` of connection `i`: over TLS, a
+    /// send's or a receive's is its stream's.
+    pub(crate) fn on_conn<IO: Io>(&mut self, io: &mut IO, i: usize, kind: u64, c: Completion) {
+        #[cfg(feature = "tls-core")]
+        if self.secure.is_some() && (kind == K_SEND || kind == K_RECV) {
+            return self.on_stream(io, i, kind, c.result());
+        }
+        self.on_op(io, i, kind, c.result(), c.more());
+    }
+
+    /// A completion of the cache's operation `kind` of connection `i`,
+    /// with `result`: the first of a zero-copy send's if `more`.
+    pub(crate) fn on_op<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        i: usize,
+        kind: u64,
+        result: i32,
+        more: bool,
+    ) {
+        let parts = u64::from(self.cfg.sizes.window);
+        if kind >= K_PART + parts || self.conns[i].flying & bit(kind) == 0 {
             self.counts.stray += 1;
             return;
+        }
+        if kind >= K_PART {
+            return self.on_part(io, (i, (kind - K_PART) as usize), result, more);
         }
         self.conns[i].flying &= !bit(kind);
         match (self.conns[i].state, kind) {
             (State::Closing, _) => self.free_if_closed(io, i),
             (State::Head { have }, K_RECV) => self.on_received(io, i, have, result),
             (State::Answer { off, len }, K_SEND) => self.on_sent(io, i, (off, len), result),
-            (State::Free | State::Accepting | State::Head { .. } | State::Answer { .. }, _) => {
-                self.counts.stray += 1;
-            }
+            (State::Inbound { have }, K_RECV) => self.on_body(io, i, have, result),
+            (State::Doc { off, len }, K_SEND) => self.on_doc_sent(io, i, (off, len), result),
+            (
+                State::Free
+                | State::Accepting
+                | State::Head { .. }
+                | State::Sight(_)
+                | State::Wait
+                | State::Answer { .. }
+                | State::Body
+                | State::Chunk { .. }
+                | State::Inbound { .. }
+                | State::Relay
+                | State::Doc { .. },
+                _,
+            ) => self.counts.stray += 1,
         }
     }
 
@@ -47,50 +88,105 @@ impl Cache {
     /// its start if its head is whole, read on if it is not.
     pub(crate) fn read_head<IO: Io>(&mut self, io: &mut IO, i: usize, have: u32) {
         let rx = self.rx(i);
-        let bytes = &io.buf(rx)[..have as usize];
+        // The clock is read only to verify a signature's date.
+        let now_secs = if self.verifies() { io.unix_secs() } else { 0 };
+        let bytes: &[u8] = &io.buf(rx)[..have as usize];
         let head = match parse_request(bytes, self.cfg.head_max as usize) {
             Ok(Some(head)) => head,
             Ok(None) => {
                 self.conns[i].state = State::Head { have };
                 return self.submit(io, i, K_RECV);
             }
-            Err(_) => return self.answer(io, i, Refusal::Bad, true, false),
+            Err(_) => return self.refuse(io, i, Refusal::Bad, (true, false)),
         };
         let fields = head.fields();
         let head_len = fields.head_len() as u32;
-        // A body is not read: the connection ends with the answer.
+        // A body not read ends the connection with the answer.
         let body = fields.chunked() || fields.content_length().is_some_and(|n| n > 0);
         let close = body || fields.close();
         let bodiless = head.method(bytes) == b"HEAD";
+        let c = &mut self.conns[i];
+        // A call that waited for a chunk is the same request again.
+        let again = matches!(c.state, State::Chunk { .. });
         // What follows a head with no body is the next request.
-        let ahead = if close { 0 } else { have - head_len };
-        io.buf(rx)
-            .copy_within(head_len as usize..(head_len + ahead) as usize, 0);
-        self.conns[i].ahead = ahead;
-        self.counts.requests += 1;
-        self.answer(io, i, Refusal::Busy, close, bodiless);
+        (c.head_len, c.ahead) = (head_len, if close { 0 } else { have - head_len });
+        (c.close_after, c.read) = (close, Read::NONE);
+        self.counts.requests += u64::from(!again);
+        let (request, ask) = match self.check((&head, bytes), i, have, now_secs) {
+            Ok(checked) => checked,
+            Err(why) => return self.refuse(io, i, why, (close, bodiless)),
+        };
+        match (request.kind, ask) {
+            (Kind::GetObject | Kind::HeadObject, _) => {
+                let read = &mut self.conns[i].read;
+                (read.origin, read.key_len) =
+                    (request.target.origin, request.target.key_len as u32);
+                read.bodiless = request.kind == Kind::HeadObject;
+                self.look_up(io, i);
+            }
+            (Kind::Notice, _) => self.notice(io, i, &request, close),
+            (_, Some(ask)) => self.admit(io, i, &request, ask),
+            (_, None) => self.refuse(io, i, Refusal::NotImplemented, (close, bodiless)),
+        }
+    }
+
+    /// What the request of `head`, parsed from `buf` (`have` bytes of it
+    /// received), on connection `i` names, its key decoded into the
+    /// connection's room, if it is allowed at `now_secs`; and, for a call
+    /// the cache relays, what its head says of its body. The refusal to
+    /// answer if it names nothing the cache serves or is not allowed.
+    fn check(
+        &mut self,
+        (head, buf): (&RequestHead, &[u8]),
+        i: usize,
+        have: u32,
+        now_secs: u64,
+    ) -> Result<(Request, Option<Ask>), Refusal> {
+        let key_max = self.cfg.store.sizes.key_max as usize;
+        let room = &mut self.keys[i * key_max..(i + 1) * key_max];
+        let buckets = &self.buckets;
+        let mut request = Request::read(head, buf, |b| Cache::origin_of(buckets, b), room)?;
+        let mut source = [0u8; KEY_ROOM];
+        let source_len = self.call_args((head, buf), i, &mut request, &mut source)?;
+        let key = &self.keys[i * key_max..i * key_max + request.target.key_len];
+        let source = (request.kind == Kind::CopyObject).then_some(&source[..source_len]);
+        self.authorize((head, buf), &request, (key, source), now_secs)?;
+        let relayed = !matches!(
+            request.kind,
+            Kind::GetObject | Kind::HeadObject | Kind::Notice | Kind::Other
+        );
+        Ok((request, relayed.then(|| write::ask(head, buf, have))))
     }
 
     /// Answer the request of `i` with `what`, and close after it if
-    /// `close`.
-    fn answer<IO: Io>(
+    /// `close`; without its body if `bodiless`. Whatever the request held
+    /// is let go of first.
+    pub(crate) fn refuse<IO: Io>(
         &mut self,
         io: &mut IO,
         i: usize,
         what: Refusal,
-        close: bool,
-        bodiless: bool,
+        (close, bodiless): (bool, bool),
     ) {
+        // A request of the read's at the origin lands in the call's
+        // chunk until it ends: no answer can follow before.
+        if self.conns[i].write.relaying {
+            return self.close(io, i);
+        }
+        self.abandon(i);
         let len = refusal::write(io.buf(self.tx(i)), what, close, bodiless);
         let c = &mut self.conns[i];
-        (c.answer, c.close_after) = (what, close);
-        c.state = State::Answer { off: 0, len };
+        // No body of the read goes out.
+        c.read.count = 0;
+        (c.answer, c.close_after) = (Answer::Refused(what), close);
+        (c.state, c.since) = (State::Answer { off: 0, len }, 0);
         self.submit(io, i, K_SEND);
     }
 
-    /// A send of the answer of `i`, which had `off` of its `len` bytes
+    /// A send of the head of `i`, which had `off` of its `len` bytes
     /// sent, completed.
     fn on_sent<IO: Io>(&mut self, io: &mut IO, i: usize, (off, len): (u32, u32), result: i32) {
+        self.conns[i].since = 0;
         let off = match len_of(result) {
             // Nothing was taken: the connection failed.
             0 => return self.close(io, i),
@@ -107,22 +203,83 @@ impl Cache {
             self.conns[i].state = State::Answer { off: from, len };
             return self.submit(io, i, K_SEND);
         }
-        match self.conns[i].answer {
-            Refusal::Busy => self.counts.busy += 1,
-            Refusal::Bad => self.counts.bad += 1,
+        let c = self.conns[i];
+        match c.answer {
+            Answer::Read(_) if c.read.count > 0 => {
+                self.conns[i].state = State::Body;
+                return self.pump(io, i);
+            }
+            // The client sends its body now.
+            Answer::Continue => return self.receive(io, i, 0),
+            // A listing's document follows its head.
+            Answer::Relayed(_) if c.write.kind == Kind::ListV2 && c.write.len > 0 => {
+                let doc = State::Doc {
+                    off: 0,
+                    len: c.write.len,
+                };
+                (self.conns[i].state, self.conns[i].since) = (doc, 0);
+                return self.submit(io, i, K_SEND);
+            }
+            Answer::Read(_) | Answer::Relayed(_) | Answer::Refused(_) | Answer::Noticed => {}
         }
-        if self.conns[i].close_after {
-            return self.close(io, i);
-        }
-        // What of the next request is here already is read as a head:
-        // answered if it is whole, read on if it is not, or not begun.
-        let have = core::mem::take(&mut self.conns[i].ahead);
-        self.read_head(io, i, have);
+        self.finish(io, i);
     }
 
-    /// Close connection `i`: whatever it has in flight ends with the
-    /// close, and the slot is free once all of it has completed.
+    /// The answer of `i` is sent whole: count it, and close, or read the
+    /// next request, of which some may be here already.
+    pub(crate) fn finish<IO: Io>(&mut self, io: &mut IO, i: usize) {
+        let c = self.conns[i];
+        match c.answer {
+            Answer::Read(_) => {
+                self.counts.reads += 1;
+                self.counts.passed += u64::from(c.read.pass);
+            }
+            Answer::Noticed => self.counts.notices += 1,
+            Answer::Relayed(_) => {
+                self.counts.relayed += 1;
+                self.counts.listings += u64::from(c.write.kind == Kind::ListV2);
+            }
+            Answer::Continue => {}
+            Answer::Refused(Refusal::Busy) => self.counts.busy += 1,
+            Answer::Refused(Refusal::Bad) => self.counts.bad += 1,
+            Answer::Refused(
+                Refusal::Denied
+                | Refusal::NoSuchKey
+                | Refusal::Unsatisfiable { .. }
+                | Refusal::PreconditionFailed
+                | Refusal::NotImplemented
+                | Refusal::TooLarge
+                | Refusal::LengthRequired
+                | Refusal::Internal
+                | Refusal::Unavailable,
+            ) => self.counts.refused += 1,
+        }
+        // A listing's chunk, the last a call holds.
+        self.end_write(i);
+        if c.close_after || self.stopping {
+            return self.close(io, i);
+        }
+        // What of the next request is here already goes to the start, and
+        // is read as a head: answered if it is whole, read on if it is
+        // not, or not begun.
+        let (from, ahead) = (c.head_len as usize, c.ahead as usize);
+        io.buf(self.rx(i)).copy_within(from..from + ahead, 0);
+        let slot = &mut self.conns[i];
+        (slot.head_len, slot.ahead, slot.since, slot.read) = (0, 0, 0, Read::NONE);
+        self.read_head(io, i, ahead as u32);
+    }
+
+    /// Close connection `i`: whatever it waits for is let go of, whatever
+    /// it has in flight ends with the close, and the slot is free once
+    /// all of it has completed.
     pub(crate) fn close<IO: Io>(&mut self, io: &mut IO, i: usize) {
+        if matches!(
+            self.conns[i].state,
+            State::Answer { .. } | State::Body | State::Doc { .. }
+        ) {
+            self.counts.cut += 1;
+        }
+        self.abandon(i);
         let c = &mut self.conns[i];
         (c.state, c.want) = (State::Closing, Want::Nothing);
         self.submit(io, i, K_CLOSE);
@@ -130,17 +287,120 @@ impl Cache {
 
     /// Free the closing slot `i` once nothing of it is in flight or
     /// waits to be submitted.
-    fn free_if_closed<IO: Io>(&mut self, io: &mut IO, i: usize) {
-        if self.conns[i].flying != 0 || self.conns[i].want != Want::Nothing {
+    pub(crate) fn free_if_closed<IO: Io>(&mut self, io: &mut IO, i: usize) {
+        let c = self.conns[i];
+        if c.flying != 0 || c.want != Want::Nothing || c.write.relaying {
             return;
         }
+        self.end_write(i);
         self.conns[i] = Conn::FREE;
         self.counts.closed += 1;
         self.accept(io);
     }
+
+    /// Submit operation `kind` of connection `i` as its state says, or
+    /// leave it wanting if the backend has no room.
+    pub(crate) fn submit<IO: Io>(&mut self, io: &mut IO, i: usize, kind: u64) {
+        let sock = self.sock(i);
+        let (op, want) = match (kind, self.conns[i].state) {
+            (K_RECV, State::Head { have }) => (
+                Op::Recv {
+                    sock,
+                    buf: self.rx(i),
+                    off: have,
+                    len: self.cfg.head_max - have,
+                },
+                Want::Recv,
+            ),
+            (K_SEND, State::Answer { off, len }) => (
+                Op::Send {
+                    sock,
+                    buf: self.tx(i),
+                    off,
+                    len: len - off,
+                    zero_copy: false,
+                },
+                Want::Send,
+            ),
+            (K_RECV, State::Inbound { have }) => {
+                let w = self.conns[i].write;
+                let Some(chunk) = w.chunk else {
+                    return;
+                };
+                let (buf, len) = (chunk.buf(), w.len - have);
+                (
+                    Op::Recv {
+                        sock,
+                        buf,
+                        off: have,
+                        len,
+                    },
+                    Want::Recv,
+                )
+            }
+            (K_SEND, State::Doc { off, len }) => {
+                let Some(chunk) = self.conns[i].write.chunk else {
+                    return;
+                };
+                let buf = chunk.buf();
+                let send = Op::Send {
+                    sock,
+                    buf,
+                    off,
+                    len: len - off,
+                    zero_copy: false,
+                };
+                (send, Want::Send)
+            }
+            (K_CLOSE, State::Closing) => (Op::Close { sock }, Want::Close),
+            // Not an operation of a slot in this state: nothing to submit.
+            _ => return,
+        };
+        match self.put(io, i, kind, op) {
+            Ok(()) => {
+                self.conns[i].flying |= bit(kind);
+                self.conns[i].want = Want::Nothing;
+            }
+            Err(Busy) => self.conns[i].want = want,
+        }
+    }
+
+    /// Submit operation `kind` of connection `i`, `op`: to the backend
+    /// in the clear, through the connection's stream over TLS.
+    pub(crate) fn put<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        i: usize,
+        kind: u64,
+        op: Op,
+    ) -> Result<(), Busy> {
+        #[cfg(feature = "tls-core")]
+        if self.secure.is_some() {
+            return self.put_secure(io, i, kind, op);
+        }
+        io.submit(self.token(i, kind), op)
+    }
+}
+
+impl Cache {
+    /// A send of the listing's document of `i`, which had `off` of its
+    /// `len` bytes sent, completed.
+    fn on_doc_sent<IO: Io>(&mut self, io: &mut IO, i: usize, (off, len): (u32, u32), result: i32) {
+        self.conns[i].since = 0;
+        let off = match len_of(result) {
+            // Nothing was taken: the connection failed.
+            0 => return self.close(io, i),
+            n => off + n,
+        };
+        if off < len {
+            self.conns[i].state = State::Doc { off, len };
+            return self.submit(io, i, K_SEND);
+        }
+        self.finish(io, i);
+    }
 }
 
 /// The bytes a completion's result says were moved; none for an error.
-fn len_of(result: i32) -> u32 {
+pub(crate) fn len_of(result: i32) -> u32 {
     u32::try_from(result).unwrap_or(0)
 }

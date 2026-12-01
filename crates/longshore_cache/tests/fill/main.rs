@@ -8,11 +8,17 @@
 //! (`Claims::audit`).
 
 #[cfg(test)]
+mod asking_anew;
+#[cfg(test)]
 mod campaign;
 #[cfg(test)]
 mod changing;
 #[cfg(test)]
 mod claiming;
+#[cfg(test)]
+mod confirm_failing;
+#[cfg(test)]
+mod confirming;
 #[cfg(test)]
 mod drive;
 #[cfg(test)]
@@ -44,6 +50,8 @@ mod refusing;
 mod sight_failing;
 #[cfg(test)]
 mod sighting;
+#[cfg(test)]
+mod spoiling;
 #[cfg(test)]
 mod tokens;
 #[cfg(test)]

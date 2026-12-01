@@ -66,9 +66,9 @@ fn each_accepted_connection_is_read_and_the_next_awaited() {
     // Both serve, each from its own buffers.
     b.deliver(0, GET);
     b.deliver(1, &GET[..5]);
-    assert_eq!(b.sent(0), crate::bench::BUSY.as_bytes());
+    assert_eq!(b.sent(0), crate::bench::DENIED.as_bytes());
     b.deliver(1, &GET[5..]);
-    assert_eq!(b.sent(1), crate::bench::BUSY.as_bytes());
+    assert_eq!(b.sent(1), crate::bench::DENIED.as_bytes());
 }
 
 #[test]

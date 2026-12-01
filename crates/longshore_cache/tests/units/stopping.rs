@@ -6,7 +6,7 @@
 //! Stopping: the listener closed, answers in flight finished, everything
 //! else closed, and the program told once.
 
-use crate::bench::{Bench, ACCEPT, ADDR, BUSY, CLOSE, GET, RECV};
+use crate::bench::{Bench, ACCEPT, ADDR, CLOSE, DENIED, GET, RECV};
 use longshore_cache::{Event, Stopper};
 use longshore_common::io::{Op, Wake};
 use std::io::ErrorKind;
@@ -98,7 +98,7 @@ fn a_stop_closes_idle_connections_and_lets_an_answer_finish() {
     );
     // The answer was written before the stop: it goes out as it is, and
     // the connection closes behind it.
-    assert_eq!(b.sent(1), BUSY.as_bytes());
+    assert_eq!(b.sent(1), DENIED.as_bytes());
     assert!(matches!(b.ops()[..], [Op::Close { .. }]));
     assert!(b.cache.next_event().is_none());
     assert!(b.feed(1, CLOSE, 0));
@@ -113,7 +113,7 @@ fn a_request_read_after_the_stop_is_answered_and_closed() {
     b.deliver(0, &both);
     b.cache.stop(&mut b.io);
     let _: Vec<Op> = b.ops();
-    assert_eq!(b.sent(0), BUSY.as_bytes());
+    assert_eq!(b.sent(0), DENIED.as_bytes());
     // The second request, already received, is not answered: the
     // connection closes behind the answer that was in flight.
     assert!(matches!(b.ops()[..], [Op::Close { .. }]));

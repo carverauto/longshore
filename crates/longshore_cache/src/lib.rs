@@ -10,31 +10,64 @@
 //! `longshore_file`'s `Files`: [`CacheConfig::plan`] adds its share to
 //! `Limits`, [`Cache::new`] makes every table, and
 //! [`Cache::on_completion`], [`Cache::poll`] and [`Cache::next_event`]
-//! drive it. It does no I/O itself and never waits, so it shares one
-//! backend and one thread with the files of its disk tier and the store of
-//! its origin.
+//! drive it. It owns its store, its fills and the S3 stores of its
+//! origins, and drives them all on the one backend and the one thread.
+//! It does no I/O but through `Io`, and never waits.
 //!
 //! The crate is built in the order of
-//! `openspec/changes/add-s3-cache/tasks.md`. So far a cache holds nothing:
-//! it listens, accepts, reads request heads and answers each request `503
-//! SlowDown` in S3's form, which is what a cache that cannot serve answers
-//! and what S3 clients retry. Its requirements are in the change's specs.
+//! `openspec/changes/add-s3-cache/tasks.md`; its requirements are in the
+//! change's specs. A cache serves GET and HEAD of objects of its
+//! origins, whole or a range, with their conditions, from its memory
+//! tier with zero-copy sends straight from the chunks, from its disk
+//! tier through one read into a chunk, and from the origin by one fetch
+//! a block, which every request for the block waits for. It relays PUT,
+//! DELETE, copy, the multipart calls and listing to the origin with its
+//! own credentials, answers each as the origin answered, and keeps what
+//! the origin acknowledged: a body as the new version's block, in the
+//! chunk it was received into, and the ETag and size of each object a
+//! listing names. It verifies each request with its own key table.
+//! Other calls are answered 501. A cache that cannot serve answers `503
+//! SlowDown` in S3's form, which S3 clients retry.
 //!
-//! [`store`] is the storage half, built next and not yet used by
-//! [`Cache`]: what is known of each object, where each cached block is,
-//! and a memory tier with eviction by a replaceable policy. [`fill`] is
-//! the filling half, not yet used by [`Cache`] either: a block no tier
-//! holds is fetched once, through the origin's store, into the chunk it
-//! is served from.
+//! What it holds is kept true to the origin by the mode of each prefix
+//! ([`modes`], [`Cache::with_modes`]): `immutable`, `through`, `ttl` or
+//! `validate`. A key under no prefix of the table is relayed without
+//! caching: read from the origin through chunks let go of once sent,
+//! nothing of it kept. A cache given no table keeps every key under
+//! `immutable`. In every mode a write relayed through the cache and the
+//! reads of its key meet at the cache: a read that comes while the write
+//! is at the origin is relayed without caching, and the path is
+//! forgotten, or learned at the version written, before the write is
+//! answered. A client that wrote a key around the cache says so with a
+//! notice, `POST /<bucket>/<key>?x-longshore-notice` signed with a write
+//! grant of the key, which forgets the path and is answered `204`.
+//!
+//! It serves plain HTTP, and TLS 1.3 when built with the `tls` feature
+//! and given a certificate ([`CacheSizes::with_tls`], `Cache::with_tls`).
+//! Over TLS a body is sealed from its chunk into the connection's TLS
+//! send buffer and sent from there: that is the one copy on the serving
+//! path, which in the clear sends every body zero-copy from its chunk.
+//! The fast path is plain HTTP on a network that encrypts below it.
+//!
+//! [`store`] is the storage half: what is known of each object, where
+//! each cached block is, and a memory tier with eviction by a replaceable
+//! policy. [`fill`] is the filling half: a block no tier holds is fetched
+//! once, through the origin's store, into the chunk it is served from.
+//! [`keys`] holds the cache's access keys.
 //!
 //! ```text
-//! CacheConfig::plan(limits, sizes)      once: the Limits with the cache's share added
-//! Cache::new(config, &limits)           once: every table of the cache
-//! cache.listen(&mut io, addr)           once: listen and start accepting
-//! io.tick(wait, &mut out)               collect
-//! cache.on_completion(&mut io, c)       route: false means "not mine"
-//! cache.poll(&mut io, io.now_ns())      submit what waited, see a stop
-//! cache.next_event()                    pull events until None
+//! CacheConfig::plan(limits, sizes)           once: the Limits with the cache's share added
+//! config.origin_client(&limits, n)           once each: origin n's HTTP client, as planned
+//! Cache::new(config, &limits, origins)       once: every table of the cache
+//!     .with_keys(keys)                       verify requests with this key table
+//!     .with_modes(modes)                     keep each prefix under its mode
+//!     .with_tls(setup)?                      serve TLS, if planned with it
+//! cache.open_disk(&mut io, &files)           once, with a disk tier
+//! cache.listen(&mut io, addr)                once: listen and start accepting
+//! io.tick(wait, &mut out)                    collect
+//! cache.on_completion(&mut io, c)            route: false means "not mine"
+//! cache.poll(&mut io, io.now_ns())           drive everything once a turn
+//! cache.next_event()                         pull events until None
 //! ```
 //!
 //! # Panics
@@ -42,29 +75,56 @@
 //! Nothing a program calls on [`Cache`] panics, given a backend built from
 //! the `Limits` its plan returned.
 
+mod access;
+mod answer;
 mod audit;
 pub mod board;
+mod body;
+mod bounds;
 mod cache;
+mod conditions;
 mod config;
 mod conn;
+mod consistency;
 mod counts;
 #[cfg(feature = "sim")]
 mod digest;
 mod event;
 pub mod fill;
+mod keep;
+pub mod keys;
 mod listen;
+pub mod modes;
+mod origin;
+mod pass;
+mod range;
+mod read;
 mod refusal;
+mod relay;
+mod relayed;
+mod reply;
+mod request;
+#[cfg(feature = "tls-core")]
+mod secure;
 mod serve;
 mod sizes;
 mod stop;
 pub mod store;
+mod uploads;
+mod wait;
+mod write;
 
 pub use audit::Broken;
 pub use cache::Cache;
 pub use config::{CacheConfig, ConfigError, HEAD_MIN, HEAD_MOST};
 pub use counts::Counts;
 pub use event::Event;
-pub use sizes::CacheSizes;
+pub use origin::Origin;
+pub use sizes::{
+    CacheSizes, ANSWER_NS_DEFAULT, FILLS_DEFAULT, HEAD_NS_DEFAULT, PARTS_DEFAULT, TICK_NS_DEFAULT,
+    TLS_BUFFER_DEFAULT, TLS_BUFFER_MIN, UPLOADS_DEFAULT, UPLOAD_NS_DEFAULT, WINDOW_DEFAULT,
+    WINDOW_MOST,
+};
 pub use stop::Stopper;
 
 /// The I/O layer the cache runs on, from `longshore_common`: the backends,
@@ -73,3 +133,8 @@ pub use stop::Stopper;
 /// needs no other.
 pub use longshore_common::io;
 pub use longshore_common::io::{Completion, Completions, Io, Limits};
+/// The certificate and key a cache serves TLS with
+/// ([`Cache::with_tls`]), from `longshore_tls`. Only with the `tls`
+/// feature.
+#[cfg(feature = "tls-core")]
+pub use longshore_tls::handshake::ServerSetup;

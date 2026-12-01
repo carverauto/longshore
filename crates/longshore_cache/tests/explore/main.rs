@@ -4,7 +4,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The cache explored: two clients against a cache of two connections,
-//! under every order of completions and every placing of refused
+//! one reading an object the cache holds twice on one connection, its
+//! body sent from the chunk, the other refused and closed, under every
+//! order of completions and every placing of refused
 //! connects, resets, short sends, cut receives and delays within a budget
 //! of faults. Every request ends exactly once, with the cache's whole
 //! answer unless a fault broke its connection.
@@ -16,6 +18,14 @@
 //!
 //! And its fills (`fills.rs`): requests that read an object which
 //! changes underneath, against an origin that stalls and resets.
+//!
+//! And serving against an origin (`serving_*.rs`): a block evicted while
+//! a zero-copy send of it is in flight, a client that hangs up anywhere
+//! in its answer, and refusals that reveal nothing of the object.
+//!
+//! And the modes (`modes*.rs`): an object written through the cache or
+//! around it while other clients read it, each read held to its mode's
+//! promise.
 //!
 //! Its own test binary: stateright allocates, so the allocation guard is
 //! not here.
@@ -35,6 +45,12 @@ mod fills_setup;
 #[cfg(test)]
 mod fills_world;
 #[cfg(test)]
+mod modes;
+#[cfg(test)]
+mod modes_drive;
+#[cfg(test)]
+mod modes_judge;
+#[cfg(test)]
 #[path = "../common/peer.rs"]
 #[expect(
     dead_code,
@@ -50,6 +66,18 @@ mod peer;
 mod rig;
 #[cfg(test)]
 mod serving;
+#[cfg(test)]
+mod serving_close;
+#[cfg(test)]
+mod serving_drive;
+#[cfg(test)]
+mod serving_evict;
+#[cfg(test)]
+mod serving_io;
+#[cfg(test)]
+mod serving_refuse;
+#[cfg(test)]
+mod serving_world;
 #[cfg(test)]
 mod stage;
 #[cfg(test)]
@@ -142,8 +170,11 @@ fn one_fault_of_any_kind_up_to_three_departures_reaches_its_cases() {
     debug_assertions,
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
-fn two_faults_of_any_kind_up_to_two_departures_keep_the_invariants() {
-    let report = explore(&serving(2, 2).all_cases());
+fn two_faults_of_any_kind_up_to_a_departure_keep_the_invariants() {
+    // With reads served for real, two faults and two departures were
+    // three million states, past ten minutes on eight threads: one
+    // departure keeps every pair of faults within a few minutes.
+    let report = explore(&serving(2, 1).all_cases());
     assert!(report.states > 10_000, "{report}");
 }
 

@@ -923,6 +923,129 @@ of it, so it comes first.
   (39 ms a GB, zero-copy kept, `docs/DGX-Spark-IPSEC-OFFLOAD.md`) or the
   cloud's own (AWS Nitro between supported instances).
 
+- **As built (tasks 3.1–3.3): reads served.** A `Cache` now owns its store,
+  its fills and its origins' S3 stores (`Cache::new(config, &limits,
+  origins)`, each origin a bucket name and an `S3` the program built from
+  `CacheConfig::origin_client` and started), and drives them all from its
+  own `on_completion` and `poll`; the driving loop of `lib.rs` keeps its
+  shape. `CacheConfig::plan` adds the store's chunks, each origin client's
+  sockets, head buffers and tokens, and the fills' tokens to `Limits`.
+  - **A read's life.** The head is parsed in place and the request read
+    (`request.rs`: path-style and virtual-hosted buckets, the key decoded
+    into the connection's own room, the kind of call). It is authorized
+    (`access.rs`) before anything of the object is looked up. A path not
+    known waits on the fills' sight; with the object known the conditions
+    are checked against the known ETag (412, 304) and the range resolved
+    (416). The body's pieces take places in a window of four per
+    connection (at most sixteen): each is found in memory and held, read
+    from disk into a chunk, or fetched. The head goes out when the first
+    piece is in hand and the version is still current (else the request
+    starts over, at most four times), then the pieces strictly in order,
+    each by `Op::SendZc` from its chunk, its hold released at the send's
+    last completion. A fill that fails before the head went out is
+    answered in S3's form (404 `NoSuchKey`, 503 `ServiceUnavailable` or
+    `SlowDown`, 500); after it, the connection is closed.
+  - **Bounds.** A head must come within 20 s of when the cache began to
+    read it (which also closes idle kept-alive connections), and an answer
+    must make progress within 20 s; past either the connection is closed
+    and all it holds released. A request waiting on the origin or a drive
+    is under the fills' and the store's own bounds, not a client's.
+  - **Verification** (`keys.rs`, `longshore_s3::sigv4::verify`). The cache's
+    own key table, read from a file of `ID SECRET ORIGIN:RIGHTS:PREFIX...`
+    lines and reread on its schedule (a reread that fails or does not
+    parse keeps the table; a key removed is refused from the next reread
+    on). A request's SigV4 signature is recomputed over its head and
+    compared in constant time, the date within 15 minutes; an unknown key
+    is verified against a decoy secret, so it takes as long. The grant of
+    the longest prefix decides. Presigned queries, `aws-chunked` bodies,
+    SigV2 and SigV4a are answered 501; any other failure 403, with nothing
+    revealed. A cache built with no key table refuses every request, or
+    trusts every one when told to (`Cache::trusting`, for tests and for a
+    network that is the trust boundary).
+  - **Choices where S3 is unsure or silent:** a range of the whole object
+    (`bytes=0-`) is a 206; a 304 carries no `Content-Length`; a bucket the
+    cache does not serve is a 403, so that nothing about buckets leaks;
+    `If-Match` is compared strongly and a weak ETag never matches it.
+  - **Left open:** a client that closes while its request waits on a fetch
+    is noticed at the next send to it, a bound or a stop, since no receive
+    is in flight during an answer; the next pipelined request waits for the
+    last completions of the previous body; `Last-Modified` and
+    `Content-Type` are not sent (the store keeps neither); the defaults
+    (fills 8, room 8, races 2, window 4, bounds 20 s) are to be measured.
+
+- **As built (tasks 3.4, 3.7): writes relayed, bodies kept.**
+  - **PUT.** Verified with a write grant; a `Content-Length` over one block
+    is answered 400 `EntityTooLarge`, a chunked or unstated length 411,
+    conditions but `If-None-Match: *` 501, all before the body is read. The
+    body is received into a chunk taken from the store (what came with the
+    head is moved into it, at most one head buffer: the one copy) and
+    stored from that chunk; acknowledged with an ETag, the same chunk is
+    entered as block 0 of the new version, so the read after the write is
+    a hit from the buffer the body arrived in. A refusal (4xx) is passed on
+    with the origin's own code, now given by the S3 store
+    (`S3::said()`); a 5xx or no answer forgets the path, the latter
+    answered 503 with `Retry-After`, all before the answer goes out.
+    DELETE and copy forget the path (a copy, its destination's) on success.
+  - **Multipart.** An upload begun through the cache takes a place in a
+    fixed table (4 uploads of 16 parts by default, `with_uploads`); each
+    part's body is received into a chunk, stored from it, and kept under
+    its number; a completion whose manifest names exactly the kept parts
+    in order, each but the last a whole block, enters them as the new
+    version's blocks. Anything else, an abort, or no part and no end
+    within 60 s (`with_upload_ns`) releases the parts and forgets the
+    path; a refused completion keeps the upload for the client's retry.
+  - **Listing.** Relayed page by page (`max-keys` at most what fits a
+    block), the origin's document sent back byte for byte from the chunk
+    it landed in, and each listed object's ETag and size learned, only for
+    paths the store knows or has a free slot for, so a long listing never
+    pushes out what is cached. The first read of a listed object is then
+    the GET of a block, with no HEAD.
+  - **Not relayed:** a PUT's `Content-Type`, metadata and the client's own
+    checksums (the cache sends its own CRC-64/NVME); the in-tree origin's
+    listing gained ETags, and its completion the assembled object's tag,
+    as S3's have. Writes and the reads of their key do not yet meet in one
+    place against a fill in flight (a HEAD sent before a write lands can
+    relearn the old ETag): that race is group 4's.
+
+- **As built (task 3.5): TLS.** A cache planned `with_tls()` and given a
+  certificate (`Cache::with_tls(ServerSetup)`) serves every connection
+  over TLS 1.3 through `longshore_stream`; the connection's states, bounds
+  and books are the ones it has in the clear, and only the point where an
+  operation is submitted changes (`Cache::put`): a receive becomes the
+  stream's (the first runs the handshake, under the head bound), a send
+  the stream's, a close resets it first. A head or a body is sealed from
+  its answer buffer or chunk into the connection's TLS send buffer and
+  sent from there: the one copy on the serving path, documented where TLS
+  is asked for. Bodies received (PUT, parts) are opened straight into
+  their chunk. The plain path is untouched: `SendZc` from chunks, no new
+  state, one check compiled out without `tls-core`. The plan adds two
+  buffers a connection of at least a record's size; a cache planned for
+  TLS that is given no certificate refuses to listen, so it never serves
+  in the clear by mistake. Features as the other crates have them
+  (`aws-lc` by default, `ring`, `rustls`, `tls-core`), forwarded by the
+  facade; with `--no-default-features` no TLS is built and a TLS setting is
+  refused at plan (`ConfigError::Tls`). Left open: no ALPN, and no
+  exploration of TLS serving yet (its digest is in place).
+
+- **As built (tasks 3.6, 3.8): serving explored and fuzzed.** Three
+  explorations, each as small as its property needs, beside the one of
+  group 0 (`tests/explore/serving_*.rs`): a block evicted while a
+  zero-copy send of it is in flight (one memory chunk, two readers);
+  a client hanging up anywhere in its answer, while another waits on the
+  same fetch; and refusals (forged, outside the key's prefix, of a cached
+  object and of one that is not there) answered byte for byte alike, with
+  nothing asked of the origin and nothing learned. Because the simulator
+  copies a send's bytes when it takes them, a wrapper keeps each zero-copy
+  send's bytes from its submission and checks after every tick that no
+  one wrote its buffer before the send's last completion. The deliberate
+  bug `cache_hold_released_early` (a send's first completion taken for its
+  last) is found by the eviction scenario. A fuzz target drives the whole
+  cache with two clients whose bytes the fuzzer chooses
+  (`fuzz/fuzz_targets/cache_client.rs`), its books checked after every
+  call and every chunk free at the end. The exploration of group 0 with
+  two faults now takes one departure from the first order, not two: with
+  reads served for real it had grown to three million states.
+
 ### Consistency
 - **A mode a prefix, stated.** `immutable`: a path once known is never
   asked about again. `through`: the same, and correct while every writer
@@ -939,6 +1062,75 @@ of it, so it comes first.
   object rewritten around the cache is served as it was until a fill of
   one of its blocks gets a 412. That is the contract of those modes, and
   the reason the mode is chosen a prefix and not defaulted.
+
+- **As built (tasks 4.1–4.3): the modes in serving.** A table of rules
+  `ORIGIN:PREFIX MODE` (`immutable`, `through`, `validate`, `ttl=30s`), the
+  longest prefix deciding (`modes.rs`), installed with `Cache::with_modes`;
+  a cache with no table keeps every key under `immutable`, as before.
+  - **A hit** under `immutable` asks nothing; under `through` nothing but
+    once after a restart (a path restored from the log has
+    `confirmed_ns = 0`, which every mode but `immutable` confirms first);
+    under `ttl` it confirms once the period has passed, on the cache's own
+    clock; under `validate` always. A confirmation is one HEAD a path
+    (`Fills::confirm`, joined like a sight): the same object confirms and
+    the period starts again; another is learned and the read starts over;
+    anything else fails the read, so cached bytes are never served on
+    their own. The HEAD carries no `If-None-Match`, which `longshore_s3`
+    cannot send: a HEAD has no body either way, and its ETag and size
+    answer the same question.
+  - **A key under no rule** is relayed without caching (`pass.rs`): one
+    HEAD for the conditions and the range, then each block fetched into a
+    chunk under `If-Match` on that ETag, sent and released, nothing
+    entered; writes and listings under no rule keep and learn nothing.
+  - **A write and the reads of its key meet in one place.** The path is
+    forgotten, or replaced by the version just written, before any
+    write's answer goes out, an unknown outcome forgetting it. While a
+    write that changes a key is at the origin, a read of that key is
+    relayed without keeping. At the write's answer every first sight of
+    the path in flight is spoiled (`Fills::spoil`): its answer is not
+    learned and its requests start over, which closes the race of a HEAD
+    sent before the write landed. Two writes of one key at the origin
+    together keep nothing, since which landed last is unknown; a listing
+    that comes back after a write was answered learns nothing.
+  - **The notice of a direct write**: `POST /<bucket>/<key>?x-longshore-notice`,
+    signed with a write grant, makes the cache forget the path and answer
+    204, and is never relayed (S3 refuses such a POST, so a notice that
+    goes to the origin by mistake does nothing). It is the call group 5's
+    client sends.
+  - **Left open:** the mode file is read once at build; the uncached relay
+    fetches one block at a time; a read while a PUT's body is still
+    arriving is served from the cache, the write counting as in flight
+    from its relay on.
+
+- **As built (tasks 4.4, 4.5, and what they found).** The equivalence
+  check (`tests/common/equiv/`, seeded in `tests/sim/equiv.rs`, fuzzed as
+  `cache_equiv`) holds every read to one version the origin's history
+  and its prefix's mode allow, across writes through and around the
+  cache, evictions to a disk tier, real restarts on the same files, and
+  faults; the exploration of the modes (`tests/explore/modes*.rs`) places
+  writes through and around the cache anywhere around two clients' reads,
+  with the deliberate bug `cache_write_not_forgotten`. They found:
+  - **`validate` served a version older than the read**: a hit joined a
+    confirmation sent before the object changed. A request now joins a
+    question still waiting its turn, and one already sent only if its
+    mode accepts an answer stamped at that send (`modes::sent_from`:
+    never under `validate`, within the period under `ttl`, always under
+    `immutable` and `through`); sights follow the same rule. With several
+    questions about one path possibly out, an answer for a version the
+    path has since left forgets the path unless it equals what is known
+    now, so no request is served a version its own question did not see.
+  - **Confirmations were stamped when the answer came**, stretching `ttl`
+    by a round trip: `confirmed_ns` is now the HEAD's send time, for
+    sights too. Writes relayed through the cache and listings still stamp
+    at their answer (a write around the cache during a PUT may be missed
+    a round trip longer than the period): left open.
+  - **The books flagged a closing slot** that rightly waited for its call
+    at the origin; the audit now accepts it.
+  - **A request short of a memory chunk was answered 503**, as when every
+    victim is still being written to disk: it now waits for a chunk
+    (reads retried at each poll, a PUT's body left in the socket in a
+    state of its own), and is answered 503 `SlowDown` only past the
+    answer's bound, which also ends a wait no chunk can end.
 
 ### Cluster
 - **Rendezvous hashing of (origin, key) over the shards**, a shard being

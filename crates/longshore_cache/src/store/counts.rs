@@ -119,9 +119,9 @@ impl StoreCounts {
         self.kept.get()
     }
 
-    /// Times no chunk could be had, for a fetch or for a read from disk:
-    /// every victim was being read or written. The block is then served
-    /// without being cached.
+    /// Times no chunk could be had, for a fetch, a read from disk or a
+    /// call's body: every victim was being read or written. The request
+    /// asks again later.
     #[must_use]
     pub const fn uncached(&self) -> u64 {
         self.uncached.get()

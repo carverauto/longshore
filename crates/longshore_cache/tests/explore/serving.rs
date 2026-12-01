@@ -8,7 +8,7 @@
 
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::peer::End;
-use crate::rig::{Rig, BUSY, GET, GET_CLOSE};
+use crate::rig::{denied_closing, Rig, ETAG, GET_CLOSE};
 use longshore_common::io::BufId;
 use longshore_common::sim::choose::{Asked, Chooser, Fault};
 use longshore_common::sim::digest::{Digest, Digester};
@@ -84,23 +84,36 @@ pub struct World {
     cases: u8,
 }
 
-/// What each client should read: the first, two answers on a connection
-/// kept open; the second, one answer and the end of its connection.
+/// The object the cache holds, whose body is sent from its chunk.
+const KEY: &str = "key";
+const BODY: &[u8] = b"the bytes of an object the cache holds, sent from its chunk";
+/// A read of it, kept alive.
+const HIT: &[u8] = b"GET /bucket/key HTTP/1.1\r\nHost: cache.test\r\n\r\n";
+
+/// The answer to [`HIT`].
+fn hit() -> String {
+    let body = core::str::from_utf8(BODY).expect("text");
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nETag: {ETAG}\r\n\r\n{body}",
+        BODY.len()
+    )
+}
+
+/// What each client should read: the first, two answers with a body on
+/// a connection kept open; the second, a refusal and the end of its
+/// connection.
 fn expected(client: usize) -> String {
     match client {
-        0 => BUSY.repeat(2),
-        _ => BUSY.replacen(
-            "Retry-After: 1\r\n",
-            "Retry-After: 1\r\nConnection: close\r\n",
-            1,
-        ),
+        0 => hit().repeat(2),
+        _ => denied_closing(),
     }
 }
 
 impl World {
     fn new(chooser: Chooser, faults: Faults) -> World {
         let mut rig = Rig::chosen(chooser, faults, CLIENTS, 2);
-        rig.start(0, &[GET, GET].concat(), 2 * BUSY.len());
+        rig.warm(KEY, BODY);
+        rig.start(0, &[HIT, HIT].concat(), 2 * hit().len());
         rig.start(1, GET_CLOSE, UNTIL_CLOSED);
         World {
             rig,

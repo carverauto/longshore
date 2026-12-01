@@ -18,6 +18,28 @@ pub struct Counts {
     pub(crate) busy: Count,
     pub(crate) bad: Count,
     pub(crate) stray: Count,
+    pub(crate) reads: Count,
+    pub(crate) refused: Count,
+    pub(crate) memory_hits: Count,
+    pub(crate) disk_hits: Count,
+    pub(crate) misses: Count,
+    pub(crate) body_bytes: Count,
+    pub(crate) timed_out: Count,
+    pub(crate) cut: Count,
+    pub(crate) events_lost: Count,
+    pub(crate) relayed: Count,
+    pub(crate) listings: Count,
+    pub(crate) writes_kept: Count,
+    pub(crate) writes_forgotten: Count,
+    pub(crate) listed: Count,
+    pub(crate) parts_kept: Count,
+    pub(crate) uploads_unkept: Count,
+    pub(crate) uploads_dropped: Count,
+    pub(crate) handshakes: Count,
+    pub(crate) tls_failed: Count,
+    pub(crate) passed: Count,
+    pub(crate) passed_blocks: Count,
+    pub(crate) notices: Count,
 }
 
 impl Counts {
@@ -63,5 +85,150 @@ impl Counts {
     #[must_use]
     pub const fn stray(&self) -> u64 {
         self.stray.get()
+    }
+
+    /// Answers to GET and HEAD of an object sent whole: 200, 206 and
+    /// 304.
+    #[must_use]
+    pub const fn reads(&self) -> u64 {
+        self.reads.get()
+    }
+
+    /// Answers of the cache's own sent whole other than 503 `SlowDown`
+    /// and 400: 403, 404, 412, 416, 500, 501 and 503
+    /// `ServiceUnavailable`.
+    #[must_use]
+    pub const fn refused(&self) -> u64 {
+        self.refused.get()
+    }
+
+    /// Pieces of a body whose block was found in memory.
+    #[must_use]
+    pub const fn memory_hits(&self) -> u64 {
+        self.memory_hits.get()
+    }
+
+    /// Pieces of a body whose block was read from disk.
+    #[must_use]
+    pub const fn disk_hits(&self) -> u64 {
+        self.disk_hits.get()
+    }
+
+    /// Pieces of a body whose block was fetched from the origin, or
+    /// waited for a fetch of it.
+    #[must_use]
+    pub const fn misses(&self) -> u64 {
+        self.misses.get()
+    }
+
+    /// Bytes of bodies the backend took.
+    #[must_use]
+    pub const fn body_bytes(&self) -> u64 {
+        self.body_bytes.get()
+    }
+
+    /// Connections closed at a bound: a head that did not arrive in time,
+    /// or a send that did not complete in time.
+    #[must_use]
+    pub const fn timed_out(&self) -> u64 {
+        self.timed_out.get()
+    }
+
+    /// Answers cut off: their connection closed while they were sent.
+    #[must_use]
+    pub const fn cut(&self) -> u64 {
+        self.cut.get()
+    }
+
+    /// Reports of the store not taken by the program before eight more
+    /// came, and dropped.
+    #[must_use]
+    pub const fn events_lost(&self) -> u64 {
+        self.events_lost.get()
+    }
+
+    /// Answers to calls relayed to the origin sent whole: the writes,
+    /// and the listings, each with the origin's status.
+    #[must_use]
+    pub const fn relayed(&self) -> u64 {
+        self.relayed.get()
+    }
+
+    /// Listings relayed and answered whole.
+    #[must_use]
+    pub const fn listings(&self) -> u64 {
+        self.listings.get()
+    }
+
+    /// Writes the origin acknowledged whose body the cache kept as the
+    /// new version: a PUT's, an upload's parts.
+    #[must_use]
+    pub const fn writes_kept(&self) -> u64 {
+        self.writes_kept.get()
+    }
+
+    /// Writes after which the cache forgot the path: one it could not
+    /// keep, one the origin failed, one whose outcome is not known.
+    #[must_use]
+    pub const fn writes_forgotten(&self) -> u64 {
+        self.writes_forgotten.get()
+    }
+
+    /// Objects whose ETag and size the cache learned from a listing.
+    #[must_use]
+    pub const fn listed(&self) -> u64 {
+        self.listed.get()
+    }
+
+    /// Parts of uploads kept in the chunks they were received into.
+    #[must_use]
+    pub const fn parts_kept(&self) -> u64 {
+        self.parts_kept.get()
+    }
+
+    /// Uploads begun that the cache had no room to keep.
+    #[must_use]
+    pub const fn uploads_unkept(&self) -> u64 {
+        self.uploads_unkept.get()
+    }
+
+    /// Uploads let go of, and their parts, for going too long without a
+    /// part or their end, or at a stop.
+    #[must_use]
+    pub const fn uploads_dropped(&self) -> u64 {
+        self.uploads_dropped.get()
+    }
+
+    /// TLS handshakes completed.
+    #[must_use]
+    pub const fn handshakes(&self) -> u64 {
+        self.handshakes.get()
+    }
+
+    /// Connections closed for TLS: a handshake that failed or was cut
+    /// off, a record that did not open, an alert.
+    #[must_use]
+    pub const fn tls_failed(&self) -> u64 {
+        self.tls_failed.get()
+    }
+
+    /// Reads answered without caching: of keys under no mode, or of
+    /// keys a write was at the origin for. Each is among the reads.
+    #[must_use]
+    pub const fn passed(&self) -> u64 {
+        self.passed.get()
+    }
+
+    /// Blocks fetched for reads relayed without caching, and let go of
+    /// once sent.
+    #[must_use]
+    pub const fn passed_blocks(&self) -> u64 {
+        self.passed_blocks.get()
+    }
+
+    /// Notices taken from clients that wrote an object at the origin.
+    #[must_use]
+    pub const fn notices(&self) -> u64 {
+        self.notices.get()
     }
 }

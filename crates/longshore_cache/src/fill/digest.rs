@@ -70,6 +70,7 @@ impl Digest for Slot {
             kind,
             legs,
             young,
+            spoiled,
             origin,
             key_len,
             before,
@@ -82,7 +83,7 @@ impl Digest for Slot {
             d.add(&next);
             return;
         }
-        d.add(&(claim, legs, young, origin, key_len, before, next));
+        d.add(&(claim, legs, young, spoiled, origin, key_len, before, next));
         match kind {
             Kind::Block {
                 version,
@@ -90,6 +91,7 @@ impl Digest for Slot {
                 asked,
             } => d.add(&(version, block, asked)),
             Kind::Sight => d.add(&0u8),
+            Kind::Confirm { version } => d.add(&(1u8, version)),
         }
     }
 }

@@ -28,6 +28,8 @@ pub enum At {
         off: u32,
     },
     Receiving,
+    /// It has stopped reading, and holds its connection open.
+    Stalled,
     Closing,
     Done,
 }
@@ -56,6 +58,9 @@ pub struct Peer {
     pub request: u32,
     /// Bytes to wait for.
     pub expect: u32,
+    /// Bytes after which it stops reading and keeps the connection,
+    /// as a client that hangs does; `u32::MAX` for never.
+    pub stall_at: u32,
     pub at: At,
     /// Bytes received, at the start of `rx`.
     pub have: u32,
@@ -73,6 +78,7 @@ impl Peer {
             token_base,
             request: 0,
             expect: 0,
+            stall_at: u32::MAX,
             at: At::Idle,
             have: 0,
             end: None,
@@ -89,6 +95,19 @@ impl Peer {
         self.submit(io, K_CONNECT, Op::Connect { sock, addr });
     }
 
+    /// As [`Peer::start`], and stop reading, the connection kept, once
+    /// `stall_at` bytes or more have come.
+    pub fn start_stalling<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        addr: SocketAddr,
+        request: &[u8],
+        stall_at: u32,
+    ) {
+        self.stall_at = stall_at;
+        self.start(io, addr, request, u32::MAX);
+    }
+
     pub fn done(&self) -> bool {
         self.at == At::Done
     }
@@ -101,7 +120,11 @@ impl Peer {
     /// The buffers a digest of the simulator may leave out: the one sent
     /// from, once sent.
     pub fn dead_buffer(&self) -> Option<BufId> {
-        matches!(self.at, At::Receiving | At::Closing | At::Done).then_some(self.tx)
+        matches!(
+            self.at,
+            At::Receiving | At::Stalled | At::Closing | At::Done
+        )
+        .then_some(self.tx)
     }
 
     fn submit<IO: Io>(&self, io: &mut IO, kind: u64, op: Op) {
@@ -130,6 +153,10 @@ impl Peer {
 
     fn recv<IO: Io>(&mut self, io: &mut IO) {
         self.at = At::Receiving;
+        if self.have >= self.stall_at {
+            self.at = At::Stalled;
+            return;
+        }
         let room = io.buf(self.rx).len() as u32 - self.have;
         let op = Op::Recv {
             sock: self.sock,
@@ -162,12 +189,21 @@ impl Peer {
                 let off = off + result.unsigned_abs();
                 if off < self.request {
                     self.send(io, off);
+                } else if self.expect == 0 {
+                    // It expects nothing: it leaves.
+                    self.close(io, End::Whole);
                 } else {
                     self.recv(io);
                 }
             }
             (At::Receiving, K_RECV) if result < 0 => self.close(io, End::Failed(result)),
             (At::Receiving, K_RECV) if result == 0 => self.close(io, End::Finished),
+            (At::Receiving, K_RECV)
+                if self.have + result.unsigned_abs() >= io.buf(self.rx).len() as u32 =>
+            {
+                self.have += result.unsigned_abs();
+                self.close(io, End::Whole);
+            }
             (At::Receiving, K_RECV) => {
                 self.have += result.unsigned_abs();
                 if self.have < self.expect {

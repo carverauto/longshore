@@ -36,8 +36,9 @@ impl<P: Placement> Store<P> {
     /// A free memory chunk to fetch a block into, held for the caller.
     /// When the tier is full a batch of the policy's victims is evicted
     /// first; `None` if that frees none, as when every victim is being
-    /// read or written to disk: the block is then served without being
-    /// cached.
+    /// read or written to disk. A victim's chunk frees when its write
+    /// ends: the cache's request that wanted one waits and asks again at
+    /// its next poll, within the answer's bound.
     pub fn take(&mut self, x: &mut Extents) -> Option<Extent> {
         let got = x.take();
         if got.is_none() || self.runs_low(x) {

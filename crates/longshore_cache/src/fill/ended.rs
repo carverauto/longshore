@@ -15,6 +15,7 @@
 //! found under another.
 
 use super::claims::{Failure, Outcome};
+use super::confirm::confirm_ended;
 use super::fills::{Fills, Kind, Stage};
 use super::judge::{self, Asked, Sight, Verdict};
 use super::parts::Parts;
@@ -61,7 +62,13 @@ impl Fills {
                 }
                 outcome
             }
-            (Kind::Sight, _) => sight_ended(on, self.path(at), answer.as_ref()),
+            // Of the object before a write the cache answered since.
+            (Kind::Sight, _) if slot.spoiled => Outcome::Failed(Failure::Changed),
+            (Kind::Sight, _) => sight_ended(on, self.path(at), flown.since, answer.as_ref()),
+            (Kind::Confirm { version }, _) => {
+                let of = (self.path(at), version);
+                confirm_ended(on, of, flown.since, answer.as_ref())
+            }
             // A block's request has a chunk.
             (Kind::Block { .. }, None) => Outcome::Failed(Failure::Transport),
         };
@@ -157,11 +164,14 @@ fn block_ended<IO: Io, P: Placement>(
     Outcome::Failed(failure)
 }
 
-/// The first sight of `path` ended with `answer`, or with none: the
-/// cache's store learns the object the answer describes.
+/// The first sight of `path`, sent at `since`, ended with `answer`, or
+/// with none: the cache's store learns the object the answer describes,
+/// confirmed as of when the question was sent, since the origin may have
+/// answered at any moment after.
 fn sight_ended<IO: Io, P: Placement>(
     on: &mut Parts<'_, IO, P>,
     path: Path<'_>,
+    since: u64,
     answer: Option<&Answer>,
 ) -> Outcome {
     let Some(answer) = answer else {
@@ -170,7 +180,7 @@ fn sight_ended<IO: Io, P: Placement>(
     let failure = match (judge::sight(&judge::facts(answer, None)), answer.etag()) {
         (Sight::Object(size), Some(etag)) => {
             let object = (etag.as_bytes(), size);
-            match on.store.learn(on.x, path, object, on.io.now_ns()) {
+            match on.store.learn(on.x, path, object, since) {
                 Ok(_) => return Outcome::Filled,
                 // An object the store does not keep: it has no room, or
                 // the object is none it can name.

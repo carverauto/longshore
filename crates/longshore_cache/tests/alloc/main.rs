@@ -29,14 +29,46 @@ mod peer;
 mod rig;
 
 #[cfg(test)]
+#[cfg(feature = "tls-core")]
+#[path = "../tls/client.rs"]
+mod client;
+#[cfg(test)]
+mod confirm;
+#[cfg(test)]
 mod fill;
 #[cfg(test)]
 mod fills;
 #[cfg(test)]
+#[path = "../common/front.rs"]
+#[expect(
+    dead_code,
+    reason = "shared by the simulator tests and the allocation test; each uses part of it"
+)]
+mod front;
+#[cfg(test)]
+mod keys;
+#[cfg(test)]
+mod modes;
+#[cfg(test)]
+mod reads;
+#[cfg(test)]
+#[cfg(feature = "tls-core")]
+#[path = "../tls/stage.rs"]
+#[expect(
+    dead_code,
+    reason = "shared by the TLS tests and the allocation test; each uses part of it"
+)]
+mod stage;
+#[cfg(test)]
 mod store;
+#[cfg(test)]
+#[cfg(feature = "tls-core")]
+mod tls;
+#[cfg(test)]
+mod writes;
 
 use peer::End;
-use rig::{limits, Rig, BUSY, GET};
+use rig::{limits, Rig, DENIED, GET};
 
 #[global_allocator]
 static ALLOC: Guard = Guard;
@@ -64,13 +96,13 @@ fn serving_allocates_nothing() {
     let requests = [GET; REQUESTS].concat();
     let served = sealed(|| {
         for i in 0..CLIENTS {
-            rig.start(i, &requests, REQUESTS * BUSY.len());
+            rig.start(i, &requests, REQUESTS * DENIED.len());
         }
         serve(&mut rig)
     });
     assert!(served, "{:?} {:?}", rig.broken, rig.peers);
     assert!(rig.peers.iter().all(|p| p.end == Some(End::Whole)));
-    assert_eq!(rig.cache.counts().busy(), (CLIENTS * REQUESTS) as u64);
+    assert_eq!(rig.cache.counts().refused(), (CLIENTS * REQUESTS) as u64);
 }
 
 #[test]
@@ -87,7 +119,7 @@ fn serving_under_faults_allocates_nothing() {
         let mut rig = Rig::seeded(seed, faults, CLIENTS as u32, 2);
         let served = sealed(|| {
             for i in 0..CLIENTS {
-                rig.start(i, &requests, REQUESTS * BUSY.len());
+                rig.start(i, &requests, REQUESTS * DENIED.len());
             }
             serve(&mut rig)
         });
@@ -112,11 +144,11 @@ fn stopping_allocates_nothing() {
     let (limits, config) = limits(2, 2);
     let mut io = SimIo::new(limits, 5, Faults::NONE);
     let stopper = Stopper::new(io.waker());
-    let mut rig = Rig::stoppable(io, config, &limits, &stopper);
+    let mut rig = Rig::stoppable(io, &config, &limits, &stopper);
     let stopped = sealed(|| {
         // One client served, one left waiting on an open connection.
-        rig.start(0, GET, BUSY.len());
-        rig.start(1, GET, 2 * BUSY.len());
+        rig.start(0, GET, DENIED.len());
+        rig.start(1, GET, 2 * DENIED.len());
         for _ in 0..200 {
             if !rig.step() {
                 return false;

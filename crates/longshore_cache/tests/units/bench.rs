@@ -8,6 +8,7 @@
 //! every call.
 
 use crate::fake::FakeIo;
+use longshore_cache::store::{StoreSizes, BLOCK_MIN};
 use longshore_cache::{Cache, CacheConfig, CacheSizes};
 use longshore_common::io::{BufId, Completion, Limits, Op, Token};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -25,14 +26,16 @@ pub const ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2,
 /// A request with no body, kept alive.
 pub const GET: &[u8] = b"GET /bucket/key HTTP/1.1\r\nHost: cache.test\r\n\r\n";
 
-/// The cache's 503, whole.
-pub const BUSY: &str = "HTTP/1.1 503 Service Unavailable\r\n\
+/// The cache's 403 to a bucket it does not know, whole.
+pub const DENIED: &str = "HTTP/1.1 403 Forbidden\r\n\
 Content-Type: application/xml\r\n\
-Content-Length: 126\r\n\
-Retry-After: 1\r\n\
+Content-Length: 111\r\n\
 \r\n\
 <?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-<Error><Code>SlowDown</Code><Message>Please reduce your request rate.</Message></Error>";
+<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>";
+
+/// The length of [`DENIED`]'s body.
+pub const DENIED_BODY: usize = 111;
 
 /// The cache's 400, whole: it always closes.
 pub const BAD: &str = "HTTP/1.1 400 Bad Request\r\n\
@@ -43,13 +46,14 @@ Connection: close\r\n\
 <?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <Error><Code>BadRequest</Code><Message>The request could not be read.</Message></Error>";
 
-/// `BUSY` with `Connection: close`.
-pub fn busy_closing() -> String {
-    BUSY.replacen(
-        "Retry-After: 1\r\n",
-        "Retry-After: 1\r\nConnection: close\r\n",
-        1,
-    )
+/// `DENIED` with `Connection: close`.
+pub fn denied_closing() -> String {
+    DENIED.replacen("\r\n\r\n", "\r\nConnection: close\r\n\r\n", 1)
+}
+
+/// A cache of `conns` connections, a store of two chunks and no origin.
+pub fn sizes(conns: u32) -> CacheSizes {
+    CacheSizes::new(conns, StoreSizes::new(2, 4).with_block(BLOCK_MIN))
 }
 
 pub struct Bench {
@@ -65,10 +69,7 @@ pub struct Bench {
 impl Bench {
     /// A cache of `conns` connections, alone on its backend, tokens from 0.
     pub fn new(conns: u32) -> Bench {
-        Bench::over(
-            Limits::BASE.with_small_buffer_size(HEAD),
-            CacheSizes::new(conns),
-        )
+        Bench::over(Limits::BASE.with_small_buffer_size(HEAD), sizes(conns))
     }
 
     /// A cache of `sizes` planned on top of `base`.
@@ -76,7 +77,7 @@ impl Bench {
         let (limits, cfg) = CacheConfig::plan(base, sizes).expect("a plan");
         Bench {
             io: FakeIo::new(limits),
-            cache: Cache::new(cfg, &limits),
+            cache: Cache::new(cfg, &limits, Vec::new()).expect("a cache"),
             cfg,
             seen: 0,
             in_flight: Vec::new(),
@@ -106,16 +107,28 @@ impl Bench {
     }
 
     pub fn token(&self, slot: u32, kind: u64) -> u64 {
-        self.cfg.token_base() + u64::from(slot) * 8 + kind
+        self.cfg.token_base() + u64::from(slot) * 32 + kind
     }
 
-    /// The operations submitted since the last look, in order.
+    /// The operations submitted since the last look, in order, but for
+    /// the cache's timer (`timing` has those).
     pub fn ops(&mut self) -> Vec<Op> {
         let new = &self.io.submitted[self.seen..];
         self.in_flight
             .extend(new.iter().map(|(t, op)| (t.get(), *op)));
         self.seen = self.io.submitted.len();
-        new.iter().map(|(_, op)| *op).collect()
+        let timer = |op: &&Op| !matches!(op, Op::Timeout { .. });
+        new.iter()
+            .map(|(_, op)| op)
+            .filter(timer)
+            .copied()
+            .collect()
+    }
+
+    /// The cache's timers submitted so far, all told.
+    pub fn timing(&self) -> usize {
+        let timer = |(_, op): &&(Token, Op)| matches!(op, Op::Timeout { .. });
+        self.io.submitted.iter().filter(timer).count()
     }
 
     /// The operation in flight under `kind` of `slot`.
@@ -135,11 +148,19 @@ impl Bench {
     }
 
     pub fn feed_token(&mut self, token: u64, result: i32) -> bool {
+        self.feed_more(token, result, false)
+    }
+
+    /// Complete the operation of `token` with `result`, saying that more
+    /// completions follow if `more`, and check the books.
+    pub fn feed_more(&mut self, token: u64, result: i32, more: bool) -> bool {
         let _: Vec<Op> = self.ops();
         if let Some(at) = self.in_flight.iter().position(|(t, _)| *t == token) {
-            let _: (u64, Op) = self.in_flight.remove(at);
+            if !more {
+                let _: (u64, Op) = self.in_flight.remove(at);
+            }
         }
-        let c = Completion::new(Token::new(token), result);
+        let c = Completion::new(Token::new(token), result).with_more(more);
         let mine = self.cache.on_completion(&mut self.io, c);
         self.audit();
         mine

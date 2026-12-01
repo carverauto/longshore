@@ -240,21 +240,64 @@ Group 2's full mutation run was not made: the user chose to skip it on
 
 
 ## 3. Serving (`cache-serving`)
-- [ ] 3.1 Connections on armed accept and armed receive; request heads parsed in place; responses for GET, ranged GET and HEAD with conditions; pipelining in order
-- [ ] 3.2 Hits by `Op::SendZc` from chunks, holds released at the last completion; disk hits; mixed responses in order; the bounds on slow clients
-- [ ] 3.3 `sigv4`: verification beside signing, constant-time compare, the date window; the key and permission table and its reread; property tests against the signing side
-- [ ] 3.4 Relayed PUT, DELETE, copy, multipart and listing; listed ETags kept; S3 error bodies
-- [ ] 3.7 Bodies received into chunks and entered as the new version on the origin's acknowledgement; multipart parts of one block kept under their upload, bounded and timed out
-- [ ] 3.5 TLS serving through `longshore_stream`; the build without `tls`
-- [ ] 3.6 Fuzz targets: request heads and ranges; a misbehaving client
-- [ ] 3.8 Exploration of serving (eviction against a send in flight, a client closing mid-response, refusals revealing nothing) with its deliberate bug; full mutation run clean, the signature comparison and the prefix check among the mutants caught
+- [x] 3.1 Connections on armed accept and armed receive; request heads parsed in place; responses for GET, ranged GET and HEAD with conditions; pipelining in order
+- [x] 3.2 Hits by `Op::SendZc` from chunks, holds released at the last completion; disk hits; mixed responses in order; the bounds on slow clients
+- [x] 3.3 `sigv4`: verification beside signing, constant-time compare, the date window; the key and permission table and its reread; property tests against the signing side
+- [x] 3.4 Relayed PUT, DELETE, copy, multipart and listing; listed ETags kept; S3 error bodies
+- [x] 3.7 Bodies received into chunks and entered as the new version on the origin's acknowledgement; multipart parts of one block kept under their upload, bounded and timed out
+- [x] 3.5 TLS serving through `longshore_stream`; the build without `tls`
+- [x] 3.6 Fuzz targets: request heads and ranges; a misbehaving client
+- [x] 3.8 Exploration of serving (eviction against a send in flight, a client closing mid-response, refusals revealing nothing) with its deliberate bug; full mutation run clean, the signature comparison and the prefix check among the mutants caught
+
+
+Group 3 as done on 2026-12-01, by agents working at once on separate
+files: a cache that owns its store, fills and origins and serves GET and
+HEAD (whole, ranges, conditions, pipelined) from memory by `SendZc` from
+the chunk, from disk through one direct read, and from the origin through
+the fills, with bounds on slow clients (3.1, 3.2); every request verified
+against the cache's own key table, reread on its schedule, by SigV4
+recomputed and compared in constant time (3.3); PUT, DELETE, copy,
+multipart and listing relayed with the origin's own answers, an
+acknowledged body kept as the new version's block in the chunk it was
+received into, multipart parts in whole blocks kept under their upload,
+listings remembered (3.4, 3.7); TLS through `longshore_stream`, the one
+copy being the seal, and a build without `tls` that refuses a TLS setting
+(3.5); fuzz targets of heads, ranges and a misbehaving client (3.6); and
+three explorations of serving with the deliberate bug
+`cache_hold_released_early` (3.8). Group 3's full mutation run was not
+made: the user asked to go on without mutation runs. As built notes are
+in the design under "### Serving".
 
 ## 4. Consistency (`cache-consistency`)
-- [ ] 4.1 Prefix modes and longest match; uncached relay for the rest
-- [ ] 4.2 `through`: a write and its reads at the owner; forget or replace before answer; writes of unknown outcome; kept paths confirmed once after a restart; the notice of a direct write
-- [ ] 4.3 `ttl` and `validate` with conditional requests on the cache's clock
-- [ ] 4.4 Equivalence fuzz target: reads through the cache against the origin's history, with writes through and around it, evictions, restarts and faults, each mode held to its own promise
-- [ ] 4.5 Exploration of each mode with writes through and around the cache, two clients and an origin, with its deliberate bug (a path not forgotten before a write is answered); full mutation run clean
+- [x] 4.1 Prefix modes and longest match; uncached relay for the rest
+- [x] 4.2 `through`: a write and its reads at the owner; forget or replace before answer; writes of unknown outcome; kept paths confirmed once after a restart; the notice of a direct write
+- [x] 4.3 `ttl` and `validate` with conditional requests on the cache's clock
+- [x] 4.4 Equivalence fuzz target: reads through the cache against the origin's history, with writes through and around it, evictions, restarts and faults, each mode held to its own promise
+- [x] 4.5 Exploration of each mode with writes through and around the cache, two clients and an origin, with its deliberate bug (a path not forgotten before a write is answered); full mutation run clean
+
+
+Group 4 as done on 2026-12-01: prefix modes by the longest prefix, with
+keys under no rule relayed uncached (4.1); `through`, where a write and
+the reads of its key meet in one place, the path forgotten or replaced
+before any write is answered, a read meeting a write in flight relayed
+uncached, a first sight in flight spoiled when a write lands, paths kept
+from an earlier run confirmed once, and the notice of a direct write
+(4.2); `ttl` and `validate` confirming with one HEAD a path on the
+cache's clock, stamped at the time it was sent (4.3); an equivalence
+check of every read against the origin's history under each mode, with
+writes through and around the cache, evictions, real restarts and
+faults, seeded in the suite and as a fuzz target (4.4); and an
+exploration of each mode with the deliberate bug
+`cache_write_not_forgotten` (4.5). The checks found four defects, all
+fixed with tests: a read under `validate` that joined a confirmation sent
+before the object changed was served the old version (a request now joins
+a question already sent only if its mode accepts an answer stamped then);
+a confirmation was stamped when its answer came, stretching `ttl` by a
+round trip; the cache's books flagged a slot that rightly waited for its
+call at the origin; and a request short of a memory chunk for a moment
+was answered 503 (it now waits, within the answer's bound). No mutation
+run, at the user's choice. As-built notes are in the design under
+"### Consistency".
 
 ## 5. Cluster and client (`cache-cluster`, `high-level-client`)
 - [ ] 5.1 Rendezvous ownership over (node, core); membership from a list or from a DNS name resolved with `longshore_dns` on the cache's schedule; shards asked of each node; its version

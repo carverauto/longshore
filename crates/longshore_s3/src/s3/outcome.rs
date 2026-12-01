@@ -18,6 +18,7 @@ impl S3 {
         sent: bool,
     ) {
         let s = self.slots[i];
+        self.slots[i].said = self.said_by(io, &s, result);
         if s.exact.is_some() {
             return self.on_exact_done(io, i, result, sent);
         }
@@ -38,6 +39,40 @@ impl S3 {
         let class = self.transient(io, &s, result, class);
         let check = self.check_body(io, &s, result, class);
         self.conclude(io, i, &s, result, check);
+    }
+
+    /// What the answer in `result` to the operation in slot `s` said
+    /// beyond its status: the code of an error document, read only from
+    /// an answer that may carry one, and the ETag of a completion's or a
+    /// copy's result.
+    fn said_by<IO: Io>(
+        &self,
+        io: &mut IO,
+        s: &Slot,
+        result: Result<client::Response, Error>,
+    ) -> Said {
+        let Ok(r) = result else {
+            return Said::NONE;
+        };
+        let documented = matches!(s.kind, Kind::Complete | Kind::Copy);
+        if r.status() < 300 && !documented {
+            return Said::NONE;
+        }
+        let doc: &[u8] = match s.response_buf {
+            Some(buf) => {
+                let body = io.buf(buf);
+                let len = (r.body_len() as usize).min(body.len());
+                &body[..len]
+            }
+            None => self.client.discarded_body(io, r.conn()),
+        };
+        let code = multipart::error_code_in(doc).and_then(ErrorCode::new);
+        let etag = if r.status() == 200 && documented && code.is_none() {
+            document_etag(doc)
+        } else {
+            None
+        };
+        Said { code, etag }
     }
 
     /// The answer to the comparison after a completion's response was lost.
@@ -303,4 +338,14 @@ fn succeeded(s: &Slot, result: Result<client::Response, Error>, verified: bool) 
             len: result.map_or(0, |r| r.body_len()),
         },
     }
+}
+
+/// The ETag a result document gives the object, its character references
+/// decoded.
+fn document_etag(doc: &[u8]) -> Option<crate::report::ETag> {
+    let open = doc.windows(6).position(|w| w == b"<ETag>")? + 6;
+    let len = doc[open..].windows(7).position(|w| w == b"</ETag>")?;
+    let mut out = [0u8; crate::report::ETAG_MAX];
+    let n = crate::list::unescape(&doc[open..open + len], &mut out)?;
+    crate::report::ETag::new(&out[..n])
 }

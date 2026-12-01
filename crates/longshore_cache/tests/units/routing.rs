@@ -7,19 +7,18 @@
 //! answers to nothing it has in flight.
 
 use crate::bench::{Bench, ACCEPT, CLOSE, GET, HEAD, RECV, SEND};
-use longshore_cache::CacheSizes;
 use longshore_common::io::{Limits, Op};
 
 #[test]
 fn only_tokens_of_its_range_are_the_caches() {
     let base = Limits::BASE.with_small_buffer_size(HEAD);
-    let mut b = Bench::over(base, CacheSizes::new(2).with_token_base(1000));
-    // Two connections and the listener: 24 tokens from 1000.
+    let mut b = Bench::over(base, crate::bench::sizes(2).with_token_base(1000));
+    // Two connections and the listener: 96 tokens from 1000.
     for (token, mine) in [
         (999, false),
         (1000, true),
-        (1023, true),
-        (1024, false),
+        (1095, true),
+        (1096, false),
         (0, false),
     ] {
         assert_eq!(b.feed_token(token, 0), mine, "token {token}");
@@ -58,7 +57,7 @@ fn a_completion_with_nothing_in_flight_is_counted_and_changes_nothing() {
     assert!(b.ops().is_empty());
     assert_eq!((b.cache.open(), b.cache.counts().closed()), (1, 0));
     // Nothing was disturbed: the connection still serves.
-    assert_eq!(b.exchange(0, GET), crate::bench::BUSY);
+    assert_eq!(b.exchange(0, GET), crate::bench::DENIED);
 }
 
 #[test]
@@ -78,7 +77,7 @@ fn a_completion_of_one_kind_is_not_taken_for_another() {
     // The answer is being sent: a receive's completion answers to nothing.
     assert!(b.feed(0, RECV, 30));
     assert_eq!(b.cache.counts().stray(), 1);
-    assert_eq!(b.sent(0), crate::bench::BUSY.as_bytes());
+    assert_eq!(b.sent(0), crate::bench::DENIED.as_bytes());
     assert!(matches!(b.ops()[..], [Op::Recv { off: 0, .. }]));
 }
 
@@ -106,6 +105,6 @@ fn a_completion_for_an_operation_that_only_waits_for_room_is_stray() {
             ..
         }]
     ));
-    assert_eq!(b.exchange(0, GET), crate::bench::BUSY);
+    assert_eq!(b.exchange(0, GET), crate::bench::DENIED);
     assert_eq!(b.cache.counts().stray(), 1);
 }

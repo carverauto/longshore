@@ -12,15 +12,18 @@ use super::{
 use crate::cache::{Cache, Told};
 use crate::conn::{bit, Conn, State, Want, K_CLOSE, K_RECV, K_SEND};
 use crate::listen::Listening;
+use crate::store::{StoreSizes, BLOCK_MIN};
 use crate::{CacheConfig, CacheSizes};
 use longshore_common::io::Limits;
 
 const HEAD: u32 = 1024;
 
-fn cache() -> Cache {
+/// A cache of three connections, a store of four chunks and no origin.
+pub(super) fn cache() -> Cache {
     let base = Limits::BASE.with_small_buffer_size(HEAD);
-    let (limits, config) = CacheConfig::plan(base, CacheSizes::new(3)).unwrap();
-    Cache::new(config, &limits)
+    let store = StoreSizes::new(4, 4).with_block(BLOCK_MIN);
+    let (limits, config) = CacheConfig::plan(base, CacheSizes::new(3, store)).unwrap();
+    Cache::new(config, &limits, Vec::new()).unwrap()
 }
 
 /// What the check says of a cache whose slot 0 is `slot`.
@@ -30,7 +33,7 @@ fn with(slot: Conn) -> Option<&'static str> {
     c.audit().err().map(|b| b.what())
 }
 
-fn slot(state: State, flying: u8, want: Want) -> Conn {
+pub(super) fn slot(state: State, flying: u32, want: Want) -> Conn {
     Conn {
         state,
         flying,
@@ -39,9 +42,9 @@ fn slot(state: State, flying: u8, want: Want) -> Conn {
     }
 }
 
-const RECV: u8 = bit(K_RECV);
-const SEND: u8 = bit(K_SEND);
-const CLOSE: u8 = bit(K_CLOSE);
+const RECV: u32 = bit(K_RECV);
+const SEND: u32 = bit(K_SEND);
+const CLOSE: u32 = bit(K_CLOSE);
 
 #[test]
 fn a_cache_as_built_agrees() {
@@ -173,6 +176,17 @@ fn a_closing_slot_waits_for_something() {
             "{want:?}"
         );
     }
+}
+
+#[test]
+fn a_closing_slot_may_wait_for_its_call_at_the_origin_alone() {
+    // Its client gone while its call, or its read relayed, is at the
+    // origin: closed, it is freed once the call ends.
+    let mut closed = slot(State::Closing, 0, Want::Nothing);
+    closed.write.relaying = true;
+    assert_eq!(super::slot(&closed, 64), None);
+    closed.write.relaying = false;
+    assert_eq!(super::slot(&closed, 64), Some(CLOSING_OPS));
 }
 
 #[test]

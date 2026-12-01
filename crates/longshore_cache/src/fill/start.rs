@@ -110,6 +110,7 @@ impl Fills {
                 self.age(at);
             }
             Kind::Sight => self.counts.sights += 1,
+            Kind::Confirm { .. } => self.counts.confirms += 1,
         }
         Ok(())
     }
@@ -139,6 +140,17 @@ impl Fills {
         let s3 = s3.ok_or(FillError::Origin)?;
         let chunk = match slot.kind {
             Kind::Sight => {
+                s3.head(on.io, token, key, &Expect::default(), limit)
+                    .map_err(FillError::Refused)?;
+                None
+            }
+            // Asked without a condition: the answer to a HEAD has no
+            // body to spare, and its ETag and size say whether the
+            // version is current. One of another ETag is the new object.
+            // A path that left the version while the question waited is
+            // asked about as it is known now: its requests came before.
+            Kind::Confirm { .. } => {
+                let _: crate::store::Known<'_> = on.store.known(path).ok_or(FillError::Stale)?;
                 s3.head(on.io, token, key, &Expect::default(), limit)
                     .map_err(FillError::Refused)?;
                 None
@@ -178,6 +190,7 @@ impl Fills {
     pub(super) fn vacate(&mut self, at: usize) {
         let slot = &mut self.slots[at];
         (slot.stage, slot.legs, slot.young) = (Stage::Free, [None; 2], false);
+        slot.spoiled = false;
         (slot.key_len, slot.before, slot.next) = (0, NONE, self.free);
         self.free = at as u32;
     }

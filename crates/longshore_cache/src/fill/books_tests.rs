@@ -22,6 +22,14 @@ use longshore_common::io::BufId;
 #[path = "books_lists_tests.rs"]
 mod lists;
 
+/// Questions whether a path is still at a version.
+#[path = "books_confirm_tests.rs"]
+mod confirm;
+
+/// Sights spoiled by a write.
+#[path = "books_spoil_tests.rs"]
+mod spoil;
+
 /// The version whose blocks are fetched.
 const V: Version = Version(1);
 /// The longest key the fills of these tests keep.
@@ -318,7 +326,7 @@ fn the_claim_of_a_block_s_fetch_is_the_claim_on_its_block() {
             Kind::Block { version, block, .. } => {
                 (version.0, *block) = (version.0 + up, *block + by)
             }
-            Kind::Sight => panic!("slot {at} fetches no block"),
+            Kind::Sight | Kind::Confirm { .. } => panic!("slot {at} fetches no block"),
         };
         assert_eq!(after(unclaimed), Some(CLAIM), "slot {at}: {up} {by}");
     }
@@ -365,27 +373,37 @@ fn no_two_fetches_wait_on_one_claim() {
 }
 
 #[test]
-fn no_two_sights_are_of_one_path() {
-    // Each on a claim of its own, with room for one more to wait: of
-    // the path of the one in flight, `b`, and of the one that waits.
-    let twins: [(Stage, &[u8], Sent); 4] = [
+fn no_two_sights_of_one_path_wait_their_turn() {
+    // Beside the one that waits, of `c`: another that waits, of `c`.
+    let twice = |f: &mut Fills, x: &mut Extents| {
+        f.sizes.room = 3;
+        put(f, x, Waiting, None, (0, b"c"), [None; 2]);
+    };
+    assert_eq!(after(twice), Some(TWICE));
+    // One sent is beside another sent, or one that waits: a request that
+    // came after it was sent may need a question of its own. Of `b`,
+    // whose sight is in flight, and of `c`, whose sight waits.
+    let beside: [(Stage, &[u8], Sent); 3] = [
         (Running, b"b", ONCE),
         (Running, b"c", ONCE),
         (Waiting, b"b", [None; 2]),
-        (Waiting, b"c", [None; 2]),
     ];
-    for (stage, key, sent) in twins {
-        let twice = |f: &mut Fills, x: &mut Extents| {
+    for (stage, key, sent) in beside {
+        let other = |f: &mut Fills, x: &mut Extents| {
             f.sizes.room = 3;
             put(f, x, stage, None, (0, key), sent);
         };
-        assert_eq!(after(twice), Some(TWICE), "{stage:?} {key:?}");
+        assert_eq!(after(other), None, "{stage:?} {key:?}");
     }
     // Another path: of another origin, or with another key, a longer
     // one that begins the same among them.
     let others: [Of<'_>; 4] = [(1, b"b"), (1, b"c"), (0, b"d"), (0, b"bb")];
     for path in others {
-        assert_eq!(after(|f, x| put(f, x, Running, None, path, ONCE)), None);
+        let waits = |f: &mut Fills, x: &mut Extents| {
+            f.sizes.room = 3;
+            put(f, x, Waiting, None, path, [None; 2]);
+        };
+        assert_eq!(after(waits), None);
     }
     // A path's blocks are fetched while it is sighted: the sight in
     // the later slot, and in the earlier.

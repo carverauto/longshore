@@ -13,6 +13,7 @@
 use crate::crypto::{hex, hmac_sha256, Sha256};
 
 mod parts;
+pub mod verify;
 
 /// Headers one request may sign.
 pub const HEADERS_MAX: usize = 16;

@@ -6,7 +6,7 @@
 //! What a model checker is told of a cache: its digest, the buffers a
 //! digest of the simulator leaves out, and the bytes taken in their place.
 
-use crate::bench::{Bench, ACCEPT, BUSY, GET, RECV, SEND};
+use crate::bench::{Bench, ACCEPT, DENIED, GET, RECV, SEND};
 use longshore_cache::Stopper;
 use longshore_common::io::{BufId, Op};
 use longshore_common::sim::digest::{Digest, Digester};
@@ -30,7 +30,10 @@ fn bufs(b: &mut Bench, slot: u32) -> (BufId, BufId) {
 fn every_buffer_of_the_cache_is_left_out_of_the_simulators_digest() {
     let mut b = Bench::connected(3);
     let first = b.cfg_first_small();
-    let all: Vec<BufId> = (first..first + 6).map(BufId::new).collect();
+    let mut all: Vec<BufId> = (first..first + 6).map(BufId::new).collect();
+    // And the chunks of its store.
+    let chunks = b.cache.store().config().memory();
+    all.extend((0..chunks).map(|n| b.io.limits.aligned(n)));
     assert_eq!(b.cache.dead_buffers().collect::<Vec<_>>(), all);
     // Whatever the slots are doing.
     b.deliver(0, GET);
@@ -50,16 +53,16 @@ fn the_bytes_a_cache_will_read_again_are_named_exactly() {
     // The rest of the head, and 17 bytes of the next behind it.
     let rest = [&GET[10..], &GET[..17]].concat();
     b.deliver(0, &rest);
-    let len = BUSY.len() as u32;
+    let len = DENIED.len() as u32;
     assert_eq!(
         spans(&b),
-        [(rx, 0, 17), (tx, 0, len)],
-        "an answer, and what waits"
+        [(rx, 0, GET.len() as u32 + 17), (tx, 0, len)],
+        "an answer, its request, and what waits"
     );
     assert!(b.feed(0, SEND, 40));
     assert_eq!(
         spans(&b),
-        [(rx, 0, 17), (tx, 40, len)],
+        [(rx, 0, GET.len() as u32 + 17), (tx, 40, len)],
         "what is left to send"
     );
     // A slot that closes reads nothing again.

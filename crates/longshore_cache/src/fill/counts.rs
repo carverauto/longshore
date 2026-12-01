@@ -16,6 +16,7 @@ use longshore_common::diag::Count;
 pub struct FillCounts {
     pub(crate) blocks: Count,
     pub(crate) sights: Count,
+    pub(crate) confirms: Count,
     pub(crate) filled: Count,
     pub(crate) changed: Count,
     pub(crate) refused: Count,
@@ -25,6 +26,7 @@ pub struct FillCounts {
     pub(crate) waited: Count,
     pub(crate) races: Count,
     pub(crate) raced: Count,
+    pub(crate) spoiled: Count,
 }
 
 impl FillCounts {
@@ -40,7 +42,14 @@ impl FillCounts {
         self.sights.get()
     }
 
-    /// Fetches that ended well: a block entered, or a path learned.
+    /// Questions whether a path is still at a version that were asked.
+    #[must_use]
+    pub const fn confirms(&self) -> u64 {
+        self.confirms.get()
+    }
+
+    /// Fetches that ended well: a block entered, a path learned, or a
+    /// version confirmed.
     #[must_use]
     pub const fn filled(&self) -> u64 {
         self.filled.get()
@@ -94,6 +103,13 @@ impl FillCounts {
     #[must_use]
     pub const fn raced(&self) -> u64 {
         self.raced.get()
+    }
+
+    /// First sights in flight when a write of their path was answered,
+    /// whose answers were not kept.
+    #[must_use]
+    pub const fn spoiled(&self) -> u64 {
+        self.spoiled.get()
     }
 
     /// One fetch more ended with `outcome`.

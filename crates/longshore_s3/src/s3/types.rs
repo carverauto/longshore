@@ -240,6 +240,46 @@ pub struct Done {
     pub(crate) attempts: u32,
 }
 
+/// The longest error code kept from a store's error document.
+pub const CODE_MAX: usize = 64;
+
+/// An error code as a store's error document gives it, such as
+/// `NoSuchUpload`.
+pub type ErrorCode = crate::multipart::Fixed<CODE_MAX>;
+
+/// What the last answer to an operation said beyond its outcome: read
+/// with [`S3::said`](crate::s3::S3::said) after [`S3::poll`](crate::s3::S3::poll).
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+pub struct Said {
+    pub(crate) code: Option<ErrorCode>,
+    pub(crate) etag: Option<crate::report::ETag>,
+}
+
+impl Said {
+    /// Nothing said: no answer, or one with no document.
+    pub const NONE: Said = Said {
+        code: None,
+        etag: None,
+    };
+
+    /// The code of the error document the answer carried, if it carried
+    /// one: with an error status, or with 200 from a completion or a
+    /// copy that failed after the store had begun to answer.
+    #[inline]
+    #[must_use]
+    pub const fn code(&self) -> Option<ErrorCode> {
+        self.code
+    }
+
+    /// The ETag a completion's or a copy's result document gave the
+    /// object, quotes and all, its character references decoded.
+    #[inline]
+    #[must_use]
+    pub const fn etag(&self) -> Option<crate::report::ETag> {
+        self.etag
+    }
+}
+
 /// Why an operation was not started. Nothing was sent.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum SubmitError {

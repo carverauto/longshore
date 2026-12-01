@@ -234,6 +234,10 @@ path = "tests/store/sigv4_suite.rs"
 name = "store_sigv4_props"
 path = "tests/store/sigv4_props.rs"
 
+[[test]]
+name = "store_sigv4_verify_props"
+path = "tests/store/sigv4_verify_props.rs"
+
 [package.metadata.docs.rs]
 # io_uring is Linux only.
 default-target = "x86_64-unknown-linux-gnu"

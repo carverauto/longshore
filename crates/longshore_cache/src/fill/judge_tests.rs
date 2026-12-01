@@ -5,7 +5,7 @@
 
 //! The judge, shown answers of every kind.
 
-use super::{answered, block, sight, Asked, Facts, Sight, Verdict};
+use super::{answered, block, confirm, sight, Asked, Confirm, Facts, Sight, Verdict};
 use longshore_s3::s3::{Fatal, Outcome as Ended};
 
 /// The second block of an object of three, the last one short.
@@ -264,6 +264,66 @@ fn a_sight_is_an_object_with_a_length() {
         ..head
     };
     assert_eq!(sight(&gone), Sight::Gone);
+}
+
+#[test]
+fn a_confirmation_is_not_modified_or_an_object() {
+    let head = Facts {
+        status: 200,
+        range: None,
+        length: Some(12_000),
+        body: 0,
+        verified: None,
+        malformed: false,
+        same: Some(true),
+    };
+    // An object, of the ETag named or another: which, the fills read
+    // from the answer.
+    assert_eq!(confirm(&head), Confirm::Object(12_000));
+    let other = Facts {
+        same: Some(false),
+        ..head
+    };
+    assert_eq!(confirm(&other), Confirm::Object(12_000));
+    // Not modified: with the ETag named, or none; not with another, nor
+    // with a header that cannot be read.
+    let not_modified = Facts {
+        status: 304,
+        length: None,
+        ..head
+    };
+    assert_eq!(confirm(&not_modified), Confirm::Unchanged);
+    let unnamed = Facts {
+        same: None,
+        ..not_modified
+    };
+    assert_eq!(confirm(&unnamed), Confirm::Unchanged);
+    for spoiled in [
+        Facts {
+            same: Some(false),
+            ..not_modified
+        },
+        Facts {
+            malformed: true,
+            ..not_modified
+        },
+    ] {
+        assert_eq!(confirm(&spoiled), Confirm::Wrong, "{spoiled:?}");
+    }
+    // The rest as a first sight says it.
+    let with = |status: u16| Facts { status, ..head };
+    assert_eq!(confirm(&with(404)), Confirm::Gone);
+    for status in [201, 204, 206] {
+        assert_eq!(confirm(&with(status)), Confirm::Wrong, "{status}");
+    }
+    for status in [300, 403, 412, 500, 503] {
+        assert_eq!(confirm(&with(status)), Confirm::Refused(status));
+    }
+    let unsized_ = Facts {
+        length: None,
+        ..head
+    };
+    assert_eq!(confirm(&unsized_), Confirm::Wrong);
 }
 
 #[test]

@@ -56,7 +56,8 @@ pub enum FillError {
     /// As many requests wait as the fills are planned for.
     Waiters,
     /// The cache's store had no chunk to fetch into: every one is being
-    /// read or written. The block is served without being cached.
+    /// read or written. Nothing was asked; the caller may ask again once
+    /// a write to disk has ended and freed one.
     Chunk,
     /// The origin's store receives bodies longer than a block, and is
     /// told no other length of a chunk: a fetch could be written past

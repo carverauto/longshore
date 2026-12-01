@@ -6,7 +6,7 @@
 //! A backend with no room: what the cache could not submit waits, and goes
 //! out from the next poll that finds room.
 
-use crate::bench::{Bench, ACCEPT, ADDR, BUSY, CLOSE, GET, RECV, SEND};
+use crate::bench::{Bench, ACCEPT, ADDR, CLOSE, DENIED, GET, RECV, SEND};
 use longshore_common::io::Op;
 
 #[test]
@@ -39,7 +39,7 @@ fn a_receive_that_found_no_room_goes_out_from_a_poll() {
     b.io.room = None;
     b.poll(0);
     assert!(b.ops().is_empty(), "submitted once");
-    assert_eq!(b.exchange(0, GET), BUSY);
+    assert_eq!(b.exchange(0, GET), DENIED);
 }
 
 #[test]
@@ -51,15 +51,15 @@ fn an_answer_that_found_no_room_goes_out_from_a_poll() {
     assert!(!b.cache.at_rest());
     b.io.room = None;
     b.poll(0);
-    assert_eq!(b.sending(0), BUSY.as_bytes());
+    assert_eq!(b.sending(0), DENIED.as_bytes());
     // And the rest of one taken short, when that found none.
     b.io.room = Some(0);
     assert!(b.feed(0, SEND, 100));
     assert!(b.ops().is_empty());
     b.io.room = None;
     b.poll(0);
-    assert_eq!(b.sent(0), &BUSY.as_bytes()[100..]);
-    assert_eq!(b.cache.counts().busy(), 1);
+    assert_eq!(b.sent(0), &DENIED.as_bytes()[100..]);
+    assert_eq!(b.cache.counts().refused(), 1);
 }
 
 #[test]

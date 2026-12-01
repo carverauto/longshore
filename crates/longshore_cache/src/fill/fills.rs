@@ -37,6 +37,13 @@ use longshore_common::io::Io;
 /// No slot: the end of a list.
 pub(super) const NONE: u32 = u32::MAX;
 
+/// A request may wait for the answer of a question about a path sent at
+/// any time ([`Fills::sight_from`], [`Fills::confirm_from`]).
+pub const ANY_SENT: u64 = 0;
+/// A request may wait for the answer of no question about a path already
+/// sent: only of one that waits its turn, and is sent after it came.
+pub const NONE_SENT: u64 = u64::MAX;
+
 /// What a fetch is of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(super) enum Kind {
@@ -48,6 +55,8 @@ pub(super) enum Kind {
     },
     /// The first sight of a path.
     Sight,
+    /// A question whether a path is still at a version.
+    Confirm { version: Version },
 }
 
 /// How far a fetch is.
@@ -82,6 +91,10 @@ pub(super) struct Slot {
     pub(super) legs: [Option<Leg>; 2],
     /// Whether it is among those that may be asked a second time.
     pub(super) young: bool,
+    /// A first sight in flight when a write of its path was answered:
+    /// what it brings is of the object before the write, and is not
+    /// kept ([`Fills::spoil`]).
+    pub(super) spoiled: bool,
     /// The path the fetch is of: its origin, and how long its key is.
     pub(super) origin: u16,
     pub(super) key_len: u32,
@@ -133,6 +146,7 @@ impl Fills {
             kind: Kind::Sight,
             legs: [None; 2],
             young: false,
+            spoiled: false,
             origin: 0,
             key_len: 0,
             before: NONE,
@@ -279,26 +293,53 @@ impl Fills {
     }
 
     /// The request `tag` needs to know which object is at `path`, which
-    /// the cache does not know, or knows no longer: it waits for the one
-    /// question to the origin, and is answered through
-    /// [`Fills::next_answer`]. If none is in flight or waiting, one is
-    /// asked, or waits its turn. Answered well, the cache's store knows
-    /// the path, and the request looks again.
+    /// the cache does not know, or knows no longer: it waits for the
+    /// question to the origin in flight or waiting, and is answered
+    /// through [`Fills::next_answer`]. If none is, one is asked, or
+    /// waits its turn. Answered well, the cache's store knows the path,
+    /// and the request looks again. [`Fills::sight_from`] with
+    /// [`ANY_SENT`].
     pub fn sight<IO: Io, P: Placement>(
         &mut self,
         on: &mut Parts<'_, IO, P>,
         path: Path<'_>,
         tag: u64,
     ) -> Result<Waiter, FillError> {
+        self.ask(on, path, Kind::Sight, (tag, ANY_SENT))
+    }
+
+    /// As [`Fills::sight`], waiting only for a question sent at or after
+    /// `sent_from` on the backend's clock, or for one that waits its
+    /// turn: else one is asked for it.
+    pub fn sight_from<IO: Io, P: Placement>(
+        &mut self,
+        on: &mut Parts<'_, IO, P>,
+        path: Path<'_>,
+        tag: u64,
+        sent_from: u64,
+    ) -> Result<Waiter, FillError> {
+        self.ask(on, path, Kind::Sight, (tag, sent_from))
+    }
+
+    /// The request `tag` waits for a question of kind `kind` about
+    /// `path`, which is of no block, that waits its turn or was sent at
+    /// or after `sent_from`: one is asked if none is, or waits its turn.
+    pub(super) fn ask<IO: Io, P: Placement>(
+        &mut self,
+        on: &mut Parts<'_, IO, P>,
+        path: Path<'_>,
+        kind: Kind,
+        (tag, sent_from): (u64, u64),
+    ) -> Result<Waiter, FillError> {
         let _: &str = self.key_of(path)?;
         if on.s3.get(usize::from(path.origin())).is_none() {
             return Err(FillError::Origin);
         }
-        if let Some(claim) = self.sighting(path) {
+        if let Some(claim) = self.asking(path, kind, sent_from) {
             return self.claims.join(claim, tag).map_err(refused);
         }
         let (claim, waiter) = self.claims.open(tag).map_err(refused)?;
-        match self.admit(on, path, claim, Kind::Sight) {
+        match self.admit(on, path, claim, kind) {
             Ok(()) => Ok(waiter),
             Err(why) => Err(self.unclaim(claim, waiter, why)),
         }
@@ -313,13 +354,19 @@ impl Fills {
         core::str::from_utf8(key).map_err(|_| FillError::Key)
     }
 
-    /// The claim of the first sight of `path` that is in flight, or
-    /// waits.
-    fn sighting(&self, path: Path<'_>) -> Option<Claim> {
+    /// The claim of the question of kind `kind` about `path` that waits
+    /// its turn, or is in flight, sent at or after `sent_from`, and not
+    /// spoiled.
+    fn asking(&self, path: Path<'_>, kind: Kind, sent_from: u64) -> Option<Claim> {
         let mut slots = self.slots.iter().enumerate();
         slots.find_map(|(at, slot)| {
-            let asked = matches!(slot.stage, Stage::Waiting | Stage::Running);
-            (asked && slot.kind == Kind::Sight && self.path(at) == path).then_some(slot.claim)
+            let sent = |leg: Option<Leg>| leg.is_some_and(|leg| leg.since >= sent_from);
+            let joins = match slot.stage {
+                Stage::Waiting => true,
+                Stage::Running => !slot.spoiled && sent(slot.legs[0]),
+                Stage::Free | Stage::Late => false,
+            };
+            (joins && slot.kind == kind && self.path(at) == path).then_some(slot.claim)
         })
     }
 

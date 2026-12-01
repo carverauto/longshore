@@ -8,9 +8,34 @@
 //! checked after every step. `tests/units` has each transition by itself.
 
 #[cfg(test)]
+mod asking;
+#[cfg(test)]
+mod bounds;
+#[cfg(test)]
+#[path = "../common/equiv/mod.rs"]
+mod equiv;
+#[cfg(test)]
+#[path = "equiv.rs"]
+mod equivalence;
+#[cfg(test)]
 mod exchanges;
 #[cfg(test)]
 mod faults;
+#[cfg(test)]
+mod fresh;
+#[cfg(test)]
+#[path = "../common/front.rs"]
+#[expect(
+    dead_code,
+    reason = "shared by the simulator tests and the allocation test; each uses part of it"
+)]
+mod front;
+#[cfg(test)]
+mod listing;
+#[cfg(test)]
+mod meeting;
+#[cfg(test)]
+mod modes;
 #[cfg(test)]
 #[path = "../common/peer.rs"]
 #[expect(
@@ -18,6 +43,10 @@ mod faults;
     reason = "shared by the simulator tests, the allocation test and the exploration; each uses part of it"
 )]
 mod peer;
+#[cfg(test)]
+mod pieces;
+#[cfg(test)]
+mod reads;
 #[cfg(test)]
 #[path = "../common/rig.rs"]
 #[expect(
@@ -28,4 +57,14 @@ mod rig;
 #[cfg(test)]
 mod shared;
 #[cfg(test)]
+mod short;
+#[cfg(test)]
+mod signed;
+#[cfg(test)]
 mod stop;
+#[cfg(test)]
+mod through;
+#[cfg(test)]
+mod uploads;
+#[cfg(test)]
+mod writes;

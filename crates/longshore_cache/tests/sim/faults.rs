@@ -9,7 +9,7 @@
 //! nothing held.
 
 use crate::peer::End;
-use crate::rig::{Rig, BUSY, GET};
+use crate::rig::{Rig, DENIED, GET};
 use longshore_common::sim::Faults;
 
 const CLIENTS: usize = 4;
@@ -20,7 +20,7 @@ fn campaign(seed: u64, faults: Faults) -> Rig {
     let mut rig = Rig::seeded(seed, faults, CLIENTS as u32, 3);
     let requests = [GET; REQUESTS].concat();
     for i in 0..CLIENTS {
-        rig.start(i, &requests, REQUESTS * BUSY.len());
+        rig.start(i, &requests, REQUESTS * DENIED.len());
     }
     rig.run(20_000);
     for _ in 0..2_000 {
@@ -34,7 +34,7 @@ fn campaign(seed: u64, faults: Faults) -> Rig {
     let counts = rig.cache.counts();
     assert_eq!(counts.accepted(), counts.closed(), "seed {seed}");
     assert_eq!((counts.stray(), counts.bad()), (0, 0), "seed {seed}");
-    assert!(counts.busy() <= counts.requests(), "seed {seed}");
+    assert!(counts.refused() <= counts.requests(), "seed {seed}");
     rig
 }
 
@@ -44,7 +44,7 @@ fn faults_that_break_nothing_lose_nothing() {
         .with_short_send(200_000)
         .with_partial_recv(200_000)
         .with_delay(100_000);
-    let whole = BUSY.repeat(REQUESTS);
+    let whole = DENIED.repeat(REQUESTS);
     for seed in 0..300 {
         let mut rig = campaign(seed, faults);
         for i in 0..CLIENTS {
@@ -54,7 +54,7 @@ fn faults_that_break_nothing_lose_nothing() {
         let counts = rig.cache.counts();
         let all = (CLIENTS * REQUESTS) as u64;
         assert_eq!(
-            (counts.requests(), counts.busy()),
+            (counts.requests(), counts.refused()),
             (all, all),
             "seed {seed}"
         );
@@ -70,7 +70,7 @@ fn faults_that_break_connections_never_corrupt_an_answer() {
         .with_delay(50_000)
         .with_reset(20_000)
         .with_connect_refused(50_000);
-    let whole = BUSY.repeat(REQUESTS);
+    let whole = DENIED.repeat(REQUESTS);
     let (mut broken, mut served) = (0, 0);
     for seed in 0..500 {
         let mut rig = campaign(seed, faults);

@@ -5,12 +5,22 @@
 
 //! The set: its tables, and the calls the program that drives it makes.
 
+use crate::access::Access;
 use crate::config::TOKENS_EACH;
-use crate::conn::{bit, Conn, State, Want, K_ACCEPT, K_CLOSE, K_RECV, K_SEND};
+use crate::conn::{Conn, Part, State, K_ACCEPT, K_CLOSE, K_TIMER};
+use crate::event::Events;
+use crate::fill::Fills;
 use crate::listen::Listener;
+use crate::origin::Origin;
 use crate::stop::Stop;
-use crate::{CacheConfig, Counts, Event, Stopper};
-use longshore_common::io::{BufId, Busy, Completion, Io, Limits, Op, Sock, Token};
+use crate::store::DiskFiles;
+use crate::store::{Store, StoreError};
+use crate::uploads::Uploads;
+use crate::{CacheConfig, ConfigError, Counts, Event, Stopper};
+use core::cell::RefCell;
+use longshore_common::io::extents::{Extent, Extents};
+use longshore_common::io::{BufId, Completion, Io, Limits, Sock, Token};
+use longshore_s3::s3::S3;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -26,8 +36,9 @@ pub(crate) enum Told {
 ///
 /// It is driven like `longshore_tcp`'s `Net` and `longshore_file`'s
 /// `Files`: it borrows the backend on each call, never waits, never reads
-/// a clock and never collects completions itself. Everything it uses is
-/// allocated by [`Cache::new`].
+/// a clock but in [`Cache::poll`]'s parts, and never collects completions
+/// itself. It owns its store, its fills and its origins' stores, and
+/// drives all of them. Everything it uses is allocated by [`Cache::new`].
 ///
 /// A `Cache` is neither `Send` nor `Sync`: nothing of it is shared, so
 /// nothing of it is locked. What another thread may do is ask it to stop,
@@ -35,13 +46,53 @@ pub(crate) enum Told {
 pub struct Cache {
     pub(crate) cfg: CacheConfig,
     pub(crate) conns: Box<[Conn]>,
+    /// The window of each connection: `window` pieces a connection.
+    pub(crate) parts: Box<[Part]>,
+    /// Each connection's room for the key of its read: the store's
+    /// longest key a connection.
+    pub(crate) keys: Box<[u8]>,
     pub(crate) listener: Listener,
     /// The first of the cache's small buffers.
     pub(crate) small_first: BufId,
+    pub(crate) store: Store,
+    /// The holds on the store's chunks.
+    pub(crate) x: Extents,
+    pub(crate) fills: Fills,
+    /// The origins' stores, by number, and the bucket each is asked as.
+    pub(crate) origins: Box<[S3]>,
+    pub(crate) buckets: Box<[Box<[u8]>]>,
+    /// The cache's timer is in flight.
+    pub(crate) timer: bool,
+    /// When the origins are next told the time.
+    pub(crate) next_tick: u64,
+    pub(crate) events: Events,
+    /// Calls relayed to each origin now, from their admission to the
+    /// origin's answer.
+    pub(crate) writing: Box<[u32]>,
+    /// The multipart uploads whose parts the cache keeps.
+    pub(crate) uploads: Uploads,
+    /// Who may ask for what.
+    pub(crate) access: Access,
+    /// The mode of each prefix; with none, every key of every origin is
+    /// `immutable`.
+    pub(crate) modes: Option<crate::modes::Modes>,
+    /// Each connection's room for the ETag of a read relayed without
+    /// caching: the store's longest a connection.
+    pub(crate) etags: Box<[u8]>,
+    /// Writes answered, and notices of writes taken: wrapping.
+    pub(crate) wrote: u32,
+    /// Writes at the origin that change their object.
+    pub(crate) changing: u32,
     pub(crate) stop: Option<Arc<Stop>>,
     pub(crate) stopping: bool,
     pub(crate) told: Told,
     pub(crate) counts: Counts,
+    /// Where the check at rest lists the chunks held beside the store:
+    /// room for all of them, made once.
+    pub(crate) scratch: RefCell<Vec<Extent>>,
+    /// Its certificate and each connection's stream, when it serves TLS.
+    #[cfg(feature = "tls-core")]
+    pub(crate) secure: Option<crate::secure::Secure>,
     /// A cache belongs to the thread that drives it.
     pub(crate) not_shared: PhantomData<*const ()>,
 }
@@ -66,20 +117,65 @@ const _: fn() = || {
 impl Cache {
     /// The cache `config` plans, on a backend built from `limits`: the
     /// `Limits` [`CacheConfig::plan`] returned, or `Limits` planned
-    /// further on top of them. Allocates everything the cache will use.
-    #[must_use]
-    pub fn new(config: CacheConfig, limits: &Limits) -> Cache {
-        Cache {
+    /// further on top of them; with `origins`, as many as planned, origin
+    /// `n` being the `n`th. Allocates everything the cache will use.
+    ///
+    /// Refused ([`ConfigError::Origins`]) if the origins are not as many
+    /// as planned, if a bucket name is not one S3 gives or is given
+    /// twice, or if an origin's store receives bodies of another length
+    /// than the store's block.
+    pub fn new(
+        config: CacheConfig,
+        limits: &Limits,
+        origins: Vec<Origin>,
+    ) -> Result<Cache, ConfigError> {
+        let block = config.store.block();
+        let twice = |o: &Origin| origins.iter().filter(|p| p.bucket == o.bucket).count() > 1;
+        let wrong = |o: &Origin| !o.named_well() || twice(o) || o.s3.buffer_size() != block;
+        if origins.len() != usize::from(config.origins()) || origins.iter().any(wrong) {
+            return Err(ConfigError::Origins);
+        }
+        let conns = config.conns() as usize;
+        let window = config.sizes.window as usize;
+        let key_max = config.store.sizes.key_max as usize;
+        let (buckets, origins): (Vec<_>, Vec<_>) =
+            origins.into_iter().map(|o| (o.bucket, o.s3)).unzip();
+        let fills = config.fills;
+        let (uploads, parts) = (config.sizes.uploads, config.sizes.parts);
+        // Each piece's chunk, each fetch's, each call's, each part's.
+        let held = conns * window + fills.tokens() as usize + conns + (uploads * parts) as usize;
+        let origin_count = origins.len();
+        Ok(Cache {
             cfg: config,
-            conns: vec![Conn::FREE; config.conns() as usize].into_boxed_slice(),
+            conns: vec![Conn::FREE; conns].into_boxed_slice(),
+            parts: vec![Part::EMPTY; conns * window].into_boxed_slice(),
+            keys: vec![0; conns * key_max].into_boxed_slice(),
             listener: Listener::IDLE,
             small_first: limits.small(config.small_base),
+            store: Store::new(config.store, limits),
+            x: config.store.extents(limits),
+            fills: Fills::new(fills),
+            origins: origins.into_boxed_slice(),
+            buckets: buckets.into_boxed_slice(),
+            timer: false,
+            next_tick: 0,
+            events: Events::NONE,
+            writing: vec![0; origin_count].into_boxed_slice(),
+            uploads: Uploads::new(uploads, parts, key_max as u32),
+            access: Access::Nobody,
+            modes: None,
+            etags: vec![0; conns * crate::store::ETAG_MOST].into_boxed_slice(),
+            wrote: 0,
+            changing: 0,
             stop: None,
             stopping: false,
             told: Told::No,
             counts: Counts::default(),
+            scratch: RefCell::new(Vec::with_capacity(held)),
+            #[cfg(feature = "tls-core")]
+            secure: None,
             not_shared: PhantomData,
-        }
+        })
     }
 
     /// Heed `stopper`: once it is pulled, the cache stops at its next
@@ -90,44 +186,70 @@ impl Cache {
         self
     }
 
-    /// Feed a completion. `false` if its token is not the cache's: route
-    /// it elsewhere.
+    /// Open the cache files of the store's disk tier: see
+    /// [`Store::open_disk`]. The store's report of it comes as an
+    /// [`Event::Store`].
+    pub fn open_disk<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        files: &DiskFiles<'_>,
+    ) -> Result<(), StoreError> {
+        self.store.open_disk(io, &mut self.x, files)
+    }
+
+    /// Feed a completion: the cache's own, its store's, its key table's,
+    /// or an origin's store's. `false` if it is none of these: route it elsewhere.
     pub fn on_completion<IO: Io>(&mut self, io: &mut IO, c: Completion) -> bool {
-        let Some(rel) = c
+        let own = c
             .token()
             .get()
             .checked_sub(self.cfg.token_base())
-            .filter(|rel| *rel < self.cfg.tokens())
-        else {
+            .filter(|rel| *rel < self.cfg.own_tokens());
+        if let Some(rel) = own {
+            let (slot, kind) = ((rel / TOKENS_EACH) as usize, rel % TOKENS_EACH);
+            if slot == self.conns.len() {
+                self.on_listener(io, kind, c.result());
+            } else {
+                self.on_conn(io, slot, kind, c);
+            }
+        } else if self.store.on_completion(io, &mut self.x, c) {
+            self.store_events(io);
+        } else if !self.keys_take(io, c)
+            && !self.origins.iter_mut().any(|s3| s3.on_completion(io, c))
+        {
             return false;
-        };
-        let (slot, kind) = ((rel / TOKENS_EACH) as usize, rel % TOKENS_EACH);
-        if slot == self.conns.len() {
-            self.on_listener(io, kind, c.result());
-        } else {
-            self.on_conn(io, slot, kind, c.result());
         }
+        #[cfg(feature = "tls-core")]
+        self.hand_over(io);
         self.settle();
         true
     }
 
-    /// Submit what waited for room at the backend, start to stop if a
-    /// [`Stopper`] the cache heeds was pulled, and accept again once the
-    /// wait after a failed accept is over. `now_ns` is the backend's
-    /// clock. Call it once a turn, after the turn's completions.
+    /// Drive everything once a turn, after the turn's completions: the
+    /// store's writes and reads that wait, the origins' stores on the
+    /// cache's schedule and what they finished, the fills that wait or
+    /// are slow, the connections' bounds and what waited for room at
+    /// the backend, the accept after a failed one, and the cache's
+    /// timer. Start to stop if a [`Stopper`] the cache heeds was pulled.
+    /// `now_ns` is the backend's clock.
     pub fn poll<IO: Io>(&mut self, io: &mut IO, now_ns: u64) {
         if !self.stopping && self.stop.as_ref().is_some_and(|s| s.asked()) {
             self.stop(io);
         }
-        for i in 0..self.conns.len() {
-            match self.conns[i].want {
-                Want::Nothing => {}
-                Want::Recv => self.submit(io, i, K_RECV),
-                Want::Send => self.submit(io, i, K_SEND),
-                Want::Close => self.submit(io, i, K_CLOSE),
-            }
+        if let Access::Keys(keys) = &mut self.access {
+            keys.poll(io, now_ns);
         }
+        self.store.poll(io, &mut self.x);
+        self.store_events(io);
+        self.tick_origins(io, now_ns);
+        self.origins_done(io);
+        self.poll_fills(io);
+        self.poll_uploads(now_ns);
+        self.poll_conns(io, now_ns);
         self.poll_listener(io, now_ns);
+        self.keep_timer(io);
+        #[cfg(feature = "tls-core")]
+        self.hand_over(io);
         self.settle();
     }
 
@@ -143,8 +265,18 @@ impl Cache {
         self.close_listener(io);
         for i in 0..self.conns.len() {
             match self.conns[i].state {
-                State::Head { .. } => self.close(io, i),
-                State::Answer { .. } => self.conns[i].close_after = true,
+                // A body not yet whole has reached nobody.
+                State::Head { .. } | State::Chunk { .. } | State::Inbound { .. } => {
+                    self.close(io, i);
+                }
+                State::Sight(_)
+                | State::Wait
+                | State::Answer { .. }
+                | State::Body
+                | State::Relay
+                | State::Doc { .. } => {
+                    self.conns[i].close_after = true;
+                }
                 State::Free | State::Accepting | State::Closing => {}
             }
         }
@@ -153,6 +285,9 @@ impl Cache {
 
     /// The next thing to report, until `None`.
     pub fn next_event(&mut self) -> Option<Event> {
+        if let Some(event) = self.events.pop() {
+            return Some(event);
+        }
         if self.told == Told::Queued {
             self.told = Told::Taken;
             return Some(Event::Stopped);
@@ -166,6 +301,38 @@ impl Cache {
         self.counts
     }
 
+    /// The store, to look at.
+    #[must_use]
+    pub const fn store(&self) -> &Store {
+        &self.store
+    }
+
+    /// The store and the holds on its chunks, for a program that puts
+    /// blocks there itself: one that warms the cache, or a test. What it
+    /// takes it releases; the cache's check at rest
+    /// ([`Cache::audit`]) knows only the holds of its own.
+    pub fn store_mut(&mut self) -> (&mut Store, &mut Extents) {
+        (&mut self.store, &mut self.x)
+    }
+
+    /// The holds on the store's chunks.
+    #[must_use]
+    pub const fn extents(&self) -> &Extents {
+        &self.x
+    }
+
+    /// The fills, to look at.
+    #[must_use]
+    pub const fn fills(&self) -> &Fills {
+        &self.fills
+    }
+
+    /// The store of origin `n`, to look at.
+    #[must_use]
+    pub fn origin(&self, n: u16) -> Option<&S3> {
+        self.origins.get(usize::from(n))
+    }
+
     /// Connections open: accepted and not yet closed.
     #[must_use]
     pub fn open(&self) -> u32 {
@@ -173,13 +340,23 @@ impl Cache {
         self.conns.iter().filter(open).count() as u32
     }
 
-    /// Whether nothing is owed a client: no answer is being sent and no
-    /// connection is closing.
+    /// Whether nothing is owed a client: no request is being answered and
+    /// no connection is closing.
     #[must_use]
     pub fn at_rest(&self) -> bool {
         let idle = |c: &Conn| match c.state {
-            State::Free | State::Accepting | State::Head { .. } => c.want == Want::Nothing,
-            State::Answer { .. } | State::Closing => false,
+            State::Free | State::Accepting | State::Head { .. } => {
+                c.want == crate::conn::Want::Nothing
+            }
+            State::Sight(_)
+            | State::Wait
+            | State::Answer { .. }
+            | State::Body
+            | State::Chunk { .. }
+            | State::Inbound { .. }
+            | State::Relay
+            | State::Doc { .. }
+            | State::Closing => false,
         };
         self.conns.iter().all(idle)
     }
@@ -192,10 +369,13 @@ impl Cache {
     }
 
     /// Once stopping, tell the program when everything has stopped.
-    fn settle(&mut self) {
+    pub(crate) fn settle(&mut self) {
         if self.stopping
             && self.told == Told::No
             && self.listener.is_shut()
+            && !self.timer
+            && self.fills.at_rest()
+            && !self.uploads.any()
             && self.conns.iter().all(|c| c.state == State::Free)
         {
             self.told = Told::Queued;
@@ -226,40 +406,19 @@ impl Cache {
         Token::new(self.cfg.token_base() + slot as u64 * TOKENS_EACH + kind)
     }
 
-    /// Submit operation `kind` of connection `i` as its state says, or
-    /// leave it wanting if the backend has no room.
-    pub(crate) fn submit<IO: Io>(&mut self, io: &mut IO, i: usize, kind: u64) {
-        let sock = self.sock(i);
-        let (op, want) = match (kind, self.conns[i].state) {
-            (K_RECV, State::Head { have }) => (
-                Op::Recv {
-                    sock,
-                    buf: self.rx(i),
-                    off: have,
-                    len: self.cfg.head_max - have,
-                },
-                Want::Recv,
-            ),
-            (K_SEND, State::Answer { off, len }) => (
-                Op::Send {
-                    sock,
-                    buf: self.tx(i),
-                    off,
-                    len: len - off,
-                    zero_copy: false,
-                },
-                Want::Send,
-            ),
-            (K_CLOSE, State::Closing) => (Op::Close { sock }, Want::Close),
-            // Not an operation of a slot in this state: nothing to submit.
-            _ => return,
-        };
-        match io.submit(self.token(i, kind), op) {
-            Ok(()) => {
-                self.conns[i].flying |= bit(kind);
-                self.conns[i].want = Want::Nothing;
-            }
-            Err(Busy) => self.conns[i].want = want,
+    /// The pieces in the window of connection `i`: the first, and how
+    /// many.
+    pub(crate) fn window(&self, i: usize) -> (usize, usize) {
+        let w = self.cfg.sizes.window as usize;
+        (i * w, w)
+    }
+
+    /// Hand `c` to the key table, if the cache has one: whether it was
+    /// the table's.
+    fn keys_take<IO: Io>(&mut self, io: &mut IO, c: Completion) -> bool {
+        match &mut self.access {
+            Access::Keys(keys) => keys.on_completion(io, c),
+            Access::Nobody | Access::Everybody => false,
         }
     }
 
@@ -268,6 +427,7 @@ impl Cache {
         match kind {
             K_ACCEPT => self.on_accept(io, result),
             K_CLOSE => self.on_listener_closed(),
+            K_TIMER if self.timer => self.timer = false,
             _ => self.counts.stray += 1,
         }
     }

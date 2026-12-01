@@ -7,7 +7,7 @@
 //! woken, the cache finishes what it owes and closes the rest.
 
 use crate::peer::End;
-use crate::rig::{limits, Rig, BUSY, GET};
+use crate::rig::{limits, Rig, DENIED, GET};
 use longshore_cache::{Event, Stopper};
 use longshore_common::io::Io;
 use longshore_common::sim::{Faults, SimIo};
@@ -17,18 +17,18 @@ fn a_stop_from_another_thread_ends_the_cache() {
     let (limits, config) = limits(2, 2);
     let mut io = SimIo::new(limits, 9, Faults::NONE);
     let stopper = Stopper::new(io.waker());
-    let mut rig = Rig::stoppable(io, config, &limits, &stopper);
+    let mut rig = Rig::stoppable(io, &config, &limits, &stopper);
     // One client is answered and done; the other waits for a second
     // answer to a request it never sends.
-    rig.start(0, GET, BUSY.len());
-    rig.start(1, GET, 2 * BUSY.len());
+    rig.start(0, GET, DENIED.len());
+    rig.start(1, GET, 2 * DENIED.len());
     for _ in 0..200 {
         assert!(rig.step());
     }
     assert_eq!(rig.peers[0].end, Some(End::Whole));
     assert_eq!(
         (rig.peers[1].end, rig.peers[1].have as usize),
-        (None, BUSY.len())
+        (None, DENIED.len())
     );
     assert_eq!((rig.cache.open(), rig.woken), (1, 0));
     assert!(rig.cache.next_event().is_none());
@@ -50,7 +50,7 @@ fn a_stop_from_another_thread_ends_the_cache() {
     assert_eq!(rig.cache.open(), 0);
     // The idle connection was closed under its client.
     assert_eq!(rig.peers[1].end, Some(End::Finished));
-    assert_eq!(rig.received(1), BUSY.as_bytes());
+    assert_eq!(rig.received(1), DENIED.as_bytes());
     assert_eq!((rig.broken, rig.unowned), (None, 0));
     let counts = rig.cache.counts();
     assert_eq!((counts.accepted(), counts.closed()), (2, 2));

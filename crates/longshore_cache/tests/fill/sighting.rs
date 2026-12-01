@@ -196,9 +196,10 @@ fn an_object_that_changed_is_learned_at_a_new_version() {
 fn a_path_seen_again_unchanged_is_confirmed_and_keeps_its_blocks() {
     let (mut d, bytes) = (drive(), body(7, THREE));
     let etag = d.w.put("a", &bytes);
+    let sent = d.w.io.now_ns();
     assert!(d.sight("a", 1).is_ok());
     let learned = judged_at(&mut d);
-    assert_eq!(confirmed(&d, "a"), learned);
+    assert_eq!(confirmed(&d, "a"), sent, "as of when it was asked");
     let version = d.version("a").expect("the path that was learned");
     assert!(d.want("a", 1, 2).is_ok());
     assert_eq!(
@@ -206,15 +207,16 @@ fn a_path_seen_again_unchanged_is_confirmed_and_keeps_its_blocks() {
         [(1, Outcome::Filled), (2, Outcome::Filled)],
         "the sight, then the block"
     );
-    assert_eq!(confirmed(&d, "a"), learned, "a block confirms nothing");
+    assert_eq!(confirmed(&d, "a"), sent, "a block confirms nothing");
     let (asked, before) = (d.w.io.now_ns(), d.w.server.requests());
     assert!(learned < asked);
     assert!(d.sight("a", 3).is_ok());
-    assert_eq!(confirmed(&d, "a"), learned, "not before the answer");
-    // Confirmed at the backend's time when the answer was judged.
+    assert_eq!(confirmed(&d, "a"), sent, "not before the answer");
+    // Confirmed at the backend's time when the question was sent: the
+    // origin may have answered at any moment after.
     let judged = judged_at(&mut d);
     assert!(asked < judged && judged <= d.w.io.now_ns());
-    assert_eq!(confirmed(&d, "a"), judged);
+    assert_eq!(confirmed(&d, "a"), asked);
     assert_eq!(d.settle(), [(3, Outcome::Filled)]);
     assert_eq!(d.w.server.requests(), before + 1);
     // The same object: its version, and what is cached of it, stay.

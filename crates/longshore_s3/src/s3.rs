@@ -50,6 +50,8 @@ pub struct S3 {
     small_segment_retired: Count,
     /// The resolver's cycle count when its answer was last acted on.
     resolver_cycles: u64,
+    /// What the last answer to the operation `poll` last returned said.
+    said: Said,
 }
 
 impl S3 {
@@ -142,6 +144,7 @@ impl S3 {
             crc: None,
             sha256: None,
             exact: None,
+            said: Said::NONE,
         };
         let creds = [cfg.credentials; 2];
         S3 {
@@ -157,6 +160,7 @@ impl S3 {
             store_comparisons: Count::ZERO,
             small_segment_retired: Count::ZERO,
             resolver_cycles: 0,
+            said: Said::NONE,
             cfg,
         }
     }
@@ -265,11 +269,21 @@ impl S3 {
             .iter_mut()
             .find(|s| s.state == State::Finished)?;
         s.state = State::Free;
+        self.said = core::mem::replace(&mut s.said, Said::NONE);
         Some(Done {
             token: s.token,
             outcome: s.outcome,
             attempts: s.attempts,
         })
+    }
+
+    /// What the last answer to the operation [`S3::poll`] last returned
+    /// said beyond its outcome: the code of an error document, and the
+    /// ETag of a completion's or a copy's result. Ask before polling
+    /// again.
+    #[must_use]
+    pub const fn said(&self) -> Said {
+        self.said
     }
 
     fn wait<IO: Io>(&mut self, io: &mut IO, i: usize, ns: u64) {

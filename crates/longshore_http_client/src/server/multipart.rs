@@ -199,13 +199,22 @@ impl Server {
             }
         }
         self.end_upload(upload);
-        self.store_assembled(upload.path, total);
+        let tag = self.store_assembled(upload.path, total);
         if apply_then_close {
             return self.close(io, i);
         }
-        let doc = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CompleteMultipartUploadResult><Key>key</Key><ETag>&quot;assembled-1&quot;</ETag></CompleteMultipartUploadResult>";
-        io.buf(self.body_buf(i))[..doc.len()].copy_from_slice(doc);
-        self.status(io, i, 200, "OK", doc.len() as u64, doc.len() as u32, false);
+        // The object's tag, as S3 gives it: its quotes as references.
+        let body = io.buf(self.body_buf(i));
+        let mut n = 0;
+        for piece in [
+            &b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CompleteMultipartUploadResult><Key>key</Key><ETag>&quot;"[..],
+            &tag[1..TAG_LEN - 1],
+            b"&quot;</ETag></CompleteMultipartUploadResult>",
+        ] {
+            body[n..n + piece.len()].copy_from_slice(piece);
+            n += piece.len();
+        }
+        self.status(io, i, 200, "OK", n as u64, n as u32, false);
     }
 
     /// Copy the `listed` parts, in order, into `out`. Returns their total
@@ -244,8 +253,8 @@ impl Server {
         Ok(total)
     }
 
-    /// Store the `total` assembled bytes as the object `path`.
-    fn store_assembled(&mut self, path: &[u8], total: usize) {
+    /// Store the `total` assembled bytes as the object `path`: its tag.
+    fn store_assembled(&mut self, path: &[u8], total: usize) -> [u8; TAG_LEN] {
         #[expect(
             clippy::expect_used,
             reason = "the object's parts were just freed, so a slot is free"
@@ -266,6 +275,7 @@ impl Server {
         // A store that keeps checksums has one for the assembled object
         // whether or not the request claimed it.
         o.checksum = self.cfg.checksum().map(|sum| sum(&o.data[..total]));
+        o.tag
     }
 }
 

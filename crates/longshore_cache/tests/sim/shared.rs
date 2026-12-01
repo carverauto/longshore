@@ -8,7 +8,8 @@
 //! by one loop, each taking only the completions of its own tokens.
 
 use crate::peer::{End, Peer};
-use crate::rig::{BUSY, GET};
+use crate::rig::{DENIED, GET};
+use longshore_cache::store::{StoreSizes, BLOCK_MIN};
 use longshore_cache::{Cache, CacheConfig, CacheSizes};
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, OpenFlags, Sock, Token};
@@ -51,8 +52,10 @@ fn base() -> Limits {
         // The store's request heads.
         .with_small_buffers(CONNS)
         .with_small_buffer_size(SMALL)
+        // The files' own two: of the size of the cache's chunks, as the
+        // class has one size.
         .with_aligned_buffers(2)
-        .with_aligned_buffer_size(4096)
+        .with_aligned_buffer_size(BLOCK_MIN)
         .with_block_size(4096)
         .with_ops_max(32)
 }
@@ -104,7 +107,8 @@ struct Shared {
 fn shared() -> Shared {
     let file_sizes = FileSizes::new(2, 2).with_token_base(FILES_AT);
     let (limits, file_config) = FileConfig::plan(base(), file_sizes).unwrap();
-    let cache_sizes = CacheSizes::new(2).with_token_base(CACHE_AT);
+    let tiers = StoreSizes::new(2, 4).with_block(BLOCK_MIN);
+    let cache_sizes = CacheSizes::new(2, tiers).with_token_base(CACHE_AT);
     let (limits, cache_config) = CacheConfig::plan(limits, cache_sizes).unwrap();
     let mut io = SimIo::new(limits, 3, Faults::NONE);
     io.setup_disk(
@@ -124,7 +128,7 @@ fn shared() -> Shared {
     assert_eq!(origin.start(&mut io, ORIGIN).unwrap(), ORIGIN);
     let mut s3 = store(&limits);
     s3.start(&mut io);
-    let mut cache = Cache::new(cache_config, &limits);
+    let mut cache = Cache::new(cache_config, &limits, Vec::new()).unwrap();
     assert_eq!(cache.listen(&mut io, CACHE).unwrap(), CACHE);
     io.submit(Token::new(HEARTBEAT), Op::Timeout { nanos: 10 * MS })
         .unwrap();
@@ -133,7 +137,7 @@ fn shared() -> Shared {
         origin,
         s3,
         files: Files::new(file_config, &limits),
-        x: Extents::new(limits.aligned(0), limits.aligned_buffers()),
+        x: Extents::new(limits.aligned(0), 2),
         cache,
         client: Peer::new(Sock::new(CLIENT_SOCK), CLIENT_BUFS, CLIENT_AT),
     }
@@ -175,7 +179,7 @@ fn a_cache_its_files_its_store_and_an_origin_share_one_backend() {
         .unwrap();
     let flags = OpenFlags::NONE.with_write(true).with_create(true);
     let opened = w.files.open(&mut w.io, "tier.cache", flags).unwrap();
-    w.client.start(&mut w.io, CACHE, GET, BUSY.len() as u32);
+    w.client.start(&mut w.io, CACHE, GET, DENIED.len() as u32);
 
     let mut out = Completions::new(64);
     let (mut stored, mut file_done) = (None, None);
@@ -209,7 +213,7 @@ fn a_cache_its_files_its_store_and_an_origin_share_one_backend() {
     assert_eq!(stored, Some((7, Outcome::Stored)));
     assert_eq!(file_done, Some((opened, Ok(0))));
     assert_eq!(w.client.end, Some(End::Whole));
-    assert_eq!(w.client.received(&mut w.io), BUSY.as_bytes());
+    assert_eq!(w.client.received(&mut w.io), DENIED.as_bytes());
     assert_eq!(w.origin.object("/kept").map(<[u8]>::len), Some(300));
     assert!(
         taken.iter().all(|n| *n > 0),
