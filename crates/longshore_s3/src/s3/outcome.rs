@@ -110,6 +110,15 @@ impl S3 {
                     ControlFlow::Continue(()) => ControlFlow::Continue(decided),
                 };
             }
+            // Amazon S3 answers a copy it made with 200 and its result;
+            // another success status says nothing was copied.
+            (Kind::Copy, status)
+                if self.cfg.vendor == Vendor::S3
+                    && status != 200
+                    && (200..300).contains(&status) =>
+            {
+                Outcome::Fatal(Fatal::Status(status))
+            }
             // Nothing left to abort.
             (Kind::Abort, 404) => Outcome::Aborted,
             (Kind::Stat, 200) => Outcome::Stat(self.stat_of(io, s.response_buf, r.conn())),

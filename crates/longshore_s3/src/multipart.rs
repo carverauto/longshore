@@ -98,6 +98,43 @@ pub fn error_code_in(doc: &[u8]) -> Option<&[u8]> {
     Some(element(&doc[at..], "Code").unwrap_or(b""))
 }
 
+/// Whether `doc` is a document whose root element is `CopyObjectResult`,
+/// as Amazon S3 answers a copy that succeeded: after an optional byte
+/// order mark, white space and XML declaration, the root opens with
+/// `<CopyObjectResult` and the document ends where that element does.
+pub fn is_copy_result(doc: &[u8]) -> bool {
+    const ROOT: &[u8] = b"CopyObjectResult";
+    let doc = doc
+        .strip_prefix(b"\xEF\xBB\xBF")
+        .unwrap_or(doc)
+        .trim_ascii();
+    let doc = match doc.strip_prefix(b"<?xml") {
+        Some(rest) => match rest.windows(2).position(|w| w == b"?>") {
+            Some(end) => rest[end + 2..].trim_ascii_start(),
+            None => return false,
+        },
+        None => doc,
+    };
+    let Some(rest) = doc.strip_prefix(b"<").and_then(|d| d.strip_prefix(ROOT)) else {
+        return false;
+    };
+    if !matches!(
+        rest.first(),
+        Some(b'>' | b'/') | Some(b' ' | b'\t' | b'\r' | b'\n')
+    ) {
+        return false;
+    }
+    let Some(open_end) = rest.iter().position(|b| *b == b'>') else {
+        return false;
+    };
+    if rest[..open_end].ends_with(b"/") {
+        return open_end + 1 == rest.len();
+    }
+    rest.strip_suffix(b">")
+        .and_then(|r| r.strip_suffix(ROOT))
+        .is_some_and(|r| r.ends_with(b"</"))
+}
+
 /// Write the completion document for `parts` into `out` and return its
 /// length. Parts must be in ascending part-number order, which is the order
 /// the store requires. `None` if they are not, a number is out of range, or

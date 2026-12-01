@@ -210,6 +210,17 @@ fn a_copy_200_is_a_copy_only_with_a_copy_object_result() {
     ));
     w.s3.copy(&mut w.io, 3, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Copied);
+    w.server
+        .script(raw("200 OK", "<html><!-- <CopyObjectResult -->OK</html>"));
+    w.s3.copy(&mut w.io, 4, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    w.server.script(raw("202 Accepted", ""));
+    w.s3.copy(&mut w.io, 5, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(202)));
+    w.server
+        .script(raw("200 OK", "\u{feff}  <CopyObjectResult/>\n"));
+    w.s3.copy(&mut w.io, 6, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Copied);
 }
 
 /// A key is refused by its length once encoded, at exactly the limit: one

@@ -206,7 +206,7 @@ impl S3 {
                 let Some(code) = multipart::error_code_in(doc) else {
                     let copied = kind != Kind::Copy
                         || self.cfg.vendor != Vendor::S3
-                        || doc.windows(17).any(|w| w == b"<CopyObjectResult");
+                        || multipart::is_copy_result(doc);
                     return (!copied).then_some(Ok(Outcome::Fatal(Fatal::ErrorDocument)));
                 };
                 const TRANSIENT: [&[u8]; 4] = [
