@@ -114,75 +114,6 @@ pub(crate) enum CopyAnswer<'b> {
     Invalid,
 }
 
-/// Read a copy answer in one pass over `doc`, gathering an error's code
-/// into `buf` past any comments within it, its references decoded and
-/// CDATA kept as written.
-pub(crate) fn copy_answer<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> CopyAnswer<'b> {
-    match root_element(doc) {
-        Some((b"CopyObjectResult", _)) => CopyAnswer::Copied,
-        Some((b"Error", inner)) => CopyAnswer::Error(error_code(inner, buf)),
-        _ => CopyAnswer::Invalid,
-    }
-}
-
-/// The code of the direct `Code` child in `inner`, the content of a
-/// well-formed `Error` element.
-fn error_code<'b>(inner: &str, buf: &'b mut [u8; CODE_MAX]) -> &'b [u8] {
-    let mut scan = Scan {
-        doc: inner,
-        at: 0,
-        us_ascii: false,
-    };
-    let mut depth = 0u32;
-    while let Some(tok) = scan.next() {
-        match tok {
-            Tok::Open(b"Code", false) if depth == 0 => {
-                let mut len = 0;
-                loop {
-                    match scan.next() {
-                        Some(Tok::Other) => {}
-                        Some(Tok::Cdata(text)) => {
-                            let Some(to) = buf.get_mut(len..len + text.len()) else {
-                                return &[];
-                            };
-                            to.copy_from_slice(text);
-                            len += text.len();
-                        }
-                        Some(Tok::Text(mut text)) => {
-                            while let Some(&first) = text.first() {
-                                let mut utf8 = [0; 4];
-                                let (piece, used): (&[u8], usize) = if first == b'&' {
-                                    let Some((c, used)) = reference(text) else {
-                                        return &[];
-                                    };
-                                    (c.encode_utf8(&mut utf8).as_bytes(), used)
-                                } else {
-                                    let plain =
-                                        text.iter().position(|b| *b == b'&').unwrap_or(text.len());
-                                    (&text[..plain], plain)
-                                };
-                                let Some(to) = buf.get_mut(len..len + piece.len()) else {
-                                    return &[];
-                                };
-                                to.copy_from_slice(piece);
-                                len += piece.len();
-                                text = &text[used..];
-                            }
-                        }
-                        Some(Tok::Close(b"Code")) => return &buf[..len],
-                        _ => return &[],
-                    }
-                }
-            }
-            Tok::Open(_, false) => depth += 1,
-            Tok::Close(_) => depth = depth.saturating_sub(1),
-            Tok::Open(_, true) | Tok::Text(_) | Tok::Cdata(_) | Tok::Other => {}
-            Tok::Bad => break,
-        }
-    }
-    &[]
-}
-
 /// Whether `b` is XML 1.0 white space: space, tab, line feed or carriage
 /// return.
 fn is_xml_ws(b: u8) -> bool {
@@ -254,69 +185,133 @@ fn references_valid(text: &[u8]) -> bool {
     true
 }
 
-/// Elements open at once that [`root_element`] follows, the root counted.
+/// Elements open at once that [`copy_answer`] follows, the root counted.
 const DEPTH_MAX: usize = 16;
 
-/// The name and content of the one root element of the XML document
-/// `doc`, which may start with a byte order mark and an XML declaration
-/// and have white space, comments and processing instructions around the
-/// root. `None` if `doc` is not such a document: text or CDATA outside the
-/// root, a second root, an end tag that does not match the element it
-/// closes, an element that does not close, elements nested deeper than
-/// [`DEPTH_MAX`], markup that is not well formed, a reference to an entity
-/// XML does not predefine or to a character it does not allow, bytes that
-/// are not UTF-8 or characters XML does not allow, or a declared encoding
-/// those bytes are not in.
-fn root_element(doc: &[u8]) -> Option<(&[u8], &str)> {
-    let (doc, bom) = match doc.strip_prefix(b"\xEF\xBB\xBF") {
-        Some(rest) => (rest, true),
-        None => (doc, false),
-    };
-    let doc = std::str::from_utf8(doc).ok()?;
-    if !doc.chars().all(is_xml_char) {
-        return None;
-    }
-    let mut scan = Scan {
-        doc,
-        at: 0,
-        us_ascii: !bom && doc.is_ascii(),
+/// Read a copy answer in one pass over `doc`, an XML document that may
+/// start with a byte order mark and an XML declaration and have white
+/// space, comments and processing instructions around its one root. An
+/// error's code is gathered into `buf` as the document is read, past any
+/// comments within it, its references decoded and CDATA kept as written,
+/// and given only once the whole document is read. The answer is
+/// [`CopyAnswer::Invalid`] for text or CDATA outside the root, a second
+/// root, an end tag that does not match the element it closes, an element
+/// that does not close, elements nested deeper than [`DEPTH_MAX`], markup
+/// that is not well formed, a reference to an entity XML does not
+/// predefine or to a character it does not allow, bytes that are not UTF-8
+/// or characters XML does not allow, or a declared encoding those bytes
+/// are not in.
+pub(crate) fn copy_answer<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> CopyAnswer<'b> {
+    let Some(mut scan) = Scan::document(doc) else {
+        return CopyAnswer::Invalid;
     };
     let mut open: [&[u8]; DEPTH_MAX] = [b""; DEPTH_MAX];
     let mut depth = 0usize;
-    let mut content_at = 0;
-    let mut found = None;
-    loop {
-        let start = scan.at;
-        let Some(tok) = scan.next() else {
-            return found.filter(|_| depth == 0);
-        };
+    let mut root: Option<&[u8]> = None;
+    let mut closed = false;
+    let mut code: Option<Code> = None;
+    while let Some(tok) = scan.next() {
+        if let Some(c) = code.as_mut().filter(|c| depth == 2 && !c.done) {
+            c.read(buf, &tok);
+        }
         match tok {
-            Tok::Bad => return None,
-            Tok::Other => {}
-            Tok::Text(text) if depth == 0 && !text.iter().all(|b| is_xml_ws(*b)) => return None,
-            Tok::Cdata(_) if depth == 0 => return None,
-            Tok::Text(_) | Tok::Cdata(_) => {}
-            Tok::Open(_, _) if depth == 0 && found.is_some() => return None,
-            Tok::Open(name, true) if depth == 0 => found = Some((name, &doc[scan.at..scan.at])),
-            Tok::Open(_, true) => {}
+            Tok::Bad => return CopyAnswer::Invalid,
+            Tok::Other | Tok::Text(_) | Tok::Cdata(_) | Tok::Open(_, true) if depth > 0 => {}
+            Tok::Text(text) if !text.iter().all(|b| is_xml_ws(*b)) => return CopyAnswer::Invalid,
+            Tok::Cdata(_) => return CopyAnswer::Invalid,
+            Tok::Other | Tok::Text(_) => {}
+            Tok::Open(_, _) if root.is_some() && depth == 0 => return CopyAnswer::Invalid,
+            Tok::Open(name, true) => (root, closed) = (Some(name), true),
             Tok::Open(name, false) => {
-                *open.get_mut(depth)? = name;
-                if depth == 0 {
-                    content_at = scan.at;
+                if depth == 1 && root == Some(b"Error") && name == b"Code" && code.is_none() {
+                    code = Some(Code {
+                        len: 0,
+                        plain: true,
+                        done: false,
+                    });
                 }
+                let Some(slot) = open.get_mut(depth) else {
+                    return CopyAnswer::Invalid;
+                };
+                *slot = name;
+                root = root.or(Some(name));
                 depth += 1;
             }
             Tok::Close(name) => {
-                depth = depth.checked_sub(1)?;
-                if open[depth] != name {
-                    return None;
-                }
-                if depth == 0 {
-                    found = Some((name, &doc[content_at..start]));
-                }
+                let Some(up) = depth.checked_sub(1).filter(|up| open[*up] == name) else {
+                    return CopyAnswer::Invalid;
+                };
+                depth = up;
+                closed |= depth == 0;
             }
         }
     }
+    match root {
+        Some(_) if !closed || depth != 0 => CopyAnswer::Invalid,
+        Some(b"CopyObjectResult") => CopyAnswer::Copied,
+        Some(b"Error") => CopyAnswer::Error(match code {
+            Some(Code {
+                len, plain: true, ..
+            }) => &buf[..len],
+            _ => &[],
+        }),
+        _ => CopyAnswer::Invalid,
+    }
+}
+
+/// The direct `Code` of an `Error` root, as it is read.
+struct Code {
+    /// Its bytes so far in the buffer.
+    len: usize,
+    /// Whether it is plain text that fits the buffer.
+    plain: bool,
+    /// Whether its end tag has been read.
+    done: bool,
+}
+
+impl Code {
+    /// Take `tok`, read directly inside the `Code` element.
+    fn read(&mut self, buf: &mut [u8; CODE_MAX], tok: &Tok<'_>) {
+        match *tok {
+            Tok::Text(text) => self.plain = self.plain && decode_into(buf, &mut self.len, text),
+            Tok::Cdata(text) => self.plain = self.plain && append(buf, &mut self.len, text),
+            Tok::Open(_, _) => self.plain = false,
+            Tok::Close(_) => self.done = true,
+            Tok::Other | Tok::Bad => {}
+        }
+    }
+}
+
+/// Add `bytes` to the code in `buf` at `len`: false if they do not fit.
+fn append(buf: &mut [u8; CODE_MAX], len: &mut usize, bytes: &[u8]) -> bool {
+    let Some(to) = buf.get_mut(*len..*len + bytes.len()) else {
+        return false;
+    };
+    to.copy_from_slice(bytes);
+    *len += bytes.len();
+    true
+}
+
+/// Add character data to the code in `buf` at `len`, its references
+/// decoded: false if it does not fit.
+fn decode_into(buf: &mut [u8; CODE_MAX], len: &mut usize, mut text: &[u8]) -> bool {
+    while let Some(&first) = text.first() {
+        let mut utf8 = [0; 4];
+        let (piece, used): (&[u8], usize) = if first == b'&' {
+            let Some((c, used)) = reference(text) else {
+                return false;
+            };
+            (c.encode_utf8(&mut utf8).as_bytes(), used)
+        } else {
+            let plain = text.iter().position(|b| *b == b'&').unwrap_or(text.len());
+            (&text[..plain], plain)
+        };
+        if !append(buf, len, piece) {
+            return false;
+        }
+        text = &text[used..];
+    }
+    true
 }
 
 /// One piece of an XML document.
@@ -348,6 +343,21 @@ struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
+    /// A scanner of the whole document `doc`: `None` if after any UTF-8
+    /// byte order mark it is not UTF-8 text of XML characters.
+    fn document(doc: &'a [u8]) -> Option<Scan<'a>> {
+        let (doc, bom) = match doc.strip_prefix(b"\xEF\xBB\xBF") {
+            Some(rest) => (rest, true),
+            None => (doc, false),
+        };
+        let doc = std::str::from_utf8(doc).ok()?;
+        doc.chars().all(is_xml_char).then(|| Scan {
+            doc,
+            at: 0,
+            us_ascii: !bom && doc.is_ascii(),
+        })
+    }
+
     fn next(&mut self) -> Option<Tok<'a>> {
         let text = self.doc.get(self.at..).filter(|r| !r.is_empty())?;
         let rest = text.as_bytes();

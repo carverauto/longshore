@@ -173,11 +173,26 @@ fn copy_duplicates_an_object_reports_missing_and_allocates_nothing() {
     assert_eq!(fetched, Some(LEN));
 }
 
+/// The keys are refused before anything is sent: the first poll, with no
+/// I/O thread run, already has the answer. Both keys travel together in
+/// one request, so a short destination after a source that fits alone
+/// still overflows [`KEY_MAX`](longshore_s3::client::KEY_MAX) together.
 #[test]
 fn copy_refuses_empty_or_overlong_keys_before_sending() {
-    let mut r = rig(1);
-    assert_eq!(r.run(r.client.copy("", "dst")), Err(Error::BadKey));
-    assert_eq!(r.run(r.client.copy("src", "")), Err(Error::BadKey));
-    let half = "k".repeat(longshore_s3::client::KEY_MAX / 2 + 1);
-    assert_eq!(r.run(r.client.copy(&half, &half)), Err(Error::BadKey));
+    use std::future::Future;
+    use std::task::{Context, Poll, Waker};
+    let r = rig(1);
+    let source = "k".repeat(longshore_s3::client::KEY_MAX - 2);
+    for (from, to) in [("", "dst"), ("src", ""), (source.as_str(), "dst")] {
+        let mut pending = std::pin::pin!(r.client.copy(from, to));
+        let polled = pending
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()));
+        assert!(
+            matches!(polled, Poll::Ready(Err(Error::BadKey))),
+            "{} + {} bytes",
+            from.len(),
+            to.len()
+        );
+    }
 }

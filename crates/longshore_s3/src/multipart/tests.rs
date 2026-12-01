@@ -474,17 +474,33 @@ fn a_declared_encoding_must_be_the_documents_own() {
     }
 }
 
-/// A document of many short siblings is read in one pass: each name is
-/// read alone, not the rest of the document after it.
+#[global_allocator]
+static GUARD: longshore_common::io::alloc_guard::Guard = longshore_common::io::alloc_guard::Guard;
+
+/// A document of many short siblings, a copy result or an error, is read in
+/// one pass: each name is read alone, not the rest of the document after
+/// it, and nothing is allocated.
 #[test]
-fn many_siblings_are_read_in_linear_time() {
-    let mut doc = b"<CopyObjectResult>".to_vec();
-    for _ in 0..200_000 {
-        doc.extend_from_slice(b"<a/>");
-    }
-    doc.extend_from_slice(b"</CopyObjectResult>");
+fn many_siblings_are_read_in_linear_time_without_allocating() {
+    use longshore_common::io::alloc_guard::sealed;
+    let many = |root: &str, first: &str| {
+        let mut doc = format!("<{root}>{first}").into_bytes();
+        for _ in 0..200_000 {
+            doc.extend_from_slice(b"<a/>");
+        }
+        doc.extend_from_slice(format!("</{root}>").as_bytes());
+        doc
+    };
+    let result = many("CopyObjectResult", "");
+    let error = many("Error", "<Code>Slow<!-- d -->&#x44;own</Code>");
     let start = std::time::Instant::now();
-    assert!(is_copy_result(&doc));
+    let (copied, slow) = sealed(|| {
+        let mut buf = [0; CODE_MAX];
+        let copied = copy_answer(&result, &mut buf) == CopyAnswer::Copied;
+        let slow = copy_answer(&error, &mut buf) == CopyAnswer::Error(b"SlowDown");
+        (copied, slow)
+    });
+    assert!(copied && slow);
     assert!(
         start.elapsed() < std::time::Duration::from_secs(2),
         "{:?}",
