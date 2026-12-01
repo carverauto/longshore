@@ -34,6 +34,7 @@ impl Digest for S3 {
             small_segment_retired: _,
             resolver_cycles,
             said,
+            aimed,
         } = self;
         client.digest(d);
         slots.digest(d);
@@ -49,6 +50,6 @@ impl Digest for S3 {
         d.add(&active);
         d.add(&provider);
         d.add(&resolver_cycles);
-        d.add(&said);
+        d.add(&(said, aimed));
     }
 }

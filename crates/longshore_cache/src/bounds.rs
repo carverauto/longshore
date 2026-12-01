@@ -45,7 +45,12 @@ impl Cache {
                 Want::Nothing => {}
                 Want::Recv => self.submit(io, i, K_RECV),
                 Want::Send => self.submit(io, i, K_SEND),
+                Want::Hop(kind) => self.submit(io, i, u64::from(kind)),
                 Want::Close => self.submit(io, i, K_CLOSE),
+            }
+            // The close of a relay's socket that found no room.
+            if self.hops[i].is_some_and(|h| h.wanting()) {
+                self.hop_wind_down(io, i);
             }
             if let State::Chunk { have } = self.conns[i].state {
                 self.read_head(io, i, have);
@@ -77,6 +82,8 @@ impl Cache {
     fn time_out<IO: Io>(&mut self, io: &mut IO, i: usize) {
         match self.conns[i].state {
             State::Wait => self.fail(io, i, Refusal::Busy),
+            // An owner that does not answer in time: as one not reached.
+            State::Hop => self.hop_timed_out(io, i),
             // Its body is still in the socket.
             State::Chunk { .. } => self.refuse(io, i, Refusal::Busy, (true, false)),
             State::Free
@@ -117,6 +124,8 @@ impl Cache {
             // A body must keep coming: each receive restarts the bound.
             State::Inbound { .. } => (s.head_ns, true),
             State::Doc { .. } => (s.answer_ns, c.flying & bit(K_SEND) != 0),
+            // Each step of a relay restarts its bound.
+            State::Hop => (s.answer_ns, true),
             State::Free | State::Accepting | State::Sight(_) | State::Relay | State::Closing => {
                 (0, false)
             }
@@ -151,10 +160,10 @@ impl Cache {
     fn timed(&self) -> bool {
         let open = |c: &crate::conn::Conn| !matches!(c.state, State::Free | State::Accepting);
         // A key table rereads its file while the cache listens.
-        let rereads = self.verifies() && self.listener.st == crate::listen::Listening::Open;
+        let rereads = self.verifies() && self.listeners[0].st == crate::listen::Listening::Open;
         self.conns.iter().any(open)
             || rereads
-            || self.listener.failed
+            || self.listeners.iter().any(|l| l.failed)
             || !self.fills.at_rest()
             || self.uploads.any()
             || self.origins_busy()

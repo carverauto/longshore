@@ -245,6 +245,7 @@ impl Cache {
             | State::Body
             | State::Chunk { .. }
             | State::Inbound { .. }
+            | State::Hop
             | State::Doc { .. } => self.pass_got(io, i, outcome),
         }
     }

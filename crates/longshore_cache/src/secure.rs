@@ -277,6 +277,8 @@ impl Cache {
             return Some(TLS_READY);
         }
         let fits = |(c, d): (&crate::conn::Conn, &Side)| match c.state {
+            // In the clear, from another core of the node: no stream.
+            _ if c.clear => d.phase == Phase::Fresh,
             State::Free | State::Accepting | State::Closing => d.phase == Phase::Fresh,
             State::Head { have } => {
                 d.phase == Phase::Open || (have == 0 && d.phase == Phase::Shaking)
@@ -287,6 +289,7 @@ impl Cache {
             | State::Body
             | State::Chunk { .. }
             | State::Inbound { .. }
+            | State::Hop
             | State::Relay
             | State::Doc { .. } => d.phase == Phase::Open,
         };

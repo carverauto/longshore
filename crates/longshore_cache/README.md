@@ -69,6 +69,7 @@ durations `ms`, `s`, `m` and `h`.
 |---|---|---|---|---|
 | `serve.connections` | 1024 | count | 1 to 4294967295 | client connections served at once |
 | `serve.window` | 4 | count | 1 to 16 | pieces of one answer's body on their way at once |
+| `serve.stream_chunks` | 4 | count | 2 to 16 | chunks a body of more than a block holds while it is relayed as it arrives |
 | `serve.head_timeout` | 20s | duration | 1ms to 24h | how long a request's head may take to arrive whole |
 | `serve.answer_timeout` | 20s | duration | 1ms to 24h | how long a send of an answer may go without a completion |
 | `serve.tick` | 10ms | duration | 1ms to 24h | how often the cache tells its origins the time and looks at its bounds |

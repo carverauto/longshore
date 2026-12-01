@@ -55,13 +55,13 @@ fn a_cache_as_built_agrees() {
 fn the_accept_in_flight_has_exactly_one_slot() {
     let kept = slot(State::Accepting, 0, Want::Nothing);
     let mut c = cache();
-    c.listener.accepting = true;
+    c.listeners[0].accepting = true;
     assert_eq!(c.audit().unwrap_err().what(), ACCEPT, "no slot kept");
     c.conns[1] = kept;
     assert_eq!(c.audit(), Ok(()));
     c.conns[2] = kept;
     assert_eq!(c.audit().unwrap_err().what(), ACCEPT, "two slots kept");
-    c.listener.accepting = false;
+    c.listeners[0].accepting = false;
     c.conns[2] = Conn::FREE;
     assert_eq!(
         c.audit().unwrap_err().what(),
@@ -84,7 +84,7 @@ fn a_slot_with_no_connection_has_nothing() {
     assert_eq!(with(ahead), Some(IDLE_SLOT));
     // A slot kept for the accept is as empty.
     let mut c = cache();
-    c.listener.accepting = true;
+    c.listeners[0].accepting = true;
     c.conns[0] = slot(State::Accepting, CLOSE, Want::Nothing);
     assert_eq!(c.audit().unwrap_err().what(), IDLE_SLOT);
 }
@@ -184,9 +184,9 @@ fn a_closing_slot_may_wait_for_its_call_at_the_origin_alone() {
     // origin: closed, it is freed once the call ends.
     let mut closed = slot(State::Closing, 0, Want::Nothing);
     closed.write.relaying = true;
-    assert_eq!(super::slot(&closed, 64), None);
+    assert_eq!(super::slot(&closed, None, 64), None);
     closed.write.relaying = false;
-    assert_eq!(super::slot(&closed, 64), Some(CLOSING_OPS));
+    assert_eq!(super::slot(&closed, None, 64), Some(CLOSING_OPS));
 }
 
 #[test]
@@ -198,8 +198,8 @@ fn a_listeners_close_waits_for_room_only_while_it_closes() {
         (Listening::Closed, false),
     ] {
         let mut c = cache();
-        c.listener.st = st;
-        c.listener.want_close = true;
+        c.listeners[0].st = st;
+        c.listeners[0].want_close = true;
         let found = c.audit().err().map(|b| b.what());
         assert_eq!(found, (!agrees).then_some(LISTENER), "{st:?}");
     }
@@ -211,20 +211,20 @@ fn a_cache_that_reported_itself_stopped_holds_nothing() {
         let mut c = cache();
         c.told = told;
         assert_eq!(c.audit(), Ok(()), "never listened, nothing held");
-        c.listener.st = Listening::Closed;
+        c.listeners[0].st = Listening::Closed;
         assert_eq!(c.audit(), Ok(()));
         for st in [Listening::Open, Listening::Closing] {
-            c.listener.st = st;
+            c.listeners[0].st = st;
             assert_eq!(c.audit().unwrap_err().what(), STOPPED, "{st:?}");
         }
-        c.listener.st = Listening::Closed;
+        c.listeners[0].st = Listening::Closed;
         c.conns[2] = slot(State::Closing, CLOSE, Want::Nothing);
         assert_eq!(c.audit().unwrap_err().what(), STOPPED, "a slot is held");
     }
     // Before it reports, a stopping cache may hold anything.
     let mut c = cache();
     c.stopping = true;
-    c.listener.st = Listening::Closing;
+    c.listeners[0].st = Listening::Closing;
     c.conns[2] = slot(State::Closing, CLOSE, Want::Nothing);
     assert_eq!(c.audit(), Ok(()));
 }

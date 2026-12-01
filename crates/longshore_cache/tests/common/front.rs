@@ -73,9 +73,28 @@ pub struct Plan {
     /// The cache's mode file, if it has modes; if not, every key is
     /// kept under `immutable`.
     pub modes: Option<&'static str>,
+    /// Chunks a body of more than a block holds while it is relayed.
+    pub stream_chunks: u16,
+    /// The cache is a shard of a cluster.
+    pub shards: bool,
 }
 
 impl Plan {
+    /// The cache's counts this plan gives.
+    fn sizes(&self) -> CacheSizes {
+        CacheSizes::new(self.conns, self.store)
+            .with_token_base(CACHE_AT)
+            .with_fills(self.fills)
+            .with_origins(1, CONNS, self.fills.requests() + RELAYS)
+            .with_uploads(self.uploads.0, self.uploads.1)
+            .with_upload_ns(self.upload_ns)
+            .with_window(self.window)
+            .with_stream_chunks(u32::from(self.stream_chunks))
+            .with_shards(self.shards)
+            .with_head_ns(self.head_ns)
+            .with_answer_ns(self.answer_ns)
+    }
+
     /// `peers` clients, as many connections, a store of `chunks` chunks
     /// in memory, fills of four at once and room for all to wait.
     pub fn new(peers: u32, chunks: u32) -> Plan {
@@ -93,6 +112,8 @@ impl Plan {
             uploads: (2, 4),
             upload_ns: 5_000 * MS,
             modes: None,
+            stream_chunks: 4,
+            shards: false,
         }
     }
 }
@@ -139,15 +160,7 @@ fn base(peers: u32) -> (Limits, ServerConfig) {
 impl Front {
     pub fn new(plan: Plan) -> Front {
         let (before, server_config) = base(plan.peers);
-        let sizes = CacheSizes::new(plan.conns, plan.store)
-            .with_token_base(CACHE_AT)
-            .with_fills(plan.fills)
-            .with_origins(1, CONNS, plan.fills.requests() + RELAYS)
-            .with_uploads(plan.uploads.0, plan.uploads.1)
-            .with_upload_ns(plan.upload_ns)
-            .with_window(plan.window)
-            .with_head_ns(plan.head_ns)
-            .with_answer_ns(plan.answer_ns);
+        let sizes = plan.sizes();
         let (limits, config) = CacheConfig::plan(before, sizes).expect("the front's plan");
         let key_sizes = KeysSizes::new(4, 8)
             .with_token_base(KEYS_AT)

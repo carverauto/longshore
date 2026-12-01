@@ -14,9 +14,10 @@ const S: u64 = 1_000 * MS;
 
 /// A value other than its default for every setting, as written, and as
 /// read. Together they agree with each other.
-pub(super) const GIVEN: [(&str, &str, u64); 43] = [
+pub(super) const GIVEN: [(&str, &str, u64); 44] = [
     ("serve.connections", "2048", 2048),
     ("serve.window", "8", 8),
+    ("serve.stream_chunks", "6", 6),
     ("serve.head_timeout", "5s", 5 * S),
     ("serve.answer_timeout", "2m", 120 * S),
     ("serve.tick", "1ms", MS),

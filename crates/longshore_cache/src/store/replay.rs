@@ -52,7 +52,8 @@ impl<P: Placement> Store<P> {
                     origin,
                     etag,
                     key,
-                } => self.replay_path(slot, (origin, key), (etag, size)),
+                    heads,
+                } => self.replay_path(slot, (origin, key), (etag, size), heads),
                 Entry::Add {
                     slot,
                     block,
@@ -116,6 +117,7 @@ impl<P: Placement> Store<P> {
         slot: u32,
         (origin, key): (u16, &[u8]),
         (etag, size): (&[u8], u64),
+        heads: Option<&[u8]>,
     ) -> bool {
         let fits = !key.is_empty()
             && !etag.is_empty()
@@ -146,6 +148,11 @@ impl<P: Placement> Store<P> {
         known.etag_len = etag.len() as u8;
         (known.version, known.size) = (self.next_version, size);
         self.next_version += 1;
+        // Lines that do not fit this run's room leave the object to be
+        // described by the origin at its first read, as before a log.
+        if let Some(heads) = heads {
+            let _: bool = self.paths.describe(slot, crate::heads::lines(heads));
+        }
         true
     }
 

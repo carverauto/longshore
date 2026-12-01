@@ -34,6 +34,7 @@ impl Settings {
     pub fn sizes(&self) -> CacheSizes {
         let mut sizes = CacheSizes::new(self.u32(Id::ServeConnections), self.store_sizes())
             .with_window(self.u32(Id::ServeWindow))
+            .with_stream_chunks(self.u32(Id::ServeStreamChunks))
             .with_head_ns(self.effective(Id::ServeHeadTimeout))
             .with_answer_ns(self.effective(Id::ServeAnswerTimeout))
             .with_tick_ns(self.effective(Id::ServeTick))

@@ -58,6 +58,17 @@ impl Cache {
         }
     }
 
+    /// Whether the request of `head`, parsed from `buf`, is signed with a
+    /// key the cache knows at `now_secs`, if it verifies requests: for a
+    /// call no bucket or key names.
+    pub(crate) fn signed(&self, (head, buf): (&RequestHead, &[u8]), now_secs: u64) -> bool {
+        match &self.access {
+            Access::Everybody => true,
+            Access::Nobody => false,
+            Access::Keys(keys) => keys.verify(head, buf, now_secs).is_ok(),
+        }
+    }
+
     /// Whether the cache reads the clock to authorize a request.
     pub(crate) const fn verifies(&self) -> bool {
         matches!(self.access, Access::Keys(_))

@@ -26,6 +26,16 @@ pub(super) enum State {
     SendBody {
         off: u32,
     },
+    /// Sending `100 Continue` to a request that waits for it before it
+    /// sends its body: written at `at` in the head buffer, behind the
+    /// request's head of `head_len` bytes and the `extra` of its body that
+    /// came with it.
+    SendContinue {
+        off: u32,
+        at: u32,
+        head_len: u32,
+        extra: u32,
+    },
     Stalled,
     Closing,
 }

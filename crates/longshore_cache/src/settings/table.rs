@@ -7,9 +7,9 @@
 //! the order of [`Id`].
 
 use crate::sizes::{
-    ANSWER_NS_DEFAULT, FILLS_DEFAULT, HEAD_NS_DEFAULT, PARTS_DEFAULT, TICK_NS_DEFAULT,
-    TLS_BUFFER_DEFAULT, TLS_BUFFER_MIN, UPLOADS_DEFAULT, UPLOAD_NS_DEFAULT, WINDOW_DEFAULT,
-    WINDOW_MOST,
+    ANSWER_NS_DEFAULT, FILLS_DEFAULT, HEAD_NS_DEFAULT, PARTS_DEFAULT, STREAM_CHUNKS_DEFAULT,
+    STREAM_CHUNKS_MIN, STREAM_CHUNKS_MOST, TICK_NS_DEFAULT, TLS_BUFFER_DEFAULT, TLS_BUFFER_MIN,
+    UPLOADS_DEFAULT, UPLOAD_NS_DEFAULT, WINDOW_DEFAULT, WINDOW_MOST,
 };
 use crate::store::{
     BLOCK_DEFAULT, BLOCK_MIN, BLOCK_MOST, DISK_READS_DEFAULT, DISK_WRITES_DEFAULT, HEADERS_DEFAULT,
@@ -55,6 +55,7 @@ impl Unit {
 pub(crate) enum Id {
     ServeConnections,
     ServeWindow,
+    ServeStreamChunks,
     ServeHeadTimeout,
     ServeAnswerTimeout,
     ServeTick,
@@ -276,6 +277,13 @@ pub(crate) const TABLE: [Setting; COUNT] = [
         (1, WINDOW_MOST as u64),
     )
     .means("pieces of one answer's body on their way at once"),
+    count(
+        Id::ServeStreamChunks,
+        "serve.stream_chunks",
+        STREAM_CHUNKS_DEFAULT as u64,
+        (STREAM_CHUNKS_MIN as u64, STREAM_CHUNKS_MOST as u64),
+    )
+    .means("chunks a body of more than a block holds while it is relayed as it arrives"),
     time(
         Id::ServeHeadTimeout,
         "serve.head_timeout",

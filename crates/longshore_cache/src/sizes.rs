@@ -12,6 +12,13 @@ use crate::store::StoreSizes;
 pub const WINDOW_DEFAULT: u32 = 4;
 /// The most pieces of one answer's body on their way at once.
 pub const WINDOW_MOST: u32 = 16;
+/// Chunks one body of more than a block holds at most while it is
+/// relayed as it arrives, unless set.
+pub const STREAM_CHUNKS_DEFAULT: u32 = 4;
+/// The fewest and the most chunks one body relayed as it arrives holds.
+pub const STREAM_CHUNKS_MIN: u32 = 2;
+/// See [`STREAM_CHUNKS_MIN`].
+pub const STREAM_CHUNKS_MOST: u32 = 16;
 /// How long a request's head may take to arrive whole, from when the
 /// cache began to read it, unless set: twenty seconds.
 pub const HEAD_NS_DEFAULT: u64 = 20_000_000_000;
@@ -53,6 +60,8 @@ pub struct CacheSizes {
     pub(crate) origin_conns: u32,
     pub(crate) origin_requests: u32,
     pub(crate) window: u32,
+    pub(crate) stream_chunks: u32,
+    pub(crate) shards: bool,
     pub(crate) head_ns: u64,
     pub(crate) answer_ns: u64,
     pub(crate) tick_ns: u64,
@@ -78,6 +87,8 @@ impl CacheSizes {
             origin_conns: 0,
             origin_requests: 0,
             window: WINDOW_DEFAULT,
+            stream_chunks: STREAM_CHUNKS_DEFAULT,
+            shards: false,
             head_ns: HEAD_NS_DEFAULT,
             answer_ns: ANSWER_NS_DEFAULT,
             tick_ns: TICK_NS_DEFAULT,
@@ -146,6 +157,25 @@ impl CacheSizes {
     #[must_use]
     pub const fn with_window(mut self, pieces: u32) -> CacheSizes {
         self.window = pieces;
+        self
+    }
+
+    /// The cache is a shard of a cluster: a request for a key another
+    /// shard owns is relayed to it, over a socket more each connection.
+    #[must_use]
+    pub const fn with_shards(mut self, shards: bool) -> CacheSizes {
+        self.shards = shards;
+        self
+    }
+
+    /// The most chunks one body of more than a block holds while it is
+    /// relayed as it arrives: the one it is received into, and those of
+    /// its pieces on their way to the origin. From
+    /// [`STREAM_CHUNKS_MIN`] to [`STREAM_CHUNKS_MOST`]; a client sending
+    /// faster than the origin takes waits once they are all in use.
+    #[must_use]
+    pub const fn with_stream_chunks(mut self, chunks: u32) -> CacheSizes {
+        self.stream_chunks = chunks;
         self
     }
 

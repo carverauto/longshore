@@ -101,6 +101,9 @@ pub struct CacheConfig {
     /// and their size, 0 for a cache that serves no TLS.
     pub(crate) tls_first: u32,
     pub(crate) tls_size: u32,
+    /// The first of the sockets connection `i` relays to the owner of a
+    /// key through, `hop_base + i`, for a shard of a cluster.
+    pub(crate) hop_base: u32,
 }
 
 /// What the cache itself adds to `limits`: a socket for the listener and
@@ -220,6 +223,17 @@ impl CacheConfig {
         }
         let origins = plan_origins(stored, &s)?;
         let (out, tls_first, tls_size) = plan_tls(origins, &s)?;
+        // A shard's relays to owners: a socket and an operation more each
+        // connection; and its Unix-domain listener and its listener on the
+        // node's shared port, behind them, with an accept and a close each.
+        let hop_base = out.sockets_max();
+        let out = if s.shards {
+            let add = |a: u32, b: u32| a.checked_add(b).ok_or(ConfigError::Tokens);
+            out.with_sockets_max(add(add(hop_base, s.conns)?, 2)?)
+                .with_ops_max(add(add(out.ops_max(), s.conns)?, 4)?)
+        } else {
+            out
+        };
         if !buffers_fit(&out) {
             return Err(ConfigError::ClassSize);
         }
@@ -236,6 +250,7 @@ impl CacheConfig {
             origin_tokens,
             tls_first,
             tls_size,
+            hop_base,
         };
         let _: u64 = origin_tokens
             .checked_add(config.origin_client_tokens())

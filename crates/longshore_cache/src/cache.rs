@@ -10,7 +10,9 @@ use crate::config::TOKENS_EACH;
 use crate::conn::{Conn, Part, State, K_ACCEPT, K_CLOSE, K_TIMER};
 use crate::event::Events;
 use crate::fill::Fills;
-use crate::listen::Listener;
+use crate::listen::{
+    Listener, Which, K_ACCEPT_SHARED, K_ACCEPT_UNIX, K_CLOSE_SHARED, K_CLOSE_UNIX,
+};
 use crate::origin::Origin;
 use crate::stop::Stop;
 use crate::store::DiskFiles;
@@ -51,7 +53,9 @@ pub struct Cache {
     /// Each connection's room for the key of its read: the store's
     /// longest key a connection.
     pub(crate) keys: Box<[u8]>,
-    pub(crate) listener: Listener,
+    /// At the address given, on the shard's Unix-domain socket, and on
+    /// the node's shared port.
+    pub(crate) listeners: [Listener; 3],
     /// The first of the cache's small buffers.
     pub(crate) small_first: BufId,
     pub(crate) store: Store,
@@ -83,6 +87,15 @@ pub struct Cache {
     /// answer it passes on, and a refusal's document: of a read relayed
     /// without caching, or of a call relayed.
     pub(crate) heads: Box<[u8]>,
+    /// The chunks of the pieces of each connection's body relayed as it
+    /// arrives that are at the origin: `serve.stream_chunks` a connection,
+    /// piece `p` at `p % stream_chunks` of its own.
+    pub(crate) rings: Box<[Option<Extent>]>,
+    /// Each connection's relay to the owner of its request's key, if it
+    /// is one, or what is left of one winding down.
+    pub(crate) hops: Box<[Option<crate::hop::Hop>]>,
+    /// The cluster it is a shard of, if any.
+    pub(crate) cluster: Option<crate::cluster_calls::Joined>,
     /// Writes answered, and notices of writes taken: wrapping.
     pub(crate) wrote: u32,
     /// Writes at the origin that change their object.
@@ -154,7 +167,7 @@ impl Cache {
             conns: vec![Conn::FREE; conns].into_boxed_slice(),
             parts: vec![Part::EMPTY; conns * window].into_boxed_slice(),
             keys: vec![0; conns * key_max].into_boxed_slice(),
-            listener: Listener::IDLE,
+            listeners: [Listener::IDLE; 3],
             small_first: limits.small(config.small_base),
             store: Store::new(config.store, limits),
             x: config.store.extents(limits),
@@ -170,6 +183,9 @@ impl Cache {
             modes: None,
             etags: vec![0; conns * crate::store::ETAG_MOST].into_boxed_slice(),
             heads: vec![0; conns * config.heads_room() as usize].into_boxed_slice(),
+            rings: vec![None; conns * config.sizes.stream_chunks as usize].into_boxed_slice(),
+            hops: vec![None; conns].into_boxed_slice(),
+            cluster: None,
             wrote: 0,
             changing: 0,
             stop: None,
@@ -248,6 +264,8 @@ impl Cache {
         self.store_events(io);
         self.tick_origins(io, now_ns);
         self.origins_done(io);
+        self.poll_streams(io);
+        self.poll_membership();
         self.poll_fills(io);
         self.poll_uploads(now_ns);
         self.poll_conns(io, now_ns);
@@ -279,6 +297,7 @@ impl Cache {
                 | State::Answer { .. }
                 | State::Body
                 | State::Relay
+                | State::Hop
                 | State::Doc { .. } => {
                     self.conns[i].close_after = true;
                 }
@@ -345,13 +364,13 @@ impl Cache {
         self.conns.iter().filter(open).count() as u32
     }
 
-    /// Whether nothing is owed a client: no request is being answered and
-    /// no connection is closing.
+    /// Whether nothing is owed a client: no request is being answered,
+    /// no connection is closing and no relay to an owner is winding down.
     #[must_use]
     pub fn at_rest(&self) -> bool {
-        let idle = |c: &Conn| match c.state {
+        let idle = |(c, hop): (&Conn, &Option<crate::hop::Hop>)| match c.state {
             State::Free | State::Accepting | State::Head { .. } => {
-                c.want == crate::conn::Want::Nothing
+                c.want == crate::conn::Want::Nothing && hop.is_none()
             }
             State::Sight(_)
             | State::Wait
@@ -359,11 +378,12 @@ impl Cache {
             | State::Body
             | State::Chunk { .. }
             | State::Inbound { .. }
+            | State::Hop
             | State::Relay
             | State::Doc { .. }
             | State::Closing => false,
         };
-        self.conns.iter().all(idle)
+        self.conns.iter().zip(self.hops.iter()).all(idle)
     }
 
     /// Whether the cache was asked to stop, by [`Cache::stop`] or through
@@ -377,7 +397,7 @@ impl Cache {
     pub(crate) fn settle(&mut self) {
         if self.stopping
             && self.told == Told::No
-            && self.listener.is_shut()
+            && self.listeners_shut()
             && !self.timer
             && self.fills.at_rest()
             && !self.uploads.any()
@@ -389,10 +409,6 @@ impl Cache {
 
     pub(crate) fn sock(&self, slot: usize) -> Sock {
         Sock::new(self.cfg.sock_base + 1 + slot as u32)
-    }
-
-    pub(crate) fn listener_sock(&self) -> Sock {
-        Sock::new(self.cfg.sock_base)
     }
 
     /// The buffer connection `slot` receives into.
@@ -430,8 +446,12 @@ impl Cache {
     /// A completion of the listener's.
     fn on_listener<IO: Io>(&mut self, io: &mut IO, kind: u64, result: i32) {
         match kind {
-            K_ACCEPT => self.on_accept(io, result),
-            K_CLOSE => self.on_listener_closed(),
+            K_ACCEPT => self.on_accept(io, Which::Tcp, result),
+            K_ACCEPT_UNIX => self.on_accept(io, Which::Unix, result),
+            K_CLOSE => self.on_listener_closed(Which::Tcp),
+            K_CLOSE_UNIX => self.on_listener_closed(Which::Unix),
+            K_ACCEPT_SHARED => self.on_accept(io, Which::Shared, result),
+            K_CLOSE_SHARED => self.on_listener_closed(Which::Shared),
             K_TIMER if self.timer => self.timer = false,
             _ => self.counts.stray += 1,
         }

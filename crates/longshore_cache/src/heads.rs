@@ -31,8 +31,9 @@ const NOT_DESCRIBING: [&[u8]; 11] = [
 ];
 
 /// What a client's request carries for the hop to the cache, or the
-/// cache sets itself on its own request to the origin: never relayed.
-const NOT_RELAYED: [&[u8]; 12] = [
+/// cache sets itself on its own request to the origin, or a shard marks a
+/// request it relays to the owner of its key with: never relayed.
+const NOT_RELAYED: [&[u8]; 13] = [
     b"authorization",
     b"connection",
     b"content-length",
@@ -45,6 +46,7 @@ const NOT_RELAYED: [&[u8]; 12] = [
     b"x-amz-content-sha256",
     b"x-amz-date",
     b"x-amz-security-token",
+    b"x-longshore-hop",
 ];
 
 /// What belongs to one connection, or to one message's framing: not

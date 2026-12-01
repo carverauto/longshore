@@ -1111,10 +1111,23 @@ of it, so it comes first.
   - **No request id is made up.** An answer the origin gave carries the
     origin's `x-amz-request-id`; a hit, which no request to S3 answered,
     names none, rather than one S3 never gave.
-  - **Still open:** a PUT of more than one block (`block`, at most
-    16 MiB) is refused 400 before its body is read; relaying it needs
-    request bodies of several buffers in `longshore_http_client` and
-    `longshore_s3`. When a cache's bucket has another name at the origin,
+  - **A body longer than a block is relayed as it arrives** (`stream.rs`):
+    a PUT, a part, any call sent on whole. The call is sent at once with
+    its length and `Expect: 100-continue`; `longshore_http_client` takes
+    its body in pieces fed as they fill (`Request::with_body_stream`,
+    `Client::feed`, `Client::taken`), and `longshore_s3::S3::forward`
+    passes them on (`S3::feed`, `S3::taken`, `S3::continued`). The cache
+    receives a block at a time into at most `serve.stream_chunks`
+    chunks, feeds each, and takes the next once the origin's store sent
+    one: memory a call is bounded whatever the body's length. A client
+    that asked for `100 Continue` is told it once the origin said it; a
+    refusal on the head is then the client's answer before it sends
+    anything. One that did not ask is answered once the rest of its body
+    was read and let go of, its connection kept. Such a body is never
+    kept: a PUT forgets its key, a part its upload. The ring of chunks
+    a connection is the cache's own (`rings`), so that a connection's
+    state stays small.
+  - **Still open:** when a cache's bucket has another name at the origin,
     a document passed on whole names the origin's bucket.
   - **Verified** by `tests/transparent`: each call of S3's object API,
     with every header S3 takes, sent to the origin directly on one
@@ -1125,7 +1138,7 @@ of it, so it comes first.
     comparison needs it: conditions, overrides, parts, delete markers,
     SSE-C, tagging, error documents, open and suffix ranges and 416.
   - **Settings** (`settings.rs`): every default a cache is planned with,
-    43 of them, in one table with its unit and range; overridden by a
+    44 of them, in one table with its unit and range; overridden by a
     `name = value` file and then by `LONGSHORE_CACHE_*` variables; an
     unknown name, a malformed or out-of-range value, a setting given twice
     or settings that contradict each other are refused, naming the setting
@@ -1251,6 +1264,135 @@ of it, so it comes first.
 - **The cache is never in the way.** A shard that cannot reach the owner
   answers 503, which S3 clients retry; the longshore client goes to the
   origin itself after a deadline (spec `high-level-client`).
+- **As built (task 5.1): the map.** `longshore_s3::shards` holds it, so
+  that the client computes the same owner as every node: up to 64 nodes
+  of up to 64 cores, each with its name, its address if known, its
+  ports, the first core's first, and whether it is leaving. The owner of
+  (bucket, key) is the node with the highest score of a hash of the key
+  mixed with the node's name, then the core of it scored the same way:
+  rendezvous at both levels, so a node that leaves moves only its own
+  keys and a node's cores split its keys evenly. A node leaving owns
+  nothing. Its version is a hash of what decides ownership, the same on
+  every node that holds the same map whatever the order of its nodes.
+  The map is told as text, `shards 1 <version>` and a line a node:
+  `node <name> <address or -> <leaving> <ports>`, `-` being the address
+  the answer came from. A node's `Refresher`, a thread of its own, asks
+  each node listed, or each address its name resolves to (through
+  `longshore_dns`, on the refresher's schedule whatever the records'
+  lifetimes), for `GET /?x-longshore-shards` once a round, puts
+  what answered within the round together with itself, and publishes the
+  map to a `Membership` the node's cores share. A core looks at a count
+  once a poll and copies the map under a lock only when it changed: no
+  lock on a request's path. A name that does not resolve keeps the last
+  map. `GET /?x-longshore-membership` tells the whole map, with each
+  node's address, so that a client routes; both calls are authorized as
+  any request is.
+- **As built (task 5.2): the relay.** A request for a key another shard
+  owns is relayed, after it was authorized: its head copied to the
+  connection's answer buffer with one more line, `x-longshore-hop: 1`,
+  and sent to the owner's own port, or, for another core of the same
+  node, to its Unix-domain socket (`<dir>/longshore-<core>.sock`, which
+  each shard also listens on); then what came of the body with the head;
+  then the rest of the body a block at a time through one chunk; then
+  the owner's answer back the same way, its head through the answer
+  buffer. One operation at a time, each a step of a small state machine
+  that the connection's bound covers. A client that asked for
+  `100 Continue` is told the owner's, so that a write the owner refuses
+  on its head is refused before any of its body is sent. An answer of no
+  declared length runs until the owner closes, and the client's
+  connection closes after it. The mark is never sent to the origin, and
+  a marked request is served where it arrives, whoever owns its key by
+  that shard's map, so that no request goes round while two nodes' maps
+  differ; one the shard does not own is read without being kept
+  (`uncached`), so that no copy is held where the owner's writes do not
+  reach it. An owner that cannot be reached, or whose address is not
+  known, is answered 503 `ServiceUnavailable` at once, the connection
+  kept; once the owner's answer began, or the client's body was being
+  read, a failure closes the connection instead. A relay that failed
+  closes its socket, which ends what it has in flight, and lets go of
+  its chunk only once nothing receives into it or sends from it: the
+  books check this (`a relay to an owner and its connection disagree`),
+  and seeded resets, refused connects, short sends and partial receives
+  over the Unix path find nothing held and no answer corrupted. The
+  relays are kept in a table beside the connections, as the chunks of
+  streamed bodies are, so that a connection stays small. What comes in
+  on the Unix-domain socket is served in the clear even by a cache that
+  serves TLS: it never left the node.
+  - Not yet: a relay between nodes of a cache that serves TLS. Such a
+    cache never sends a client's request on in the clear; it answers a
+    request for a key another node owns 503 at once. The longshore client
+    routes to the owner itself and is not affected; an S3 client that
+    does not route reads only the keys its node owns. See Open Questions.
+- **As built (task 5.4): the client's routing.** `Builder::cache` takes a
+  `CacheSetup`: the cache's nodes (a list, or a name and the port they
+  share), its bucket, its region, the keys of its table the client signs
+  with, a deadline (200 ms) and how often the map is asked for (5 s). Each
+  I/O thread then keeps a second store beside the origin's, for the
+  cache: path-style, one attempt an operation, as many connections again,
+  each operation aimed at the shard that owns its key (`S3::aim`: an
+  address, and a host id the HTTP client keeps its connections apart by,
+  a hash of the address, so that connections to many shards share one
+  pool). The map is a `Membership` (moved to `longshore_s3::membership`,
+  shared with the cache) that one more thread learns: `GET
+  /?x-longshore-membership` of each listed node, or of each address a
+  name resolves to, in turn, signed as any request, on the client's
+  schedule; a node's `-` is the address it was asked at. A fetch, a stat,
+  a `head`, a `get`, a store, an erase and a `put` go to the owner;
+  uploads in parts and listings go to the origin. An operation the shard
+  could not take (no connection, 503, nothing sent) goes to the origin at
+  once in the same buffer; a fetch or a stat the shard has not answered
+  by the deadline is cancelled (`S3::cancel`, which ends it only once the
+  kernel has let go of its buffer, never retried) and then goes there; so
+  does a store or an erase not yet sent by the deadline (`S3::is_sent`);
+  a `head`, a `get` and a `put` take the deadline as their own, within
+  the caller's, and their report says whether anything was sent. A write
+  sent and not answered is the caller's unknown outcome. A key written at
+  the origin is kept in the thread's table of 256 (`Route::untold`), read
+  from the origin while it is there, and told to its owner (`POST
+  /<bucket>/<key>?x-longshore-notice`, up to four at once, each round)
+  until the owner answers 2xx; a write through the owner takes the key
+  out. A table that is full sends every read of the thread to the origin
+  until a notice makes room. Tested in the simulator against an origin and
+  a shard of other bytes under the same keys (`client_routed`: the owner
+  answers; an owner that cannot be reached, answers 503 or stalls past the
+  deadline; a write around a down owner told afterwards; no shards), and
+  on the kernel's sockets against a node of two cores
+  (`longshore-cached`'s `cached_program`): every key read at its owner,
+  none relayed between cores, and the origin at once once the node is
+  gone. Found by that test: the node matched only
+  `/?x-longshore-membership`, and a signed request writes the query as
+  `x-longshore-membership=`; both are taken now. The only hand-off between
+  threads is the map, model-checked in `client_model`
+  (`model/membership.rs`).
+  - The map thread wakes on its own period, so a client dropped waits up
+    to that period for it to end.
+- **As built (task 5.3): the program.** `crates/longshore-cached` reads
+  one file: its own lines (`cached.<name>`) and the cache's settings,
+  every other line, its own lines blanked so that a refusal names the
+  right line. Each core's thread is pinned if told, builds its backend
+  from the settings' plan with the origins' TLS buffers and resolvers
+  added past it, opens its disk tier and waits for it before it listens
+  (what a stop before saved is then on disk, so a request that comes at
+  once is a disk hit, not a miss), and listens on its own port, the
+  shared one and its Unix-domain socket. A stop (`SIGTERM`, `SIGINT`)
+  marks the node leaving in its map, which its shards also tell when
+  asked for their shards, so that every node moves its keys away at its
+  next round; after `cached.leave_wait` every shard's `Stopper` is
+  pulled, and once a shard has stopped serving it saves its memory tier
+  if `store.save` is set, told to end the save at `cached.stop_timeout`.
+  A shard whose backend fails ends alone and the others serve on: tested
+  with a backend made to fail on one core, whose keys the other then
+  answers 503 at once. Tested on the kernel's sockets in process: a node
+  of two cores serving every key on every port, a stop that saves and a
+  start that serves every saved block from memory with the origin gone,
+  and two nodes of which one leaves and is heard leaving before it stops.
+  - Found by that test: the disk tier's log kept no lines describing an
+    object, so a start that took a log back had to ask the origin about
+    each object before serving it, and could serve none while the origin
+    was down, under `immutable` too. A path's entry now carries its lines
+    (log format 2; a log of format 1 is not taken back, and the tier
+    starts cold once). Lines a run cannot keep, as its room is smaller,
+    leave the object to be described by the origin as before.
 
 ### Verification
 Four checks, each in place before the code it checks (the user,
@@ -1365,6 +1507,12 @@ ending green in the simulator before the next.
 - Invalidation from the origin's event notifications.
 
 ## Open Questions
-- None open. Settled by the user on 2026-11-30: no trace gate; reads and
-  writes both matter, a write filling the cache; a headless service for
+- Settled by the user on 2026-11-30: no trace gate; reads and writes
+  both matter, a write filling the cache; a headless service for
   membership; writes fall back to the origin as reads do.
+- How relays between the nodes of a cache that serves TLS are protected
+  (task 5.2): TLS on the relay itself (a TLS client in the relay, the
+  owner's own port taking it), or a network between the nodes that is
+  already protected (IPsec packet offload, as task 6.2 measures), the
+  relay then going in the clear to a port of its own. Until decided,
+  such a relay is answered 503.

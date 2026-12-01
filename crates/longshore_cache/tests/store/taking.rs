@@ -40,6 +40,8 @@ fn named(key: [u8; 4]) -> Vec<u8> {
     entry.extend_from_slice(&0u16.to_le_bytes());
     entry.extend_from_slice(&[1]);
     entry.extend_from_slice(&4u16.to_le_bytes());
+    // No lines known that describe it.
+    entry.extend_from_slice(&u16::MAX.to_le_bytes());
     entry.extend_from_slice(b"e");
     entry.extend_from_slice(&key);
     entry

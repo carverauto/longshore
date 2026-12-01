@@ -59,6 +59,7 @@ mod digest;
 mod done;
 mod error;
 mod events;
+mod fed;
 mod handled;
 mod plain;
 mod receive;
@@ -76,11 +77,13 @@ pub use client_config_builder::{
 pub use client_config_error::ClientConfigError;
 use conn::Conn;
 pub use consts::TLS_RECORDS_MAX;
-use consts::{DRAIN_MAX, K_CANCEL, K_CLOSE, K_CONNECT, K_RECV, K_SEND};
+use consts::{DRAIN_MAX, K_CANCEL, K_CLOSE, K_CONNECT, K_RECV, K_SEND, K_WAIT};
 #[cfg(feature = "sim")]
 pub use digest::Phase;
 pub use done::Done;
 pub use error::Error;
+use fed::Fed;
+pub use fed::FEED_MOST;
 pub use handled::Handled;
 pub use request::Request;
 pub use response::Response;

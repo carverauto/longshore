@@ -15,7 +15,9 @@
 //! with a body the cache does not read is answered and closed.
 
 use crate::cache::Cache;
+use crate::cluster_calls::ClusterCall;
 use crate::conn::{bit, Answer, Conn, Doc, Read, State, Want, K_CLOSE, K_PART, K_RECV, K_SEND};
+use crate::hop::Route;
 use crate::refusal::{self, Refusal};
 use crate::request::{Kind, Request};
 use crate::write::{self, Ask, KEY_ROOM};
@@ -27,7 +29,7 @@ impl Cache {
     /// send's or a receive's is its stream's.
     pub(crate) fn on_conn<IO: Io>(&mut self, io: &mut IO, i: usize, kind: u64, c: Completion) {
         #[cfg(feature = "tls-core")]
-        if self.secure.is_some() && (kind == K_SEND || kind == K_RECV) {
+        if self.secure.is_some() && (kind == K_SEND || kind == K_RECV) && !self.conns[i].clear {
             return self.on_stream(io, i, kind, c.result());
         }
         self.on_op(io, i, kind, c.result(), c.more());
@@ -52,6 +54,14 @@ impl Cache {
             return self.on_part(io, (i, (kind - K_PART) as usize), result, more);
         }
         self.conns[i].flying &= !bit(kind);
+        // A relay's: in any state, as one that failed ends with its close.
+        if crate::hop::peer_kind(kind) || self.conns[i].state == State::Hop {
+            self.on_hop(io, i, kind, result);
+            if self.conns[i].state == State::Closing {
+                self.free_if_closed(io, i);
+            }
+            return;
+        }
         match (self.conns[i].state, kind) {
             (State::Closing, _) => self.free_if_closed(io, i),
             (State::Head { have }, K_RECV) => self.on_received(io, i, have, result),
@@ -68,6 +78,7 @@ impl Cache {
                 | State::Body
                 | State::Chunk { .. }
                 | State::Inbound { .. }
+                | State::Hop
                 | State::Relay
                 | State::Doc { .. },
                 _,
@@ -114,10 +125,32 @@ impl Cache {
         // Whatever it is, the answer to a HEAD has no body.
         c.read.bodiless = bodiless;
         self.counts.requests += u64::from(!again);
-        let (request, ask) = match self.check((&head, bytes), i, have, now_secs) {
+        // The cluster's calls name no bucket.
+        if let Some(call) = ClusterCall::of(head.method(bytes), head.target(bytes)) {
+            let signed = self.signed((&head, bytes), now_secs);
+            return self.cluster_call(io, i, call, (close, signed));
+        }
+        let (mut request, ask) = match self.check((&head, bytes), i, have, now_secs) {
             Ok(checked) => checked,
             Err(why) => return self.refuse(io, i, why, (close, bodiless)),
         };
+        // A key another shard owns is served there.
+        let key_max = self.cfg.store.sizes.key_max as usize;
+        let key = &self.keys[i * key_max..i * key_max + request.target.key_len];
+        let marked = fields.header(bytes, "x-longshore-hop").is_some();
+        match (self.route(request.target.origin, key), marked) {
+            (Route::Here, _) => {}
+            (Route::There(peer), false) => {
+                let asked = write::ask(&head, bytes, have);
+                return self.hop(io, i, peer, asked);
+            }
+            (Route::Nowhere, false) => {
+                return self.refuse(io, i, Refusal::Unavailable, (close, bodiless));
+            }
+            // Relayed by a shard whose map differs: served, and kept
+            // nowhere the owner's writes do not reach.
+            (Route::There(_) | Route::Nowhere, true) => request.uncached = true,
+        }
         match (request.kind, ask) {
             (Kind::GetObject | Kind::HeadObject, _) => {
                 let read = &mut self.conns[i].read;
@@ -217,7 +250,7 @@ impl Cache {
             Answer::Continue => return self.receive(io, i, 0),
             // A listing's document follows its head, and a refusal's
             // that its connection's room did not hold.
-            Answer::Relayed(_) if c.write.doc == Doc::Chunk && c.write.len > 0 => {
+            Answer::Relayed(_) | Answer::Shards if c.write.doc == Doc::Chunk && c.write.len > 0 => {
                 let doc = State::Doc {
                     off: 0,
                     len: c.write.len,
@@ -225,7 +258,12 @@ impl Cache {
                 (self.conns[i].state, self.conns[i].since) = (doc, 0);
                 return self.submit(io, i, K_SEND);
             }
-            Answer::Read(_) | Answer::Relayed(_) | Answer::Refused(_) | Answer::Noticed => {}
+            Answer::Read(_)
+            | Answer::Relayed(_)
+            | Answer::Refused(_)
+            | Answer::Noticed
+            | Answer::Shards
+            | Answer::Hopped(_) => {}
         }
         self.finish(io, i);
     }
@@ -240,6 +278,9 @@ impl Cache {
                 self.counts.passed += u64::from(c.read.pass);
             }
             Answer::Noticed => self.counts.notices += 1,
+            Answer::Shards => self.counts.shards_told += 1,
+            // Counted as it began.
+            Answer::Hopped(_) => {}
             // A read sent on whole is a read relayed without caching.
             Answer::Relayed(_) if c.read.forwarded => {
                 self.counts.reads += 1;
@@ -289,6 +330,8 @@ impl Cache {
             self.counts.cut += 1;
         }
         self.abandon(i);
+        // A relay to an owner ends with its socket's close.
+        self.hop_abandon(io, i);
         let c = &mut self.conns[i];
         (c.state, c.want) = (State::Closing, Want::Nothing);
         self.submit(io, i, K_CLOSE);
@@ -297,8 +340,9 @@ impl Cache {
     /// Free the closing slot `i` once nothing of it is in flight or
     /// waits to be submitted.
     pub(crate) fn free_if_closed<IO: Io>(&mut self, io: &mut IO, i: usize) {
+        self.hop_wind_down(io, i);
         let c = self.conns[i];
-        if c.flying != 0 || c.want != Want::Nothing || c.write.relaying {
+        if c.flying != 0 || c.want != Want::Nothing || c.write.relaying || self.hops[i].is_some() {
             return;
         }
         self.end_write(i);
@@ -362,8 +406,11 @@ impl Cache {
                 (send, Want::Send)
             }
             (K_CLOSE, State::Closing) => (Op::Close { sock }, Want::Close),
-            // Not an operation of a slot in this state: nothing to submit.
-            _ => return,
+            // A relay's to the owner, or not one of a slot in this state.
+            _ => match self.hop_op(io, i, kind) {
+                Some(op) => op,
+                None => return,
+            },
         };
         match self.put(io, i, kind, op) {
             Ok(()) => {
@@ -383,8 +430,9 @@ impl Cache {
         kind: u64,
         op: Op,
     ) -> Result<(), Busy> {
+        // A relay's operations on its socket to the owner are in the clear.
         #[cfg(feature = "tls-core")]
-        if self.secure.is_some() {
+        if self.secure.is_some() && !crate::hop::peer_kind(kind) && !self.conns[i].clear {
             return self.put_secure(io, i, kind, op);
         }
         io.submit(self.token(i, kind), op)

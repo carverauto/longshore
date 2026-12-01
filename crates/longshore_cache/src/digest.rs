@@ -48,6 +48,8 @@ impl Cache {
                 | State::Relay
                 | State::Doc { .. } => Some([rx, (self.tx(i), 0, 0)]),
                 State::Answer { off, len } => Some([rx, (self.tx(i), off, len)]),
+                // A relay's head and the owner's, both as far as they are.
+                State::Hop => Some([rx, (self.tx(i), 0, self.cfg.head_max)]),
             }
         });
         // A body as far as it came, and a listing's document still to go.
@@ -73,6 +75,7 @@ impl Cache {
                 | State::Answer { .. }
                 | State::Body
                 | State::Chunk { .. }
+                | State::Hop
                 | State::Relay
                 | State::Closing => (chunk, 0, 0),
             })
@@ -112,7 +115,7 @@ impl Digest for Cache {
             parts,
             // Of each connection's room for a key, the key of its read.
             keys: _,
-            listener,
+            listeners,
             store,
             x,
             fills,
@@ -127,6 +130,9 @@ impl Digest for Cache {
             // and the lines of an answer from the origin it passes on.
             etags: _,
             heads: _,
+            rings,
+            hops,
+            cluster,
             wrote,
             changing,
             stop,
@@ -144,6 +150,9 @@ impl Digest for Cache {
         d.add(&parts);
         self.digest_conns(conns, d);
         d.add(&(writing, wrote, changing));
+        // Each connection's chunks at the origin and relay to an owner.
+        d.add(&(&rings[..], &hops[..]));
+        d.add(&cluster.as_ref().map(crate::cluster_calls::Joined::state));
         for (u, entry) in uploads.table.iter().enumerate() {
             d.add(&entry);
             if entry.up != Up::Free {
@@ -151,7 +160,7 @@ impl Digest for Cache {
                 d.add(&uploads.key(u));
             }
         }
-        d.add(&listener);
+        d.add(&listeners);
         store.digest(d);
         d.add(&x);
         fills.digest(d);
@@ -171,9 +180,7 @@ impl Digest for Cache {
             Access::Everybody => 2,
         });
         // A stop asked for and not yet seen changes the next poll.
-        d.add(&stop.as_ref().map(|s| s.asked()));
-        d.add(&stopping);
-        d.add(&told);
+        d.add(&(stop.as_ref().map(|s| s.asked()), stopping, told));
         #[cfg(feature = "tls-core")]
         if let Some(s) = secure {
             s.digest(d);

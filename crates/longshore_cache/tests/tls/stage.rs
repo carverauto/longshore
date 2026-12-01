@@ -138,7 +138,8 @@ fn sizes(plan: &Plan, tls: bool) -> CacheSizes {
         .with_upload_ns(plan.upload_ns)
         .with_window(plan.window)
         .with_head_ns(plan.head_ns)
-        .with_answer_ns(plan.answer_ns);
+        .with_answer_ns(plan.answer_ns)
+        .with_shards(plan.shards);
     if tls {
         sizes.with_tls()
     } else {

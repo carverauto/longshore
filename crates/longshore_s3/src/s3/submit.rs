@@ -42,6 +42,8 @@ impl S3 {
         checksum: Checksum,
         query: &[u8],
     ) -> Result<usize, SubmitError> {
+        // An aim is for this submission, taken or not.
+        let to = self.aimed.take();
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
@@ -49,9 +51,11 @@ impl S3 {
         let root = self.root.as_bytes();
         self.options[i].clear();
         let s = &mut self.slots[i];
+        (s.to, s.cancelled, s.sent) = (to, false, false);
         s.candidate = false;
         s.comparing = false;
         s.attempts_max = self.cfg.attempts_max;
+        s.stream = None;
         (s.sha256, s.exact) = (None, None);
         // Only a request sent on as it came may be of the bucket itself.
         if key.is_empty() && !matches!(kind, Kind::Forward { .. }) {

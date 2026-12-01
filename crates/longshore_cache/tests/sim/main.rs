@@ -12,6 +12,8 @@ mod asking;
 #[cfg(test)]
 mod bounds;
 #[cfg(test)]
+mod cluster;
+#[cfg(test)]
 mod described;
 #[cfg(test)]
 #[path = "../common/equiv/mod.rs"]
@@ -33,11 +35,15 @@ mod fresh;
 )]
 mod front;
 #[cfg(test)]
+mod hops;
+#[cfg(test)]
 mod listing;
 #[cfg(test)]
 mod meeting;
 #[cfg(test)]
 mod modes;
+#[cfg(test)]
+mod named;
 #[cfg(test)]
 #[path = "../common/peer.rs"]
 #[expect(
@@ -64,6 +70,8 @@ mod short;
 mod signed;
 #[cfg(test)]
 mod stop;
+#[cfg(test)]
+mod stream;
 #[cfg(test)]
 mod through;
 #[cfg(test)]

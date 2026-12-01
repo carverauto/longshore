@@ -23,8 +23,13 @@ pub(crate) use super::record::{record, seal, Record, RECORD_HEAD};
 const LOG_MAGIC: [u8; 8] = *b"lngshrL\x01";
 const FILE_MAGIC: [u8; 8] = *b"lngshrF\x01";
 
-/// The format this build writes and reads. Another is not guessed at.
-pub(crate) const FORMAT: u32 = 1;
+/// The format this build writes and reads. Another is not guessed at:
+/// a log of format 1, whose paths kept no lines describing their objects,
+/// is not taken back, and its tier starts cold once.
+pub(crate) const FORMAT: u32 = 2;
+
+/// The length a path's lines are written with when they are not known.
+const HEADS_UNKNOWN: u16 = u16::MAX;
 
 /// What a run is told apart by: 16 bytes.
 pub(crate) type Id = [u8; 16];
@@ -203,6 +208,10 @@ pub(crate) enum Entry<'a> {
         origin: u16,
         etag: &'a [u8],
         key: &'a [u8],
+        /// The lines that describe the object, as the path table keeps
+        /// them, if they are known: what a hit is answered with, so that
+        /// a start serves what it takes back without asking the origin.
+        heads: Option<&'a [u8]>,
     },
     /// Block `block` of the object in path slot `slot` is in disk chunk
     /// `chunk`: its first `len` bytes, whose CRC-32C is `crc`.
@@ -252,7 +261,12 @@ impl<'a> Entry<'a> {
     /// Bytes the entry takes.
     pub(crate) const fn len(&self) -> usize {
         match self {
-            Entry::Path { etag, key, .. } => 18 + etag.len() + key.len(),
+            Entry::Path {
+                etag, key, heads, ..
+            } => 20 + etag.len() + key.len() + match heads {
+                Some(h) => h.len(),
+                None => 0,
+            },
             Entry::Add { .. } => 21,
             Entry::Free { .. } => 5,
             Entry::Saved { .. } => 25,
@@ -271,6 +285,7 @@ impl<'a> Entry<'a> {
                 origin,
                 etag,
                 key,
+                heads,
             } => {
                 w.bytes(&[PATH]);
                 w.bytes(&slot.to_le_bytes());
@@ -278,8 +293,11 @@ impl<'a> Entry<'a> {
                 w.bytes(&origin.to_le_bytes());
                 w.bytes(&[etag.len() as u8]);
                 w.bytes(&(key.len() as u16).to_le_bytes());
+                let heads_len = heads.map_or(HEADS_UNKNOWN, |h| h.len() as u16);
+                w.bytes(&heads_len.to_le_bytes());
                 w.bytes(etag);
                 w.bytes(key);
+                w.bytes(heads.unwrap_or_default());
             }
             Entry::Add {
                 slot,
@@ -326,13 +344,19 @@ impl<'a> Entry<'a> {
         let entry = match r.u8()? {
             PATH => {
                 let (slot, size, origin) = (r.u32()?, r.u64()?, r.u16()?);
-                let (etag_len, key_len) = (r.u8()?, r.u16()?);
+                let (etag_len, key_len, heads_len) = (r.u8()?, r.u16()?, r.u16()?);
+                let (etag, key) = (r.bytes(usize::from(etag_len))?, r.bytes(usize::from(key_len))?);
+                let heads = match heads_len {
+                    HEADS_UNKNOWN => None,
+                    len => Some(r.bytes(usize::from(len))?),
+                };
                 Entry::Path {
                     slot,
                     size,
                     origin,
-                    etag: r.bytes(usize::from(etag_len))?,
-                    key: r.bytes(usize::from(key_len))?,
+                    etag,
+                    key,
+                    heads,
                 }
             }
             ADD => Entry::Add {

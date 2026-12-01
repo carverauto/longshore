@@ -36,7 +36,9 @@ pub(crate) enum State {
     Accepting,
     /// Reading a request head: `have` bytes of it are in the receive
     /// buffer.
-    Head { have: u32 },
+    Head {
+        have: u32,
+    },
     /// A read of a path the cache does not know: it waits for the fills
     /// to learn what is there.
     Sight(Waiter),
@@ -45,24 +47,37 @@ pub(crate) enum State {
     Wait,
     /// Sending an answer's head, or an answer of the cache's own, of
     /// `len` bytes from the answer buffer: `off` of them are sent.
-    Answer { off: u32, len: u32 },
+    Answer {
+        off: u32,
+        len: u32,
+    },
     /// Sending the pieces of an answer's body, in order.
     Body,
     /// A call whose head is whole, `have` bytes of the receive buffer,
     /// waits for a chunk of the store for its body or its listing: its
     /// body is left in the socket, and its head read again at the next
     /// poll.
-    Chunk { have: u32 },
+    Chunk {
+        have: u32,
+    },
     /// Receiving the body of a call relayed to the origin into its
     /// write's chunk: `have` bytes of it are there.
-    Inbound { have: u32 },
+    Inbound {
+        have: u32,
+    },
     /// A call relayed to the origin: its answer is awaited.
     Relay,
     /// Sending a listing's document from its write's chunk, after the
     /// answer's head: `off` of its `len` bytes are sent.
-    Doc { off: u32, len: u32 },
+    Doc {
+        off: u32,
+        len: u32,
+    },
     /// Closing: free once the close, and whatever else was in flight, has
     /// completed.
+    /// Relaying its request to the shard that owns its key, and the
+    /// answer back (`hop`).
+    Hop,
     Closing,
 }
 
@@ -74,6 +89,8 @@ pub(crate) enum Want {
     Recv,
     Send,
     Close,
+    /// An operation of this kind of the relay to the owner of a key.
+    Hop(u8),
 }
 
 /// What the answer being sent is.
@@ -90,6 +107,10 @@ pub(crate) enum Answer {
     /// `204 No Content`, to a client's notice that it wrote an object
     /// at the origin.
     Noticed,
+    /// The node's shards, or the cluster's map, asked of it.
+    Shards,
+    /// The owner's answer to a request relayed to it, with this status.
+    Hopped(u16),
 }
 
 /// The read a connection answers: the object, the bytes of it sent, and
@@ -238,6 +259,8 @@ pub(crate) struct Write {
     /// The write is under a customer's key (SSE-C): what it stores the
     /// cache cannot read without the key, and keeps nothing of.
     pub(crate) customer_key: bool,
+    /// A body of more than a block, relayed as it arrives.
+    pub(crate) stream: Option<crate::stream::Streamed>,
 }
 
 impl Write {
@@ -260,7 +283,16 @@ impl Write {
         said_status: 0,
         said_length: None,
         customer_key: false,
+        stream: None,
     };
+
+    /// The chunks the call holds itself: its body's, or the one a body
+    /// relayed as it arrives is received into; and the one its answer
+    /// lands in. Those of such a body's pieces at the origin are the
+    /// cache's `rings`.
+    pub(crate) fn chunks(&self) -> impl Iterator<Item = Extent> {
+        [self.chunk, self.into].into_iter().flatten()
+    }
 
     /// Whether the call may change what is at its key, or keys, at the
     /// origin: the reads of them are relayed while it is there, and what
@@ -301,6 +333,9 @@ pub(crate) struct Conn {
     pub(crate) since: u64,
     pub(crate) read: Read,
     pub(crate) write: Write,
+    /// Accepted on the shard's Unix-domain socket: in the clear, whether
+    /// or not the cache serves TLS.
+    pub(crate) clear: bool,
 }
 
 impl Conn {
@@ -316,6 +351,7 @@ impl Conn {
         since: 0,
         read: Read::NONE,
         write: Write::NONE,
+        clear: false,
     };
 
     /// A slot whose connection has just been accepted.

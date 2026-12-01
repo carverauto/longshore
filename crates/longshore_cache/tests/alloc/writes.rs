@@ -156,3 +156,24 @@ fn writes_under_faults_allocate_nothing() {
     assert_eq!(f.server.object("/b"), Some(&body(2, 3 * block / 4)[..]));
     assert_eq!(f.cache.counts().writes_kept(), 3);
 }
+
+#[test]
+fn bodies_relayed_as_they_arrive_allocate_nothing() {
+    let mut plan = Plan::new(3, 8);
+    plan.stream_chunks = 2;
+    let mut f = Front::new(plan);
+    let big = body(9, crate::front::OBJECT_MOST as usize);
+    let put = call("PUT", "big", "", &big);
+    let part_of = body(8, 3 * BLOCK as usize);
+    let refused = call("PUT", "nope", "", &part_of);
+    // Four blocks through two chunks; then one the origin refuses on
+    // its head, its body read and let go of.
+    assert!(serve(&mut f, &[(0, &put)]));
+    f.server
+        .script(longshore_http_client::server::Behavior::RefuseOnHead(403));
+    assert!(serve(&mut f, &[(1, &refused)]));
+    assert_eq!(status(&mut f, 0).0, "HTTP/1.1 200 OK");
+    assert_eq!(status(&mut f, 1).0, "HTTP/1.1 403 Forbidden");
+    assert_eq!(f.server.object("/big"), Some(&big[..]));
+    assert_eq!(f.cache.counts().streams(), 2);
+}

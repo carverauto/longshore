@@ -241,6 +241,7 @@ pub struct Done {
     pub(crate) token: u64,
     pub(crate) outcome: Outcome,
     pub(crate) attempts: u32,
+    pub(crate) sent: bool,
 }
 
 /// The longest error code kept from a store's error document.
@@ -390,7 +391,15 @@ impl Done {
             token,
             outcome,
             attempts,
+            sent: attempts > 0,
         }
+    }
+
+    /// Whether any of its requests was handed to the kernel for sending:
+    /// one that was not cannot have reached the store.
+    #[inline]
+    pub const fn sent(self) -> bool {
+        self.sent
     }
 
     /// The operation's token, as submitted.

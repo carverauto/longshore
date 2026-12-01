@@ -132,10 +132,12 @@ fn a_put_of_a_whole_block_then_a_get_on_one_connection() {
 }
 
 #[test]
-fn a_put_over_one_block_is_refused_before_its_body() {
+fn a_completion_over_one_block_is_refused_before_its_body() {
+    // A PUT's or a part's body that long is relayed as it arrives
+    // (`stream`); a completion's, which the cache reads, is not.
     let mut f = Front::new(Plan::new(1, 8));
     let head = format!(
-        "PUT /bucket/big HTTP/1.1\r\nHost: cache.test\r\nContent-Length: {}\r\n\r\n",
+        "POST /bucket/big?uploadId=u1 HTTP/1.1\r\nHost: cache.test\r\nContent-Length: {}\r\n\r\n",
         BLOCK + 1
     );
     let (got, doc) = ask(&mut f, 0, head.as_bytes());

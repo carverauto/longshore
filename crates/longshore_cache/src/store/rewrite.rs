@@ -234,6 +234,7 @@ impl<P: Placement> Store<P> {
                 origin: path.origin,
                 etag: path.etag(),
                 key: self.paths.key(chunk.path),
+                heads: self.paths.heads(chunk.path),
             };
             let entries = [named, added(tier.disk.passed(), &chunk)];
             let entries = &entries[usize::from(path.named == log.re.attempt)..];

@@ -17,3 +17,6 @@ pub(super) const K_SEND: u64 = 1;
 pub(super) const K_RECV: u64 = 2;
 pub(super) const K_CLOSE: u64 = 3;
 pub(super) const K_CANCEL: u64 = 4;
+/// Ends a request that ran past its timeout while it waited for the next
+/// piece of its body, with nothing else in flight.
+pub(super) const K_WAIT: u64 = 5;

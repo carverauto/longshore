@@ -86,6 +86,10 @@ pub struct Builder {
     prefer_large_segments: Option<usize>,
     nameservers: Vec<SocketAddr>,
     address: Option<SocketAddr>,
+    /// The cache the client reads and writes through, and the map its
+    /// lanes share, made as the client starts.
+    pub(super) cache: Option<super::CacheSetup>,
+    pub(super) map: Option<Arc<crate::membership::Membership>>,
 }
 
 impl Builder {
@@ -118,6 +122,8 @@ impl Builder {
             prefer_large_segments: None,
             nameservers: Vec::new(),
             address: None,
+            cache: None,
+            map: None,
         }
     }
 
@@ -181,6 +187,7 @@ impl Builder {
                 return bad("bucket_in_path is not a bucket name");
             }
         }
+        self.check_cache()?;
         if self.region.len() > 64 {
             return bad("region must be at most 64 bytes");
         }
@@ -200,7 +207,8 @@ impl Builder {
     /// client will use is allocated here.
     pub fn build(mut self) -> Result<Client, BuildError> {
         self.check()?;
-        if self.address.is_none() && self.nameservers.is_empty() {
+        let names = self.address.is_none() || self.cache.as_ref().is_some_and(|c| c.name.is_some());
+        if names && self.nameservers.is_empty() {
             let conf = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
             self.nameservers = longshore_dns::codec::parse_resolv_conf(&conf)
                 .into_iter()
@@ -214,6 +222,61 @@ impl Builder {
         self.start()
     }
 
+    /// With a cache: the map its lanes share, and the thread that learns
+    /// it, until `stop`.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn learn(
+        &mut self,
+        stop: &Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Option<JoinHandle<()>>, BuildError> {
+        use longshore_common::io::posix::PosixIo;
+        #[cfg(target_os = "linux")]
+        use longshore_common::io::uring::UringIo;
+        let Some(setup) = self.cache.clone() else {
+            return Ok(None);
+        };
+        let map = Arc::new(crate::membership::Membership::new());
+        self.map = Some(Arc::clone(&map));
+        let (stop, servers, portable) = (Arc::clone(stop), self.nameservers.clone(), self.portable);
+        let spawned = std::thread::Builder::new()
+            .name("longshore-cache-map".to_string())
+            .spawn(move || {
+                #[cfg(target_os = "linux")]
+                let learned = if portable {
+                    learn::run::<PosixIo>(&setup, &servers, &map, &stop)
+                } else {
+                    learn::run::<UringIo>(&setup, &servers, &map, &stop)
+                };
+                #[cfg(target_os = "macos")]
+                let learned = {
+                    let _: bool = portable;
+                    learn::run::<PosixIo>(&setup, &servers, &map, &stop)
+                };
+                // The lanes route by the last map learned, or by none.
+                drop(learned);
+            })
+            .map_err(BuildError::Io)?;
+        Ok(Some(spawned))
+    }
+
+    /// What is wrong with the cache's settings, if anything.
+    fn check_cache(&self) -> Result<(), BuildError> {
+        let Some(cache) = &self.cache else {
+            return Ok(());
+        };
+        if cache.nodes.is_empty() == cache.name.is_none() {
+            return Err(BuildError::Setting(
+                "a cache's nodes are a list or a name, one of them",
+            ));
+        }
+        if cache.deadline_ns == 0 || cache.every_ns == 0 || cache.region.len() > 64 {
+            return Err(BuildError::Setting(
+                "a cache's deadline and period must be above 0, its region at most 64 bytes",
+            ));
+        }
+        Ok(())
+    }
+
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     fn start(self) -> Result<Client, BuildError> {
         Err(BuildError::Unsupported)
@@ -225,21 +288,23 @@ impl Builder {
         #[cfg(target_os = "linux")]
         use longshore_common::io::uring::UringIo;
 
+        let mut this = self;
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut joins: Vec<JoinHandle<()>> = this.learn(&stop)?.into_iter().collect();
         let (ready, started) = std::sync::mpsc::channel();
-        let mut joins = Vec::new();
-        for n in 0..self.threads {
-            let (settings, report) = (self.clone(), ready.clone());
+        for n in 0..this.threads {
+            let (each, report) = (this.clone(), ready.clone());
             let spawned = std::thread::Builder::new()
                 .name(format!("longshore-io-{n}"))
                 .spawn(move || {
                     #[cfg(target_os = "linux")]
-                    if settings.portable {
-                        run::run::<PosixIo>(&settings, n, report);
+                    if each.portable {
+                        run::run::<PosixIo>(&each, n, report);
                     } else {
-                        run::run::<UringIo>(&settings, n, report);
+                        run::run::<UringIo>(&each, n, report);
                     }
                     #[cfg(target_os = "macos")]
-                    run::run::<PosixIo>(&settings, n, report);
+                    run::run::<PosixIo>(&each, n, report);
                 });
             match spawned {
                 Ok(j) => joins.push(j),
@@ -247,7 +312,7 @@ impl Builder {
                     // The threads already started stop when their lanes do.
                     drop(ready);
                     let lanes: Vec<Arc<Lane>> = started.iter().flatten().collect();
-                    drop(Threads::new(lanes, joins));
+                    drop(Threads::new(lanes, joins).with_stop(Arc::clone(&stop)));
                     return Err(BuildError::Io(e));
                 }
             }
@@ -255,24 +320,24 @@ impl Builder {
         drop(ready);
         let mut lanes = Vec::new();
         let mut failed = None;
-        for reply in started.iter().take(self.threads as usize) {
+        for reply in started.iter().take(this.threads as usize) {
             match reply {
                 Ok(lane) => lanes.push(lane),
                 Err(e) => failed = Some(e),
             }
         }
-        if failed.is_none() && lanes.len() != self.threads as usize {
+        if failed.is_none() && lanes.len() != this.threads as usize {
             failed = Some(std::io::Error::other(
                 "an I/O thread stopped while starting",
             ));
         }
-        let threads = Threads::new(lanes.clone(), joins);
+        let threads = Threads::new(lanes.clone(), joins).with_stop(stop);
         match failed {
             Some(e) => Err(BuildError::Io(e)),
             None => Ok(Client::assemble(
                 lanes,
                 Some(Arc::new(threads)),
-                if self.checksums {
+                if this.checksums {
                     crate::s3::Checksum::Compute
                 } else {
                     crate::s3::Checksum::None
@@ -287,12 +352,24 @@ impl Builder {
 pub(super) struct Threads {
     lanes: Vec<Arc<Lane>>,
     joins: Vec<JoinHandle<()>>,
+    /// Ends the thread that learns a cache's map.
+    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Threads {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn new(lanes: Vec<Arc<Lane>>, joins: Vec<JoinHandle<()>>) -> Threads {
-        Threads { lanes, joins }
+        Threads {
+            lanes,
+            joins,
+            stop: None,
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn with_stop(mut self, stop: Arc<std::sync::atomic::AtomicBool>) -> Threads {
+        self.stop = Some(stop);
+        self
     }
 }
 
@@ -314,6 +391,9 @@ impl Drop for Threads {
         for lane in &self.lanes {
             lane.sender.stop();
         }
+        if let Some(stop) = &self.stop {
+            stop.store(true, std::sync::atomic::Ordering::Release);
+        }
         for j in self.joins.drain(..) {
             // A panicked I/O thread has already reported it; Drop must not panic again.
             let _: Option<()> = j.join().ok();
@@ -321,6 +401,8 @@ impl Drop for Threads {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod learn;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod run;
 mod setters;

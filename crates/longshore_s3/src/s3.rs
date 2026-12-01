@@ -57,6 +57,9 @@ pub struct S3 {
     resolver_cycles: u64,
     /// What the last answer to the operation `poll` last returned said.
     said: Said,
+    /// Where the next operation submitted goes, if not to the endpoint
+    /// ([`S3::aim`]).
+    aimed: Option<(SocketAddr, u16)>,
 }
 
 impl S3 {
@@ -68,6 +71,7 @@ impl S3 {
 }
 
 mod attempt;
+mod cancel;
 mod capture;
 mod checksum;
 mod config;
@@ -95,7 +99,7 @@ pub use forward::{Forward, Method};
 pub use said_head::{SaidBody, SaidHead, SaidHeaders};
 pub use types::*;
 
-use consts::{AUTH_MAX, CHECKSUM_HEADER, NO_OPTIONS, PATH_MAX, QUERY_MAX, TARGET_MAX};
+use consts::{AUTH_MAX, CHECKSUM_HEADER, NO_OPTIONS, PATH_MAX, QUERY_MAX};
 pub use consts::{BUCKET_MAX, CREDENTIALS_FILE_MAX, KEY_ENCODED_MAX, LIST_TOKEN_ENCODED_MAX};
 use kind::Kind;
 use provider::Provider;
@@ -135,35 +139,13 @@ impl S3 {
         );
         #[cfg(not(feature = "tls-core"))]
         let (secure, client) = (false, Client::new(cfg.http));
-        let slot = Slot {
-            state: State::Free,
-            outcome: Outcome::Erased,
-            token: 0,
-            kind: Kind::Erase,
-            path: [0; TARGET_MAX],
-            path_len: 0,
-            query: [0; QUERY_MAX],
-            query_len: 0,
-            body: None,
-            response_buf: None,
-            attempts: 0,
-            attempts_max: 0,
-            delays: 0,
-            address_waits: 0,
-            candidate: false,
-            comparing: false,
-            crc: None,
-            sha256: None,
-            exact: None,
-            said: Said::NONE,
-        };
         let creds = [cfg.credentials; 2];
         let slots = cfg.requests_max as usize + 1;
         let capture = cfg.head_capture.unwrap_or(cfg.http.head_max()) as usize;
         S3 {
             root,
             client,
-            slots: vec![slot; slots].into_boxed_slice(),
+            slots: vec![Slot::FREE; slots].into_boxed_slice(),
             options: vec![Options::new(); slots].into_boxed_slice(),
             captures: capture::Captures::new(slots, capture),
             creds,
@@ -176,8 +158,18 @@ impl S3 {
             small_segment_retired: Count::ZERO,
             resolver_cycles: 0,
             said: Said::NONE,
+            aimed: None,
             cfg,
         }
+    }
+
+    /// Send the next operation submitted to `to`'s address rather than the
+    /// endpoint, its connections kept apart from others' as host `to.1`
+    /// (0 is the endpoint's): a shard of a cache, among many one store
+    /// reaches. `None` for the endpoint. For that one submission, whether
+    /// or not it is taken; every attempt of the operation goes there.
+    pub fn aim(&mut self, to: Option<(SocketAddr, u16)>) {
+        self.aimed = to;
     }
 
     /// Start background work (name resolution). Call once.
@@ -291,6 +283,7 @@ impl S3 {
             token: s.token,
             outcome: s.outcome,
             attempts: s.attempts,
+            sent: s.sent,
         })
     }
 

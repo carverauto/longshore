@@ -192,7 +192,9 @@ impl Cache {
         let key = core::str::from_utf8(&self.keys[from..from + len]);
         let key = key.map_err(|_| SubmitError::BadKey)?;
         let mut call = Forward::new(method, key).with_query(query_room);
-        if let (Some(chunk), true) = (w.chunk, w.len > 0) {
+        if let Some(s) = w.stream {
+            call = call.with_body_stream(s.total);
+        } else if let (Some(chunk), true) = (w.chunk, w.len > 0) {
             call = call.with_body(chunk.buf(), w.len);
         }
         if let Some(into) = w.into {

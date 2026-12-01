@@ -300,10 +300,10 @@ run, at the user's choice. As-built notes are in the design under
 "### Consistency".
 
 ## 5. Cluster and client (`cache-cluster`, `high-level-client`)
-- [ ] 5.1 Rendezvous ownership over (node, core); membership from a list or from a DNS name resolved with `longshore_dns` on the cache's schedule; shards asked of each node; its version
-- [ ] 5.2 Relay to the owner over TCP and over Unix-domain sockets; the membership request; 503 when the owner cannot be reached
-- [ ] 5.3 `longshore-cached`: configuration, one pinned thread a core, shutdown within a bound with the memory tier saved when set to and the node announced as leaving first, a failed shard leaving the others running
-- [ ] 5.4 `longshore_s3::client`: shards on the builder, routing by owner, shards from a list or a name, the deadline and the fall back to the origin for reads and for writes, the bounded table of keys written directly and its notices; the model check of the new hand-offs
+- [x] 5.1 Rendezvous ownership over (node, core); membership from a list or from a DNS name resolved with `longshore_dns` on the cache's schedule; shards asked of each node; its version
+- [x] 5.2 Relay to the owner over TCP and over Unix-domain sockets; the membership request; 503 when the owner cannot be reached
+- [x] 5.3 `longshore-cached`: configuration, one pinned thread a core, shutdown within a bound with the memory tier saved when set to and the node announced as leaving first, a failed shard leaving the others running
+- [x] 5.4 `longshore_s3::client`: shards on the builder, routing by owner, shards from a list or a name, the deadline and the fall back to the origin for reads and for writes, the bounded table of keys written directly and its notices; the model check of the new hand-offs
 - [ ] 5.5 A simulated cluster of several nodes, clients, a resolver and one origin on `SimIo`, with partitions, nodes added and removed, and writes that fall back
 - [ ] 5.6 A Kubernetes example in `deploy/`: a StatefulSet and its headless service, scaled up and down under load, the result recorded
 - [ ] 5.7 Exploration of two nodes with a membership change and a relayed request, with its deliberate bug; loom models of the membership shared by a node's shards, of shutdown, and of the client's shard map, fallback and table of keys written directly; full mutation run clean

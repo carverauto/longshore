@@ -155,7 +155,9 @@ fn method_and_payload(s: &Slot) -> (&'static str, &'static str) {
         Kind::Stat => ("HEAD", EMPTY_SHA256),
         Kind::Copy => ("PUT", EMPTY_SHA256),
         Kind::EraseMany => ("POST", UNSIGNED_PAYLOAD),
-        Kind::Forward { method } if s.body.is_some() => (method.as_str(), UNSIGNED_PAYLOAD),
+        Kind::Forward { method } if s.body.is_some() || s.stream.is_some() => {
+            (method.as_str(), UNSIGNED_PAYLOAD)
+        }
         Kind::Forward { method } => (method.as_str(), EMPTY_SHA256),
     }
 }

@@ -42,6 +42,7 @@ pub(super) fn path(slot: u32, key: &'static [u8], size: u64) -> Entry<'static> {
         origin: 0,
         etag: b"etag",
         key,
+        heads: None,
     }
 }
 
@@ -170,6 +171,7 @@ fn a_path_entry_that_cannot_be_so_is_refused() {
         origin: 0,
         etag,
         key: b"a",
+        heads: None,
     };
     assert!(!named(etag(b"")), "no ETag");
     assert!(named(etag(&[b'e'; 96])) && !named(etag(&[b'e'; 97])));
@@ -238,7 +240,7 @@ fn bytes_that_are_no_entry_are_refused() {
         let (mut fresh, _) = store();
         let taken = fresh.replay(&whole[..cut]);
         // Cut between two entries it is a shorter log; inside one, none.
-        let between = [23, 44, 67, 88].contains(&cut);
+        let between = [25, 46, 71, 92].contains(&cut);
         assert_eq!(taken, between, "cut to {cut} bytes");
     }
     let mut unknown = whole.clone();
@@ -285,4 +287,42 @@ fn an_object_that_went_and_came_again_in_another_slot_is_taken_back() {
         s.find(&mut x, version, 0).is_none(),
         "on disk, not in memory"
     );
+}
+
+#[test]
+fn the_lines_describing_an_object_come_back_with_it() {
+    let lines = b"Content-Type: text/plain\r\nx-amz-meta-owner: me\r\n";
+    let described = Entry::Path {
+        slot: 0,
+        size: B,
+        origin: 0,
+        etag: b"etag",
+        key: b"a",
+        heads: Some(lines),
+    };
+    let (mut s, _) = store();
+    let log = [described, add(0, 0, 0), path(1, b"b", B), add(1, 0, 1)];
+    assert!(s.replay(&bytes(&log)));
+    s.replayed();
+    let a = s.known(Path::new(0, b"a")).unwrap();
+    assert_eq!(a.headers(), Some(&lines[..]), "described as it was");
+    let b = s.known(Path::new(0, b"b")).unwrap();
+    assert_eq!(b.headers(), None, "not described: asked of the origin first");
+    // Lines that do not fit this store's room leave it undescribed.
+    let wide = [b'v'; 5000];
+    let mut long = b"x-amz-meta-a: ".to_vec();
+    long.extend_from_slice(&wide);
+    long.extend_from_slice(b"\r\n");
+    let (mut small, _) = store();
+    let too_long = Entry::Path {
+        slot: 0,
+        size: B,
+        origin: 0,
+        etag: b"etag",
+        key: b"a",
+        heads: Some(&long),
+    };
+    assert!(small.replay(&bytes(&[too_long, add(0, 0, 0)])));
+    small.replayed();
+    assert_eq!(small.known(Path::new(0, b"a")).unwrap().headers(), None);
 }

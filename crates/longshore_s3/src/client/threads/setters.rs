@@ -15,6 +15,16 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 impl Builder {
+    /// Read and write through the cache `setup` describes: each request
+    /// goes to the shard that owns its key, and to the origin when the
+    /// shard cannot answer it (see [`super::super::Route`]). Each I/O
+    /// thread keeps a second store, for the cache, with as many
+    /// connections as its first; one more thread learns the cache's map.
+    pub fn cache(mut self, setup: crate::client::CacheSetup) -> Builder {
+        self.cache = Some(setup);
+        self
+    }
+
     /// Host header and DNS name of the store: `bucket.endpoint`, or the
     /// endpoint's own name with [`Builder::bucket_in_path`].
     pub fn host(mut self, host: &str) -> Builder {

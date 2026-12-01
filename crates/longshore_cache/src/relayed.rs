@@ -26,7 +26,7 @@ use longshore_s3::report::End;
 use longshore_s3::s3::{Fatal, Outcome, Said};
 
 /// How a relayed call ended, as its client is told.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum Judged {
     /// The origin acknowledged it.
     Done,
@@ -130,13 +130,18 @@ impl Cache {
             self.end_write(i);
             return self.free_if_closed(io, i);
         }
+        // A body relayed as it arrives: answered once nothing is received
+        // into its chunk, and early, the rest of it not read.
+        if !self.stream_ended(io, i) {
+            return;
+        }
         self.answer_relayed(io, i, (judged, outcome), said);
     }
 
     /// Answer the call of `i`, which ended `judged` with `outcome`, as
     /// the origin answered it: with the origin's answer whole if it came
     /// whole, and else as the cache understood it.
-    fn answer_relayed<IO: Io>(
+    pub(crate) fn answer_relayed<IO: Io>(
         &mut self,
         io: &mut IO,
         i: usize,
@@ -160,8 +165,12 @@ impl Cache {
             doc_etag: doc_etag.as_ref().map(|e| e.as_bytes()),
             put_etag: put_etag.as_ref().map(|e| e.as_bytes()),
         };
+        let listed = match (outcome, judged) {
+            (Outcome::Listed { len }, Judged::Done) => Some(*len),
+            _ => None,
+        };
         let origin = (w.said_status != 0)
-            .then(|| self.passing_whole(i, outcome))
+            .then(|| self.passing_whole(i, listed))
             .flatten()
             .map(|passing| (self.origin_reply(i), passing));
         let (status, (reply, passing)) = match (judged, origin) {
@@ -181,16 +190,62 @@ impl Cache {
                 }
             }
         };
+        let written = self.write_relayed(io, i, &reply, &passing);
+        self.send_relayed(io, i, status, written, listed);
+    }
+
+    /// Answer the call of `i` with the origin's answer, if it came whole
+    /// and is all here. Whether it did.
+    pub(crate) fn answer_origin<IO: Io>(&mut self, io: &mut IO, i: usize) -> bool {
+        let w = self.conns[i].write;
+        let Some(passing) = (w.said_status != 0)
+            .then(|| self.passing_whole(i, None))
+            .flatten()
+        else {
+            return false;
+        };
+        let reply = self.origin_reply(i);
+        let written = self.write_relayed(io, i, &reply, &passing);
+        self.send_relayed(io, i, w.said_status, written, None);
+        true
+    }
+
+    /// Write the head of the answer to the call of `i`, `reply` with
+    /// `passing`: its length, and whether a document follows it from the
+    /// call's chunk; `None` if it does not fit.
+    fn write_relayed<IO: Io>(
+        &self,
+        io: &mut IO,
+        i: usize,
+        reply: &Reply<'_>,
+        passing: &Passing<'_>,
+    ) -> Option<(u32, bool)> {
+        let close = self.conns[i].close_after;
         let after = matches!(passing.doc, Passed::After(_));
-        let written = reply::write_said(io.buf(self.tx(i)), &reply, &passing, c.close_after);
-        let Some(len) = written else {
-            return self.refuse(io, i, Refusal::Internal, (c.close_after, false));
+        let len = reply::write_said(io.buf(self.tx(i)), reply, passing, close)?;
+        Some((len, after))
+    }
+
+    /// Send the answer of `status` to the call of `i`, its head `written`;
+    /// a listing's document of `listed` bytes, or a document in the call's
+    /// chunk, after it.
+    fn send_relayed<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        i: usize,
+        status: u16,
+        written: Option<(u32, bool)>,
+        listed: Option<u32>,
+    ) {
+        let close = self.conns[i].close_after;
+        let Some((len, after)) = written else {
+            return self.refuse(io, i, Refusal::Internal, (close, false));
         };
         // A listing's document is sent after the head, from its chunk, as
         // is a refusal's that came there.
-        if let (Outcome::Listed { len: doc }, Judged::Done) = (outcome, judged) {
+        if let Some(doc) = listed {
             let write = &mut self.conns[i].write;
-            (write.len, write.doc) = (*doc, Doc::Chunk);
+            (write.len, write.doc) = (doc, Doc::Chunk);
         } else if !after {
             self.end_write(i);
         }
@@ -292,14 +347,14 @@ impl Cache {
     /// call left it.
     /// What of the origin's answer to the call of `i` goes on whole: its
     /// lines and its document, if they came whole and are kept.
-    fn passing_whole(&self, i: usize, outcome: &Outcome) -> Option<Passing<'_>> {
+    fn passing_whole(&self, i: usize, listed: Option<u32>) -> Option<Passing<'_>> {
         let w = self.conns[i].write;
         let lines = self.said_lines(i)?;
         // A listing's document is the outcome's, in the call's chunk.
-        if let Outcome::Listed { len } = outcome {
+        if let Some(len) = listed {
             return Some(Passing {
                 lines,
-                doc: Passed::After(*len),
+                doc: Passed::After(len),
             });
         }
         let doc = match (w.doc, self.said_doc(i)) {

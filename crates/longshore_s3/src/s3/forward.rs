@@ -56,6 +56,7 @@ pub struct Forward<'a> {
     key: &'a str,
     query: &'a [u8],
     body: Option<(BufId, u32)>,
+    stream: Option<u64>,
     into: Option<BufId>,
 }
 
@@ -69,6 +70,7 @@ impl<'a> Forward<'a> {
             key,
             query: b"",
             body: None,
+            stream: None,
             into: None,
         }
     }
@@ -86,6 +88,16 @@ impl<'a> Forward<'a> {
     #[must_use]
     pub const fn with_body(mut self, buf: BufId, len: u32) -> Forward<'a> {
         self.body = Some((buf, len));
+        self
+    }
+
+    /// A body of `len` bytes that arrives in pieces, each given with
+    /// [`S3::feed`] once it is in a buffer, instead of one buffer. Such a
+    /// call is sent once: what was sent of its body cannot be sent again.
+    #[must_use]
+    pub const fn with_body_stream(mut self, len: u64) -> Forward<'a> {
+        self.stream = Some(len);
+        self.body = None;
         self
     }
 
@@ -200,12 +212,70 @@ impl S3 {
             }
         }
         s.path_len = at;
+        s.stream = call.stream;
         self.give_options(i, headers);
+        if call.stream.is_some() {
+            self.slots[i].attempts_max = 1;
+        }
         let mut asked = Exact::asking(None, None);
         asked.set_limit(limit, self.slots[i].attempts_max);
         self.slots[i].exact = Some(asked);
         self.attempt(io, i);
         Ok(())
+    }
+
+    /// Give the next piece of the body that arrives in pieces of the call
+    /// with `token` ([`Forward::with_body_stream`]): `len` bytes of `buf`,
+    /// sent once those before it are. The buffer is the caller's again
+    /// once [`S3::taken`] counts it, or once the call ended.
+    ///
+    /// [`SubmitError::Busy`] if the call's request is not started yet, or
+    /// as many pieces wait as one takes
+    /// ([`FEED_MOST`](longshore_http_client::client::FEED_MOST)): give it
+    /// again later. [`SubmitError::BadRange`] if no call in progress has
+    /// that token and such a body, or the piece runs past its length.
+    pub fn feed<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        buf: BufId,
+        len: u32,
+    ) -> Result<(), SubmitError> {
+        let i = self.streaming(token).ok_or(SubmitError::BadRange)?;
+        match self.client.feed(io, i as u64, buf, len) {
+            Ok(()) => Ok(()),
+            Err(Error::Busy) => Err(SubmitError::Busy),
+            // Not yet started: no connection carries it yet.
+            Err(Error::BadRequest) if !self.client.sent(i as u64) => Err(SubmitError::Busy),
+            Err(_) => Err(SubmitError::BadRange),
+        }
+    }
+
+    /// How many pieces fed to the call with `token` were sent whole, their
+    /// buffers the caller's again: 0 before its request started, and
+    /// `None` if no call in progress has that token and such a body.
+    #[must_use]
+    pub fn taken(&self, token: u64) -> Option<u32> {
+        let i = self.streaming(token)?;
+        Some(self.client.taken(i as u64).unwrap_or(0))
+    }
+
+    /// Whether the store said `100 Continue` to the call with `token`,
+    /// whose body arrives in pieces: until it does, nothing of the body is
+    /// sent, and a store that refuses the call answers before any is.
+    #[must_use]
+    pub fn continued(&self, token: u64) -> bool {
+        self.streaming(token)
+            .and_then(|i| self.client.continued(i as u64))
+            .unwrap_or(false)
+    }
+
+    /// The slot of the call in progress with `token` and a body that
+    /// arrives in pieces.
+    fn streaming(&self, token: u64) -> Option<usize> {
+        self.slots
+            .iter()
+            .position(|s| s.token == token && s.stream.is_some() && s.state != State::Free)
     }
 
     /// Refuse `headers` that hold a `Range` or an `x-amz-copy-source`:

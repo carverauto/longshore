@@ -36,4 +36,6 @@ mod rig;
 #[cfg(test)]
 mod serving;
 #[cfg(test)]
+mod shards;
+#[cfg(test)]
 mod stage;

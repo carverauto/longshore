@@ -171,6 +171,7 @@ impl<P: Placement> Store<P> {
             origin: path.origin,
             etag: path.etag(),
             key: self.paths.key(chunk.path),
+            heads: self.paths.heads(chunk.path),
         };
         // The object the slot is of goes before the first block of it:
         // in the log in use if that has not named it, and in a new one,

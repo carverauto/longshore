@@ -129,6 +129,8 @@ impl Client {
             self.send_head(io, i, off);
         } else if self.conns[i].body.is_some_and(|b| b.1 > 0) {
             self.send_body(io, i, 0);
+        } else if self.conns[i].fed.is_some() {
+            return self.next_piece(io, i);
         } else {
             return self.recv_head(io, i, 0);
         }
@@ -140,6 +142,8 @@ impl Client {
         if off < self.conns[i].body.map_or(0, |b| b.1) {
             self.send_body(io, i, off);
             Handled::Pending
+        } else if self.conns[i].fed.is_some() {
+            self.piece_sent(io, i)
         } else {
             self.recv_head(io, i, 0)
         }

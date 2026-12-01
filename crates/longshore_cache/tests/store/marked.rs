@@ -239,7 +239,7 @@ fn a_log_of_a_format_this_build_does_not_read_is_not_guessed_at() {
     // but for its format, and with a checksum that is right.
     let mut header = Vec::new();
     header.extend_from_slice(b"lngshrL\x01");
-    header.extend_from_slice(&2u32.to_le_bytes());
+    header.extend_from_slice(&3u32.to_le_bytes());
     for field in [shelf::BLOCK, deck::HEAD, 8, 2] {
         header.extend_from_slice(&field.to_le_bytes());
     }
@@ -256,7 +256,7 @@ fn a_log_of_a_format_this_build_does_not_read_is_not_guessed_at() {
     // header is the one the store writes.
     let (mut same, w) = stopped();
     same.io.process_exit();
-    header[8..12].copy_from_slice(&1u32.to_le_bytes());
+    header[8..12].copy_from_slice(&2u32.to_le_bytes());
     let fixed = longshore_crc::crc32c(&header[..60]);
     header[60..].copy_from_slice(&fixed.to_le_bytes());
     same.scribble(deck::LOG, 0, &header);

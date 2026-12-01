@@ -29,6 +29,7 @@ use crate::refusal::Refusal;
 use crate::request::{self, Kind, Method, Request};
 use crate::serve::len_of;
 use crate::store::KEY_MOST;
+use crate::stream::Streamed;
 
 use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
@@ -168,8 +169,21 @@ impl Cache {
     /// closed if a body follows, if S3 would not take it, the origin has
     /// no room for it, or the store has no chunk for its body.
     pub(crate) fn admit<IO: Io>(&mut self, io: &mut IO, i: usize, request: &Request, ask: Ask) {
-        let kind = request.kind;
         let origin = request.target.origin;
+        let block = self.cfg.store.block();
+        let declared = ask.length.unwrap_or(0);
+        // A body of more than a block is relayed as it arrives, its call
+        // sent on whole: a PUT's, a part's, or another call's.
+        let streamed = declared > u64::from(block)
+            && matches!(
+                request.kind,
+                Kind::PutObject | Kind::UploadPart { .. } | Kind::Forward
+            );
+        let kind = if streamed {
+            Kind::Forward
+        } else {
+            request.kind
+        };
         // A call sent on whole may have a body or not; these must.
         let sized = matches!(
             kind,
@@ -177,28 +191,9 @@ impl Cache {
         );
         let whole = matches!(kind, Kind::Forward | Kind::CopyObject | Kind::ListV2);
         let body = sized || kind == Kind::Forward;
-        let declared = ask.length.unwrap_or(0);
-        let follows = ask.chunked || declared > 0;
         let no_clobber = ask.no_clobber && kind == Kind::PutObject;
-        // A condition goes on with a call whose request carries the
-        // client's headers; one that does not is refused, never dropped.
-        let carries = true;
-        let room = self.writing.get(usize::from(origin)).copied();
-        let why = if ask.chunked || (sized && ask.length.is_none()) {
-            Some(Refusal::LengthRequired)
-        } else if !body && follows {
-            Some(Refusal::NotImplemented)
-        } else if declared > u64::from(self.cfg.store.block()) {
-            Some(Refusal::TooLarge)
-        } else if (ask.conditional || ask.no_clobber) && !carries {
-            Some(Refusal::NotImplemented)
-        } else if room.is_none_or(|n| n >= self.cfg.relays()) {
-            Some(Refusal::Busy)
-        } else {
-            None
-        };
-        let close = (follows || ask.close, false);
-        if let Some(why) = why {
+        let close = (ask.chunked || declared > 0 || ask.close, false);
+        if let Some(why) = self.refusal_of_call(origin, (sized, body, streamed), &ask) {
             return self.refuse(io, i, why, close);
         }
         // None free now, as when every victim is being written to disk:
@@ -213,11 +208,17 @@ impl Cache {
             return self.short_of_chunk(i, ask.have);
         };
         let (chunk, into) = if held { (first, second) } else { (None, first) };
-        let forgets = if kind == Kind::Forward {
+        let forgets = if request.kind == Kind::Forward {
             self.forgets_of(io, i, request)
+        } else if streamed && request.kind == Kind::PutObject {
+            // A PUT relayed as it arrives changes its object, and keeps
+            // nothing of it.
+            Forgets::Key
         } else {
             Forgets::Nothing
         };
+        let stream = streamed.then(|| Streamed::new(declared, ask.expect));
+        let len = stream.map_or(declared as u32, |s| s.piece_len(block));
         self.writing[usize::from(origin)] += 1;
         let c = &mut self.conns[i];
         c.write = Write {
@@ -225,7 +226,7 @@ impl Cache {
             origin,
             key_len: request.target.key_len as u32,
             chunk,
-            len: declared as u32,
+            len,
             no_clobber,
             upload: request.upload,
             counted: true,
@@ -235,13 +236,55 @@ impl Cache {
             into,
             forgets,
             customer_key: request.customer_key,
+            stream,
             ..Write::NONE
         };
         (c.close_after, c.ahead) = (ask.close, ask.have - ask.head_len);
+        if streamed {
+            return self.relay_streamed(io, i, request, ask.expect);
+        }
         if body && declared > 0 {
             return self.take_body(io, i, ask.expect);
         }
         self.relay(io, i);
+    }
+
+    /// Why a call to `origin` that `sized` must say its body's length,
+    /// may have a `body`, and is `streamed` if it is longer than a block,
+    /// whose head says `ask`, is refused; `None` if it is not.
+    fn refusal_of_call(
+        &self,
+        origin: u16,
+        (sized, body, streamed): (bool, bool, bool),
+        ask: &Ask,
+    ) -> Option<Refusal> {
+        let declared = ask.length.unwrap_or(0);
+        let room = self.writing.get(usize::from(origin)).copied();
+        if ask.chunked || (sized && ask.length.is_none()) {
+            Some(Refusal::LengthRequired)
+        } else if !body && (ask.chunked || declared > 0) {
+            Some(Refusal::NotImplemented)
+        } else if declared > u64::from(self.cfg.store.block()) && !streamed {
+            Some(Refusal::TooLarge)
+        } else if room.is_none_or(|n| n >= self.cfg.relays()) {
+            Some(Refusal::Busy)
+        } else {
+            None
+        }
+    }
+
+    /// Send the call of `i` on to its origin at once, its body to follow
+    /// as it arrives; and receive that body. A part so relayed is not
+    /// kept: neither is its upload.
+    fn relay_streamed<IO: Io>(&mut self, io: &mut IO, i: usize, request: &Request, expect: bool) {
+        self.counts.streams += 1;
+        if let (Kind::UploadPart { .. }, Some(id)) = (request.kind, self.upload_id(io, i)) {
+            self.drop_upload(i, &id);
+        }
+        self.relay(io, i);
+        if self.conns[i].write.relaying {
+            self.take_body(io, i, expect);
+        }
     }
 
     /// `needs` chunks of the store, at most two, or none if it has not
@@ -317,18 +360,35 @@ impl Cache {
         // What follows the body is the next request.
         (slot.head_len, slot.ahead) = (c.head_len + moved, c.ahead - moved);
         if moved == c.write.len {
-            return self.relay(io, i);
+            return match c.write.stream {
+                Some(_) => self.piece_filled(io, i),
+                None => self.relay(io, i),
+            };
+        }
+        // A body relayed as it arrives is asked for once the origin asked.
+        if let Some(s) = self.conns[i].write.stream.as_mut() {
+            s.waiting &= expect && moved == 0;
+            if s.waiting {
+                self.conns[i].state = State::Relay;
+                return;
+            }
         }
         if expect && moved == 0 {
-            const CONTINUE: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
-            io.buf(self.tx(i))[..CONTINUE.len()].copy_from_slice(CONTINUE);
-            let answering = &mut self.conns[i];
-            answering.answer = Answer::Continue;
-            let len = CONTINUE.len() as u32;
-            (answering.state, answering.since) = (State::Answer { off: 0, len }, 0);
-            return self.submit(io, i, K_SEND);
+            return self.tell_continue(io, i);
         }
         self.receive(io, i, moved);
+    }
+
+    /// Tell the client of `i` `100 Continue`: it sends its body once it has
+    /// it, which is received then.
+    pub(crate) fn tell_continue<IO: Io>(&mut self, io: &mut IO, i: usize) {
+        const CONTINUE: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
+        io.buf(self.tx(i))[..CONTINUE.len()].copy_from_slice(CONTINUE);
+        let answering = &mut self.conns[i];
+        answering.answer = Answer::Continue;
+        let len = CONTINUE.len() as u32;
+        (answering.state, answering.since) = (State::Answer { off: 0, len }, 0);
+        self.submit(io, i, K_SEND);
     }
 
     /// Receive the body of the call of `i`, `have` bytes of which are in
@@ -347,8 +407,15 @@ impl Cache {
             0 => return self.close(io, i),
             n => have + n,
         };
-        if have >= self.conns[i].write.len {
-            return self.relay(io, i);
+        let w = self.conns[i].write;
+        if w.stream.is_some_and(|s| s.early) {
+            return self.drained(io, i, have);
+        }
+        if have >= w.len {
+            return match w.stream {
+                Some(_) => self.piece_filled(io, i),
+                None => self.relay(io, i),
+            };
         }
         self.receive(io, i, have);
     }
@@ -358,7 +425,8 @@ impl Cache {
     /// chunk.
     pub(crate) fn end_write(&mut self, i: usize) {
         let w = self.conns[i].write;
-        for chunk in [w.chunk, w.into].into_iter().flatten() {
+        self.let_go_ring(i);
+        for chunk in w.chunks() {
             let _: bool = self.store.release(&mut self.x, chunk);
         }
         if w.counted {

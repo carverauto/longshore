@@ -11,6 +11,7 @@
 
 use crate::cache::{Cache, Told};
 use crate::conn::{bit, Answer, At, Conn, State, Want, K_PART, K_RECV, K_SEND, PART_BITS};
+use crate::hop::Hop;
 use crate::listen::Listening;
 use crate::request::Kind;
 use crate::uploads::Up;
@@ -40,6 +41,7 @@ pub(crate) const HEAD_FULL: &str = "a head as long as its buffer is still being 
 pub(crate) const HEAD_OPS: &str = "a head being read has not exactly its receive";
 pub(crate) const ANSWER_DONE: &str = "an answer sent whole is still being sent";
 pub(crate) const ANSWER_OPS: &str = "an answer being sent has not exactly its send";
+pub(crate) const HOP: &str = "a relay to an owner and its connection disagree";
 pub(crate) const WAIT_OPS: &str = "a read that waits has something in flight on its socket";
 pub(crate) const CLOSING_OPS: &str = "a closing slot waits for nothing";
 pub(crate) const LISTENER: &str = "the listener's close and its state disagree";
@@ -79,11 +81,13 @@ impl Cache {
         held.clear();
         let room = held.capacity();
         let parts = self.parts.iter().filter_map(|p| p.at.chunk());
+        let rings = self.rings.iter().flatten().copied();
         let calls = self
             .conns
             .iter()
-            .flat_map(|c| [c.write.chunk, c.write.into])
-            .flatten();
+            .flat_map(|c| c.write.chunks())
+            .chain(rings)
+            .chain(self.hops.iter().flatten().filter_map(|h| h.chunk));
         let held_all = parts
             .chain(self.fills.held())
             .chain(calls)
@@ -94,11 +98,13 @@ impl Cache {
 
     fn broken(&self) -> Option<&'static str> {
         let kept = |c: &&Conn| c.state == State::Accepting;
-        if self.conns.iter().filter(kept).count() != usize::from(self.listener.accepting) {
+        let accepting = self.listeners.iter().filter(|l| l.accepting).count();
+        if self.conns.iter().filter(kept).count() != accepting {
             return Some(ACCEPT);
         }
         for (i, c) in self.conns.iter().enumerate() {
-            if let Some(what) = slot(c, self.cfg.head_max).or_else(|| self.parts_broken(i)) {
+            let hop = self.hops[i];
+            if let Some(what) = slot(c, hop, self.cfg.head_max).or_else(|| self.parts_broken(i)) {
                 return Some(what);
             }
         }
@@ -109,7 +115,11 @@ impl Cache {
         if let Some(what) = self.tls_broken() {
             return Some(what);
         }
-        if self.listener.want_close && self.listener.st != Listening::Closing {
+        if self
+            .listeners
+            .iter()
+            .any(|l| l.want_close && l.st != Listening::Closing)
+        {
             return Some(LISTENER);
         }
         let sights = self
@@ -125,7 +135,7 @@ impl Cache {
         }
         let held = self.conns.iter().any(|c| c.state != State::Free);
         let busy = held || !self.fills.at_rest() || self.timer || self.uploads.any();
-        if self.told != Told::No && (busy || !self.listener.is_shut()) {
+        if self.told != Told::No && (busy || !self.listeners_shut()) {
             return Some(STOPPED);
         }
         None
@@ -159,6 +169,7 @@ impl Cache {
             | State::Sight(_)
             | State::Chunk { .. }
             | State::Inbound { .. }
+            | State::Hop
             | State::Relay
             | State::Doc { .. } => false,
         };
@@ -205,7 +216,12 @@ impl Cache {
             // waits for one or sends the others.
             let passing =
                 c.read.pass && matches!(c.state, State::Wait | State::Answer { .. } | State::Body);
-            let at_origin = passing || matches!(c.state, State::Relay | State::Closing);
+            // A body relayed as it arrives is received while its call is
+            // at the origin.
+            let streaming = w.stream.is_some()
+                && matches!(c.state, State::Inbound { .. } | State::Answer { .. });
+            let at_origin =
+                passing || streaming || matches!(c.state, State::Relay | State::Closing);
             let (base, window) = self.window(i);
             let parts = &self.parts[base..base + window];
             let fetched = parts.iter().filter(|p| p.at == At::Passing).count();
@@ -218,9 +234,8 @@ impl Cache {
             {
                 return Some(CALL);
             }
-            if [w.chunk, w.into]
-                .into_iter()
-                .flatten()
+            if w.chunks()
+                .chain(self.ring_of(i))
                 .any(|chunk| !self.held_enough(chunk))
             {
                 return Some(CALL_HOLD);
@@ -255,11 +270,13 @@ impl Cache {
     fn held_enough(&self, chunk: Extent) -> bool {
         let same = |other: &Extent| other.buf() == chunk.buf();
         let parts = self.parts.iter().filter_map(|p| p.at.chunk());
+        let rings = self.rings.iter().flatten().copied();
         let calls = self
             .conns
             .iter()
-            .flat_map(|c| [c.write.chunk, c.write.into])
-            .flatten();
+            .flat_map(|c| c.write.chunks())
+            .chain(self.hops.iter().flatten().filter_map(|h| h.chunk))
+            .chain(rings);
         let holders = parts.filter(same).count()
             + self.fills.held().filter(same).count()
             + calls.filter(same).count()
@@ -271,7 +288,20 @@ impl Cache {
 }
 
 /// What is wrong with slot `c`, if anything.
-fn slot(c: &Conn, head_max: u32) -> Option<&'static str> {
+fn slot(c: &Conn, hop: Option<Hop>, head_max: u32) -> Option<&'static str> {
+    // A relay in progress is its connection's state; one that failed or
+    // is over winds down beside whatever the connection does next, its
+    // socket's operations its own.
+    let peers = c.flying & crate::hop::PEER_BITS != 0;
+    match hop {
+        Some(h) if !h.over() && c.state != State::Hop => return Some(HOP),
+        None if peers || c.state == State::Hop => return Some(HOP),
+        Some(_) | None => {}
+    }
+    let c = &Conn {
+        flying: c.flying & !crate::hop::PEER_BITS,
+        ..*c
+    };
     // Exactly `kind` in flight, or waiting to be submitted, and nothing else.
     let only = |kind: u64, want: Want| {
         let submitted = c.flying == bit(kind) && c.want == Want::Nothing;
@@ -279,6 +309,8 @@ fn slot(c: &Conn, head_max: u32) -> Option<&'static str> {
         submitted || waiting
     };
     match c.state {
+        // A relay's operations are the relay's to keep in order (`hop`).
+        State::Hop => None,
         State::Free | State::Accepting => {
             (c.flying != 0 || c.want != Want::Nothing || c.ahead != 0).then_some(IDLE_SLOT)
         }
@@ -305,7 +337,7 @@ fn slot(c: &Conn, head_max: u32) -> Option<&'static str> {
         // Its close in flight or waiting, what else it had still in
         // flight, or its call at the origin, which it is freed after.
         State::Closing => {
-            let waits = c.flying != 0 || c.want == Want::Close || c.write.relaying;
+            let waits = c.flying != 0 || c.want == Want::Close || c.write.relaying || hop.is_some();
             (!waits).then_some(CLOSING_OPS)
         }
     }

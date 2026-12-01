@@ -78,6 +78,7 @@ impl Cache {
             | State::Body
             | State::Chunk { .. }
             | State::Inbound { .. }
+            | State::Hop
             | State::Relay
             | State::Doc { .. }
             | State::Closing => {}

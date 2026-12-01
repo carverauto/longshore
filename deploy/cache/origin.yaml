@@ -1,0 +1,64 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+# The origin of the example: one MinIO with the bucket `data`, its keys
+# those of the Secret `origin-keys`.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: origin-keys
+stringData:
+  access: longshore-example
+  secret: longshore-example-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: origin
+spec:
+  selector:
+    app: origin
+  ports:
+    - port: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: origin
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: origin
+  template:
+    metadata:
+      labels:
+        app: origin
+    spec:
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+          args: ["server", "/data"]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef: { name: origin-keys, key: access }
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: origin-keys, key: secret }
+          ports:
+            - containerPort: 9000
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      initContainers:
+        # The bucket, made before the server starts.
+        - name: bucket
+          image: busybox:1.36
+          command: ["mkdir", "-p", "/data/data"]
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          emptyDir: {}

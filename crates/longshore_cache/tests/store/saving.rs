@@ -99,7 +99,7 @@ fn a_planned_stop_writes_what_is_in_memory_and_marks_the_log() {
     // Four records, each eight bytes and its entries: that a stop
     // begins; the object and the two blocks written first; the two
     // written next; and the mark.
-    let object = 18 + "etag-a".len() as u64 + 1;
+    let object = 20 + "etag-a".len() as u64 + 1;
     let records = [1, object + 2 * 25, 2 * 25, 1];
     let said: u64 = records.iter().map(|entries| 8 + entries).sum();
     assert_eq!(d.s.store.log_bytes(), before + said);

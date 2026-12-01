@@ -6,7 +6,7 @@
 //! One I/O thread of a client: its backend, its store, and its loop.
 
 use super::{Builder, Lane};
-use crate::client::worker::{Layout, Worker};
+use crate::client::worker::{Layout, Route, Worker};
 #[cfg(feature = "tls-core")]
 use crate::client::TlsProvider;
 use crate::s3::{Config, CredentialsFile, Endpoint, Vendor, S3};
@@ -154,6 +154,25 @@ fn setup<B: Backend>(b: &Builder) -> std::io::Result<(B, Worker, Arc<Lane>)> {
     .with_part_min(b.part_min);
     let (mut worker, lane) = Worker::with_waiters(&mut io, s3, layout, b.waiters as usize)
         .map_err(std::io::Error::other)?;
+    if let (Some(setup), Some(map)) = (&b.cache, &b.map) {
+        let conns = b.connections;
+        // Its sockets after the origin's and the resolver's two; its heads
+        // after the origin's and the four others.
+        let at = (
+            conns + 2,
+            limits.small(conns + 4).get(),
+            limits.buffer_size(),
+        );
+        let cache = super::learn::cache_store(setup, (conns, b.operations), at)
+            .map_err(std::io::Error::other)?;
+        let route = Route::new(
+            S3::new(cache),
+            Arc::clone(map),
+            &setup.bucket,
+            setup.deadline_ns,
+        );
+        worker = worker.with_route(route);
+    }
     worker.start(&mut io);
     Ok((io, worker, lane))
 }
@@ -175,16 +194,19 @@ fn limits(b: &Builder) -> (Limits, u32) {
     } else {
         8192
     });
+    // A cache's store, past the origin's: as many connections again, a
+    // socket, a head and three operations each, and its own timer.
+    let cache = if b.cache.is_some() { conns } else { 0 };
     let limits = Limits::BASE
-        .with_sockets_max(conns + 2)
+        .with_sockets_max(conns + 2 + cache)
         .with_buffers(tls_buffers + b.buffers)
         .with_buffer_size(buffer_size)
-        .with_small_buffers(conns + 4)
+        .with_small_buffers(conns + 4 + cache)
         .with_small_buffer_size(8192)
         // Per connection: a send, a receive and a close or cancel. Then
         // the resolver's four, the store's timer, the worker's two and
         // the read of the credentials file.
-        .with_ops_max(conns * 3 + 4 + 1 + 2 + 1);
+        .with_ops_max(conns * 3 + 4 + 1 + 2 + 1 + cache * 3 + u32::from(cache > 0));
     (limits, tls_buffers)
 }
 

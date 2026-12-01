@@ -8,7 +8,7 @@
 //! the object through the cache held to the origin's.
 
 use crate::cases::{agree, bytes, key, rounds, via, META};
-use crate::judge::{same_relay, Via};
+use crate::judge::same_relay;
 use crate::twin::{in_memory, Ask, Pair, Twin, PREFIXES};
 
 /// PUT `body` with `headers` at `name` under each mode, then read it
@@ -196,7 +196,6 @@ fn a_put_over_an_object_read_through_the_cache_reads_back_new() {
 }
 
 #[test]
-#[ignore = "limit: a PUT of more than one block (the `block` setting, at most 16 MiB) is refused before its body is read; relaying it needs request bodies of several buffers"]
 fn a_put_too_large_for_one_request_is_answered_as_the_origin_answers() {
     // Three and a half blocks: the most a client of the rig can send.
     let big = bytes(crate::front::OBJECT_MOST as usize - 32 * 1024);
@@ -205,6 +204,8 @@ fn a_put_too_large_for_one_request_is_answered_as_the_origin_answers() {
         let k = key(prefix, "big");
         let pair = t.both(&Ask::of("PUT", &k, "", &big));
         same_relay(&format!("PUT {k}"), &pair);
-        let _: Pair = agree(&mut t, "after", &Ask::get(&k, ""), Via::Relay);
+        // Relayed as it arrived, nothing of it kept: read again, as the
+        // prefix reads.
+        let _: Pair = agree(&mut t, "after", &Ask::get(&k, ""), via(prefix));
     }
 }

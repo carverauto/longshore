@@ -87,9 +87,13 @@ The system SHALL relay PUT, DELETE, copy and the multipart calls to the origin w
 - **WHEN** an upload is aborted, or neither completed nor aborted within a period the cache sets
 - **THEN** the buffers kept for its parts are released
 
-#### Scenario: A body too large for one request
-- **WHEN** a PUT declares a length beyond one block
-- **THEN** it is refused in S3's form before its body is read, and the same object is accepted as a multipart upload of parts that fit
+#### Scenario: A body longer than a block
+- **WHEN** a PUT, a part or another call relayed declares a body longer than one block
+- **THEN** it is sent on to the origin at once with `Expect: 100-continue`, its body relayed as it arrives a block at a time through at most `serve.stream_chunks` chunks, the client told `100 Continue` only once the origin said it, and nothing of the body kept
+
+#### Scenario: A body longer than a block, refused on its head
+- **WHEN** the origin refuses such a call before its body was sent
+- **THEN** a client that waited for `100 Continue` is answered as the origin answered before it sends its body, and one that did not is answered so once the rest of its body was read and let go of, its connection kept
 
 #### Scenario: The origin refuses
 - **WHEN** the origin answers a write with an error

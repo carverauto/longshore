@@ -120,6 +120,10 @@ path = "tests/http/described.rs"
 name = "http_s3_semantics"
 path = "tests/http/s3_semantics.rs"
 
+[[test]]
+name = "http_fed"
+path = "tests/http/fed.rs"
+
 [lints]
 workspace = true
 

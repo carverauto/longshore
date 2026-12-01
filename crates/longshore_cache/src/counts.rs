@@ -31,6 +31,12 @@ pub struct Counts {
     pub(crate) listings: Count,
     pub(crate) writes_kept: Count,
     pub(crate) writes_forgotten: Count,
+    pub(crate) streams: Count,
+    pub(crate) shards_told: Count,
+    pub(crate) hopped: Count,
+    pub(crate) hops_failed: Count,
+    pub(crate) stream_waits: Count,
+    pub(crate) streams_cut: Count,
     pub(crate) listed: Count,
     pub(crate) parts_kept: Count,
     pub(crate) uploads_unkept: Count,
@@ -173,6 +179,47 @@ impl Counts {
     #[must_use]
     pub const fn writes_forgotten(&self) -> u64 {
         self.writes_forgotten.get()
+    }
+
+    /// Answers to the calls that tell a node's shards and the cluster's
+    /// map.
+    #[must_use]
+    pub const fn shards_told(&self) -> u64 {
+        self.shards_told.get()
+    }
+
+    /// Requests relayed to the shard that owns their key: a client that
+    /// does not route to owners shows here.
+    #[must_use]
+    pub const fn hopped(&self) -> u64 {
+        self.hopped.get()
+    }
+
+    /// Relays to an owner that failed: the owner could not be reached,
+    /// or the exchange broke.
+    #[must_use]
+    pub const fn hops_failed(&self) -> u64 {
+        self.hops_failed.get()
+    }
+
+    /// Bodies of more than a block relayed as they arrived.
+    #[must_use]
+    pub const fn streams(&self) -> u64 {
+        self.streams.get()
+    }
+
+    /// Times such a body waited, its chunks all in use, for the origin to
+    /// take a piece of it.
+    #[must_use]
+    pub const fn stream_waits(&self) -> u64 {
+        self.stream_waits.get()
+    }
+
+    /// Such bodies the origin answered before they were whole: the client
+    /// answered as it answered, the rest of the body not read.
+    #[must_use]
+    pub const fn streams_cut(&self) -> u64 {
+        self.streams_cut.get()
     }
 
     /// Objects whose ETag and size the cache learned from a listing.

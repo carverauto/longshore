@@ -40,6 +40,10 @@ pub enum Behavior {
     EndlessHead,
     /// Send exactly these bytes as the whole response, then close.
     Raw(&'static [u8]),
+    /// Answer a request that has a body with this status on its head
+    /// alone, and close, its body not read: as a store refuses a write it
+    /// will not take whatever its body.
+    RefuseOnHead(u16),
     /// Respond with this status and an error document naming this code.
     /// Real stores can do this with status 200.
     ErrorDocument(u16, &'static str),

@@ -24,7 +24,7 @@ impl Client {
         let busy = !matches!(state, State::Closed | State::Idle | State::Closing { .. });
         // A request past its deadline ends here, whatever its operation
         // returned: a cancelled operation may still complete successfully.
-        if busy && self.conns[i].timed_out && matches!(kind, K_CONNECT | K_SEND | K_RECV) {
+        if busy && self.conns[i].timed_out && matches!(kind, K_CONNECT | K_SEND | K_RECV | K_WAIT) {
             return self.fail(io, i, Error::Timeout);
         }
         if !matches!(kind, K_SEND | K_RECV) || !busy {
@@ -104,6 +104,11 @@ impl Client {
     /// The request then ends with [`Error::Timeout`] when one completes.
     fn cancel_ops<IO: Io>(&mut self, io: &mut IO, i: usize) {
         let c = &mut self.conns[i];
+        // Nothing is in flight to cancel: the wait itself is ended.
+        if c.state == State::SendWait {
+            c.timed_out = true;
+            return self.submit(io, i, K_WAIT, Op::Timeout { nanos: 0 });
+        }
         let kinds: &[u64] = match c.state {
             State::Connecting => &[K_CONNECT],
             State::SendHead { .. } | State::SendBody { .. } => &[K_SEND],
@@ -121,7 +126,7 @@ impl Client {
 
     /// The connection carrying the request started with `token`, if it is
     /// still in progress.
-    fn request_conn(&self, token: u64) -> Option<usize> {
+    pub(super) fn request_conn(&self, token: u64) -> Option<usize> {
         self.conns.iter().position(|c| {
             c.token == token
                 && !matches!(

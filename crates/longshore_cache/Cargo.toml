@@ -45,6 +45,9 @@ longshore_tls = { workspace = true, optional = true }
 # The atomics a stop is asked through, which `--cfg longshore_model` swaps
 # for the model checker's.
 longshore_mailbox.workspace = true
+# The name a cluster's nodes are found by, resolved on the cache's own
+# schedule.
+longshore_dns.workspace = true
 
 # The model checker behind `tests/model/main.rs`. Present only in a build
 # with `--cfg longshore_model`, which nothing but that test asks for.

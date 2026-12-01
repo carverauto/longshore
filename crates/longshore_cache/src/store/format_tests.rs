@@ -49,6 +49,7 @@ fn entries() -> [Entry<'static>; 6] {
             origin: 0x0a0b,
             etag: b"\"etag\"",
             key: b"a/key",
+            heads: Some(b"Content-Type: text/plain\r\n"),
         },
         Entry::Add {
             slot: 0x0a00_0007,
@@ -64,6 +65,7 @@ fn entries() -> [Entry<'static>; 6] {
             origin: 0,
             etag: b"e",
             key: b"k",
+            heads: None,
         },
     ]
 }
@@ -201,10 +203,14 @@ fn entries_are_laid_out_as_written_down() {
     assert_eq!(Entry::get(&[7, 9]), Some((Entry::Saving, &[9][..])));
     let mut laid = vec![1, 7, 0, 0, 0x0a];
     laid.extend_from_slice(&[8, 7, 6, 5, 4, 3, 2, 1]);
-    laid.extend_from_slice(&[0x0b, 0x0a, 6, 5, 0]);
-    laid.extend_from_slice(b"\"etag\"a/key");
+    laid.extend_from_slice(&[0x0b, 0x0a, 6, 5, 0, 26, 0]);
+    laid.extend_from_slice(b"\"etag\"a/keyContent-Type: text/plain\r\n");
     assert_eq!(bytes(&path), laid);
-    assert_eq!(path.len(), 18 + 6 + 5);
+    assert_eq!(path.len(), 20 + 6 + 5 + 26);
+    // Lines not known are written as none, of the length no lines have.
+    let [.., unknown] = entries();
+    assert_eq!(bytes(&unknown)[18..20], [0xff, 0xff]);
+    assert_eq!(unknown.len(), 20 + 1 + 1);
     let mut added = vec![2, 7, 0, 0, 0x0a];
     added.extend_from_slice(&[0xef, 0xcd, 0xab, 0x00, 4, 3, 2, 1]);
     added.extend_from_slice(&[0, 0, 1, 0, 0xef, 0xbe, 0xad, 0xde]);
@@ -212,14 +218,16 @@ fn entries_are_laid_out_as_written_down() {
     assert_eq!(add.len(), 21);
     assert_eq!(bytes(&free), [3, 4, 3, 2, 1]);
     assert_eq!(free.len(), 5);
-    // The longest: a path with the longest key and ETag there are.
-    let (etag, key) = ([b'e'; 96], [b'k'; 1024]);
+    // The longest: a path with the longest key, ETag and lines there
+    // are.
+    let (etag, key, heads) = ([b'e'; 96], [b'k'; 1024], [b'h'; 60 << 10]);
     let longest = Entry::Path {
         slot: 1,
         size: 1,
         origin: 1,
         etag: &etag,
         key: &key,
+        heads: Some(&heads),
     };
     assert_eq!(Entry::get(&bytes(&longest)), Some((longest, &[][..])));
     // It fits a record of the smallest block with the add that follows

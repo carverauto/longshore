@@ -5,6 +5,7 @@ members = [
     "crates/longshore",
     "crates/longshore_common",
     "crates/longshore_cache",
+    "crates/longshore-cached",
     "crates/longshore_crc",
     "crates/longshore_dns",
     "crates/longshore_file",

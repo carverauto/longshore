@@ -19,6 +19,19 @@ impl Server {
         b
     }
 
+    /// The status to refuse the request on `i` with on its head alone, if
+    /// the next behavior queued says so: taken off the queue.
+    pub(super) fn refuse_on_head(&mut self) -> Option<u16> {
+        if self.script_len == 0 {
+            return None;
+        }
+        let Behavior::RefuseOnHead(status) = self.script[self.script_head] else {
+            return None;
+        };
+        let _: Behavior = self.next_behavior();
+        Some(status)
+    }
+
     /// Answer the request on connection `i` as `behavior` scripts, if it
     /// replaces the store's answer. Returns whether it did.
     pub(super) fn misbehave<IO: Io>(&mut self, io: &mut IO, i: usize, behavior: Behavior) -> bool {
@@ -66,6 +79,8 @@ impl Server {
                 b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\noops\r\n0\r\n\r\n",
             ),
             Behavior::ChunkedBody(chunk) => self.chunked_body(io, i, chunk),
+            // Answered on the head, if the request had a body to refuse.
+            Behavior::RefuseOnHead(status) => self.status(io, i, status, "Refused", 0, 0, true),
             Behavior::Normal
             | Behavior::TruncateBody
             | Behavior::HalfRange
