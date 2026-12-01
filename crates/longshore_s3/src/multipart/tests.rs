@@ -198,3 +198,39 @@ fn reads_an_error_code_split_by_comments() {
     .concat();
     assert_eq!(code_of(&long), Some(Vec::new()));
 }
+
+/// XML 1.0 well-formedness constraints (W3C XML 1.0, sections 2.4, 2.5,
+/// 2.7, 2.8 and 3.1) that a copy result and an error document both obey.
+#[test]
+fn a_document_that_is_not_well_formed_is_neither_result_nor_error() {
+    let malformed: [&[u8]; 8] = [
+        b"<X a=\"1\" a=\"2\"/>",
+        b"<![CDATA[ ]]><X/>",
+        b"<X/><![CDATA[ ]]>",
+        b"<!-- a -- b --><X/>",
+        b"<!-- a ---><X/>",
+        b"<X>a ]]> b</X>",
+        b" <?xml version=\"1.0\"?><X/>",
+        b"<?xml version=\"1.0\"?><X><?xml version=\"1.0\"?></X>",
+    ];
+    for doc in malformed {
+        let result = String::from_utf8_lossy(doc).replace('X', "CopyObjectResult");
+        assert!(!is_copy_result(result.as_bytes()), "{result}");
+        let error = String::from_utf8_lossy(doc)
+            .replace("<X/>", "<Error><Code>SlowDown</Code></Error>")
+            .replace("<X>", "<Error><Code>NoSuchKey</Code>")
+            .replace("</X>", "</Error>")
+            .replace("<X ", "<Error ")
+            .replace("\"2\"/>", "\"2\"><Code>NoSuchKey</Code></Error>");
+        assert_eq!(code_of(error.as_bytes()), None, "{error}");
+    }
+    let many: String = (0..17).map(|n| format!(" a{n}=\"\"")).collect();
+    assert!(!is_copy_result(
+        format!("<CopyObjectResult{many}/>").as_bytes()
+    ));
+    assert!(is_copy_result(b"<?xml version=\"1.0\"?><CopyObjectResult a=\"1\" b=\"1\"><![CDATA[ ]]></CopyObjectResult>"));
+    assert_eq!(
+        code_of(b"<Error><Code><![CDATA[No]]>SuchKey</Code></Error>"),
+        Some(b"NoSuchKey".to_vec())
+    );
+}

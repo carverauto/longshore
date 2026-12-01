@@ -289,6 +289,18 @@ fn a_copy_reads_only_a_real_error_document() {
     w.server.script(raw("200 OK", "<CopyObjectResult broken/>"));
     w.s3.copy(&mut w.io, 8, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    // Nor is one that names an attribute twice, and a 404 with CDATA
+    // outside its root is no error document.
+    w.server
+        .script(raw("200 OK", "<CopyObjectResult xmlns=\"a\" xmlns=\"b\"/>"));
+    w.s3.copy(&mut w.io, 9, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    w.server.script(raw(
+        "404 Not Found",
+        "<![CDATA[ ]]><Error><Code>NoSuchKey</Code></Error>",
+    ));
+    w.s3.copy(&mut w.io, 10, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
     // A 404 whose error document is malformed is not an absent source.
     w.server.script(raw(
         "404 Not Found",

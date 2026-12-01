@@ -126,7 +126,7 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
                 loop {
                     match scan.next() {
                         Some(Tok::Other) => {}
-                        Some(Tok::Text(text)) => {
+                        Some(Tok::Text(text) | Tok::Cdata(text)) => {
                             let Some(to) = buf.get_mut(len..len + text.len()) else {
                                 return Some(&[]);
                             };
@@ -140,7 +140,7 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
             }
             Tok::Open(_, false) => depth += 1,
             Tok::Close(_) => depth = depth.saturating_sub(1),
-            Tok::Open(_, true) | Tok::Text(_) | Tok::Other => {}
+            Tok::Open(_, true) | Tok::Text(_) | Tok::Cdata(_) | Tok::Other => {}
             Tok::Bad => break,
         }
     }
@@ -151,12 +151,12 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
 const DEPTH_MAX: usize = 16;
 
 /// The name and content of the one root element of the XML document
-/// `doc`, which may start with a byte order mark and have white space,
-/// comments and processing instructions around the root. `None` if `doc`
-/// is not such a document: text outside the root, a second root, an end
-/// tag that does not match the element it closes, an element that does
-/// not close, elements nested deeper than [`DEPTH_MAX`], or markup that
-/// does not end.
+/// `doc`, which may start with a byte order mark and an XML declaration
+/// and have white space, comments and processing instructions around the
+/// root. `None` if `doc` is not such a document: text or CDATA outside the
+/// root, a second root, an end tag that does not match the element it
+/// closes, an element that does not close, elements nested deeper than
+/// [`DEPTH_MAX`], or markup that is not well formed.
 fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
     let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
     let mut scan = Scan { doc, at: 0 };
@@ -173,7 +173,8 @@ fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
             Tok::Bad => return None,
             Tok::Other => {}
             Tok::Text(text) if depth == 0 && !text.trim_ascii().is_empty() => return None,
-            Tok::Text(_) => {}
+            Tok::Cdata(_) if depth == 0 => return None,
+            Tok::Text(_) | Tok::Cdata(_) => {}
             Tok::Open(_, _) if depth == 0 && found.is_some() => return None,
             Tok::Open(name, true) if depth == 0 => found = Some((name, &doc[scan.at..scan.at])),
             Tok::Open(_, true) => {}
@@ -203,13 +204,18 @@ enum Tok<'a> {
     Open(&'a [u8], bool),
     /// An element's end tag.
     Close(&'a [u8]),
-    /// Character data, from text or a CDATA section, as written.
+    /// Character data, as written.
     Text(&'a [u8]),
+    /// The content of a CDATA section.
+    Cdata(&'a [u8]),
     /// A comment or a processing instruction.
     Other,
-    /// Markup that does not end, or that a store's response never has.
+    /// Markup that is not well formed, or that a store's response never has.
     Bad,
 }
+
+/// Attributes one start tag may have.
+const ATTRIBUTES_MAX: usize = 16;
 
 /// Reads `doc` one [`Tok`] at a time from `at`, without allocating.
 struct Scan<'a> {
@@ -222,16 +228,35 @@ impl<'a> Scan<'a> {
         let rest = self.doc.get(self.at..).filter(|r| !r.is_empty())?;
         let (tok, len) = if rest[0] != b'<' {
             let len = rest.iter().position(|b| *b == b'<').unwrap_or(rest.len());
-            (Tok::Text(&rest[..len]), len)
+            let text = &rest[..len];
+            if text.windows(3).any(|w| w == b"]]>") {
+                return self.bad();
+            }
+            (Tok::Text(text), len)
         } else if let Some(body) = rest.strip_prefix(b"<!--") {
-            Self::until(body, b"-->", 4, Tok::Other)
+            match body.windows(3).position(|w| w == b"-->") {
+                Some(end)
+                    if !body[..end].windows(2).any(|w| w == b"--")
+                        && !body[..end].ends_with(b"-") =>
+                {
+                    (Tok::Other, 4 + end + 3)
+                }
+                _ => return self.bad(),
+            }
         } else if let Some(body) = rest.strip_prefix(b"<![CDATA[") {
             match body.windows(3).position(|w| w == b"]]>") {
-                Some(end) => (Tok::Text(&body[..end]), 9 + end + 3),
-                None => (Tok::Bad, rest.len()),
+                Some(end) => (Tok::Cdata(&body[..end]), 9 + end + 3),
+                None => return self.bad(),
             }
         } else if let Some(body) = rest.strip_prefix(b"<?") {
-            Self::until(body, b"?>", 2, Tok::Other)
+            let target = &body[..Self::name_len(body)];
+            let declaration = target.eq_ignore_ascii_case(b"xml");
+            match body.windows(2).position(|w| w == b"?>") {
+                Some(end) if !target.is_empty() && (!declaration || self.at == 0) => {
+                    (Tok::Other, 2 + end + 2)
+                }
+                _ => return self.bad(),
+            }
         } else if rest.starts_with(b"<!") {
             (Tok::Bad, rest.len())
         } else if let Some(body) = rest.strip_prefix(b"</") {
@@ -259,15 +284,6 @@ impl<'a> Scan<'a> {
         Some(tok)
     }
 
-    /// The piece that ends with `end` in `body`, which follows an opener
-    /// of `open` bytes.
-    fn until(body: &[u8], end: &[u8], open: usize, tok: Tok<'a>) -> (Tok<'a>, usize) {
-        match body.windows(end.len()).position(|w| w == end) {
-            Some(at) => (tok, open + at + end.len()),
-            None => (Tok::Bad, open + body.len()),
-        }
-    }
-
     /// The rest of the document is not read.
     fn bad(&mut self) -> Option<Tok<'a>> {
         self.at = self.doc.len();
@@ -277,7 +293,8 @@ impl<'a> Scan<'a> {
     /// A start tag after its `<`: the length of its name, whether it closes
     /// itself, and its length through `>`. Between the name and the end
     /// there may only be attributes, each after white space, written
-    /// `name = "value"` or with single quotes, and no `<` in a value.
+    /// `name = "value"` or with single quotes, no `<` in a value, and no
+    /// name twice: at most [`ATTRIBUTES_MAX`] of them.
     fn start_tag(body: &[u8]) -> Option<(usize, bool, usize)> {
         let skip = |mut i: usize| {
             while body.get(i).is_some_and(u8::is_ascii_whitespace) {
@@ -289,6 +306,8 @@ impl<'a> Scan<'a> {
         if name_len == 0 {
             return None;
         }
+        let mut names: [&[u8]; ATTRIBUTES_MAX] = [b""; ATTRIBUTES_MAX];
+        let mut count = 0;
         let mut at = name_len;
         loop {
             let i = skip(at);
@@ -299,9 +318,12 @@ impl<'a> Scan<'a> {
                 _ => {}
             }
             let attr_len = Self::name_len(&body[i..]);
-            if attr_len == 0 {
+            let attr = &body[i..i + attr_len];
+            if attr_len == 0 || names[..count].contains(&attr) {
                 return None;
             }
+            *names.get_mut(count)? = attr;
+            count += 1;
             let i = skip(i + attr_len);
             if body.get(i) != Some(&b'=') {
                 return None;
