@@ -20,7 +20,8 @@ impl Builder {
     /// endpoint's own name with [`Builder::bucket_in_path`]. An IPv4 or
     /// IPv6 literal (with or without brackets for IPv6) connects straight
     /// to that address on [`Builder::port`] without DNS unless
-    /// [`Builder::address`] overrides it.
+    /// [`Builder::address`] overrides it. An IPv6 literal works over plain
+    /// HTTP only: [`Builder::build`] refuses one with [`Builder::tls`].
     pub fn host(mut self, host: &str) -> Builder {
         self.host = host.into();
         self

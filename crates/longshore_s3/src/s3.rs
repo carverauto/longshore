@@ -265,7 +265,7 @@ impl S3 {
 
     fn wait<IO: Io>(&mut self, io: &mut IO, i: usize, ns: u64) {
         self.slots[i].state = State::Waiting {
-            until: io.now_ns() + ns,
+            until: io.now_ns().saturating_add(ns),
         };
     }
 

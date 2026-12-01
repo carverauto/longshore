@@ -113,8 +113,15 @@ impl S3 {
             // Nothing left to abort.
             (Kind::Abort, 404) => Outcome::Aborted,
             (Kind::Stat, 200) => Outcome::Stat(self.stat_of(io, s.response_buf, r.conn())),
-            // A copy of something that is not there.
-            (Kind::Stat | Kind::Copy, 404) | (Kind::Fetch { .. }, 404) => Outcome::NotFound,
+            (Kind::Stat, 404) | (Kind::Fetch { .. }, 404) => Outcome::NotFound,
+            // A copy of something that is not there. A bucket that is not
+            // there is an error, not an absent key.
+            (Kind::Copy, 404)
+                if multipart::error_code_in(self.client.discarded_body(io, r.conn()))
+                    != Some(b"NoSuchBucket") =>
+            {
+                Outcome::NotFound
+            }
             // A server may ignore Range and send the whole object. Those are
             // not the bytes that were asked for.
             (Kind::Fetch { range: Some(_) }, status)
@@ -272,7 +279,11 @@ impl S3 {
             }
             Class::Retry => self.attempt(io, i),
             Class::RetryDelayed => {
-                let delay = (self.cfg.backoff_ns << s.delays.min(16)).min(self.cfg.backoff_max_ns);
+                let delay = self
+                    .cfg
+                    .backoff_ns
+                    .saturating_mul(1 << s.delays.min(16))
+                    .min(self.cfg.backoff_max_ns);
                 self.slots[i].delays += 1;
                 self.wait(io, i, delay);
             }

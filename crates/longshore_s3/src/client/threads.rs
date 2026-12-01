@@ -211,6 +211,9 @@ impl Builder {
                 return bad("bucket_in_path is not a bucket name");
             }
         }
+        if self.tls && matches!(parse_host_ip(&self.host), Some(IpAddr::V6(_))) {
+            return bad("an IPv6 literal host works over plain HTTP only: use a DNS name for TLS");
+        }
         if self.region.len() > 64 {
             return bad("region must be at most 64 bytes");
         }

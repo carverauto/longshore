@@ -307,7 +307,7 @@ impl Client {
 
     /// Erase the object under `key`. Erasing a key that is not there succeeds.
     pub fn erase(&self, key: &str) -> Pending<Result<(), Error>> {
-        self.unbuffered(key, Kind::Erase, |f, _| match f {
+        self.unbuffered(&request(0, key, Kind::Erase, 0, 0), |f, _| match f {
             Finished::Outcome(Outcome::Erased | Outcome::NotFound) => Ok(()),
             other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
                 Err(error_of(other))
@@ -324,33 +324,24 @@ impl Client {
     /// most [`KEY_MAX`] bytes. Either empty, or longer together, fails with
     /// [`Error::BadKey`].
     pub fn copy(&self, from_key: &str, to_key: &str) -> Pending<Result<bool, Error>> {
-        let first = self.lanes[least_busy(&self.lanes)].clone();
-        let built = copy_request(0, from_key, to_key);
-        let pending =
-            Pending::from_built((first, self.alive.clone()), &built, None, |f, _| match f {
-                Finished::Outcome(Outcome::Copied) => Ok(true),
-                Finished::Outcome(Outcome::NotFound) => Ok(false),
-                other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
-                    Err(error_of(other))
-                }
-            });
-        if self.lanes.len() > 1 {
-            pending.on_any(self.lanes.clone())
-        } else {
-            pending
-        }
+        self.unbuffered(&copy_request(0, from_key, to_key), |f, _| match f {
+            Finished::Outcome(Outcome::Copied) => Ok(true),
+            Finished::Outcome(Outcome::NotFound) => Ok(false),
+            other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
+                Err(error_of(other))
+            }
+        })
     }
 
     /// An operation that uses no lent buffer, so it runs on whichever I/O
     /// thread is open and least busy when it is sent.
     fn unbuffered<T>(
         &self,
-        key: &str,
-        kind: Kind,
+        built: &Result<Request, Error>,
         map: fn(&Finished, u32) -> Result<T, Error>,
     ) -> Pending<Result<T, Error>> {
         let first = self.lanes[least_busy(&self.lanes)].clone();
-        let pending = Pending::new((first, self.alive.clone()), key, kind, None, 0, None, map);
+        let pending = Pending::from_built((first, self.alive.clone()), built, None, map);
         if self.lanes.len() > 1 {
             pending.on_any(self.lanes.clone())
         } else {

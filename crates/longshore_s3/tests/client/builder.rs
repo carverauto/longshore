@@ -79,6 +79,30 @@ fn ip_literal_hosts_pass_validation_without_nameservers_or_address() {
     assert!(refused(bad_bracketed_v4));
 }
 
+#[cfg(feature = "tls-core")]
+#[test]
+fn an_ipv6_literal_host_is_refused_with_tls_and_an_ipv4_literal_is_not() {
+    let credentials = Credentials::new("AKIDEXAMPLE", "secret").unwrap();
+    let plain = |host: &str| {
+        Builder::new(host, "us-east-1", credentials)
+            .port(9443)
+            .bucket_in_path(Some("horizon".into()))
+            .connections(1)
+            .buffers(1)
+            .operations(1)
+            .streams(0)
+            .portable(true)
+    };
+    for host in ["::1", "[::1]", "2001:db8::1", "[2001:db8::1]"] {
+        match plain(host).tls(true).build() {
+            Err(BuildError::Setting(msg)) => assert!(msg.contains("IPv6"), "{host:?}: {msg}"),
+            Err(e) => panic!("{host:?}: expected a setting error naming IPv6, got {e}"),
+            Ok(_) => panic!("{host:?}: an IPv6 literal with TLS must be refused"),
+        }
+    }
+    assert!(!refused(plain("127.0.0.1").tls(true)));
+}
+
 #[test]
 fn timing_and_retry_settings_are_validated() {
     let base = || {

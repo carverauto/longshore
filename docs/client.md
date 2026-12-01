@@ -150,6 +150,10 @@ long-running program needs:
 - IP-literal hosts: passing an IPv4 or IPv6 literal (bracketed or bare) to
   `Builder::new` connects straight to that address on `port` without
   reading `/etc/resolv.conf` or running DNS, unless `address` overrides it.
+  An IPv4 literal works with `tls(true)`. An IPv6 literal works over plain
+  HTTP only: `build` refuses it with `tls(true)`, because the certificate
+  name is taken from the Host value, which brackets the address. Use a DNS
+  name for an HTTPS store on IPv6.
 
 ## How it is tested
 
