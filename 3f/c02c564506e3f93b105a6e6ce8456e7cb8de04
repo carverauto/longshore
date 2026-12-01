@@ -1,0 +1,151 @@
+crates/longshore_cache/src/store/replay_tests.rs
+  s_86dd7e895d1527::t_f554ebb31eab1b 176-182
+crates/longshore_cache/tests/store/restoring.rs
+  s_86dd7e895d1527::t_b3371a08c85490 158-200,203,205-210
+  s_86dd7e895d1527::t_ec42a8004dd9ac 201-202,204
+  s_86dd7e895d1527::t_265f542a89d95c 211-212
+crates/longshore_cache/src/store/passing_tests.rs
+  s_86dd7e895d1527::t_3528a80e9977e1 1-101
+crates/longshore_cache/src/store/demote.rs
+  s_86dd7e895d1527::t_88d44fb84f9ec3 177
+crates/longshore_cache/tests/alloc/store.rs
+  s_86dd7e895d1527::t_f3cd426c017ff3 114-116,126-130,155-158,170,292-295
+  s_86dd7e895d1527::t_9a52c794c78b6f 310-312
+crates/longshore_cache/tests/store/saving.rs
+  s_86dd7e895d1527::t_4d5a6693c3a516 99-105
+  s_86dd7e895d1527::t_feb3890cc5bc0f 14,153
+  s_86dd7e895d1527::t_38e75f7ccde988 12
+  s_86dd7e895d1527::t_a432d35eb937d1 209-264
+  s_86dd7e895d1527::t_cc5cdc082f1249 44
+crates/longshore_cache/tests/store/main.rs
+  s_86dd7e895d1527::t_1d3adea76346f4 68-69
+  s_86dd7e895d1527::t_3faba5b894efb1 30-31
+  s_86dd7e895d1527::t_cc5cdc082f1249 66-67
+crates/longshore_cache/tests/store/deck.rs
+  s_86dd7e895d1527::t_a8ef7bd45f3734 50-52,142,225-226
+crates/longshore_cache/tests/store/clock.rs
+  s_86dd7e895d1527::t_0c769e6f9cdea8 238-239,243-246,251-254,266-279
+  s_86dd7e895d1527::t_d015ece1bdafa2 240-242,247-250
+  s_86dd7e895d1527::t_2a73a7bf831147 237,255-265
+crates/longshore_cache/src/store/handover.rs
+  s_86dd7e895d1527::t_6096df018d1862 67
+  s_86dd7e895d1527::t_a3133c64b86ab9 114-115
+  s_86dd7e895d1527::t_3b62501116a626 148,159-160
+  s_86dd7e895d1527::t_27049b2de0ceaf 19,43,142-143,145,151,153-154,156-158,161-166,169-194
+crates/longshore_cache/src/store/relog.rs
+  s_86dd7e895d1527::t_b6d3fa2142bbe1 81,85,100
+  s_86dd7e895d1527::t_3528a80e9977e1 126-129
+  s_86dd7e895d1527::t_a3133c64b86ab9 80
+  s_86dd7e895d1527::t_9778367374f43a 34-38
+crates/longshore_cache/src/store/promote.rs
+  s_86dd7e895d1527::t_88d44fb84f9ec3 90-92
+crates/longshore_cache/tests/store/loaded.rs
+  s_86dd7e895d1527::t_3faba5b894efb1 1-99
+crates/longshore_cache/src/store/boot.rs
+  s_86dd7e895d1527::t_88d44fb84f9ec3 256
+crates/longshore_cache/tests/store/plan.rs
+  s_86dd7e895d1527::t_3b62501116a626 208-215
+crates/longshore_cache/src/store/tell.rs
+  s_86dd7e895d1527::t_88d44fb84f9ec3 62-67
+  s_86dd7e895d1527::t_7720719e8f78aa 242-245
+crates/longshore_cache/src/store/digest.rs
+  s_86dd7e895d1527::t_b6d3fa2142bbe1 329
+  s_86dd7e895d1527::t_27049b2de0ceaf 332
+  s_86dd7e895d1527::t_c8bfcf23e327fc 356-359
+crates/longshore_cache/src/store/relog_tests.rs
+  s_86dd7e895d1527::t_3528a80e9977e1 1-45
+crates/longshore_cache/src/store/check.rs
+  s_86dd7e895d1527::t_3e5c0740916872 12
+  s_86dd7e895d1527::t_6dd60040fa7265 186-188,191
+  s_86dd7e895d1527::t_3528a80e9977e1 11,28-29,163-173
+  s_86dd7e895d1527::t_7ba1c0a5fed257 174
+crates/longshore_cache/src/store/clock.rs
+  s_86dd7e895d1527::t_3b62501116a626 108-109,111-113
+crates/longshore_cache/tests/store/stopping.rs
+  s_86dd7e895d1527::t_cc5cdc082f1249 1-140
+crates/longshore_cache/tests/store/rewriting.rs
+  s_86dd7e895d1527::t_b3371a08c85490 298-300,303
+  s_86dd7e895d1527::t_3faba5b894efb1 20,24,36,51,59,67,81
+  s_86dd7e895d1527::t_a7dff620d7994c 23,25-28,31-34,37,68,105-106,121,128-129,137,142,190-191,194,198,207-208,213,246,264-266,307-344
+  s_86dd7e895d1527::t_3b62501116a626 297,301-302,304-306
+crates/longshore_cache/src/store/rewrite.rs
+  s_86dd7e895d1527::t_27049b2de0ceaf 79-84,105,109-118,141-152,167,179
+  s_86dd7e895d1527::t_9778367374f43a 73
+  s_86dd7e895d1527::t_a3133c64b86ab9 200-203,206-208,226-229
+  s_86dd7e895d1527::t_44040a180c7081 306-308
+  s_86dd7e895d1527::t_7720719e8f78aa 311-314
+crates/longshore_cache/src/store/drive.rs
+  s_86dd7e895d1527::t_44040a180c7081 123
+  s_86dd7e895d1527::t_27049b2de0ceaf 165
+  s_86dd7e895d1527::t_aa0a78295d0ee6 101-104
+crates/longshore_cache/src/store/replay_stop_tests.rs
+  s_86dd7e895d1527::t_7720719e8f78aa 133-136
+crates/longshore_cache/src/store/blocks.rs
+  s_86dd7e895d1527::t_88d44fb84f9ec3 117,119,122,136
+crates/longshore_cache/src/board_tests.rs
+  s_86dd7e895d1527::t_7a28116a8790e0 19-20
+  s_86dd7e895d1527::t_a8ef7bd45f3734 9-18,21-24,29,31-32,34,38,45,82
+  s_86dd7e895d1527::t_3b62501116a626 60-80
+crates/longshore_cache/src/store/digest_tests.rs
+  s_86dd7e895d1527::t_cc5cdc082f1249 57-58,60
+  s_86dd7e895d1527::t_c8bfcf23e327fc 1-56,64-66,71,73-80,82,84-92,97-100,102-103,106-109,112-232
+  s_86dd7e895d1527::t_7a28116a8790e0 59,61-63,67-70,72,81,83,93-96
+  s_86dd7e895d1527::t_3b62501116a626 101,104-105,110-111
+crates/longshore_cache/src/store/logfile.rs
+  s_86dd7e895d1527::t_b6d3fa2142bbe1 178-180,210
+  s_86dd7e895d1527::t_3528a80e9977e1 263-266
+  s_86dd7e895d1527::t_7ec5d1a4e57d57 229-230
+crates/longshore_cache/src/store/stop.rs
+  s_86dd7e895d1527::t_88d44fb84f9ec3 81-83
+crates/longshore_cache/src/store/passing.rs
+  s_86dd7e895d1527::t_3528a80e9977e1 91-94
+crates/longshore_cache/src/store/rewrite_tests.rs
+  s_86dd7e895d1527::t_f3ce2023884f12 46
+  s_86dd7e895d1527::t_ddd564dd4bc944 81-84,91-95,114-124,135-138,209-215,268-274
+  s_86dd7e895d1527::t_f554ebb31eab1b 130-134,139-144
+  s_86dd7e895d1527::t_7720719e8f78aa 1-45,47-80,85-90,96-113,125-129,168-208,216-267,275-277
+  s_86dd7e895d1527::t_3b62501116a626 145-167
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_c2bc51ae2cb762 8-10,126-147
+crates/longshore_cache/src/store/tier.rs
+  s_86dd7e895d1527::t_b6d3fa2142bbe1 135-141
+  s_86dd7e895d1527::t_27049b2de0ceaf 65-66,168
+docs/testing.md
+  s_86dd7e895d1527::t_c7601631fd17ff 95-101
+crates/longshore_cache/src/store/log.rs
+  s_86dd7e895d1527::t_6096df018d1862 121
+crates/longshore_cache/src/store/sizes.rs
+  s_86dd7e895d1527::t_a3133c64b86ab9 120-123,294
+  s_86dd7e895d1527::t_b6d3fa2142bbe1 50-52,75,124-129,295-302
+  s_86dd7e895d1527::t_781281e42c729c 303
+crates/longshore_cache/src/store/tell_tests.rs
+  s_86dd7e895d1527::t_7720719e8f78aa 1-74,87-88,94,96-98,100-121
+  s_86dd7e895d1527::t_ddd564dd4bc944 82,84-85
+  s_86dd7e895d1527::t_7a28116a8790e0 77-81,83,86,89-93,95,99
+  s_86dd7e895d1527::t_cc5cdc082f1249 75-76
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_68779928029ddb 459-463,492-495
+  s_86dd7e895d1527::t_c2bc51ae2cb762 516-534
+crates/longshore_cache/src/store/logfile_tests.rs
+  s_86dd7e895d1527::t_3528a80e9977e1 1-55
+crates/longshore_cache/tests/store/taking.rs
+  s_86dd7e895d1527::t_1d3adea76346f4 1-35,37-43,45-67,69,76-123
+  s_86dd7e895d1527::t_cc5cdc082f1249 36,44,70
+  s_86dd7e895d1527::t_ddd564dd4bc944 68,71-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fc02c564506e3f93b105a6e6ce8456e7cb8de04",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
