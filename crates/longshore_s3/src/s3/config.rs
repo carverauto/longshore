@@ -12,6 +12,13 @@ use longshore_http_client::client::ClientConfig;
 /// Nanoseconds in a millisecond.
 const MS: u64 = 1_000_000;
 
+/// Attempts per operation, counting the first, unless set otherwise.
+pub(crate) const ATTEMPTS_MAX_DEFAULT: u32 = 4;
+/// The first delay after a slow-down response, unless set otherwise.
+pub(crate) const BACKOFF_NS_DEFAULT: u64 = 200 * MS;
+/// The longest delay after a slow-down response, unless set otherwise.
+pub(crate) const BACKOFF_MAX_NS_DEFAULT: u64 = 5_000 * MS;
+
 impl Config {
     /// A store of `vendor` at `host` in `region`, signed for with
     /// `credentials`, reached at `endpoint` over connections made as `http`
@@ -36,9 +43,9 @@ impl Config {
             credentials,
             credentials_file: None,
             requests_max: 64,
-            attempts_max: 4,
-            backoff_ns: 200 * MS,
-            backoff_max_ns: 5_000 * MS,
+            attempts_max: ATTEMPTS_MAX_DEFAULT,
+            backoff_ns: BACKOFF_NS_DEFAULT,
+            backoff_max_ns: BACKOFF_MAX_NS_DEFAULT,
             require_checksums: false,
             http,
             #[cfg(feature = "tls-core")]

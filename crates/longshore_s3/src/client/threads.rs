@@ -128,10 +128,12 @@ impl Builder {
             prefer_large_segments: None,
             nameservers: Vec::new(),
             address: None,
-            request_timeout: Duration::from_secs(60),
-            attempts_max: 4,
-            backoff: Duration::from_millis(200),
-            backoff_max: Duration::from_secs(5),
+            request_timeout: Duration::from_nanos(
+                longshore_http_client::client::REQUEST_TIMEOUT_NS_DEFAULT,
+            ),
+            attempts_max: crate::s3::ATTEMPTS_MAX_DEFAULT,
+            backoff: Duration::from_nanos(crate::s3::BACKOFF_NS_DEFAULT),
+            backoff_max: Duration::from_nanos(crate::s3::BACKOFF_MAX_NS_DEFAULT),
         }
     }
 
@@ -159,6 +161,9 @@ impl Builder {
 
     fn check(&self) -> Result<(), BuildError> {
         let bad = |what| Err(BuildError::Setting(what));
+        if self.tls && matches!(parse_host_ip(&self.host), Some(IpAddr::V6(_))) {
+            return bad("an IPv6 literal host works over plain HTTP only: use a DNS name for TLS");
+        }
         if self.tls {
             match self.tls_provider.or(TlsProvider::preferred()) {
                 None => return bad(
@@ -215,9 +220,6 @@ impl Builder {
             if !valid {
                 return bad("bucket_in_path is not a bucket name");
             }
-        }
-        if self.tls && matches!(parse_host_ip(&self.host), Some(IpAddr::V6(_))) {
-            return bad("an IPv6 literal host works over plain HTTP only: use a DNS name for TLS");
         }
         if self.region.len() > 64 {
             return bad("region must be at most 64 bytes");

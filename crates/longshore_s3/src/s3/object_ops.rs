@@ -149,7 +149,9 @@ impl S3 {
     /// The source bucket is this store's own. With the bucket in the host
     /// name it is found by [`bucket_in_host`]; on a store whose endpoint
     /// that cannot recognise, a bucket whose name contains dots must be
-    /// addressed in the path instead.
+    /// addressed in the path instead. A host that is an IP address names
+    /// no bucket, so there a copy without the bucket in the path is
+    /// refused with [`SubmitError::BadKey`].
     pub fn copy<IO: Io>(
         &mut self,
         io: &mut IO,
@@ -165,6 +167,7 @@ impl S3 {
         let mut source = [0u8; QUERY_MAX];
         let bucket = match &self.cfg.bucket_in_path {
             Some(bucket) => bucket.as_bytes(),
+            None if is_ip_literal(&self.cfg.host) => return Err(SubmitError::BadKey),
             None => bucket_in_host(self.cfg.vendor, &self.cfg.host).as_bytes(),
         };
         let key_at = bucket.len() + 2;
@@ -348,4 +351,12 @@ impl S3 {
         );
         presign::presign(out, &target, access, key, io.unix_secs(), expires_secs)
     }
+}
+
+/// Whether `host` is an IP address, with or without a port, IPv6 bare or
+/// in brackets, rather than a name.
+fn is_ip_literal(host: &str) -> bool {
+    host.starts_with('[')
+        || host.parse::<std::net::IpAddr>().is_ok()
+        || host.parse::<SocketAddr>().is_ok()
 }

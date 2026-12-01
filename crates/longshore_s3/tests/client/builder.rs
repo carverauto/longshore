@@ -79,7 +79,6 @@ fn ip_literal_hosts_pass_validation_without_nameservers_or_address() {
     assert!(refused(bad_bracketed_v4));
 }
 
-#[cfg(feature = "tls-core")]
 #[test]
 fn an_ipv6_literal_host_is_refused_with_tls_and_an_ipv4_literal_is_not() {
     let credentials = Credentials::new("AKIDEXAMPLE", "secret").unwrap();
@@ -93,13 +92,21 @@ fn an_ipv6_literal_host_is_refused_with_tls_and_an_ipv4_literal_is_not() {
             .streams(0)
             .portable(true)
     };
+    // With or without a TLS provider compiled in, and with one asked for
+    // that is not, the refusal names the IPv6 limit.
     for host in ["::1", "[::1]", "2001:db8::1", "[2001:db8::1]"] {
-        match plain(host).tls(true).build() {
-            Err(BuildError::Setting(msg)) => assert!(msg.contains("IPv6"), "{host:?}: {msg}"),
-            Err(e) => panic!("{host:?}: expected a setting error naming IPv6, got {e}"),
-            Ok(_) => panic!("{host:?}: an IPv6 literal with TLS must be refused"),
+        let providers = [TlsProvider::AwsLc, TlsProvider::Ring, TlsProvider::Rustls];
+        let tried = std::iter::once(plain(host).tls(true))
+            .chain(providers.map(|p| plain(host).tls(true).tls_provider(p)));
+        for b in tried {
+            match b.build() {
+                Err(BuildError::Setting(msg)) => assert!(msg.contains("IPv6"), "{host:?}: {msg}"),
+                Err(e) => panic!("{host:?}: expected a setting error naming IPv6, got {e}"),
+                Ok(_) => panic!("{host:?}: an IPv6 literal with TLS must be refused"),
+            }
         }
     }
+    #[cfg(feature = "tls-core")]
     assert!(!refused(plain("127.0.0.1").tls(true)));
 }
 

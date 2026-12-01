@@ -156,6 +156,8 @@ long-running program needs:
   reading `/etc/resolv.conf` or running DNS, unless `address` overrides it.
   The Host header and signature carry the literal, bracketed for IPv6, with
   the port unless it is the scheme's default (for example `[::1]:9000`).
+  An IP address names no bucket, so `copy` on such a host needs
+  `bucket_in_path` and fails with `Error::BadKey` without it.
   An IPv4 literal works with `tls(true)`. An IPv6 literal works over plain
   HTTP only: `build` refuses it with `tls(true)`, because the certificate
   name is taken from the Host value, which brackets the address. Use a DNS

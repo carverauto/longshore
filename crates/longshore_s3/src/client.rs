@@ -322,7 +322,8 @@ impl Client {
     ///
     /// Both keys travel in one request message, so together they may be at
     /// most [`KEY_MAX`] bytes. Either empty, or longer together, fails with
-    /// [`Error::BadKey`].
+    /// [`Error::BadKey`], as does a copy on an IP-literal host without
+    /// [`Builder::bucket_in_path`], since an address names no bucket.
     pub fn copy(&self, from_key: &str, to_key: &str) -> Pending<Result<bool, Error>> {
         self.unbuffered(&copy_request(from_key, to_key), |f, _| match f {
             Finished::Outcome(Outcome::Copied) => Ok(true),

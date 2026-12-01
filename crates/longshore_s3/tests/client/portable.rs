@@ -71,7 +71,7 @@ fn client_stores_and_fetches_over_loopback_on_portable_backend() {
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
-fn ip_literal_host_connects_and_copies_without_address_or_dns() {
+fn ip_literal_host_connects_without_address_or_dns() {
     use longshore_common::io::{Limits, Sock};
     use longshore_http_client::server;
     use loopback::ServerThread;
@@ -107,9 +107,12 @@ fn ip_literal_host_connects_and_copies_without_address_or_dns() {
     body.as_mut_slice()[..5].copy_from_slice(b"hello");
     let (stored, body) = client.store("src", body, 5).wait();
     assert_eq!(stored, Ok(()));
-    assert_eq!(client.copy("src", "dst").wait(), Ok(true));
-    assert_eq!(client.copy("missing", "dst2").wait(), Ok(false));
-    let (fetched, body) = client.fetch("dst", body).wait();
+    // An IP address names no bucket, so a copy needs `bucket_in_path`.
+    assert_eq!(
+        client.copy("src", "dst").wait(),
+        Err(longshore_s3::client::Error::BadKey)
+    );
+    let (fetched, body) = client.fetch("src", body).wait();
     assert_eq!(fetched, Ok(Some(5)));
     assert_eq!(&body.as_slice()[..5], b"hello");
 
@@ -118,63 +121,103 @@ fn ip_literal_host_connects_and_copies_without_address_or_dns() {
     server.stop();
 }
 
+/// Accept one connection on `listener`, read one request head, send
+/// `response` and give back the head.
+#[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn answer_once(
+    listener: std::net::TcpListener,
+    response: &'static [u8],
+) -> std::thread::JoinHandle<String> {
+    use std::io::{Read, Write};
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).expect("read request head");
+            head.push(byte[0]);
+        }
+        stream.write_all(response).expect("answer");
+        String::from_utf8(head).expect("UTF-8 head")
+    })
+}
+
+/// The values of every header called `name` in a request head.
+#[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn header_values(head: &str, name: &str) -> Vec<String> {
+    head.lines()
+        .filter_map(|l| l.split_once(':'))
+        .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.trim().to_string())
+        .collect()
+}
+
+#[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn literal_client(host: &str, port: u16) -> longshore_s3::client::Client {
+    longshore_s3::client::Builder::new(
+        host,
+        "us-test-1",
+        longshore_s3::creds::Credentials::new("AKIDEXAMPLE", "secret").unwrap(),
+    )
+    .port(port)
+    .bucket_in_path(Some("horizon".into()))
+    .connections(1)
+    .buffers(1)
+    .operations(1)
+    .streams(0)
+    .portable(true)
+    .build()
+    .expect("client build with an IP literal host")
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn ipv6_literal_hosts_connect_directly_with_a_bracketed_host_header() {
-    use longshore_s3::client::Builder;
-    use longshore_s3::creds::Credentials;
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-
     // RFC 9110 section 7.2 and RFC 3986 section 3.2.2: the Host field is
     // the authority, an IPv6 literal inside square brackets followed by
     // the port when it is not the scheme's default.
     for host in ["::1", "[::1]"] {
-        let Ok(listener) = TcpListener::bind("[::1]:0") else {
+        let Ok(listener) = std::net::TcpListener::bind("[::1]:0") else {
             eprintln!("skipped: no IPv6 loopback");
             return;
         };
         let port = listener.local_addr().unwrap().port();
-        let peer = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut head = Vec::new();
-            let mut byte = [0u8; 1];
-            while !head.ends_with(b"\r\n\r\n") {
-                stream.read_exact(&mut byte).expect("read request head");
-                head.push(byte[0]);
-            }
-            stream
-                .write_all(
-                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                )
-                .expect("answer");
-            String::from_utf8(head).expect("UTF-8 head")
-        });
-        let client = Builder::new(
-            host,
-            "us-test-1",
-            Credentials::new("AKIDEXAMPLE", "secret").unwrap(),
-        )
-        .port(port)
-        .bucket_in_path(Some("horizon".into()))
-        .connections(1)
-        .buffers(1)
-        .operations(1)
-        .streams(0)
-        .portable(true)
-        .build()
-        .expect("client build with an IPv6 literal host");
+        let peer = answer_once(
+            listener,
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        let client = literal_client(host, port);
         assert_eq!(client.stat("k").wait(), Ok(None), "{host:?}");
         let head = peer.join().expect("peer");
-        let hosts: Vec<&str> = head
-            .lines()
-            .filter_map(|l| l.split_once(':'))
-            .filter(|(name, _)| name.eq_ignore_ascii_case("host"))
-            .map(|(_, value)| value.trim())
-            .collect();
-        assert_eq!(hosts, [format!("[::1]:{port}")], "{host:?}");
+        assert_eq!(
+            header_values(&head, "host"),
+            [format!("[::1]:{port}")],
+            "{host:?}"
+        );
         drop(client);
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_copy_on_an_ip_literal_host_names_the_path_bucket_as_its_source() {
+    // Amazon S3 CopyObject: the source is `x-amz-copy-source: /bucket/key`,
+    // here the bucket given in the path, never one read from the address.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let port = listener.local_addr().unwrap().port();
+    let peer = answer_once(
+        listener,
+        b"HTTP/1.1 200 OK\r\nContent-Length: 51\r\nConnection: close\r\n\r\n<CopyObjectResult><ETag>x</ETag></CopyObjectResult>",
+    );
+    let client = literal_client("127.0.0.1", port);
+    assert_eq!(client.copy("src", "dst").wait(), Ok(true));
+    let head = peer.join().expect("peer");
+    assert_eq!(header_values(&head, "x-amz-copy-source"), ["/horizon/src"]);
+    assert!(head.starts_with("PUT /horizon/dst "), "{head}");
+    drop(client);
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
