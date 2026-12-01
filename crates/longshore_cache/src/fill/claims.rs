@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Claims: for each block being fetched, the one fetch and the requests
-//! that wait for it.
+//! that wait for it; and the same for a fetch that is of no block.
 //!
 //! The first request that needs a block no tier holds claims it: it is
 //! told to fetch. Every request that needs the block while that fetch
@@ -16,6 +16,12 @@
 //! A request is known here by a number its caller chooses. One that goes
 //! away while it waits, its connection closed, leaves and is never
 //! answered; the fetch goes on for the others, and for the block.
+//!
+//! A fetch that is of no block, the first sight of a path, is claimed
+//! without a key ([`Claims::open`]). Whoever started it keeps its handle,
+//! and the requests that need what it learns wait by that
+//! ([`Claims::join`]). They are answered like the rest, in the same
+//! order. How claims end is in `answers`.
 
 use super::keys::Keys;
 use crate::store::key::block_key;
@@ -29,23 +35,32 @@ pub(super) const NONE: u32 = u32::MAX;
 pub enum Failure {
     /// The origin answered with this status, which is no success.
     Origin(u16),
+    /// The object is no longer the version asked for: the origin
+    /// refused the fetch's precondition (412), or the cache learned
+    /// another version while the fetch ran. The request starts over.
+    Changed,
     /// The origin's answer was not the block: short, of another range,
     /// or of bytes its checksum does not match.
     Body,
     /// No answer came: the connection failed, or the fetch was given up.
     Transport,
+    /// The origin answered well, and the store did not keep it: it is
+    /// stopping, has no room for one more, or the object is none it can
+    /// keep.
+    Unkept,
 }
 
 /// How a fetch ended, for each request that waited for it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Outcome {
-    /// The block is in the store.
+    /// It ended well: the block is in the store, or the path is known
+    /// there.
     Filled,
-    /// It is not, and why.
+    /// It did not, and why.
     Failed(Failure),
 }
 
-/// The fetch of one block that requests wait for.
+/// One fetch that requests wait for: of a block, or of no block.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Claim {
     pub(super) slot: u32,
@@ -69,23 +84,25 @@ pub enum Claimed {
     Wait(Claim, Waiter),
 }
 
-/// Why a block was not claimed.
+/// Why a request was given no place to wait.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ClaimError {
-    /// As many blocks are being fetched, or have answers still to be
-    /// taken, as the table holds.
+    /// As many fetches run, or have answers still to be taken, as the
+    /// table holds.
     Claims,
     /// As many requests wait as the table holds.
     Waiters,
     /// No block of that number: it is past the most an object has.
     Block,
+    /// The claim names no fetch that is running: it ended, or never was.
+    Ended,
 }
 
 /// What a claim is doing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(super) enum State {
     Free,
-    /// Its block is being fetched.
+    /// Its fetch is running.
     Fetching,
     /// The fetch ended so: its waiters have answers to be taken.
     Ended(Outcome),
@@ -94,7 +111,8 @@ pub(super) enum State {
 #[derive(Clone, Copy, Debug, Hash)]
 pub(super) struct ClaimSlot {
     pub(super) state: State,
-    /// The key of the block; 0 for a claim that is free or has ended.
+    /// The key of the block; 0 for a claim on no block, and for one
+    /// that is free or has ended.
     pub(super) key: u64,
     /// Those that wait, first come first: the first and the last.
     pub(super) first: u32,
@@ -117,7 +135,8 @@ pub(super) struct WaiterSlot {
     pub(super) generation: u32,
 }
 
-/// The blocks being fetched, and who waits for each.
+/// The fetches that run, of blocks and of no block, and who waits for
+/// each.
 pub struct Claims {
     pub(super) claims: Box<[ClaimSlot]>,
     pub(super) waiters: Box<[WaiterSlot]>,
@@ -133,8 +152,8 @@ pub struct Claims {
 }
 
 impl Claims {
-    /// Room for `claims` blocks fetched at once and `waiters` requests
-    /// waiting, each at least one. `seed` spreads the keys.
+    /// Room for `claims` fetches at once and `waiters` requests waiting,
+    /// each at least one. `seed` spreads the keys.
     #[must_use]
     pub fn new(claims: u32, waiters: u32, seed: u64) -> Claims {
         let (claims, waiters) = (claims.clamp(1, NONE - 1), waiters.clamp(1, NONE - 1));
@@ -166,7 +185,7 @@ impl Claims {
         }
     }
 
-    /// Blocks being fetched.
+    /// Fetches that are running, of blocks and of no block.
     #[must_use]
     pub const fn fetching(&self) -> u32 {
         self.fetching
@@ -185,6 +204,7 @@ impl Claims {
     }
 
     /// The claim on block `block` of `version`, if it is being fetched.
+    /// A claim on no block is never found here.
     #[must_use]
     pub fn claimed(&self, version: Version, block: u32) -> Option<Claim> {
         if u64::from(block) >= BLOCKS_MOST {
@@ -207,6 +227,12 @@ impl Claims {
         (slot.state != State::Free && slot.generation == claim.generation).then_some(slot)
     }
 
+    /// Whether `claim` is a fetch that is running.
+    pub(super) fn running(&self, claim: Claim) -> bool {
+        let fetching = |slot: &ClaimSlot| slot.state == State::Fetching;
+        self.live(claim).is_some_and(fetching)
+    }
+
     /// A request, which the caller numbers `tag`, needs block `block` of
     /// `version`, and no tier holds it.
     ///
@@ -219,25 +245,76 @@ impl Claims {
             return Err(ClaimError::Block);
         }
         let key = block_key(version, block);
-        let w = self.free.1;
-        if w == NONE {
+        Ok(match self.index.get(key) {
+            Some(held) => {
+                let (claim, waiter) = self.seat(held, tag)?;
+                Claimed::Wait(claim, waiter)
+            }
+            None => {
+                let (claim, waiter) = self.start(key, tag)?;
+                Claimed::Fetch(claim, waiter)
+            }
+        })
+    }
+
+    /// A claim on something the table keeps no key for (a path being
+    /// learned): the caller fetches, says how that ended with
+    /// [`Claims::end`], and waits for it like any other. The claim is
+    /// found again only by its handle: [`Claims::join`] waits for it.
+    ///
+    /// Refused as [`Claims::claim`] refuses the first request for a
+    /// block, with nothing taken: [`ClaimError::Waiters`] when no
+    /// request can wait, else [`ClaimError::Claims`] when no claim is
+    /// free.
+    pub fn open(&mut self, tag: u64) -> Result<(Claim, Waiter), ClaimError> {
+        self.start(0, tag)
+    }
+
+    /// One more request, which the caller numbers `tag`, waits for
+    /// `claim`, which is being fetched: behind those that wait already,
+    /// and answered as they are.
+    ///
+    /// [`ClaimError::Ended`] if `claim` is no fetch that is running,
+    /// whether or not a request could wait; else
+    /// [`ClaimError::Waiters`] if none can. Nothing is taken either way.
+    pub fn join(&mut self, claim: Claim, tag: u64) -> Result<Waiter, ClaimError> {
+        if !self.running(claim) {
+            return Err(ClaimError::Ended);
+        }
+        let (_, waiter) = self.seat(claim.slot, tag)?;
+        Ok(waiter)
+    }
+
+    /// A free claim starts its fetch, of the block of `key` or, with 0,
+    /// of no block; the request `tag` is the first to wait for it.
+    fn start(&mut self, key: u64, tag: u64) -> Result<(Claim, Waiter), ClaimError> {
+        // A request that cannot wait starts no fetch.
+        if self.free.1 == NONE {
             return Err(ClaimError::Waiters);
         }
-        let (c, first) = match self.index.get(key) {
-            Some(held) => (held, false),
-            None => (self.free.0, true),
-        };
+        let c = self.free.0;
         let Some(claim) = self.claims.get_mut(c as usize) else {
             return Err(ClaimError::Claims);
         };
-        if first {
-            self.free.0 = claim.next;
-            (claim.state, claim.key, claim.next) = (State::Fetching, key, NONE);
+        self.free.0 = claim.next;
+        (claim.state, claim.key, claim.next) = (State::Fetching, key, NONE);
+        // The table of keys holds blocks only: 0 is no key there.
+        if key != 0 {
             self.index.put(key, c);
-            self.fetching += 1;
         }
-        // Behind the last that waits.
-        let waiter = &mut self.waiters[w as usize];
+        self.fetching += 1;
+        self.seat(c, tag)
+    }
+
+    /// The request `tag` waits for claim `c`, behind the last that does.
+    fn seat(&mut self, c: u32, tag: u64) -> Result<(Claim, Waiter), ClaimError> {
+        let w = self.free.1;
+        let (Some(claim), Some(waiter)) = (
+            self.claims.get_mut(c as usize),
+            self.waiters.get_mut(w as usize),
+        ) else {
+            return Err(ClaimError::Waiters);
+        };
         self.free.1 = waiter.next;
         (waiter.tag, waiter.claim) = (tag, c);
         (waiter.before, waiter.next) = (claim.last, NONE);
@@ -245,138 +322,18 @@ impl Claims {
             slot: w,
             generation: waiter.generation,
         };
-        match claim.last {
-            NONE => claim.first = w,
-            last => self.waiters[last as usize].next = w,
-        }
-        (claim.last, claim.waiting) = (w, claim.waiting + 1);
-        self.waiting += 1;
         let handle = Claim {
             slot: c,
             generation: claim.generation,
         };
-        Ok(if first {
-            Claimed::Fetch(handle, place)
-        } else {
-            Claimed::Wait(handle, place)
-        })
-    }
-
-    /// The fetch of `claim` ended with `outcome`: each request that
-    /// waits for it has that answer to be taken, and the block is not
-    /// claimed any more. `false`, and nothing changed, if `claim` is not
-    /// a fetch that is running.
-    pub fn end(&mut self, claim: Claim, outcome: Outcome) -> bool {
-        let fetching = |slot: &ClaimSlot| slot.state == State::Fetching;
-        if !self.live(claim).is_some_and(fetching) {
-            return false;
+        let behind = core::mem::replace(&mut claim.last, w);
+        claim.waiting += 1;
+        match behind {
+            NONE => claim.first = w,
+            last => self.waiters[last as usize].next = w,
         }
-        let c = claim.slot;
-        let key = core::mem::take(&mut self.claims[c as usize].key);
-        self.index.take(key);
-        self.fetching -= 1;
-        let slot = &mut self.claims[c as usize];
-        if slot.waiting == 0 {
-            self.release(c);
-            return true;
-        }
-        (slot.state, slot.next) = (State::Ended(outcome), NONE);
-        match self.ended.1 {
-            NONE => self.ended = (c, c),
-            last => {
-                self.claims[last as usize].next = c;
-                self.ended.1 = c;
-            }
-        }
-        true
-    }
-
-    /// The next answer: the request, as its caller numbers it, and how
-    /// the fetch it waited for ended. Claims in the order they ended,
-    /// and of each claim the requests in the order they came. `None`
-    /// when every answer is taken.
-    pub fn next_answer(&mut self) -> Option<(u64, Outcome)> {
-        // A claim whose last waiter left has none: it is passed.
-        for _ in 0..self.claims.len() {
-            let c = self.ended.0;
-            let slot = self.claims.get(c as usize)?;
-            let (State::Ended(outcome), w) = (slot.state, slot.first) else {
-                return None;
-            };
-            if w == NONE {
-                self.pass(c);
-                continue;
-            }
-            let tag = self.waiters[w as usize].tag;
-            self.unlink(w);
-            // With its last answer taken the claim's place is free.
-            if self.claims[c as usize].first == NONE {
-                self.pass(c);
-            }
-            return Some((tag, outcome));
-        }
-        None
-    }
-
-    /// Claim `c`, the first of those that ended, has no answer left to
-    /// give: it leaves their list, and is free.
-    fn pass(&mut self, c: u32) {
-        self.ended.0 = self.claims[c as usize].next;
-        if self.ended.0 == NONE {
-            self.ended.1 = NONE;
-        }
-        self.release(c);
-    }
-
-    /// The request at `waiter` waits no more: it is not answered. The
-    /// fetch it waited for goes on. `false`, and nothing changed, if
-    /// `waiter` is not a request that waits.
-    pub fn leave(&mut self, waiter: Waiter) -> bool {
-        let waits = |slot: &&WaiterSlot| slot.claim != NONE && slot.generation == waiter.generation;
-        if self
-            .waiters
-            .get(waiter.slot as usize)
-            .filter(waits)
-            .is_none()
-        {
-            return false;
-        }
-        self.unlink(waiter.slot);
-        true
-    }
-
-    /// Take waiter `w` out of the list of its claim: its slot is free.
-    fn unlink(&mut self, w: u32) {
-        let WaiterSlot {
-            claim: c,
-            before,
-            next,
-            ..
-        } = self.waiters[w as usize];
-        match before {
-            NONE => self.claims[c as usize].first = next,
-            before => self.waiters[before as usize].next = next,
-        }
-        match next {
-            NONE => self.claims[c as usize].last = before,
-            next => self.waiters[next as usize].before = before,
-        }
-        self.claims[c as usize].waiting -= 1;
-        self.waiting -= 1;
-        let slot = &mut self.waiters[w as usize];
-        (slot.claim, slot.before, slot.next) = (NONE, NONE, self.free.1);
-        slot.generation = slot.generation.wrapping_add(1);
-        self.free.1 = w;
-    }
-
-    /// Claim `c`, which nobody waits for and which is in no list, is
-    /// free.
-    fn release(&mut self, c: u32) {
-        let slot = &mut self.claims[c as usize];
-        (slot.state, slot.key) = (State::Free, 0);
-        (slot.first, slot.last, slot.next) = (NONE, NONE, self.free.0);
-        slot.generation = slot.generation.wrapping_add(1);
-        self.free.0 = c;
+        self.waiting += 1;
+        Ok((handle, place))
     }
 }
 

@@ -242,6 +242,15 @@ impl S3 {
         self.client.connects()
     }
 
+    /// The longest response body an operation receives into the buffer
+    /// its caller names: the HTTP client's buffer size. A longer body ends
+    /// the operation, and nothing is written past this many bytes; the
+    /// store is told no other length of the buffer, so one handed to
+    /// [`S3::get`] or [`S3::fetch`] holds at least this many.
+    pub fn buffer_size(&self) -> u32 {
+        self.cfg.http.buffer_size()
+    }
+
     /// Operations not yet collected.
     pub fn in_progress(&self) -> usize {
         self.slots[..self.cfg.requests_max as usize]

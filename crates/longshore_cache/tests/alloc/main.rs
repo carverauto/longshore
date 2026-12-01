@@ -31,6 +31,8 @@ mod rig;
 #[cfg(test)]
 mod fill;
 #[cfg(test)]
+mod fills;
+#[cfg(test)]
 mod store;
 
 use peer::End;

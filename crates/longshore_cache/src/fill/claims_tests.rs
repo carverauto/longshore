@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The table of keys under the claims: keys whose probes meet are found
-//! each in its own place, and one that goes leaves the others findable.
+//! each in its own place, and one that goes leaves the others findable;
+//! a claim on no block is never in it.
 
 use super::Claims;
 use crate::store::Version;
@@ -44,6 +45,32 @@ fn claims_whose_keys_meet_are_each_found_and_one_that_ends_leaves_the_rest() {
     assert_eq!(claims.audit(), Ok(()));
     for k in [2, 3] {
         assert_eq!(claims.claimed(versions[k], 0), Some(handles[k]), "key {k}");
+    }
+}
+
+#[test]
+fn a_claim_on_no_block_leaves_the_table_of_keys_as_it_was() {
+    let mut claims = Claims::new(4, 8, 7);
+    let versions = meeting(&claims, 3);
+    for v in &versions {
+        assert!(claims.claim(*v, 0, 1).is_ok());
+    }
+    let table = |c: &Claims| (c.index.keys.clone(), c.index.slots.clone());
+    let before = table(&claims);
+    // Opened, joined and ended among keys whose probes meet: no key
+    // comes, goes or moves.
+    let (sight, _) = claims.open(2).unwrap();
+    assert_eq!(claims.audit(), Ok(()));
+    assert_eq!(table(&claims), before);
+    assert_eq!(claims.claims[sight.slot as usize].key, 0);
+    assert!(claims.join(sight, 3).is_ok());
+    assert_eq!(table(&claims), before);
+    assert!(claims.end(sight, super::Outcome::Filled));
+    assert_eq!(claims.audit(), Ok(()));
+    assert_eq!(table(&claims), before);
+    assert_eq!(claims.fetching(), 3);
+    for v in &versions {
+        assert!(claims.claimed(*v, 0).is_some());
     }
 }
 

@@ -11,7 +11,7 @@ use longshore_cache::fill::{Claim, ClaimError, Claimed, Claims, Failure, Outcome
 use longshore_cache::store::{Version, BLOCKS_MOST};
 
 /// Claims for four blocks and eight requests, their books checked.
-fn claims() -> Claims {
+pub(crate) fn claims() -> Claims {
     let claims = Claims::new(4, 8, 3);
     assert_eq!(claims.audit(), Ok(()));
     assert!(claims.at_rest());
@@ -21,7 +21,7 @@ fn claims() -> Claims {
 /// A request for block `block` of the first version a store names,
 /// numbered `tag`: whether it is the one to fetch, and its claim and
 /// place.
-fn ask(claims: &mut Claims, block: u32, tag: u64) -> (bool, Claim, Waiter) {
+pub(crate) fn ask(claims: &mut Claims, block: u32, tag: u64) -> (bool, Claim, Waiter) {
     let told = claims.claim(v1(), block, tag).unwrap();
     assert_eq!(claims.audit(), Ok(()));
     match told {
@@ -31,12 +31,12 @@ fn ask(claims: &mut Claims, block: u32, tag: u64) -> (bool, Claim, Waiter) {
 }
 
 /// The first version a store names.
-fn v1() -> Version {
+pub(crate) fn v1() -> Version {
     versions(1)[0]
 }
 
 /// Every answer there is to take.
-fn answers(claims: &mut Claims) -> Vec<(u64, Outcome)> {
+pub(crate) fn answers(claims: &mut Claims) -> Vec<(u64, Outcome)> {
     let mut all = Vec::new();
     while let Some(answer) = claims.next_answer() {
         assert_eq!(claims.audit(), Ok(()));

@@ -5,14 +5,14 @@
 
 //! The claims' own check of their books: every claim is in exactly one
 //! state and one list, every request that waits is in the list of one
-//! claim, and the table of keys names the claims that are fetching and
-//! no others.
+//! claim, and the table of keys names the claims that are fetching a
+//! block and no others.
 
 use super::claims::{ClaimSlot, Claims, State, NONE};
 use crate::Broken;
 
 pub(crate) const CLAIM: &str = "a claim is in no state, or in the wrong list for its state";
-pub(crate) const KEYS: &str = "the table of keys does not name the claims that are fetching";
+pub(crate) const KEYS: &str = "the table of keys does not name the claims that fetch a block";
 pub(crate) const WAITERS: &str = "a claim's waiters are not those that wait for it";
 pub(crate) const FREE: &str = "the free claims or waiters are not those that are in no use";
 pub(crate) const COUNTS: &str = "the counts of claims and waiters are not those of the tables";
@@ -27,7 +27,8 @@ impl Claims {
     }
 
     fn broken(&self) -> Option<&'static str> {
-        let (mut fetching, mut waiting) = (0, 0);
+        // Of the claims that are fetching, those that fetch a block.
+        let (mut fetching, mut blocks, mut waiting) = (0, 0, 0);
         for (c, claim) in self.claims.iter().enumerate() {
             let listed = self.walk(c as u32, claim)?;
             if listed != claim.waiting {
@@ -38,15 +39,21 @@ impl Claims {
             match claim.state {
                 State::Free if keyed || listed != 0 => return Some(CLAIM),
                 State::Ended(_) if keyed => return Some(CLAIM),
-                State::Fetching if !keyed => return Some(CLAIM),
-                State::Fetching => fetching += 1,
+                // A claim on no block is fetching with no key; one on a
+                // block is found by its key.
+                State::Fetching => {
+                    if keyed && self.index.get(claim.key) != Some(c as u32) {
+                        return Some(KEYS);
+                    }
+                    (fetching, blocks) = (fetching + 1, blocks + u32::from(keyed));
+                }
                 State::Free | State::Ended(_) => {}
             }
         }
         if (fetching, waiting) != (self.fetching, self.waiting) {
             return Some(COUNTS);
         }
-        self.keys_broken()
+        self.keys_broken(blocks)
             .or_else(|| self.ended_broken())
             .or_else(|| self.free_broken())
     }
@@ -72,7 +79,9 @@ impl Claims {
         })
     }
 
-    fn keys_broken(&self) -> Option<&'static str> {
+    /// Each key names a claim that is fetching its block, and there are
+    /// as many keys as the `blocks` claims that fetch one.
+    fn keys_broken(&self, blocks: u32) -> Option<&'static str> {
         let mut named = 0;
         for (at, key) in self.index.keys.iter().enumerate() {
             let slot = self.index.slots[at];
@@ -88,7 +97,7 @@ impl Claims {
                 return Some(KEYS);
             }
         }
-        (named != self.fetching).then_some(KEYS)
+        (named != blocks).then_some(KEYS)
     }
 
     /// The claims that ended are those in the list of the ended, each

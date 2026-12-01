@@ -157,7 +157,27 @@ A request that goes away leaves, and the fetch goes on. 407 tests: the
 behaviour, a property test against a model, the table's own check shown
 each kind of broken books, and the allocation guard. No mutation run.
 
-- [ ] 2.2 Fills through `S3::get` with `Expect` into the chunk; the checks before a block is entered; 412 and 404 handling; first sight of a path
+- [x] 2.2 Fills through `S3::get` with `Expect` into the chunk; the checks before a block is entered; 412 and 404 handling; first sight of a path
+
+Task 2.2 as done on 2026-12-01: `fill::Fills`, the fetches in flight, a
+table of fixed size beside the claims. A block is one GET through the
+origin's store, of exactly its bytes and with `If-Match` on its
+version's ETag, into a memory chunk taken from the cache's store, and is
+entered only when the answer is that block (`fill/judge.rs`: the status,
+the range, the length, the ETag, the checksum where one came); a block
+that is the whole object is asked for without a range, so that its
+CRC-64/NVME comes with it. The first sight of a path is one HEAD however
+many requests name it (a claim with no key: `Claims::open` and `join`).
+A 412, an answer of another ETag or a 404 makes the cache forget the
+path, if it still knows it at the fetch's version. `S3::buffer_size` was
+added to `longshore_s3`: the store is told no length of the chunk it
+receives into, so a fetch through one that takes more than a block is
+refused. 517 tests: the judge on answers of every kind, the fetches
+against the in-tree origin on the simulator through the real S3 store
+(`tests/common/origin.rs`), every refusal, the tables' own checks shown
+each kind of broken books, and the allocation guard, with and without
+network faults. No mutation run.
+
 - [ ] 2.3 The cap and its waiting room; the late race from the cache's own fill times
 - [ ] 2.4 Simulated origin (the in-tree server) with stalls, resets, short bodies, wrong ranges and changed objects; trace hashes for every path
 - [ ] 2.5 Exploration of fills (claims, the race, the cap, a changed object during a multi-block read) with its deliberate bug (a fill without `If-Match`); full mutation run clean

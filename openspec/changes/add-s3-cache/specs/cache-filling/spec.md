@@ -33,6 +33,10 @@ The system SHALL fetch a block through the S3 store on the same backend, as a ra
 - **WHEN** a request spans four uncached blocks
 - **THEN** four fetches are in flight at once, within the cap, and the response's bytes go out in order as each block is whole
 
+#### Scenario: Never written past its chunk
+- **WHEN** the origin answers a fetch with more bytes than a block has
+- **THEN** the fetch ends with no answer, no byte is written past the chunk, and nothing is cached; and an origin's store that would receive more than a block is refused a fetch before anything is sent
+
 ### Requirement: Every fetch names the version
 The system SHALL send each fetch of a block of a known version with `If-Match` on that version's ETag, and on a refusal SHALL forget the path, serve no block of the old version for it again, and answer the request from the object as it now is.
 
@@ -42,7 +46,15 @@ The system SHALL send each fetch of a block of a known version with `If-Match` o
 
 #### Scenario: A path met for the first time
 - **WHEN** a request names a path the cache does not know
-- **THEN** the cache learns the ETag and size from the origin before it caches any block of it
+- **THEN** the cache learns the ETag and size from the origin, with one HEAD however many requests name the path at that moment, before it fetches or caches any block of it
+
+#### Scenario: An origin that does not heed the precondition
+- **WHEN** a fetch is answered with a success that carries another ETag than the one it named
+- **THEN** nothing is cached from that answer and the path is forgotten, as on a 412
+
+#### Scenario: A version the cache has left
+- **WHEN** a fetch of one version ends, well or refused, after the cache has learned another version of the path
+- **THEN** nothing is entered under either version, what the cache knows of the path stays, and the requests that waited start over
 
 #### Scenario: The object is gone
 - **WHEN** the origin answers 404 for a path
@@ -60,8 +72,12 @@ The system SHALL enter a fetched block in the index only when the origin's answe
 - **THEN** nothing is cached from that answer
 
 #### Scenario: A whole object in one block
-- **WHEN** an object fits one block and the origin returns its CRC-64/NVME
-- **THEN** the block is cached only if the bytes match it
+- **WHEN** an object fits one block
+- **THEN** it is asked for without a range, so that the origin returns its CRC-64/NVME, and the block is cached only if the bytes match it
+
+#### Scenario: A block the store does not keep
+- **WHEN** a fetch ends well and the store takes no block, as when it is stopping
+- **THEN** the waiting requests are told so, apart from every failure of the origin, and nothing is cached
 
 ### Requirement: A slow fetch is raced once
 The system SHALL start one second fetch of a block whose first fetch has run longer than a delay the cache chooses from its own recent fill times (the p90 of the latest 64, and 500 ms until 64 were seen), cache the first to end well, and release the other's chunk when it ends.

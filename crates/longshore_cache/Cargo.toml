@@ -22,6 +22,8 @@ longshore_crc.workspace = true
 longshore_file.workspace = true
 # Request heads, parsed in place.
 longshore_http_client.workspace = true
+# The origin's store: a block is fetched through it, into its chunk.
+longshore_s3.workspace = true
 # The atomics a stop is asked through, which `--cfg longshore_model` swaps
 # for the model checker's.
 longshore_mailbox.workspace = true
@@ -40,10 +42,9 @@ longshore_cache = { path = ".", features = ["sim"] }
 stateright.workspace = true
 # Turns the simulator on for this crate's own tests.
 longshore_common = { workspace = true, features = ["sim"] }
-# What shares the ring with a cache: another set's files, the origin's
-# store and the simulated origin itself.
+# What shares the ring with a cache: another set's files, and the
+# simulated origin itself.
 longshore_http_client = { workspace = true, features = ["sim"] }
-longshore_s3.workspace = true
 hegeltest.workspace = true
 
 [[test]]

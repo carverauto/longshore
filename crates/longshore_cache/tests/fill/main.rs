@@ -8,9 +8,34 @@
 //! (`Claims::audit`).
 
 #[cfg(test)]
+mod changing;
+#[cfg(test)]
 mod claiming;
 #[cfg(test)]
+mod drive;
+#[cfg(test)]
+mod filling;
+#[cfg(test)]
+mod full;
+#[cfg(test)]
+mod joining;
+#[cfg(test)]
+#[path = "../common/origin.rs"]
+mod origin;
+#[cfg(test)]
+mod origin_checks;
+#[cfg(test)]
 mod props;
+#[cfg(test)]
+mod refusing;
+#[cfg(test)]
+mod sight_failing;
+#[cfg(test)]
+mod sighting;
+#[cfg(test)]
+mod tokens;
+#[cfg(test)]
+mod wrong;
 
 use longshore_cache::store::{Path, Store, StoreConfig, StoreSizes, Version, BLOCK_MIN};
 use longshore_common::io::Limits;

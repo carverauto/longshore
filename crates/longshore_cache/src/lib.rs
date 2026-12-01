@@ -22,7 +22,10 @@
 //!
 //! [`store`] is the storage half, built next and not yet used by
 //! [`Cache`]: what is known of each object, where each cached block is,
-//! and a memory tier with eviction by a replaceable policy.
+//! and a memory tier with eviction by a replaceable policy. [`fill`] is
+//! the filling half, not yet used by [`Cache`] either: a block no tier
+//! holds is fetched once, through the origin's store, into the chunk it
+//! is served from.
 //!
 //! ```text
 //! CacheConfig::plan(limits, sizes)      once: the Limits with the cache's share added

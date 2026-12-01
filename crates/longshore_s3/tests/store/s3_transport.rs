@@ -32,6 +32,8 @@ fn world_with_object(seed: u64, attempts_max: u32, enforce: bool) -> (World, Vec
 #[test]
 fn a_fetch_of_more_than_the_buffer_holds_is_refused_once() {
     let (mut w, _) = world_with_object(1, 4, false);
+    // The bound is the one the store names.
+    assert_eq!(w.s3.buffer_size(), BUF);
     w.server.script(Behavior::Raw(
         b"HTTP/1.1 200 OK\r\nContent-Length: 99999\r\n\r\n",
     ));

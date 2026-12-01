@@ -27,8 +27,15 @@ boot, has both tiers back. A log that has grown is rewritten while the
 store runs, and nothing waits for that. The cache does not use the store
 yet.
 
-`longshore_cache::fill` is the filling half, begun: `Claims`, the table
-by which a block no tier holds is fetched once however many requests
-need it, each of them answered when the fetch ends.
+`longshore_cache::fill` is the filling half, begun. `Claims` is the table
+by which a block no tier holds is fetched once however many requests need
+it, each of them answered when the fetch ends. `Fills` are the fetches in
+flight: a block is fetched through the origin's `longshore_s3` store on
+the same backend, with one GET of exactly its bytes that names the
+version by its ETag, into the memory chunk it is served from, and entered
+only when the answer is that block; a path the cache does not know is
+asked about first, with one HEAD; an object that changed or is gone is
+forgotten with all the cache holds of it. The cap on fetches, the race of
+a slow one and the faulty origin come next.
 
 See `docs/testing.md` for how to run each check.

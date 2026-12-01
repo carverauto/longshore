@@ -611,14 +611,86 @@ of it, so it comes first.
 - **Every fill names the version.** `S3::get` with `Expect::with_etag`: a
   412 means the object changed, so the path is forgotten, every block of
   the old version becomes unreachable (its number is never issued again),
-  and the request starts over with a HEAD. The first read of a path the
-  cache does not know is a HEAD, or the first block's GET without a
-  precondition, whose answer gives ETag and size.
+  and the request starts over with a HEAD.
 - **What is checked before a block is entered:** the status, that the
   `Content-Range` is the range asked, that the length is the block's, and
   the store's CRC-64/NVME where the answer covers the whole object. A
   fetch that is short, refused or mismatched enters nothing, and its
   waiters are answered with the origin's error.
+- **As built (task 2.2): fills.** `longshore_cache::fill::Fills`, the
+  fetches in flight: a table of fixed size beside the claims, driven like
+  the origin's store. `want` and `sight` take what a fetch works on (the
+  backend, the cache's store and its holds, the origin's store) as one
+  `Parts`; `on_done` is handed each operation of the origin's store that
+  ended and says whether it was a fetch; `next_answer` hands out the
+  claims' answers. A fetch keeps its place, its chunk and its path's key
+  until the origin's store says how it ended: nothing stops it sooner,
+  so nothing else writes the chunk while it runs.
+  - **The first sight of a path is a HEAD**, and the first draft's other
+    form, the first block's GET without a precondition, is not built. A
+    request for the last bytes of an object needs the size before it
+    knows a block to ask for; an empty object answers a ranged GET with
+    416; and a block that is the whole object would come without the
+    checksum a GET of the whole object brings. A HEAD is right for all
+    three, and costs one round trip the first time a path is met, not a
+    block. Requests for one unknown path wait on one HEAD, as requests
+    for a block wait on one GET: a sight is a claim with no key
+    (`Claims::open`), found by its path among the fetches in flight and
+    joined by its handle (`Claims::join`). Answered well, the store has
+    learned the path and the request looks again.
+  - **A block that is the whole object is asked for without a range**,
+    so that the origin's CRC-64/NVME comes with it and the origin's
+    store compares it; every other block is a range of exactly its
+    bytes, which S3 returns no checksum for.
+  - **The judge** (`fill/judge.rs`) reads what the answer says and what
+    was asked, and no byte of the body. A block is the block when the
+    status is 206 with the `Content-Range` asked (and the object's size,
+    where the answer says one), or 200 for an object asked whole; the
+    body and the `Content-Length` are the block's length; the checksum,
+    where one was compared, matched; and no header was unreadable. A 200
+    for a range, another range, a short body, another 2xx: nothing is
+    entered.
+  - **An answer about another version is never the block.** The answer's
+    ETag is compared with the one the fetch named, so an origin that does
+    not heed `If-Match` is caught here: the precondition saves the
+    transfer, the comparison is what the cache relies on. (The
+    exploration's deliberate bug of task 2.5, a fill without `If-Match`,
+    has to leave this comparison out as well to be a bug.)
+  - **Forgetting is for the version the fetch named.** A 412, an answer
+    of another ETag, or a 404 makes the cache forget the path only if it
+    still knows it at the fetch's version; if it has learned another
+    meanwhile, that stays. A block that came well for a version the path
+    has left is entered under neither (`StoreError::Stale`).
+  - **Why a fetch gave no block or no path** is one of five:
+    `Origin(status)` as the origin said it, 404 among them; `Changed`;
+    `Body`, a success that was not what was asked; `Transport`, no
+    answer; `Unkept`, an answer the store did not keep (it is stopping,
+    has no room, or cannot name the object: no ETag it can hold, too
+    many blocks). A block that was entered from elsewhere while its
+    fetch ran is there: `Filled`.
+  - **Refusals before anything is sent** are typed (`FillError`): a key
+    the origin's store cannot send, a version the path is not at, a
+    block the version has not, no room for a fetch or for a waiter, no
+    chunk free, the origin's store busy. Room for fetches is the table;
+    a fetch that ended keeps its claim until its answers are taken, and
+    there is room for as many of those again.
+  - **A chunk is never written past.** `S3::get` is told the buffer and
+    not its length: the bound is the store's buffer size
+    (`S3::buffer_size`, added for this), and a body longer than that
+    ends the fetch with no answer. `want` refuses a store whose buffer
+    is larger than a block (`FillError::Buffer`), so the plan of a later
+    group cannot get this wrong silently.
+  - **Retries and time are the origin's store's**, within what the fills
+    allow each fetch (`FillSizes::with_attempts`, `with_within_ns`): a
+    503 or a broken connection is sent again there, and a deadline on
+    the backend's clock gives a fetch up. The race of task 2.3 is beside
+    this.
+  - Checked by the judge's own tests on answers of every kind; by the
+    fetches run against the in-tree origin on the simulator through the
+    real S3 store (`tests/common/origin.rs`), with the books of fills
+    and store checked after every call (`Fills::audit`); and under the
+    allocation guard. The faulty origin, the trace hashes and the
+    exploration are tasks 2.4 and 2.5.
 - **A slow fetch is raced once** (T4 `doc/06`, decisions 8 and 10): when a
   GET runs past the p90 of the last 64 fill times, or 500 ms before 64 were
   seen, a second GET for the same block starts into a second chunk; the

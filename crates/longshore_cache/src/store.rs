@@ -158,6 +158,18 @@ impl<'a> Path<'a> {
     pub const fn new(origin: u16, key: &'a [u8]) -> Path<'a> {
         Path { origin, key }
     }
+
+    /// The number of its origin.
+    #[must_use]
+    pub const fn origin(&self) -> u16 {
+        self.origin
+    }
+
+    /// Its key there.
+    #[must_use]
+    pub const fn key(&self) -> &'a [u8] {
+        self.key
+    }
 }
 
 /// What a store knows of an object.
