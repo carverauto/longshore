@@ -20,8 +20,10 @@ impl Builder {
     /// endpoint's own name with [`Builder::bucket_in_path`]. An IPv4 or
     /// IPv6 literal (with or without brackets for IPv6) connects straight
     /// to that address on [`Builder::port`] without DNS unless
-    /// [`Builder::address`] overrides it. An IPv6 literal works over plain
-    /// HTTP only: [`Builder::build`] refuses one with [`Builder::tls`].
+    /// [`Builder::address`] overrides it. The Host header and signature
+    /// then carry the literal, bracketed for IPv6, with the port unless it
+    /// is the scheme's default. An IPv6 literal works over plain HTTP only:
+    /// [`Builder::build`] refuses one with [`Builder::tls`].
     pub fn host(mut self, host: &str) -> Builder {
         self.host = host.into();
         self
@@ -219,7 +221,8 @@ impl Builder {
     }
 
     /// Time limit for a single HTTP request attempt before it is cancelled
-    /// and retried or failed. 60 s by default. Must be non-zero.
+    /// and retried or failed. 60 s by default. Must be at least 50 ms, the
+    /// I/O thread's timer tick.
     pub fn request_timeout(mut self, timeout: Duration) -> Builder {
         self.request_timeout = timeout;
         self
@@ -228,15 +231,19 @@ impl Builder {
     /// Attempts per operation, including the first. 4 by default. Must be
     /// at least 1. Lowering this together with [`Builder::request_timeout`]
     /// also bounds how long dropping a client waits for in-flight requests
-    /// to end against an unresponsive store.
+    /// to end against an unresponsive store or an unresolvable name: an
+    /// operation ends within about
+    /// `2 × attempts_max × (2 × request_timeout + backoff_max)`, not
+    /// counting time it waits for a free connection.
     pub fn attempts_max(mut self, attempts: u32) -> Builder {
         self.attempts_max = attempts;
         self
     }
 
     /// First delay after a slow-down response, doubling up to
-    /// [`Builder::backoff_max`]. 200 ms by default. Must not exceed
-    /// `backoff_max`.
+    /// [`Builder::backoff_max`], and the pause between lookups while the
+    /// host's address is unknown. 200 ms by default. Must be at least
+    /// 50 ms, the I/O thread's timer tick, and not exceed `backoff_max`.
     pub fn backoff(mut self, backoff: Duration) -> Builder {
         self.backoff = backoff;
         self

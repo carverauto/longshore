@@ -148,7 +148,7 @@ fn setup<B: Backend>(b: &Builder) -> std::io::Result<(B, Worker, Arc<Lane>)> {
         BufId::new(tls_buffers),
         b.buffers,
         7 << 40,
-        50 * MS,
+        super::HEARTBEAT.as_nanos() as u64,
     )
     .with_streams(b.streams_or_default())
     .with_part_min(b.part_min);

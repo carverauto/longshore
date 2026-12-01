@@ -324,7 +324,7 @@ impl Client {
     /// most [`KEY_MAX`] bytes. Either empty, or longer together, fails with
     /// [`Error::BadKey`].
     pub fn copy(&self, from_key: &str, to_key: &str) -> Pending<Result<bool, Error>> {
-        self.unbuffered(&copy_request(0, from_key, to_key), |f, _| match f {
+        self.unbuffered(&copy_request(from_key, to_key), |f, _| match f {
             Finished::Outcome(Outcome::Copied) => Ok(true),
             Finished::Outcome(Outcome::NotFound) => Ok(false),
             other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
@@ -363,28 +363,15 @@ fn error_of(f: &Finished) -> Error {
 }
 
 /// Build a copy request carrying both keys in the message's key buffer.
-fn copy_request(op: u32, from_key: &str, to_key: &str) -> Result<Request, Error> {
+fn copy_request(from_key: &str, to_key: &str) -> Result<Request, Error> {
     let total = from_key.len().saturating_add(to_key.len());
-    if from_key.is_empty() || to_key.is_empty() || total > KEY_MAX {
+    if to_key.is_empty() || total > KEY_MAX {
         return Err(Error::BadKey);
     }
-    let mut r = Request {
-        op,
-        kind: Kind::Copy {
-            from_len: from_key.len() as u16,
-        },
-        key: [0; KEY_MAX],
-        key_len: total as u16,
-        buf: 0,
-        len: 0,
-        upload: None,
-        number: 0,
-        expect: Expect::default(),
-        budget: Budget::UNLIMITED,
-        stream: Streamed::No,
-    };
-    r.key[..from_key.len()].copy_from_slice(from_key.as_bytes());
+    let from_len = from_key.len() as u16;
+    let mut r = request(0, from_key, Kind::Copy { from_len }, 0, 0)?;
     r.key[from_key.len()..total].copy_from_slice(to_key.as_bytes());
+    r.key_len = total as u16;
     Ok(r)
 }
 

@@ -126,8 +126,9 @@ fn ipv6_literal_hosts_connect_directly_with_a_bracketed_host_header() {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
-    // RFC 9110 section 7.2 and RFC 3986 section 3.2.2: an IPv6 literal in
-    // the Host field is written inside square brackets.
+    // RFC 9110 section 7.2 and RFC 3986 section 3.2.2: the Host field is
+    // the authority, an IPv6 literal inside square brackets followed by
+    // the port when it is not the scheme's default.
     for host in ["::1", "[::1]"] {
         let Ok(listener) = TcpListener::bind("[::1]:0") else {
             eprintln!("skipped: no IPv6 loopback");
@@ -171,7 +172,7 @@ fn ipv6_literal_hosts_connect_directly_with_a_bracketed_host_header() {
             .filter(|(name, _)| name.eq_ignore_ascii_case("host"))
             .map(|(_, value)| value.trim())
             .collect();
-        assert_eq!(hosts, ["[::1]"], "{host:?}");
+        assert_eq!(hosts, [format!("[::1]:{port}")], "{host:?}");
         drop(client);
     }
 }
@@ -229,8 +230,8 @@ fn request_timeout_and_attempts_max_bound_stalled_requests() {
     .streams(0)
     .request_timeout(TIMEOUT)
     .attempts_max(1)
-    .backoff(Duration::from_millis(10))
-    .backoff_max(Duration::from_millis(50))
+    .backoff(Duration::from_millis(50))
+    .backoff_max(Duration::from_millis(100))
     .portable(true)
     .build()
     .expect("client build");
@@ -238,17 +239,17 @@ fn request_timeout_and_attempts_max_bound_stalled_requests() {
     let (done, result) = mpsc::channel();
     let start = Instant::now();
     let asker = client.clone();
-    let _detached = std::thread::spawn(move || {
+    let requester = std::thread::spawn(move || {
         let _: Option<()> = done.send(asker.stat("stalled").wait()).ok();
     });
     // With the default 60 s timeout this would not end before the watchdog.
-    let res = result
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the request timeout ended the operation");
+    let res = result.recv_timeout(Duration::from_secs(10));
     let elapsed = start.elapsed();
     stop.store(true, Ordering::Release);
     peer.join().expect("peer thread");
+    requester.join().expect("requester thread");
 
+    let res = res.expect("the request timeout ended the operation");
     assert_eq!(res, Err(Error::Store(Fatal::RetriesExhausted)));
     assert!(elapsed >= TIMEOUT, "ended before the timeout: {elapsed:?}");
     assert_eq!(

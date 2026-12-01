@@ -114,11 +114,11 @@ impl S3 {
             (Kind::Abort, 404) => Outcome::Aborted,
             (Kind::Stat, 200) => Outcome::Stat(self.stat_of(io, s.response_buf, r.conn())),
             (Kind::Stat, 404) | (Kind::Fetch { .. }, 404) => Outcome::NotFound,
-            // A copy of something that is not there. A bucket that is not
-            // there is an error, not an absent key.
+            // A copy of something that is not there, only when the store
+            // says so: any other 404, such as a missing bucket, is an error.
             (Kind::Copy, 404)
                 if multipart::error_code_in(self.client.discarded_body(io, r.conn()))
-                    != Some(b"NoSuchBucket") =>
+                    == Some(b"NoSuchKey") =>
             {
                 Outcome::NotFound
             }

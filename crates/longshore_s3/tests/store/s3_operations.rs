@@ -168,6 +168,29 @@ fn an_erase_reads_the_error_code_and_not_the_key_echoed_beside_it() {
     assert_eq!(w.last().outcome(), Outcome::Erased);
 }
 
+/// A 404 to a copy means the source key is absent only when the store's
+/// error code is NoSuchKey. A missing bucket, or a 404 with no error
+/// document at all, is the store's error and not an absent key.
+#[test]
+fn a_copy_404_is_an_absent_source_only_with_the_no_such_key_code() {
+    let mut w = world(42, Faults::default(), 3);
+    w.server.script(raw(
+        "404 Not Found",
+        "<Error><Code>NoSuchBucket</Code><Resource>/b/NoSuchKey.bin</Resource></Error>",
+    ));
+    w.s3.copy(&mut w.io, 1, "NoSuchKey.bin", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
+    w.server.script(raw("404 Not Found", ""));
+    w.s3.copy(&mut w.io, 2, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
+    w.server.script(raw(
+        "404 Not Found",
+        "<?xml version='1.0' encoding='UTF-8'?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>",
+    ));
+    w.s3.copy(&mut w.io, 3, "absent", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::NotFound);
+}
+
 /// A key is refused by its length once encoded, at exactly the limit: one
 /// byte of the path's room is kept back, so 511 encoded bytes are the most.
 #[test]

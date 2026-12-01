@@ -115,6 +115,9 @@ fn timing_and_retry_settings_are_validated() {
             .portable(true)
     };
     assert!(refused(base().request_timeout(Duration::ZERO)));
+    assert!(refused(base().request_timeout(Duration::from_millis(49))));
+    assert!(refused(base().backoff(Duration::ZERO)));
+    assert!(refused(base().backoff(Duration::from_millis(49))));
     assert!(refused(base().request_timeout(Duration::MAX)));
     assert!(refused(base().attempts_max(0)));
     assert!(refused(base().backoff(Duration::MAX)));

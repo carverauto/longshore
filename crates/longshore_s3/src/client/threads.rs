@@ -16,6 +16,11 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// How often an I/O thread wakes to run its timers: the shortest wait it
+/// can keep. [`Builder::backoff`] and [`Builder::request_timeout`] must be
+/// at least this.
+pub(super) const HEARTBEAT: Duration = Duration::from_millis(50);
+
 /// Why a client could not be built.
 #[derive(Debug)]
 pub enum BuildError {
@@ -232,9 +237,10 @@ impl Builder {
 
     fn check_timing(&self) -> Result<(), BuildError> {
         let bad = |what| Err(BuildError::Setting(what));
-        if self.request_timeout.is_zero() || u64::try_from(self.request_timeout.as_nanos()).is_err()
+        if self.request_timeout < HEARTBEAT
+            || u64::try_from(self.request_timeout.as_nanos()).is_err()
         {
-            return bad("request_timeout must be non-zero and fit in u64 nanoseconds");
+            return bad("request_timeout must be at least 50 ms and fit in u64 nanoseconds");
         }
         if self.attempts_max == 0 {
             return bad("attempts_max must be at least 1");
@@ -243,6 +249,9 @@ impl Builder {
             || u64::try_from(self.backoff_max.as_nanos()).is_err()
         {
             return bad("backoff and backoff_max must fit in u64 nanoseconds");
+        }
+        if self.backoff < HEARTBEAT {
+            return bad("backoff must be at least 50 ms");
         }
         if self.backoff > self.backoff_max {
             return bad("backoff must not exceed backoff_max");
@@ -256,10 +265,13 @@ impl Builder {
         self.check()?;
         if self.address.is_none() {
             if let Some(ip) = parse_host_ip(&self.host) {
-                self.address = Some(SocketAddr::new(ip, self.port));
-                if ip.is_ipv6() && !self.host.starts_with('[') {
-                    self.host = format!("[{}]", self.host);
-                }
+                let at = SocketAddr::new(ip, self.port);
+                self.address = Some(at);
+                self.host = match (ip, self.port == if self.tls { 443 } else { 80 }) {
+                    (_, false) => at.to_string(),
+                    (IpAddr::V4(v4), true) => v4.to_string(),
+                    (IpAddr::V6(v6), true) => format!("[{v6}]"),
+                };
             }
         }
         if self.address.is_none() && self.nameservers.is_empty() {
