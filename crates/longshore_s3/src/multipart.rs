@@ -343,25 +343,15 @@ const ATTRIBUTES_MAX: usize = 16;
 struct Scan<'a> {
     doc: &'a str,
     at: usize,
-    /// Whether a declaration may name US-ASCII: the document is all ASCII
-    /// and has no UTF-8 byte order mark.
-    us_ascii: bool,
 }
 
 impl<'a> Scan<'a> {
     /// A scanner of the whole document `doc`: `None` if after any UTF-8
     /// byte order mark it is not UTF-8 text of XML characters.
     fn document(doc: &'a [u8]) -> Option<Scan<'a>> {
-        let (doc, bom) = match doc.strip_prefix(b"\xEF\xBB\xBF") {
-            Some(rest) => (rest, true),
-            None => (doc, false),
-        };
+        let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
         let doc = std::str::from_utf8(doc).ok()?;
-        doc.chars().all(is_xml_char).then(|| Scan {
-            doc,
-            at: 0,
-            us_ascii: !bom && doc.is_ascii(),
-        })
+        doc.chars().all(is_xml_char).then_some(Scan { doc, at: 0 })
     }
 
     fn next(&mut self) -> Option<Tok<'a>> {
@@ -397,7 +387,7 @@ impl<'a> Scan<'a> {
                 return self.bad();
             };
             let well_formed = if target == b"xml" {
-                self.at == 0 && self.declaration(&body[name_len..end])
+                self.at == 0 && Self::declaration(&body[name_len..end])
             } else {
                 name_len > 0
                     && !target.eq_ignore_ascii_case(b"xml")
@@ -435,10 +425,9 @@ impl<'a> Scan<'a> {
 
     /// Whether `decl`, what follows `<?xml` up to `?>`, is an XML 1.0
     /// declaration: version `1.0`, whose rules this reads by, then
-    /// optionally an encoding the document is in (UTF-8, or US-ASCII for a document of ASCII
-    /// bytes without a byte order mark), then optionally `standalone` `yes`
-    /// or `no`, in that order.
-    fn declaration(&self, decl: &[u8]) -> bool {
+    /// optionally encoding UTF-8, the one the document is read in, then
+    /// optionally `standalone` `yes` or `no`, in that order.
+    fn declaration(decl: &[u8]) -> bool {
         let Some((version, mut at)) = Self::pseudo(decl, 0, b"version") else {
             return false;
         };
@@ -446,9 +435,7 @@ impl<'a> Scan<'a> {
             return false;
         }
         if let Some((encoding, next)) = Self::pseudo(decl, at, b"encoding") {
-            let matches_bytes = encoding.eq_ignore_ascii_case(b"UTF-8")
-                || (self.us_ascii && encoding.eq_ignore_ascii_case(b"US-ASCII"));
-            if !matches_bytes {
+            if !encoding.eq_ignore_ascii_case(b"UTF-8") {
                 return false;
             }
             at = next;

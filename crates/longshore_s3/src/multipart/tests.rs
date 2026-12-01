@@ -434,8 +434,8 @@ fn characters_names_and_references_follow_xml_1_0() {
 }
 
 /// XML 1.0 section 4.3.3: a document's declared encoding must be the one
-/// its bytes are in. These bytes are UTF-8, which US-ASCII is a subset of
-/// only when every byte is ASCII and there is no UTF-8 byte order mark.
+/// its bytes are in, and these are read as UTF-8, so a declaration that
+/// names any other encoding does not describe them.
 #[test]
 fn a_declared_encoding_must_be_the_documents_own() {
     let doc = |prefix: &str, encoding: &str, root: &str| {
@@ -457,14 +457,7 @@ fn a_declared_encoding_must_be_the_documents_own() {
             true,
         ),
         ("", "utf-8", "<CopyObjectResult/>", true),
-        ("", "US-ASCII", "<CopyObjectResult/>", true),
-        ("\u{FEFF}", "US-ASCII", "<CopyObjectResult/>", false),
-        (
-            "",
-            "US-ASCII",
-            "<CopyObjectResult>\u{E9}</CopyObjectResult>",
-            false,
-        ),
+        ("", "US-ASCII", "<CopyObjectResult/>", false),
     ] {
         let text = doc(prefix, encoding, root);
         assert_ne!(
