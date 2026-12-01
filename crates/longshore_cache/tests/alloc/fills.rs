@@ -5,14 +5,15 @@
 
 //! Nothing is allocated after the fills are made: paths are asked
 //! about, blocks are fetched from the origin into the store's chunks,
-//! requests wait, leave and are answered, objects are forgotten and
-//! learned anew, on a quiet network and on one with faults, under the
-//! guard.
+//! fetches wait their turn and are started, slow ones are asked for a
+//! second time, requests wait, leave and are answered, objects are forgotten and learned anew, on a quiet
+//! network and on one with faults, under the guard.
 
 use longshore_cache::fill::{Failure, FillSizes, Fills, Outcome, Parts};
 use longshore_cache::store::{Clock, Path};
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::sim::{Faults, SimIo};
+use longshore_http_client::server::Behavior;
 
 #[path = "../common/origin.rs"]
 #[expect(
@@ -54,7 +55,7 @@ struct Bench {
 }
 
 fn parts(w: &mut World) -> Parts<'_, SimIo, Clock> {
-    Parts::new(&mut w.io, &mut w.x, &mut w.store, &mut w.s3)
+    Parts::new(&mut w.io, &mut w.x, &mut w.store, &mut w.origins)
 }
 
 fn path(key: &str) -> Path<'_> {
@@ -125,8 +126,8 @@ impl Bench {
     }
 
     /// Turn the backend until the fills are at rest, every operation
-    /// that ends handed to them and every answer taken. Whether they
-    /// got there with their books in order.
+    /// that ends handed to them, what waits started and every answer
+    /// taken. Whether they got there with their books in order.
     fn rest(&mut self) -> bool {
         for _ in 0..STEPS {
             while let Some(done) = self.w.poll() {
@@ -134,6 +135,7 @@ impl Bench {
                     return false;
                 }
             }
+            self.fills.poll(&mut parts(&mut self.w));
             while let Some((_, outcome)) = self.fills.next_answer() {
                 let count = match outcome {
                     Outcome::Filled => &mut self.tally.filled,
@@ -234,6 +236,72 @@ fn fills_allocate_nothing_after_they_are_made() {
             let _: bool = b.w.store.release(&mut b.w.x, chunk);
         }
     }
+}
+
+/// Two fetches in flight at once, and room for the rest of a round to
+/// wait: the sights of five paths, then the six blocks.
+#[test]
+fn fills_that_wait_their_turn_allocate_nothing() {
+    const ROUNDS: u32 = 4;
+    let sizes = FillSizes::new(2, 64).with_room(8);
+    let mut b = Bench::new(2, Faults::default(), sizes);
+    let ran = sealed(|| b.rounds(ROUNDS));
+    assert_eq!(ran, Ok(()), "{:?}", b.tally);
+    // Whoever stayed was answered as on fills with no bound to wait at.
+    let wanted = Tally {
+        filled: ROUNDS * (3 * (ASKING - 1) + 6 * (WANTING - 1)),
+        missing: ROUNDS * 2 * (ASKING - 1),
+        lost: 0,
+        other: 0,
+        left: ROUNDS * (5 + 6),
+    };
+    assert_eq!(b.tally, wanted);
+    assert_eq!(b.answered() + u64::from(b.tally.left), b.tag);
+    // A round: three of the five sights waited, and four of the six
+    // blocks; each was started in its turn.
+    let (counts, rounds) = (b.fills.counts(), u64::from(ROUNDS));
+    assert!(counts.waited() > 0);
+    assert_eq!(counts.waited(), rounds * (3 + 4));
+    assert_eq!((counts.sights(), counts.blocks()), (rounds * 5, rounds * 6));
+    assert_eq!(
+        (counts.filled(), counts.refused()),
+        (rounds * 9, rounds * 2)
+    );
+    assert_eq!((b.fills.queued(), b.fills.in_flight()), (0, 0));
+    assert_eq!(b.w.store.memory_blocks(), BLOCKS.len());
+}
+
+/// Two requests for a block hang at the origin: each block is asked for
+/// a second time, the second brings it, and the first runs to its end.
+#[test]
+fn fills_that_race_allocate_nothing() {
+    let sizes = FillSizes::new(8, 64).with_races(4).with_attempts(1);
+    let mut b = Bench::new(3, Faults::default(), sizes);
+    let ran = sealed(|| {
+        if !b.sights() || !b.rest() {
+            return Err("the sights");
+        }
+        b.w.server.script(Behavior::Stall);
+        b.w.server.script(Behavior::Stall);
+        if !b.wants() || !b.rest() {
+            return Err("the blocks");
+        }
+        Ok(())
+    });
+    assert_eq!(ran, Ok(()), "{:?}", b.tally);
+    let wanted = Tally {
+        filled: 3 * (ASKING - 1) + 6 * (WANTING - 1),
+        missing: 2 * (ASKING - 1),
+        lost: 0,
+        other: 0,
+        left: 5 + 6,
+    };
+    assert_eq!(b.tally, wanted);
+    let counts = b.fills.counts();
+    assert_eq!((counts.races(), counts.raced(), counts.lost()), (2, 2, 0));
+    assert_eq!((b.fills.racing(), b.fills.in_flight()), (0, 0));
+    assert_eq!(b.w.store.memory_blocks(), BLOCKS.len());
+    assert_eq!(b.w.x.free_count(), 16 - BLOCKS.len());
 }
 
 /// Resets, short sends, partial receives and delays. With the attempts

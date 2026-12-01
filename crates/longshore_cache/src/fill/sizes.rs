@@ -11,6 +11,10 @@ use crate::store::KEY_MOST;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FillSizes {
     pub(crate) fills: u32,
+    /// Fetches that wait for one in flight to end; 0 for none.
+    pub(crate) room: u32,
+    /// Second fetches of slow ones in flight at once; 0 for none.
+    pub(crate) races: u32,
     pub(crate) waiters: u32,
     pub(crate) key_max: u32,
     pub(crate) attempts: u32,
@@ -23,13 +27,16 @@ pub struct FillSizes {
 
 impl FillSizes {
     /// `fills` fetches in flight at once, and `waiters` requests waiting
-    /// for them, each at least one. Keys of up to [`KEY_MOST`] bytes; a
-    /// fetch is sent as often as the origin's store is configured to
-    /// send a request, and has no deadline of its own.
+    /// for them, each at least one. No fetch waits for another to end,
+    /// and none is raced. Keys of up to [`KEY_MOST`] bytes; a fetch is
+    /// sent as often as the origin's store is configured to send a
+    /// request, and has no deadline of its own.
     #[must_use]
     pub const fn new(fills: u32, waiters: u32) -> FillSizes {
         FillSizes {
             fills,
+            room: 0,
+            races: 0,
             waiters,
             key_max: KEY_MOST,
             attempts: u32::MAX,
@@ -37,6 +44,27 @@ impl FillSizes {
             token_base: 0,
             seed: 0,
         }
+    }
+
+    /// A waiting room of `room` fetches: one that would be in flight
+    /// beside as many as the fills allow waits there, and starts when
+    /// one of those has ended, in the order they came. With the room
+    /// full, a request that needs one more is refused.
+    #[must_use]
+    pub const fn with_room(mut self, room: u32) -> FillSizes {
+        self.room = room;
+        self
+    }
+
+    /// Race a slow fetch of a block: one that has run longer than nine
+    /// in ten of the latest fetches took is asked of the origin a second
+    /// time, and the first of the two to end well is the block. `races`
+    /// second fetches are in flight at once at most, beside the fetches
+    /// the fills allow.
+    #[must_use]
+    pub const fn with_races(mut self, races: u32) -> FillSizes {
+        self.races = races;
+        self
     }
 
     /// The longest key a fetch is of: the store's, so that every path
@@ -84,22 +112,38 @@ impl FillSizes {
         self
     }
 
-    /// Fetches in flight at once.
+    /// Fetches in flight at once, the second fetches of slow ones not
+    /// counted.
     #[must_use]
     pub const fn fills(&self) -> u32 {
         self.fills
     }
 
-    /// The first token the fills give the origin's store.
+    /// Requests the fills have at the origins' stores at once at most,
+    /// and chunks of the cache's store they hold: a store of an origin
+    /// takes that many requests, if every fetch may be of that origin.
+    #[must_use]
+    pub const fn requests(&self) -> u32 {
+        self.fills.saturating_add(self.races)
+    }
+
+    /// Places in the table of fetches: in flight, waiting, and those a
+    /// second fetch outlives.
+    pub(crate) const fn slots(&self) -> u32 {
+        self.requests().saturating_add(self.room)
+    }
+
+    /// The first token the fills give the origins' stores.
     #[must_use]
     pub const fn token_base(&self) -> u64 {
         self.token_base
     }
 
-    /// How many tokens the fills give the origin's store, from
-    /// [`FillSizes::token_base`]: one a fetch in flight.
+    /// How many tokens the fills give the origins' stores, from
+    /// [`FillSizes::token_base`]: two a place in their table, one for a
+    /// fetch and one for its second.
     #[must_use]
     pub const fn tokens(&self) -> u64 {
-        self.fills as u64
+        self.slots() as u64 * 2
     }
 }

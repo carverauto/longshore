@@ -9,6 +9,7 @@
 
 use super::drive::{parts, Drive, WHOLE};
 use super::origin::{self, body, BLOCK, REQUESTS, STEPS};
+use super::origins;
 use longshore_cache::fill::{Failure, FillError, FillSizes, Outcome};
 use longshore_cache::store::{Path, KEY_MOST};
 use longshore_s3::s3::{SubmitError, KEY_ENCODED_MAX, S3};
@@ -114,13 +115,15 @@ fn a_key_the_fills_do_not_keep_is_refused() {
 
 #[test]
 fn a_version_the_path_is_not_at_is_stale() {
-    let (mut d, now) = (drive(), body(3, THREE));
+    // Two origins, each with a store: a path of either can be fetched.
+    let mut d = origins::drive(2, 4, FillSizes::new(4, 8));
+    let now = body(3, THREE);
     let _: Vec<u8> = d.w.put("a", &body(1, THREE));
     let _: Vec<u8> = d.w.put("b", &body(2, THREE));
     let (a, b) = (d.learn("a"), d.learn("b"));
     refused_at_rest(&mut d, |d| {
         // A path the store does not know: no object's, and the same
-        // key at another origin.
+        // key at the other origin, which nobody has asked about.
         assert_eq!(d.want_at("c", (a, 0), 1), Err(FillError::Stale));
         let elsewhere = Path::new(1, b"a");
         let wanted = d.fills.want(&mut parts(&mut d.w), elsewhere, (a, 0), 1);
@@ -257,20 +260,23 @@ fn a_sight_the_origin_s_store_takes_no_request_for_is_refused() {
 #[test]
 fn a_store_that_receives_more_than_a_block_fills_no_cache() {
     let mut d = drive();
-    assert_eq!(d.w.s3.buffer_size(), BLOCK, "the rig's client");
+    assert_eq!(d.w.origins[0].buffer_size(), BLOCK, "the rig's client");
     // The store knows the path without a word to the origin.
     let path = Path::new(0, b"a");
     let object: (&[u8], u64) = (b"\"etag\"", 3 * u64::from(BLOCK));
     let version = d.w.store.learn(&mut d.w.x, path, object, 0).unwrap();
     // A client that would write two blocks into a chunk of one. It is
     // never started: the fills refuse before they ask it for anything.
-    d.w.s3 = S3::new(origin::client(&d.w.limits, 2 * BLOCK));
-    assert_eq!(d.w.s3.buffer_size(), 2 * BLOCK);
+    d.w.origins[0] = S3::new(origin::client(&d.w.limits, 2 * BLOCK));
+    assert_eq!(d.w.origins[0].buffer_size(), 2 * BLOCK);
     refused(&mut d, |d| {
         assert_eq!(d.want_at("a", (version, 0), 1), Err(FillError::Buffer));
     });
     assert!(d.fills.at_rest() && d.fills.next_answer().is_none());
-    assert_eq!((d.w.s3.in_progress(), d.w.server.requests()), (0, 0));
+    assert_eq!(
+        (d.w.origins[0].in_progress(), d.w.server.requests()),
+        (0, 0)
+    );
 }
 
 #[test]
@@ -296,5 +302,8 @@ fn what_the_origin_s_store_cannot_send_is_refused_by_it() {
     assert_eq!(d.fills.in_flight(), 1);
     let answers = d.settle();
     let asked = [(2, Outcome::Failed(Failure::Origin(400)))];
-    assert_eq!((answers.as_slice(), d.w.s3.connects()), (&asked[..], 1));
+    assert_eq!(
+        (answers.as_slice(), d.w.origins[0].connects()),
+        (&asked[..], 1)
+    );
 }

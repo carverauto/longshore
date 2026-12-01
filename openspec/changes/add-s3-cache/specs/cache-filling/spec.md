@@ -90,6 +90,22 @@ The system SHALL start one second fetch of a block whose first fetch has run lon
 - **WHEN** both fetches of a block are slow
 - **THEN** no third is started
 
+#### Scenario: The first fails while the second runs
+- **WHEN** one of the two fetches of a block ends with no block while the other is still running
+- **THEN** the requests wait for the other, and are told its outcome; unless the one that ended said the object changed or is gone, which answers them at once
+
+#### Scenario: The one that lost
+- **WHEN** one fetch of two has answered the requests and the other ends
+- **THEN** its chunk is released, a block it brings is cached already, and nobody is answered a second time
+
+#### Scenario: Second fetches are bounded too
+- **WHEN** as many second fetches are in flight as the cache is planned for, a fetch that lost its race and has not ended among them
+- **THEN** no further block is raced until one of them ends
+
+#### Scenario: No chunk for a second fetch
+- **WHEN** a fetch is due to be raced and the cache has no chunk for a second fetch, or the path is no longer at the version
+- **THEN** it is not raced, and runs on alone
+
 #### Scenario: The delay is the cache's
 - **WHEN** the origin suggests a retry time or sends none
 - **THEN** the delay is computed from the cache's own measurements only
@@ -104,3 +120,19 @@ The system SHALL bound the fetches in flight to a number set at build, make a bl
 #### Scenario: Waiting room is bounded too
 - **WHEN** the blocks waiting reach the number planned for
 - **THEN** further requests that would wait are answered 503 with a retry hint
+
+#### Scenario: None overtakes
+- **WHEN** a block misses while others wait and a fetch in flight has just ended
+- **THEN** it waits behind those that came before it
+
+#### Scenario: A block that waits is fetched once
+- **WHEN** further requests need a block that waits its turn
+- **THEN** they wait with it, take no room of their own, and are answered by its one fetch
+
+#### Scenario: Its turn comes too late
+- **WHEN** a block's turn comes and the path is no longer at the version it was asked at, or the cache has no chunk for it
+- **THEN** the origin is asked nothing for it, and its requests are told so and start over or are served uncached
+
+#### Scenario: Paths wait like blocks
+- **WHEN** a path the cache does not know is named while the bound's number of fetches are in flight
+- **THEN** the question to the origin waits its turn like a block, and counts in the bound when it is asked

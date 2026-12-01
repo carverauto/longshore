@@ -25,7 +25,7 @@ pub struct Drive {
 
 /// The parts of `w` a fetch works on.
 pub fn parts(w: &mut World) -> Parts<'_, SimIo, Clock> {
-    Parts::new(&mut w.io, &mut w.x, &mut w.store, &mut w.s3)
+    Parts::new(&mut w.io, &mut w.x, &mut w.store, &mut w.origins)
 }
 
 impl Drive {
@@ -92,14 +92,16 @@ impl Drive {
         seen
     }
 
-    /// Hand every operation that has ended to the fills, and take every
-    /// answer they have.
+    /// Hand every operation that has ended to the fills, let them start
+    /// what waits and race what is slow, and take every answer they have.
     pub fn collect(&mut self) {
         while let Some(done) = self.w.poll() {
             let mine = self.fills.on_done(&mut parts(&mut self.w), done);
             assert!(mine, "an operation that was no fetch: {done:?}");
             self.audit();
         }
+        self.fills.poll(&mut parts(&mut self.w));
+        self.audit();
         while let Some(answer) = self.fills.next_answer() {
             self.answers.push(answer);
             self.audit();

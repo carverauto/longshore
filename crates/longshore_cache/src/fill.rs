@@ -24,21 +24,32 @@
 //! another version, or gone, makes the cache forget the path and all it
 //! holds of it.
 //!
+//! As many fetches are in flight as the fills are planned for
+//! ([`FillSizes`]). One more waits its turn, in the order it came, if
+//! there is room to wait, and is refused if there is none. A fetch of a
+//! block that has run longer than nine in ten of the cache's latest
+//! fetches took is asked of the origin a second time, beside that
+//! number: the first of the two to end well is the block, and the other
+//! runs to its end with nobody waiting.
+//!
 //! Every table here is of fixed size, made once: nothing is allocated
 //! when a request comes or a fetch ends. The claims do no I/O; the fills
-//! do theirs through the origin's store, and are driven like it:
+//! do theirs through the origins' stores, and are driven like them:
 //!
 //! ```text
 //! fills.sight(&mut parts, path, tag)            a path not known: ask the origin
 //! fills.want(&mut parts, path, (v, block), tag) a block no tier holds: fetch it
 //! while let Some(done) = s3.poll()              each operation that ended:
 //!     fills.on_done(&mut parts, done)             false means "not mine"
+//! fills.poll(&mut parts)                        start what waited, race what is slow
 //! fills.next_answer()                           pull (tag, outcome) until None
+//! fills.race_due_ns()                           when to poll again at the latest
 //! ```
 //!
-//! The origin's store is configured with a buffer size of at most the
+//! An origin's store is configured with a buffer size of at most the
 //! cache's block: it is told no other length of the chunk it receives
-//! into ([`FillError::Buffer`]).
+//! into ([`FillError::Buffer`]). It takes as many requests at once as
+//! the fills may have at it ([`FillSizes::requests`]).
 
 mod answers;
 mod books;
@@ -49,9 +60,14 @@ mod ended;
 mod fills;
 mod judge;
 mod keys;
+mod parts;
+mod race;
 mod sizes;
+mod start;
 
 pub use claims::{Claim, ClaimError, Claimed, Claims, Failure, Outcome, Waiter};
 pub use counts::FillCounts;
-pub use fills::{FillError, Fills, Parts};
+pub use fills::Fills;
+pub use parts::{FillError, Parts};
+pub use race::{RACE_FIRST_NS, RACE_SAMPLES};
 pub use sizes::FillSizes;

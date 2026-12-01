@@ -11,7 +11,7 @@
 use super::origin::{body, World, ATTEMPTS, BLOCK, OBJECT_MOST, REQUESTS, STORE_AT};
 use longshore_cache::store::StoreSizes;
 use longshore_common::io::extents::Extent;
-use longshore_common::io::Io;
+use longshore_common::io::{BufId, Io};
 use longshore_common::sim::Faults;
 use longshore_http_client::client::Error;
 use longshore_http_client::server::Behavior;
@@ -48,6 +48,26 @@ fn answer(done: &Done) -> Answer {
     answer
 }
 
+/// A GET of the rig's client, which takes it.
+fn ask_get(
+    w: &mut World,
+    token: u64,
+    key: &str,
+    range: Option<(u64, u64)>,
+    expect: &Expect,
+    into: BufId,
+    limit: Limit,
+) {
+    let asked = w.origins[0].get(&mut w.io, token, key, range, expect, into, limit);
+    asked.expect("a place at the client");
+}
+
+/// A HEAD of the rig's client, which takes it.
+fn ask_head(w: &mut World, token: u64, key: &str, expect: &Expect, limit: Limit) {
+    let asked = w.origins[0].head(&mut w.io, token, key, expect, limit);
+    asked.expect("a place at the client");
+}
+
 /// The object `etag` names, and no other.
 fn only(etag: &[u8]) -> Expect {
     Expect::default().with_etag(Some(ETag::new(etag).expect("an ETag that fits")))
@@ -67,16 +87,8 @@ fn a_block_asked_by_range_is_the_chunks_bytes() {
     let etag = w.put("k", &bytes);
     let (into, beside) = (chunk(&mut w), chunk(&mut w));
     let (first, last) = (u64::from(BLOCK), 2 * u64::from(BLOCK) - 1);
-    w.s3.get(
-        &mut w.io,
-        1,
-        "k",
-        Some((first, last)),
-        &only(&etag),
-        into.buf(),
-        ONCE,
-    )
-    .unwrap();
+    let block = Some((first, last));
+    ask_get(&mut w, 1, "k", block, &only(&etag), into.buf(), ONCE);
     let done = w.done();
     let a = answer(&done);
     assert_eq!((done.token(), a.status(), a.body_len()), (1, 206, BLOCK));
@@ -104,16 +116,8 @@ fn the_last_block_is_as_long_as_what_is_left() {
     // Asked to the object's last byte, and asked a whole block, which
     // the origin cuts at the object's end: the same answer.
     for last in [size - 1, first + u64::from(BLOCK) - 1] {
-        w.s3.get(
-            &mut w.io,
-            2,
-            "k",
-            Some((first, last)),
-            &only(&etag),
-            into.buf(),
-            ONCE,
-        )
-        .unwrap();
+        let block = Some((first, last));
+        ask_get(&mut w, 2, "k", block, &only(&etag), into.buf(), ONCE);
         let a = answer(&w.done());
         assert_eq!((a.status(), a.body_len()), (206, left as u32));
         assert_eq!(a.content_length(), Some(left as u64));
@@ -132,15 +136,14 @@ fn an_object_put_again_is_refused_under_its_old_etag() {
     assert_ne!(old, new);
     let into = chunk(&mut w);
     let block = Some((0, u64::from(BLOCK) - 1));
-    w.s3.get(&mut w.io, 1, "k", block, &only(&old), into.buf(), ONCE)
-        .unwrap();
+    ask_get(&mut w, 1, "k", block, &only(&old), into.buf(), ONCE);
     let got = answer(&w.done());
     assert_eq!((got.status(), got.body_len()), (412, 0));
     assert_eq!((got.content_range(), got.etag()), (None, None));
     assert!(w.io.buf(into.buf()).iter().all(|b| *b == UNTOUCHED));
-    w.s3.head(&mut w.io, 2, "k", &only(&old), ONCE).unwrap();
+    ask_head(&mut w, 2, "k", &only(&old), ONCE);
     assert_eq!(answer(&w.done()).status(), 412);
-    w.s3.head(&mut w.io, 3, "k", &only(&new), ONCE).unwrap();
+    ask_head(&mut w, 3, "k", &only(&new), ONCE);
     assert_eq!(answer(&w.done()).status(), 200);
 }
 
@@ -153,14 +156,12 @@ fn a_missing_object_is_a_404_and_an_erased_one_too() {
         if key == "there" {
             w.erase(key);
         }
-        w.s3.head(&mut w.io, 1, key, &Expect::default(), ONCE)
-            .unwrap();
+        ask_head(&mut w, 1, key, &Expect::default(), ONCE);
         let head = answer(&w.done());
         assert_eq!((head.status(), head.etag()), (404, None));
         // The same when an ETag is asked for: 404, not 412.
         let block = Some((0, u64::from(BLOCK) - 1));
-        w.s3.get(&mut w.io, 2, key, block, &only(&etag), into.buf(), ONCE)
-            .unwrap();
+        ask_get(&mut w, 2, key, block, &only(&etag), into.buf(), ONCE);
         let got = answer(&w.done());
         assert_eq!((got.status(), got.body_len()), (404, 0));
         assert!(w.io.buf(into.buf()).iter().all(|b| *b == UNTOUCHED));
@@ -172,8 +173,7 @@ fn a_head_names_the_object_and_its_size() {
     let mut w = world();
     let bytes = body(6, 3 * WHOLE + 17);
     let etag = w.put("k", &bytes);
-    w.s3.head(&mut w.io, 9, "k", &Expect::default(), ONCE)
-        .unwrap();
+    ask_head(&mut w, 9, "k", &Expect::default(), ONCE);
     let done = w.done();
     let a = answer(&done);
     assert_eq!((done.token(), a.status(), a.body_len()), (9, 200, 0));
@@ -190,8 +190,7 @@ fn a_whole_object_is_checked_against_the_origins_checksum() {
     let bytes = body(7, WHOLE);
     let etag = w.put("k", &bytes);
     let into = chunk(&mut w);
-    w.s3.get(&mut w.io, 1, "k", None, &only(&etag), into.buf(), ONCE)
-        .unwrap();
+    ask_get(&mut w, 1, "k", None, &only(&etag), into.buf(), ONCE);
     let a = answer(&w.done());
     assert_eq!((a.status(), a.body_len()), (200, BLOCK));
     assert_eq!((a.verified(), a.content_range()), (Some(true), None));
@@ -203,8 +202,7 @@ fn a_whole_object_is_checked_against_the_origins_checksum() {
     for (attempts, verified, sent) in [(1, Some(false), 1), (2, Some(true), 2)] {
         w.server.script(Behavior::FlipBit(5));
         let limit = Limit::new(attempts, None);
-        w.s3.get(&mut w.io, 2, "k", None, &only(&etag), into.buf(), limit)
-            .unwrap();
+        ask_get(&mut w, 2, "k", None, &only(&etag), into.buf(), limit);
         let again = report(&w.done());
         let End::Answered(flipped) = again.end() else {
             panic!("{again:?}");
@@ -238,8 +236,7 @@ fn an_answer_larger_than_the_chunk_is_refused_and_ends_inside_it() {
     for (range, behavior, unwritten) in asked {
         w.server.script(behavior);
         let limit = Limit::new(ATTEMPTS, None);
-        w.s3.get(&mut w.io, 1, "k", range, &only(&etag), into.buf(), limit)
-            .unwrap();
+        ask_get(&mut w, 1, "k", range, &only(&etag), into.buf(), limit);
         let r = report(&w.done());
         // Not asked again: the object would be no smaller.
         assert_eq!((r.end(), r.sent(), r.unanswered()), (too_large, 1, 1));
@@ -262,8 +259,7 @@ fn a_range_answered_with_a_whole_object_is_a_200() {
     let into = chunk(&mut w);
     w.server.script(Behavior::StatusWithBody(200, 1000));
     let block = Some((0, u64::from(BLOCK) - 1));
-    w.s3.get(&mut w.io, 1, "k", block, &only(&etag), into.buf(), ONCE)
-        .unwrap();
+    ask_get(&mut w, 1, "k", block, &only(&etag), into.buf(), ONCE);
     let scripted = answer(&w.done());
     assert_eq!((scripted.status(), scripted.body_len()), (200, 1000));
     assert_eq!(
@@ -274,8 +270,7 @@ fn a_range_answered_with_a_whole_object_is_a_200() {
     // This origin does it by itself for a range that starts at or past
     // the object's end, where Amazon S3 answers 416.
     let past = Some((u64::from(BLOCK), 2 * u64::from(BLOCK) - 1));
-    w.s3.get(&mut w.io, 2, "k", past, &only(&etag), into.buf(), ONCE)
-        .unwrap();
+    ask_get(&mut w, 2, "k", past, &only(&etag), into.buf(), ONCE);
     let whole = answer(&w.done());
     assert_eq!((whole.status(), whole.body_len()), (200, BLOCK / 2));
     assert_eq!((whole.content_range(), whole.verified()), (None, None));
@@ -289,8 +284,7 @@ fn the_rig_keeps_what_ends_while_it_stores_and_runs_twelve_at_once() {
     let etag = w.put("large", &bytes);
     // A head in flight while the rig stores another object: it is not
     // lost to the rig's own wait.
-    w.s3.head(&mut w.io, 40, "large", &only(&etag), ONCE)
-        .unwrap();
+    ask_head(&mut w, 40, "large", &only(&etag), ONCE);
     let other = w.put("other", &body(11, 10));
     assert_ne!(other, etag);
     assert_eq!(w.done().token(), 40);
@@ -302,18 +296,17 @@ fn the_rig_keeps_what_ends_while_it_stores_and_runs_twelve_at_once() {
     for (k, into) in chunks.iter().enumerate() {
         let first = k as u64 * u64::from(BLOCK);
         let range = Some((first, first + u64::from(BLOCK) - 1));
-        w.s3.get(
-            &mut w.io,
+        ask_get(
+            &mut w,
             k as u64,
             "large",
             range,
             &only(&etag),
             into.buf(),
             ONCE,
-        )
-        .unwrap();
+        );
     }
-    assert_eq!(w.s3.in_progress(), REQUESTS as usize);
+    assert_eq!(w.origins[0].in_progress(), REQUESTS as usize);
     let mut ended = vec![false; chunks.len()];
     for _ in 0..chunks.len() {
         let done = w.done();
@@ -345,8 +338,7 @@ fn blocks_come_whole_through_a_network_with_faults() {
         for (k, block) in bytes.chunks(WHOLE).enumerate() {
             let first = (k * WHOLE) as u64;
             let range = Some((first, first + u64::from(BLOCK) - 1));
-            w.s3.get(&mut w.io, 1, "k", range, &only(&etag), into.buf(), limit)
-                .unwrap();
+            ask_get(&mut w, 1, "k", range, &only(&etag), into.buf(), limit);
             let r = report(&w.done());
             asked_again += r.sent() - 1;
             // Every attempt may be lost; one that is answered is right.

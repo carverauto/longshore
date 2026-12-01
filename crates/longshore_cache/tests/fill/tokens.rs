@@ -4,16 +4,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the fills are planned with and how they share the origin's
-//! store: their tokens are theirs alone, and an operation with any
-//! other is none of their fetches. And requests that leave: they are
-//! not answered, and their fetch goes on.
+//! store: their tokens are theirs alone, two a place in their table,
+//! and an operation with any other, or with one of theirs that no
+//! request of theirs was sent with, is none of their fetches. And
+//! requests that leave: they are not answered, and their fetch goes on.
 
 use super::drive::{parts, Drive, WHOLE};
 use super::origin::{body, STEPS};
 use super::refusing::{end, refused, GONE};
-use longshore_cache::fill::{FillCounts, FillError, FillSizes, Fills, Outcome};
+use longshore_cache::fill::{FillCounts, FillError, FillSizes, Fills, Outcome, RACE_FIRST_NS};
 use longshore_cache::store::Version;
 use longshore_s3::report::{Expect, Limit};
+use longshore_s3::s3::Done;
 
 const FILLED: Outcome = Outcome::Filled;
 /// Where the fills' tokens begin in the tests that move them.
@@ -28,27 +30,44 @@ fn known(sizes: FillSizes) -> (Drive, Version, Vec<u8>) {
     (d, version, bytes)
 }
 
-/// A HEAD of the test's own, with `token`, runs to its end: whether the
-/// fills take it for a fetch of theirs. What else ends meanwhile is
-/// theirs.
-fn foreign(d: &mut Drive, token: u64) -> bool {
+/// A HEAD of the test's own, with `token`, run to its end at the
+/// origin's store while the fills have nothing there: the operation
+/// that ended, which the fills have not been told of.
+fn own(d: &mut Drive, token: u64) -> Done {
+    assert_eq!((d.fills.in_flight(), d.fills.racing()), (0, 0));
     let limit = Limit::new(1, None);
-    let asked =
-        d.w.s3
-            .head(&mut d.w.io, token, "x", &Expect::default(), limit);
+    let asked = d.w.origins[0].head(&mut d.w.io, token, "x", &Expect::default(), limit);
     asked.expect("a place at the client");
-    for _ in 0..STEPS {
-        while let Some(done) = d.w.poll() {
-            let mine = d.fills.on_done(&mut parts(&mut d.w), done);
-            d.audit();
-            if done.token() == token {
-                return mine;
-            }
-            assert!(mine, "an operation that was no fetch: {done:?}");
-        }
-        d.w.step();
-    }
-    panic!("the test's own operation did not end in {STEPS} steps");
+    let done = d.w.done();
+    assert_eq!(done.token(), token);
+    done
+}
+
+/// Everything the fills say of themselves, and the chunks nobody holds.
+fn state(d: &Drive) -> (FillCounts, [u32; 4], [usize; 2], bool) {
+    let f = &d.fills;
+    let flying = [f.in_flight(), f.queued(), f.racing(), f.waiting()];
+    let chunks = [f.held().count(), d.free_chunks()];
+    (f.counts(), flying, chunks, f.at_rest())
+}
+
+/// Whether the fills take `done` for a request of theirs. If they do
+/// not, nothing of theirs changed.
+fn taken(d: &mut Drive, done: &Done) -> bool {
+    let before = state(d);
+    let mine = d.fills.on_done(&mut parts(&mut d.w), *done);
+    d.audit();
+    assert!(mine || state(d) == before, "{done:?} was not theirs");
+    mine
+}
+
+/// Whether the fills, with nothing in flight, take an operation of the
+/// test's own with `token` for a request of theirs.
+fn foreign(d: &mut Drive, token: u64) -> bool {
+    let done = own(d, token);
+    let mine = taken(d, &done);
+    assert!(mine || d.fills.at_rest() && d.fills.next_answer().is_none());
+    mine
 }
 
 #[test]
@@ -59,25 +78,36 @@ fn the_fills_say_what_they_were_planned_with() {
         .with_within_ns(7)
         .with_token_base(40)
         .with_seed(11);
-    assert_eq!(
-        (sizes.fills(), sizes.token_base(), sizes.tokens()),
-        (3, 40, 3)
-    );
+    // Two tokens a fetch in flight: one for it, one for its second.
+    let planned = |s: FillSizes| (s.fills(), s.requests(), s.tokens());
+    assert_eq!((planned(sizes), sizes.token_base()), ((3, 3, 6), 40));
     assert_ne!(sizes, FillSizes::new(3, 5));
     assert_eq!(FillSizes::new(3, 5).token_base(), 0);
-    let mut fills = Fills::new(sizes);
-    assert_eq!(fills.sizes(), sizes);
-    assert_eq!((fills.in_flight(), fills.waiting()), (0, 0));
-    assert!(fills.at_rest() && fills.held().next().is_none());
-    assert_eq!(fills.next_answer(), None);
-    assert_eq!(fills.counts(), FillCounts::default());
+    // A fetch that waits has a place, and so two tokens, and is no
+    // request at an origin's store. A second fetch of a slow one is a
+    // request, and has a place: the one its fetch leaves it in.
+    assert_eq!(planned(sizes.with_room(4)), (3, 3, 14));
+    assert_eq!(planned(sizes.with_races(2)), (3, 5, 10));
+    let both = sizes.with_room(4).with_races(2);
+    assert_eq!(planned(both), (3, 5, 18));
+    assert!(both != sizes && both.with_room(0).with_races(0) == sizes);
+    for plan in [sizes, both] {
+        let mut fills = Fills::new(plan);
+        assert_eq!(fills.sizes(), plan);
+        assert_eq!((fills.in_flight(), fills.waiting()), (0, 0));
+        assert_eq!((fills.queued(), fills.racing()), (0, 0));
+        assert_eq!(fills.race_after_ns(), RACE_FIRST_NS);
+        assert!(fills.at_rest() && fills.held().next().is_none());
+        assert_eq!(fills.next_answer(), None);
+        assert_eq!(fills.counts(), FillCounts::default());
+    }
 }
 
 #[test]
 fn fills_planned_for_no_fetch_run_one_at_a_time() {
     let (mut d, _, _) = known(FillSizes::new(0, 4));
     let sizes = d.fills.sizes();
-    assert_eq!((sizes.fills(), sizes.tokens()), (1, 1));
+    assert_eq!((sizes.fills(), sizes.requests(), sizes.tokens()), (1, 1, 2));
     assert!(d.want("a", 0, 1).is_ok());
     refused(&mut d, |d| {
         assert_eq!(d.want("a", 1, 2), Err(FillError::Fills));
@@ -100,7 +130,9 @@ fn fills_planned_for_no_request_let_one_wait() {
 fn the_fills_tokens_begin_where_they_are_told() {
     let sizes = FillSizes::new(4, 8).with_token_base(BASE);
     let (mut d, version, bytes) = known(sizes);
-    // Two fetches at once: each has a token of its own, of the fills'.
+    // Two fetches at once: each has a token of its own, of the fills',
+    // the first of the two its place has. Neither is asked a second
+    // time, so no operation has the second.
     assert!(d.want("a", 1, 1).is_ok() && d.sight("p", 2).is_ok());
     let mut tokens = Vec::new();
     for _ in 0..STEPS {
@@ -114,7 +146,8 @@ fn the_fills_tokens_begin_where_they_are_told() {
         d.w.step();
     }
     tokens.sort_unstable();
-    assert_eq!(tokens, [BASE, BASE + 1]);
+    assert_eq!(tokens, [BASE, BASE + 2]);
+    assert_eq!(sizes.tokens(), 8);
     let mut answers = d.settle();
     answers.sort_unstable_by_key(|(tag, _)| *tag);
     assert_eq!(answers, [(1, FILLED), (2, GONE)]);
@@ -123,20 +156,23 @@ fn the_fills_tokens_begin_where_they_are_told() {
 
 #[test]
 fn an_operation_with_no_token_of_the_fills_is_none_of_their_fetches() {
-    let sizes = FillSizes::new(4, 8).with_token_base(BASE);
-    let (mut d, _, _) = known(sizes);
-    let counts = d.fills.counts();
-    // Below the fills' tokens, and just past them: the fills have four.
-    for token in [0, BASE - 1, BASE + 4, BASE + 5, u64::MAX] {
-        assert!(!foreign(&mut d, token), "token {token}");
-        assert!(d.fills.at_rest() && d.fills.next_answer().is_none());
-        assert_eq!(d.fills.counts(), counts, "token {token}");
-    }
-    // Fills whose tokens begin at 0 have none below.
-    let (mut low, _, _) = known(FillSizes::new(4, 8));
-    for token in [4, u64::MAX] {
-        assert!(!foreign(&mut low, token), "token {token}");
-        assert!(low.fills.at_rest() && low.fills.next_answer().is_none());
+    // Four fetches, and so eight tokens; one fetch, three that wait
+    // and two second fetches, and so twelve.
+    let roomy = FillSizes::new(1, 8).with_room(3).with_races(2);
+    for (plan, tokens) in [(FillSizes::new(4, 8), 8), (roomy, 12)] {
+        let sizes = plan.with_token_base(BASE);
+        assert_eq!(sizes.tokens(), tokens);
+        let (mut d, _, _) = known(sizes);
+        // Below the fills' tokens, and from one past the last of them.
+        let past = BASE + tokens;
+        for token in [0, BASE - 2, BASE - 1, past, past + 1, u64::MAX] {
+            assert!(!foreign(&mut d, token), "token {token} of {tokens}");
+        }
+        // Fills whose tokens begin at 0 have none below.
+        let (mut low, _, _) = known(plan);
+        for token in [tokens, tokens + 1, u64::MAX - 1, u64::MAX] {
+            assert!(!foreign(&mut low, token), "token {token} of {tokens}");
+        }
     }
 }
 
@@ -144,20 +180,56 @@ fn an_operation_with_no_token_of_the_fills_is_none_of_their_fetches() {
 fn a_token_of_the_fills_with_no_fetch_is_none_of_their_fetches() {
     let sizes = FillSizes::new(4, 8).with_token_base(BASE);
     let (mut d, version, _) = known(sizes);
-    let counts = d.fills.counts();
-    // No fetch is in flight: none of the four tokens is a fetch's.
-    for token in BASE..BASE + 4 {
+    // No fetch is in flight: none of the eight tokens is a request's.
+    for token in BASE..BASE + sizes.tokens() {
         assert!(!foreign(&mut d, token), "token {token}");
-        assert!(d.fills.at_rest() && d.fills.next_answer().is_none());
-        assert_eq!(d.fills.counts(), counts, "token {token}");
     }
-    // One is in flight, with the first token: the next is no fetch's,
-    // and the fetch ends as it would have.
+    // Operations of the test's own that ended with tokens of the first
+    // two places, the fills not yet told.
+    let ended = [1, 2, 3].map(|nth| own(&mut d, BASE + nth));
+    // One fetch is in flight, in the first place, asked for once: its
+    // request has the place's first token.
     assert!(d.want("a", 0, 1).is_ok());
-    assert!(!foreign(&mut d, BASE + 1));
-    assert_eq!(d.fills.waiting(), 1);
+    assert_eq!((d.fills.in_flight(), d.fills.racing()), (1, 0));
+    // The place's second token is that of a second request, which was
+    // not sent; the next place has no fetch. Neither is a request's,
+    // and the fetch goes on as it was.
+    for done in ended {
+        assert!(!taken(&mut d, &done), "{done:?}");
+        assert_eq!((d.fills.in_flight(), d.fills.waiting()), (1, 1));
+    }
+    let mut tokens = Vec::new();
+    for _ in 0..STEPS {
+        while let Some(done) = d.w.poll() {
+            tokens.push(done.token());
+            assert!(taken(&mut d, &done), "{done:?}");
+        }
+        if d.fills.in_flight() == 0 {
+            break;
+        }
+        d.w.step();
+    }
+    assert_eq!(tokens, [BASE], "the request was sent with the first");
     assert_eq!(d.settle(), [(1, FILLED)]);
     assert!(d.cached(version, 0, WHOLE).is_some());
+}
+
+#[test]
+fn a_fetch_that_waits_has_sent_nothing_and_neither_token_is_a_request_s() {
+    let sizes = FillSizes::new(1, 8).with_room(2).with_token_base(BASE);
+    let (mut d, version, _) = known(sizes);
+    let ended = [0, 1, 2, 3, 4, 5].map(|nth| own(&mut d, BASE + nth));
+    // One in flight, in the first place; one that waits, in the second.
+    assert!(d.want("a", 0, 1).is_ok() && d.want("a", 1, 2).is_ok());
+    assert_eq!((d.fills.in_flight(), d.fills.queued()), (1, 1));
+    // Only the first token of the first place is a request's, and that
+    // request has not ended: it is not handed over here.
+    for done in &ended[1..] {
+        assert!(!taken(&mut d, done), "{done:?}");
+        assert_eq!((d.fills.in_flight(), d.fills.queued()), (1, 1));
+    }
+    assert_eq!(d.settle(), [(1, FILLED), (2, FILLED)]);
+    assert!(d.cached(version, 0, WHOLE).is_some() && d.cached(version, 1, WHOLE).is_some());
 }
 
 #[test]

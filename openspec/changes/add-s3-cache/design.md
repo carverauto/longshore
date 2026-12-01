@@ -699,6 +699,69 @@ of it, so it comes first.
 - **Fills in flight are capped** by count, sized from the link's rate and
   an unloaded fill time (T4 decision 11); beyond it a claim waits its turn
   in order. A raced second GET goes beside the cap.
+- **As built (task 2.3): the cap, its room, and the race.** A fetch is a
+  place in the fills' table with up to two requests to its origin in
+  flight, and is in one of three stages: it waits its turn; it is in
+  flight and its requests wait; or its requests are answered and one of
+  two requests to the origin still runs.
+  - **The bound is on fetches whose requests wait.** `FillSizes::new`
+    gives it; `with_room` a waiting room behind it; `with_races` the
+    second requests there may be at once, beside it. Both are none
+    unless asked for. The table has a place for each, so the origins'
+    stores are asked for `fills + races` requests at once at most
+    (`FillSizes::requests`), and as many chunks are held.
+  - **A fetch that waits is a claim like any other.** It takes no chunk
+    and sends nothing until its turn; requests for its block or path
+    join it meanwhile. Turns are in the order of coming, and none
+    overtakes: a fetch that comes while one waits waits behind it, even
+    if one in flight has just ended. `Fills::poll`, once a turn of the
+    caller's loop, starts what waits. One that cannot start when its
+    turn comes is answered like a fetch that ran: `Changed` if the path
+    has left its version, `Unkept` if the cache's store has no chunk,
+    `Transport` if the origin's store takes no request. Past the room a
+    request is refused (`FillError::Fills`), which serving answers with
+    a 503 and a hint to come again.
+  - **The delay is the p90 of the cache's latest 64 fetches of a block**,
+    from the request to the block entered, and half a second until 64
+    were measured (`RACE_SAMPLES`, `RACE_FIRST_NS`). Every request that
+    brings its block is measured, the one that lost a race too, so that
+    racing does not hide the slow ones from the measure. Nothing an
+    origin says enters it.
+  - **Stragglers are found without a search.** Blocks in flight that
+    were asked for once are a list in the order they were sent; the
+    first is the one due first, whatever the delay has become since.
+    `poll` looks at the first only, and `Fills::race_due_ns` says when
+    it is due, for a caller with nothing else to do to wake by.
+  - **Tried once.** A block that is due is asked a second time, into a
+    chunk taken then, or it is not raced at all: when the path has left
+    its version, the cache's store has no chunk, or the origin's store
+    takes no request. So no block is due at every poll. One that is due
+    while as many second requests are in flight as may be stays due
+    until one of them ends.
+  - **Which request ends the fetch.** The first to end well; or the
+    first to say that the object changed or is gone, which the other
+    would say too. A request that fails otherwise while the other is in
+    flight ends nothing: the other is the fetch now. With both failed,
+    the requests are told the failure of the last.
+  - **The one that lost is judged like any other**, with nobody waiting.
+    It holds its chunk until the origin's store says it ended, since
+    nothing can stop it sooner; a block it brings is there already, and
+    a refusal it brings makes the cache forget the path as any refusal
+    does. Until it ends it counts as a second request, so the bound on
+    those is a bound on requests at the origin.
+  - **Paths of several origins.** The fills are handed the stores of the
+    origins as a slice (`Parts::new`), a path of origin `n` being
+    fetched through `origins[n]`: what waits is started by `poll`
+    through its own origin's store, whichever store's operation ended.
+    One bound and one room serve them all, as one link does.
+  - **The first sight of a path is not raced.** It has no body, and its
+    time is not a fill's; it waits its turn and counts in the bound
+    like a block.
+  - Checked on the simulator against the in-tree origin, with requests
+    that hang and requests that are merely slower than the fetches
+    before them; the table's check (`Fills::audit`) knows the stages,
+    the three lists and the bounds, and is shown each kind of broken
+    books.
 - **A block's bytes are never hashed by the cache** (principle 4).
 
 ### Serving

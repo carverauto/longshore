@@ -15,8 +15,9 @@
 //! found under another.
 
 use super::claims::{Failure, Outcome};
-use super::fills::{Fetch, Fills, Parts};
+use super::fills::{Fills, Kind, Stage};
 use super::judge::{self, Asked, Sight, Verdict};
+use super::parts::Parts;
 use crate::store::{Path, Placement, StoreError, Version};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
@@ -24,40 +25,87 @@ use longshore_s3::report::Answer;
 use longshore_s3::s3::Done;
 
 impl Fills {
-    /// An operation of the origin's store ended. `false` if it was not
-    /// a fetch of these fills. Else the fetch is judged: its block is
-    /// in the cache's store or its path known there, or not, and every
-    /// request that waited for it has an answer to be taken.
+    /// An operation of an origin's store ended. `false` if it was not a
+    /// request of these fills. Else it is judged: its block is in the
+    /// cache's store or its path known there, or not. If its fetch has
+    /// requests waiting, each has an answer to be taken, unless this was
+    /// one of two requests to the origin, gave nothing, and the other
+    /// may still bring the block.
     pub fn on_done<IO: Io, P: Placement>(&mut self, on: &mut Parts<'_, IO, P>, done: Done) -> bool {
-        let at = done.token().wrapping_sub(self.sizes.token_base);
-        let Some(at) = usize::try_from(at).ok().filter(|at| *at < self.slots.len()) else {
+        let token = done.token().wrapping_sub(self.sizes.token_base);
+        let leg = usize::from(!token.is_multiple_of(2));
+        let at = usize::try_from(token / 2).ok();
+        let Some(at) = at.filter(|at| *at < self.slots.len()) else {
             return false;
         };
         let slot = self.slots[at];
+        let Some(flown) = slot.legs[leg] else {
+            return false;
+        };
         let answer = judge::answered(&done.outcome());
-        let (claim, outcome) = match slot.fetch {
-            Fetch::Free => return false,
-            Fetch::Block {
-                claim,
-                version,
-                block,
-                chunk,
-                asked,
-            } => {
+        let outcome = match (slot.kind, flown.chunk) {
+            (
+                Kind::Block {
+                    version,
+                    block,
+                    asked,
+                },
+                Some(chunk),
+            ) => {
                 let of = (self.path(at), version, block);
                 let outcome = block_ended(on, of, (chunk, asked), answer.as_ref());
                 let _: bool = on.store.release(on.x, chunk);
-                (claim, outcome)
+                if outcome == Outcome::Filled {
+                    let took = on.io.now_ns().saturating_sub(flown.since);
+                    self.times.record(took);
+                }
+                outcome
             }
-            Fetch::Sight { claim } => (claim, sight_ended(on, self.path(at), answer.as_ref())),
+            (Kind::Sight, _) => sight_ended(on, self.path(at), answer.as_ref()),
+            // A block's request has a chunk.
+            (Kind::Block { .. }, None) => Outcome::Failed(Failure::Transport),
         };
-        let _: bool = self.claims.end(claim, outcome);
-        self.counts.ended(outcome);
-        let freed = &mut self.slots[at];
-        (freed.fetch, freed.key_len, freed.next) = (Fetch::Free, 0, self.free);
-        self.free = at as u32;
-        self.flying -= 1;
+        self.slots[at].legs[leg] = None;
+        self.settle(at, leg, outcome);
         true
+    }
+
+    /// Request `leg` of the fetch in slot `at` ended with `outcome`, and
+    /// is no longer in flight.
+    fn settle(&mut self, at: usize, leg: usize, outcome: Outcome) {
+        let slot = self.slots[at];
+        let other = slot.legs[1 - leg].is_some();
+        if slot.stage == Stage::Late {
+            // Nobody waited for it.
+            self.extras -= 1;
+            return self.vacate(at);
+        }
+        // What the other request would say too, or need not say again.
+        let decided = matches!(
+            outcome,
+            Outcome::Filled
+                | Outcome::Failed(Failure::Changed)
+                | Outcome::Failed(Failure::Origin(404))
+        );
+        if other && !decided {
+            // The other may still bring the block: it is the fetch now.
+            self.extras -= 1;
+            return;
+        }
+        let _: bool = self.claims.end(slot.claim, outcome);
+        self.counts.ended(outcome);
+        self.flying -= 1;
+        if leg == 1 && outcome == Outcome::Filled {
+            self.counts.raced += 1;
+        }
+        if slot.young {
+            self.unage(at);
+        }
+        if other {
+            self.slots[at].stage = Stage::Late;
+        } else {
+            self.vacate(at);
+        }
     }
 }
 

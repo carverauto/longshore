@@ -178,7 +178,26 @@ against the in-tree origin on the simulator through the real S3 store
 each kind of broken books, and the allocation guard, with and without
 network faults. No mutation run.
 
-- [ ] 2.3 The cap and its waiting room; the late race from the cache's own fill times
+- [x] 2.3 The cap and its waiting room; the late race from the cache's own fill times
+
+Task 2.3 as done on 2026-12-01: a fetch is a place in the fills' table
+with up to two requests to its origin. As many are in flight as the
+fills are planned for (`FillSizes::new`); one more waits its turn in a
+bounded room (`with_room`), in the order it came, and is started by
+`Fills::poll`; past the room a request is refused. A block that has run
+for the p90 of the cache's latest 64 fetches, or half a second until 64
+were measured, is asked a second time into a second chunk
+(`with_races`), beside the bound and within one of its own: the first of
+the two to end well is the block, and the other runs to its end with
+nobody waiting. `Fills::race_due_ns` says when to poll at the latest.
+The origins' stores are handed over as a slice, a path's origin naming
+its store, so that what waits is started through its own. 560 tests:
+bursts at the bound and through the room, requests that hang and
+requests that are merely slow, two origins on one backend
+(`World::with_origins`), the table's check shown each kind of broken
+books, the delay from times of every shape, and the allocation guard
+with fetches that wait and that race. No mutation run.
+
 - [ ] 2.4 Simulated origin (the in-tree server) with stalls, resets, short bodies, wrong ranges and changed objects; trace hashes for every path
 - [ ] 2.5 Exploration of fills (claims, the race, the cap, a changed object during a multi-block read) with its deliberate bug (a fill without `If-Match`); full mutation run clean
 

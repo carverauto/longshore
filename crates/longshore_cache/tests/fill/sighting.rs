@@ -9,6 +9,7 @@
 
 use super::drive::{parts, Drive, WHOLE};
 use super::origin::{body, STEPS};
+use super::origins;
 use longshore_cache::fill::{FillError, FillSizes, Outcome, Waiter};
 use longshore_cache::store::Path;
 use longshore_common::io::Io;
@@ -115,22 +116,29 @@ fn fifty_requests_for_an_unknown_path_are_one_question() {
 
 #[test]
 fn two_paths_are_two_questions_and_the_origin_is_part_of_a_path() {
-    let mut d = drive();
+    // Two origins, each with a store of its own that asks the rig's
+    // one server.
+    let mut d = origins::drive(2, 8, FillSizes::new(8, 128));
     let a = d.w.put("a", &body(3, 700));
     let b = d.w.put("b", &body(4, 800));
     let before = d.w.server.requests();
+    assert_eq!(d.w.origins[1].connects(), 0);
     assert!(d.sight("a", 1).is_ok() && d.sight("b", 2).is_ok());
     assert_eq!((d.fills.in_flight(), d.fills.waiting()), (2, 2));
-    // The same key under another origin is another path, with a
-    // question of its own: not one more that waits for the first.
+    assert_eq!(origins::busy(&d), [2, 0]);
+    // The same key under the other origin is another path, with a
+    // question of its own, through that origin's store: not one more
+    // that waits for the first.
     let elsewhere = Path::new(1, b"a");
     let seen = d.fills.sight(&mut parts(&mut d.w), elsewhere, 3);
     d.audit();
     assert!(seen.is_ok());
     assert_eq!((d.fills.in_flight(), d.fills.waiting()), (3, 3));
+    assert_eq!(origins::busy(&d), [2, 1]);
     // And one more for the first path waits for the first question.
     assert!(d.sight("a", 4).is_ok());
     assert_eq!((d.fills.in_flight(), d.fills.waiting()), (3, 4));
+    assert_eq!(origins::busy(&d), [2, 1]);
     let mut answers = d.settle();
     let place = |tag: u64| answers.iter().position(|(of, _)| *of == tag).unwrap();
     assert_eq!(place(4), place(1) + 1, "answered with its question");
@@ -138,6 +146,7 @@ fn two_paths_are_two_questions_and_the_origin_is_part_of_a_path() {
     assert_eq!(answers, [1, 2, 3, 4].map(|tag| (tag, Outcome::Filled)));
     assert_eq!(d.w.server.requests(), before + 3);
     assert_eq!(d.fills.counts().sights(), 3);
+    assert_eq!(d.w.origins[1].connects(), 1, "the other origin's store");
     assert_eq!(object(&d, "a"), Some((a.clone(), 700)));
     assert_eq!(object(&d, "b"), Some((b, 800)));
     // Each path is an object of its own to the store.

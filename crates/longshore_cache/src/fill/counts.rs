@@ -22,6 +22,9 @@ pub struct FillCounts {
     pub(crate) wrong: Count,
     pub(crate) lost: Count,
     pub(crate) unkept: Count,
+    pub(crate) waited: Count,
+    pub(crate) races: Count,
+    pub(crate) raced: Count,
 }
 
 impl FillCounts {
@@ -73,6 +76,24 @@ impl FillCounts {
     #[must_use]
     pub const fn unkept(&self) -> u64 {
         self.unkept.get()
+    }
+
+    /// Fetches that waited their turn before they were sent.
+    #[must_use]
+    pub const fn waited(&self) -> u64 {
+        self.waited.get()
+    }
+
+    /// Second requests sent for a block whose first ran long.
+    #[must_use]
+    pub const fn races(&self) -> u64 {
+        self.races.get()
+    }
+
+    /// Fetches whose block the second request brought first.
+    #[must_use]
+    pub const fn raced(&self) -> u64 {
+        self.raced.get()
     }
 
     /// One fetch more ended with `outcome`.

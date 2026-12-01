@@ -44,9 +44,10 @@ pub enum Failure {
     Body,
     /// No answer came: the connection failed, or the fetch was given up.
     Transport,
-    /// The origin answered well, and the store did not keep it: it is
-    /// stopping, has no room for one more, or the object is none it can
-    /// keep.
+    /// The cache's store did not take it. It had no chunk to fetch
+    /// into when the fetch's turn came; or the origin answered well and
+    /// the store did not keep the answer: it is stopping, has no room
+    /// for one more, or the object is none it can keep.
     Unkept,
 }
 

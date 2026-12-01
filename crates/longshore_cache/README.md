@@ -35,7 +35,10 @@ the same backend, with one GET of exactly its bytes that names the
 version by its ETag, into the memory chunk it is served from, and entered
 only when the answer is that block; a path the cache does not know is
 asked about first, with one HEAD; an object that changed or is gone is
-forgotten with all the cache holds of it. The cap on fetches, the race of
-a slow one and the faulty origin come next.
+forgotten with all the cache holds of it. As many fetches are in flight
+as the fills are planned for, the rest waiting their turn in a bounded
+room; and a block whose fetch runs longer than nine in ten of the latest
+did is asked for a second time, the first of the two to end well being
+the block. The faulty origin and the exploration come next.
 
 See `docs/testing.md` for how to run each check.

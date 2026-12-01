@@ -3,23 +3,33 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! A store, the S3 client that fills it and the origin that client asks,
-//! on one simulated backend. The origin holds what a test put there
-//! through the client, so its ETags, ranges and checksums are the
+//! A store, the S3 clients that fill it and the server those clients
+//! ask, on one simulated backend. The server holds what a test put there
+//! through the first client, so its ETags, ranges and checksums are the
 //! server's own and nothing here says what an answer is.
+//!
+//! A world has one client an origin of the cache: one, unless it is
+//! built with more ([`World::with_origins`]). All ask the one server, so
+//! the same key under two origins is two paths to the cache and one
+//! object at the server; which client asked is read from the clients'
+//! own counts, and from where an operation ended ([`World::poll_from`]).
 //!
 //! The backend's shares, none overlapping:
 //!
 //! | whose        | sockets            | buffers                        | tokens from |
 //! |--------------|--------------------|--------------------------------|-------------|
-//! | the origin   | 0, `1..=CONNS`     | large `0..2 * CONNS`           | `SERVER_AT` |
+//! | the server   | 0, `1..=CONNS`     | large `0..2 * CONNS`           | `SERVER_AT` |
 //! | the rig      |                    | large `TX`, what `put` sends   | `HEARTBEAT` |
-//! | the client   | `CONNS + 1..`      | small, one head a connection   | `S3_AT`     |
+//! | the clients  | `CONNS + 1..`      | small, one head a connection   | `S3_AT`     |
 //! | the store    |                    | block-aligned, one a chunk     | `STORE_AT`  |
+//!
+//! The clients share the `CONNS` sockets and heads past the server's,
+//! each an equal part, and client `n` has the tokens from
+//! `S3_AT + n * S3_EACH`.
 
 use longshore_cache::store::{Store, StoreConfig, StoreSizes, BLOCK_MIN};
 use longshore_common::io::extents::Extents;
-use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
+use longshore_common::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client::ClientConfig;
 use longshore_http_client::server::{Server, ServerConfig};
@@ -37,9 +47,10 @@ pub const OBJECT_MOST: u32 = 16 * BLOCK;
 pub const OBJECTS: u32 = 16;
 /// Objects the store of [`World::new`] knows at once.
 pub const PATHS: u32 = 16;
-/// Connections the client opens at most, and the origin serves.
+/// Connections the clients open at most, all together, and the origin
+/// serves: a world of one client gives it all of them.
 pub const CONNS: u32 = 12;
-/// Operations a test may have at the client at once. The client has one
+/// Operations a test may have at a client at once. A client has one
 /// slot more, so that [`World::put`] and [`World::erase`] always find one.
 pub const REQUESTS: u32 = 12;
 /// Requests an operation may send, the first counted, at most.
@@ -54,8 +65,11 @@ pub const HEARTBEAT_NS: u64 = 10 * MS;
 /// Where the origin listens.
 pub const ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 80)), 80);
 
-/// The first backend token of the client's connections, eight each.
+/// The first backend token of the first client's connections, eight
+/// each.
 pub const S3_AT: u64 = 1 << 40;
+/// How far apart the clients' first backend tokens are.
+pub const S3_EACH: u64 = 1 << 32;
 /// The first backend token of the origin's connections, eight each.
 pub const SERVER_AT: u64 = 2 << 40;
 /// The first backend token of the store's disk tier, if it has one.
@@ -101,11 +115,20 @@ fn base() -> (Limits, ServerConfig) {
     (limits, server)
 }
 
-/// The client's configuration: a response body is refused past `block`
-/// bytes, since the client is told no other length of the chunk it
-/// receives into.
+/// The configuration of the client of a world with one: a response
+/// body is refused past `block` bytes, since the client is told no
+/// other length of the chunk it receives into.
 pub fn client(limits: &Limits, block: u32) -> Config {
-    let http = ClientConfig::builder(CONNS, 1 + CONNS, limits.buffers(), block, S3_AT)
+    client_of(limits, block, (0, 1))
+}
+
+/// The configuration of client `nth` of `of`: its part of the sockets,
+/// heads and tokens the clients share.
+pub fn client_of(limits: &Limits, block: u32, (nth, of): (u32, u32)) -> Config {
+    assert!(nth < of && of <= CONNS, "client {nth} of {of}");
+    let (each, tokens) = (CONNS / of, S3_AT + u64::from(nth) * S3_EACH);
+    let (sock, head) = (1 + CONNS + nth * each, limits.buffers() + nth * each);
+    let http = ClientConfig::builder(each, sock, head, block, tokens)
         .head_max(HEAD_MAX)
         .max_age_ns(60_000 * MS)
         .max_requests(1000)
@@ -137,12 +160,15 @@ pub struct World {
     pub config: StoreConfig,
     pub store: Store,
     pub x: Extents,
-    pub s3: S3,
+    /// The client of each origin, by the origin's number in a path. The
+    /// rig's own operations go through the first.
+    pub origins: Vec<S3>,
     pub server: Server,
     pub out: Completions,
     /// Operations of the test that ended while the rig waited for one of
-    /// its own: [`World::poll`] gives them first.
-    pub stash: VecDeque<Done>,
+    /// its own, each with the client it ended at: [`World::poll`] gives
+    /// them first.
+    pub stash: VecDeque<(usize, Done)>,
 }
 
 impl World {
@@ -158,6 +184,14 @@ impl World {
     /// [`STORE_AT`]. The client takes a body of up to one block of
     /// `sizes`, which is at most [`OBJECT_MOST`].
     pub fn with_sizes(seed: u64, faults: Faults, sizes: StoreSizes) -> World {
+        World::with_origins(seed, faults, sizes, 1)
+    }
+
+    /// The same with a client for each of `origins` origins, all asking
+    /// the one server: each has an equal part of [`CONNS`] connections,
+    /// and takes as many operations at once as the one of a world with
+    /// one.
+    pub fn with_origins(seed: u64, faults: Faults, sizes: StoreSizes, origins: u32) -> World {
         let (before, server_config) = base();
         let (limits, config) =
             StoreConfig::plan(before, sizes.with_token_base(STORE_AT)).expect("the store's plan");
@@ -166,8 +200,12 @@ impl World {
         let mut server = Server::new(server_config);
         let bound = server.start(&mut io, ADDR).expect("the origin listens");
         assert_eq!(bound, ADDR);
-        let mut s3 = S3::new(client(&limits, config.block()));
-        s3.start(&mut io);
+        let mut clients = Vec::with_capacity(origins as usize);
+        for nth in 0..origins {
+            let mut s3 = S3::new(client_of(&limits, config.block(), (nth, origins)));
+            s3.start(&mut io);
+            clients.push(s3);
+        }
         let timer = Op::Timeout {
             nanos: HEARTBEAT_NS,
         };
@@ -179,7 +217,7 @@ impl World {
             config,
             store: Store::new(config, &limits),
             x: config.extents(&limits),
-            s3,
+            origins: clients,
             server,
             out: Completions::new(64),
             stash: VecDeque::with_capacity(64),
@@ -187,15 +225,17 @@ impl World {
     }
 
     /// One tick of the backend. Each completion goes to the store, else
-    /// to the client, else to the origin, and one that is nobody's is a
-    /// panic; the rig's timer tells the client the time.
+    /// to the client whose it is, else to the server, and one that is
+    /// nobody's is a panic; the rig's timer tells every client the time.
     pub fn step(&mut self) {
         self.io
             .tick(true, &mut self.out)
             .expect("the simulator can go no further");
         while let Some(c) = self.out.pop() {
             if c.token().get() == HEARTBEAT {
-                self.s3.tick(&mut self.io);
+                for s3 in &mut self.origins {
+                    s3.tick(&mut self.io);
+                }
                 let timer = Op::Timeout {
                     nanos: HEARTBEAT_NS,
                 };
@@ -203,7 +243,7 @@ impl World {
                     .submit(Token::new(HEARTBEAT), timer)
                     .expect("the rig's timer");
             } else if !self.store.on_completion(&mut self.io, &mut self.x, c)
-                && !self.s3.on_completion(&mut self.io, c)
+                && !self.client_took(c)
             {
                 let owned = self.server.on_completion(&mut self.io, c);
                 assert!(owned, "a completion that is nobody's: {c:?}");
@@ -211,11 +251,28 @@ impl World {
         }
     }
 
-    /// The next operation of the test that has ended, if one has: those
-    /// that ended while the rig waited for its own first. A test that
-    /// polls the client itself misses the ones kept here.
+    /// Hand `c` to the client whose it is: whether it was one's.
+    fn client_took(&mut self, c: Completion) -> bool {
+        let io = &mut self.io;
+        self.origins.iter_mut().any(|s3| s3.on_completion(io, c))
+    }
+
+    /// The next operation of the test that has ended, if one has, and
+    /// the origin whose client it ended at: those that ended while the
+    /// rig waited for its own first, then the clients' in the order of
+    /// their origins. A test that polls a client itself misses the ones
+    /// kept here.
+    pub fn poll_from(&mut self) -> Option<(usize, Done)> {
+        let kept = self.stash.pop_front();
+        kept.or_else(|| {
+            let mut clients = self.origins.iter_mut().enumerate();
+            clients.find_map(|(at, s3)| s3.poll().map(|done| (at, done)))
+        })
+    }
+
+    /// The same without the origin: all a test of one origin needs.
     pub fn poll(&mut self) -> Option<Done> {
-        self.stash.pop_front().or_else(|| self.s3.poll())
+        self.poll_from().map(|(_, done)| done)
     }
 
     /// Step until an operation of the test has ended.
@@ -233,19 +290,19 @@ impl World {
     /// else ends meanwhile.
     fn own(&mut self, token: u64) -> Outcome {
         for _ in 0..STEPS {
-            while let Some(done) = self.s3.poll() {
+            while let Some(done) = self.origins[0].poll() {
                 if done.token() == token {
                     return done.outcome();
                 }
-                self.stash.push_back(done);
+                self.stash.push_back((0, done));
             }
             self.step();
         }
         panic!("the rig's own operation did not end in {STEPS} steps");
     }
 
-    /// Store `body` at `key` at the origin, through the client, and step
-    /// until it is there. The object's ETag, as an answer about it gives
+    /// Store `body` at `key` at the server, through the first client, and
+    /// step until it is there. The object's ETag, as an answer about it gives
     /// it: with its quotes.
     pub fn put(&mut self, key: &str, body: &[u8]) -> Vec<u8> {
         assert!(body.len() <= OBJECT_MOST as usize, "an object too large");
@@ -254,7 +311,7 @@ impl World {
             // Again each time: a fault may have flipped a bit of it.
             self.io.buf(TX)[..body.len()].copy_from_slice(body);
             let len = body.len() as u32;
-            self.s3
+            self.origins[0]
                 .put(&mut self.io, PUT, key, TX, len, &Put::default(), limit)
                 .expect("a slot for the rig's own operation");
             let Outcome::Report(report) = self.own(PUT) else {
@@ -270,11 +327,11 @@ impl World {
         panic!("{key} was not stored in {TRIES} tries");
     }
 
-    /// Delete the object at `key` at the origin, through the client, and
-    /// step until it is gone.
+    /// Delete the object at `key` at the server, through the first
+    /// client, and step until it is gone.
     pub fn erase(&mut self, key: &str) {
         for _ in 0..TRIES {
-            self.s3
+            self.origins[0]
                 .erase(&mut self.io, ERASE, key)
                 .expect("a slot for the rig's own operation");
             if self.own(ERASE) == Outcome::Erased {

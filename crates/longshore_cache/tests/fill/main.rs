@@ -25,7 +25,11 @@ mod origin;
 #[cfg(test)]
 mod origin_checks;
 #[cfg(test)]
+mod origins;
+#[cfg(test)]
 mod props;
+#[cfg(test)]
+mod racing;
 #[cfg(test)]
 mod refusing;
 #[cfg(test)]
@@ -34,6 +38,8 @@ mod sight_failing;
 mod sighting;
 #[cfg(test)]
 mod tokens;
+#[cfg(test)]
+mod waiting;
 #[cfg(test)]
 mod wrong;
 

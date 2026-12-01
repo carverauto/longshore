@@ -7,323 +7,391 @@
 //! books no call of the fills leaves behind, so the table is written
 //! here by hand, with no backend and no store.
 
-use super::{CHUNK, CLAIM, FLYING, FREE, KEY, TWICE};
-use crate::fill::check::COUNTS;
+use super::{CHUNK, CLAIM, KEY, LEGS, TWICE};
+use crate::fill::check;
 use crate::fill::claims::{Claim, Claimed};
-use crate::fill::fills::{Fetch, Fills, NONE};
+use crate::fill::fills::Stage::{Free, Late, Running, Waiting};
+use crate::fill::fills::{Fills, Kind, Leg, Stage, NONE};
 use crate::fill::judge::Asked;
 use crate::fill::{FillSizes, Outcome};
 use crate::store::Version;
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::BufId;
 
+/// The counts and the lists, shown the same way.
+#[path = "books_lists_tests.rs"]
+mod lists;
+
 /// The version whose blocks are fetched.
 const V: Version = Version(1);
 /// The longest key the fills of these tests keep.
 const KEY_MAX: u32 = 8;
-/// What a block's fetch asked for: nothing the check reads.
-const ASKED: Asked = Asked {
-    first: 0,
-    len: 1,
-    size: 1,
-    whole: true,
-};
-
-/// A path: its origin and its key.
+/// A path, its origin and its key; and the one most blocks here are of.
 type Of<'a> = (u16, &'a [u8]);
+const A: Of<'static> = (0, b"a");
+/// When each of a fetch's two requests was sent, if it is in flight;
+/// and those of a fetch asked for once, at 50.
+type Sent = [Option<u64>; 2];
+const ONCE: Sent = [Some(50), None];
 
-/// `fetch` of `path` is in flight in the first free slot, written as
-/// the fills write a fetch they started.
-fn occupy(fills: &mut Fills, fetch: Fetch, (origin, key): Of<'_>) {
-    let at = fills.free as usize;
-    let from = at * KEY_MAX as usize;
-    fills.keys[from..from + key.len()].copy_from_slice(key);
-    let slot = &mut fills.slots[at];
-    fills.free = slot.next;
-    (slot.fetch, slot.origin, slot.next) = (fetch, origin, NONE);
-    slot.key_len = key.len() as u32;
-    fills.flying += 1;
-}
-
-/// A fetch of block `block` of [`V`] of `path`, with a claim of its own
-/// and a chunk taken from `x`, in the first free slot.
-fn a_block(fills: &mut Fills, x: &mut Extents, block: u32, path: Of<'_>) {
-    let Ok(Claimed::Fetch(claim, _)) = fills.claims.claim(V, block, 0) else {
-        panic!("a block nobody fetches, and a free claim");
+/// A fetch in the first free slot, as the calls leave one at `stage`:
+/// of block `block` of [`V`], or with none the first sight of `path`,
+/// on a claim of its own, with a request in flight for each time in
+/// `sent`, a block's into a chunk of its own.
+fn put(f: &mut Fills, x: &mut Extents, stage: Stage, block: Option<u32>, path: Of<'_>, sent: Sent) {
+    let (at, (origin, key)) = (f.free as usize, path);
+    let asked = Asked {
+        first: 0,
+        len: 1,
+        size: 1,
+        whole: true,
     };
-    let chunk = x.take().expect("a free chunk");
-    occupy(fills, fetch_of((claim, V, block, chunk)), path);
+    let (claim, kind) = match block {
+        Some(number) => {
+            let Ok(Claimed::Fetch(claim, _)) = f.claims.claim(V, number, 0) else {
+                panic!("a block nobody fetches, and a free claim");
+            };
+            let kind = Kind::Block {
+                version: V,
+                block: number,
+                asked,
+            };
+            (claim, kind)
+        }
+        None => (f.claims.open(0).expect("a free claim").0, Kind::Sight),
+    };
+    let from = at * KEY_MAX as usize;
+    f.keys[from..from + key.len()].copy_from_slice(key);
+    let mut flown = |since| {
+        let chunk = block.map(|_| x.take().expect("a free chunk"));
+        Leg { chunk, since }
+    };
+    let slot = &mut f.slots[at];
+    f.free = slot.next;
+    (slot.stage, slot.claim, slot.kind) = (stage, claim, kind);
+    slot.legs = sent.map(|time| time.map(&mut flown));
+    (slot.origin, slot.key_len) = (origin, key.len() as u32);
+    (slot.before, slot.next) = (NONE, NONE);
+    list(f, at);
 }
 
-/// The first sight of `path`, with a claim of its own, in the first
-/// free slot.
-fn a_sight(fills: &mut Fills, path: Of<'_>) {
-    let (claim, _) = fills.claims.open(0).expect("a free claim");
-    occupy(fills, Fetch::Sight { claim }, path);
-}
-
-/// What a fetch of a block is made of.
-type Parts = (Claim, Version, u32, Extent);
-
-/// The fetch of a block made of these parts.
-const fn fetch_of((claim, version, block, chunk): Parts) -> Fetch {
-    Fetch::Block {
-        claim,
-        version,
-        block,
-        chunk,
-        asked: ASKED,
+/// The fetch written to slot `at` is counted, and in the list of its
+/// stage: one that waits is the last to; a block in flight asked for
+/// once is the latest of those; a late one's claim has ended.
+fn list(f: &mut Fills, at: usize) {
+    let (slot, new) = (f.slots[at], at as u32);
+    let once = slot.kind != Kind::Sight && slot.legs[1].is_none();
+    match slot.stage {
+        Free => panic!("a fetch is in no free slot"),
+        Waiting => {
+            match f.room.1 {
+                NONE => f.room.0 = new,
+                last => f.slots[last as usize].next = new,
+            }
+            (f.room.1, f.queued) = (new, f.queued + 1);
+        }
+        Running => {
+            let both = slot.legs[0].is_some() && slot.legs[1].is_some();
+            (f.flying, f.extras) = (f.flying + 1, f.extras + u32::from(both));
+            if once {
+                match f.young.1 {
+                    NONE => f.young.0 = new,
+                    last => f.slots[last as usize].next = new,
+                }
+                (f.slots[at].young, f.slots[at].before) = (true, f.young.1);
+                f.young.1 = new;
+            }
+        }
+        Late => {
+            assert!(f.claims.end(slot.claim, Outcome::Filled));
+            f.extras += 1;
+        }
     }
 }
 
-/// The fetch of a block in slot `at`, taken apart.
-fn parts(fills: &Fills, at: usize) -> Parts {
-    match fills.slots[at].fetch {
-        Fetch::Block {
-            claim,
-            version,
-            block,
-            chunk,
-            ..
-        } => (claim, version, block, chunk),
-        Fetch::Free | Fetch::Sight { .. } => panic!("slot {at} fetches no block"),
-    }
-}
-
-/// Slot `at` holds the fetch of a block made of these parts.
-fn set(fills: &mut Fills, at: usize, of: Parts) {
-    fills.slots[at].fetch = fetch_of(of);
-}
-
-/// The claim of the first sight in slot `at`.
-fn seen(fills: &Fills, at: usize) -> Claim {
-    match fills.slots[at].fetch {
-        Fetch::Sight { claim } => claim,
-        Fetch::Free | Fetch::Block { .. } => panic!("slot {at} is no first sight"),
-    }
-}
-
-/// Fills of four fetches at once beside four chunks. Slot 0 fetches
-/// block 0 of the path `a`, slot 1 is the first sight of the path `b`;
-/// slots 2 and 3 are free, in that order.
+/// Fills of five fetches at once, two that wait and two second
+/// requests, beside eight chunks. Of the path `a`: slot 0 fetches
+/// block 0, asked for once at 10; slot 1 block 1, asked at 5 and, being
+/// slow, again at 30; slot 2 is late, block 2 brought by its first
+/// request and the second in flight; slot 4 fetches block 3, asked for
+/// once at 20. Slot 3 is the first sight of `b`, in flight. Slot 5, a
+/// block of `c`, waits, and slot 6, the first sight of `c`, behind it.
+/// Slots 7 and 8 are free, in that order.
 fn books() -> (Fills, Extents) {
-    let mut fills = Fills::new(FillSizes::new(4, 8).with_key_max(KEY_MAX));
-    let mut x = Extents::new(BufId::new(0), 4);
-    a_block(&mut fills, &mut x, 0, (0, b"a"));
-    a_sight(&mut fills, (0, b"b"));
-    (fills, x)
+    let sizes = FillSizes::new(5, 16).with_room(2).with_races(2);
+    let mut f = Fills::new(sizes.with_key_max(KEY_MAX));
+    let mut x = Extents::new(BufId::new(0), 8);
+    let fetches: [(Stage, Option<u32>, Of<'_>, Sent); 7] = [
+        (Running, Some(0), A, [Some(10), None]),
+        (Running, Some(1), A, [Some(5), Some(30)]),
+        (Late, Some(2), A, [None, Some(25)]),
+        (Running, None, (0, b"b"), [Some(15), None]),
+        (Running, Some(3), A, [Some(20), None]),
+        (Waiting, Some(4), (0, b"c"), [None; 2]),
+        (Waiting, None, (0, b"c"), [None; 2]),
+    ];
+    for (stage, block, path, sent) in fetches {
+        put(&mut f, &mut x, stage, block, path, sent);
+    }
+    (f, x)
 }
 
 /// What the check says of the books after `change`.
 fn after(change: impl FnOnce(&mut Fills, &mut Extents)) -> Option<&'static str> {
-    let (mut fills, mut x) = books();
-    change(&mut fills, &mut x);
-    fills.audit(&x).err().map(|broken| broken.what())
+    let (mut f, mut x) = books();
+    change(&mut f, &mut x);
+    f.audit(&x).err().map(|broken| broken.what())
+}
+
+/// The chunk request `leg` of the fetch in slot `at` lands in.
+fn chunk(f: &mut Fills, (at, leg): (usize, usize)) -> &mut Option<Extent> {
+    let leg = f.slots[at].legs[leg].as_mut();
+    &mut leg.expect("a request in flight").chunk
+}
+
+/// A request sent at 50, into a chunk of its own.
+fn leg(x: &mut Extents) -> Option<Leg> {
+    let (chunk, since) = (x.take(), 50);
+    Some(Leg { chunk, since })
 }
 
 #[test]
-fn books_as_the_fills_leave_them_agree() {
+fn books_as_the_calls_leave_them_agree() {
     assert_eq!(after(|_, _| {}), None);
     let (fills, holds) = books();
-    assert_eq!((fills.in_flight(), fills.waiting(), fills.free), (2, 2, 2));
-    assert_eq!(fills.held().collect::<Vec<_>>(), [parts(&fills, 0).3]);
-    assert_eq!((holds.free_count(), fills.path(1).key()), (3, &b"b"[..]));
-    // With no fetch, and with one in every slot.
+    assert_eq!(
+        (fills.in_flight(), fills.queued(), fills.racing()),
+        (4, 2, 2)
+    );
+    assert_eq!((fills.held().count(), holds.free_count()), (5, 3));
+    assert_eq!((fills.free, fills.room, fills.young), (7, (5, 6), (0, 4)));
+    assert!(!fills.at_rest());
+    // With no fetch; and with one in every slot, as many of each kind
+    // as planned. The first request for block 1 gave nothing: the
+    // second is the fetch now, and no request beside one.
     let none = Fills::new(FillSizes::new(1, 1));
     assert_eq!(none.audit(&Extents::new(BufId::new(0), 1)), Ok(()));
     let full = |f: &mut Fills, x: &mut Extents| {
-        a_block(f, x, 1, (0, b"a"));
-        a_sight(f, (0, b"c"));
-        assert_eq!((f.free, f.in_flight()), (NONE, 4));
+        (f.slots[1].legs[0], f.extras) = (None, 1);
+        put(f, x, Running, None, (1, b"b"), ONCE);
+        put(f, x, Late, Some(9), A, ONCE);
+        assert_eq!((f.free, f.flying, f.queued, f.extras), (NONE, 5, 2, 2));
     };
     assert_eq!(after(full), None);
 }
 
 #[test]
 fn broken_claims_are_told_as_the_claims_tell_them() {
-    assert_eq!(after(|f, _| f.claims.waiting += 1), Some(COUNTS));
+    assert_eq!(after(|f, _| f.claims.waiting += 1), Some(check::COUNTS));
 }
 
 #[test]
-fn the_fetches_in_flight_are_as_many_as_counted_and_as_claimed() {
-    assert_eq!(after(|f, _| f.flying = 3), Some(FLYING));
-    assert_eq!(after(|f, _| f.flying = 1), Some(FLYING));
-    // A claim that is running, and no fetch has it.
-    let unfetched = |f: &mut Fills, _: &mut Extents| assert!(f.claims.open(9).is_ok());
-    assert_eq!(after(unfetched), Some(FLYING));
-    // One that ended, with its answer still to be taken, is no fetch.
-    let ended = |f: &mut Fills, _: &mut Extents| {
-        let (claim, _) = f.claims.open(9).unwrap();
-        assert!(f.claims.end(claim, Outcome::Filled));
-        assert!(!f.at_rest());
-    };
-    assert_eq!(after(ended), None);
-}
-
-#[test]
-fn the_free_slots_are_those_that_hold_no_fetch() {
-    // A free slot the list leaves out: at its start, at its end, whole.
-    assert_eq!(after(|f, _| f.free = 3), Some(FREE));
-    assert_eq!(after(|f, _| f.slots[2].next = NONE), Some(FREE));
-    assert_eq!(after(|f, _| f.free = NONE), Some(FREE));
-    // A slot that holds a fetch in the list: behind the free ones, and
-    // in place of one, so that the list is as long as it should be.
-    assert_eq!(after(|f, _| f.slots[3].next = 0), Some(FREE));
-    assert_eq!(after(|f, _| f.slots[2].next = 0), Some(FREE));
-    assert_eq!(after(|f, _| f.free = 1), Some(FREE));
-    // A list of the free slots, each once, that does not end; a ring.
-    assert_eq!(after(|f, _| f.slots[3].next = 77), Some(FREE));
-    assert_eq!(after(|f, _| f.slots[3].next = 4), Some(FREE));
-    assert_eq!(after(|f, _| f.slots[3].next = 2), Some(FREE), "a ring");
-    assert_eq!(after(|f, _| f.slots[3].next = 3), Some(FREE), "a ring");
-}
-
-#[test]
-fn a_fetch_has_a_running_claim_of_its_own() {
-    // The claim ended, and the fetch is still in its slot: a sight's,
-    // and a block's, whose block is then claimed by none.
-    let sight_ended = |f: &mut Fills, _: &mut Extents| {
-        assert!(f.claims.end(seen(f, 1), Outcome::Filled));
-    };
-    assert_eq!(after(sight_ended), Some(CLAIM));
-    let block_ended = |f: &mut Fills, _: &mut Extents| {
-        assert!(f.claims.end(parts(f, 0).0, Outcome::Filled));
-    };
-    assert_eq!(after(block_ended), Some(CLAIM));
-    // A claim of the slot's last use, of a use to come, of no slot.
-    for (slot, by) in [(None, u32::MAX), (None, 1), (Some(99), 0)] {
-        let other = |was: Claim| Claim {
-            slot: slot.unwrap_or(was.slot),
-            generation: was.generation.wrapping_add(by),
-        };
-        let of_sight = |f: &mut Fills, _: &mut Extents| {
-            let claim = other(seen(f, 1));
-            f.slots[1].fetch = Fetch::Sight { claim };
-        };
-        assert_eq!(after(of_sight), Some(CLAIM), "a sight, {slot:?} {by}");
-        let of_block = |f: &mut Fills, _: &mut Extents| {
-            let (claim, version, block, chunk) = parts(f, 0);
-            set(f, 0, (other(claim), version, block, chunk));
-        };
-        assert_eq!(after(of_block), Some(CLAIM), "a block, {slot:?} {by}");
+fn a_fetch_has_the_requests_of_its_stage() {
+    // A free slot and a fetch that waits have none in flight, and are
+    // not among those asked for once.
+    for at in [7, 5] {
+        for nth in [0, 1] {
+            assert_eq!(after(|f, x| f.slots[at].legs[nth] = leg(x)), Some(LEGS));
+        }
+        assert_eq!(after(|f, _| f.slots[at].young = true), Some(LEGS), "{at}");
     }
-}
-
-#[test]
-fn the_claim_of_a_block_being_fetched_is_its_fetch_s() {
-    // A block nobody claimed: another number, another version.
-    let unclaimed = |f: &mut Fills, _: &mut Extents| {
-        let (claim, version, _, chunk) = parts(f, 0);
-        set(f, 0, (claim, version, 1, chunk));
+    // One in flight has one at least: a sight, and a block.
+    assert_eq!(after(|f, _| f.slots[3].legs = [None; 2]), Some(LEGS));
+    let none = |f: &mut Fills, _: &mut Extents| (f.slots[1].legs, f.extras) = ([None; 2], 1);
+    assert_eq!(after(none), Some(LEGS));
+    // A late one has one, and is not asked again.
+    assert_eq!(after(|f, x| f.slots[2].legs[0] = leg(x)), Some(LEGS));
+    assert_eq!(after(|f, _| f.slots[2].legs = [None; 2]), Some(LEGS));
+    assert_eq!(after(|f, _| f.slots[2].young = true), Some(LEGS));
+    // Asked for once is a block whose first request is in flight alone:
+    // no sight, no block asked twice, none whose second is the fetch.
+    assert_eq!(after(|f, _| f.slots[3].young = true), Some(LEGS));
+    assert_eq!(after(|f, _| f.slots[1].young = true), Some(LEGS));
+    assert_eq!(after(|f, x| f.slots[0].legs[1] = leg(x)), Some(LEGS));
+    assert_eq!(after(|f, _| f.slots[0].legs.swap(0, 1)), Some(LEGS));
+    // Only a block is asked a second time: a sight has one request in
+    // flight, and none that outlives it.
+    let twice = |f: &mut Fills, _: &mut Extents| {
+        (f.slots[3].legs[1], f.extras) = (f.slots[3].legs[0], f.extras + 1);
     };
-    assert_eq!(after(unclaimed), Some(CLAIM));
-    let elsewhere = |f: &mut Fills, _: &mut Extents| {
-        let (claim, _, block, chunk) = parts(f, 0);
-        set(f, 0, (claim, Version(2), block, chunk));
+    assert_eq!(after(twice), Some(LEGS));
+    let late = |f: &mut Fills, _: &mut Extents| {
+        (f.slots[2].kind, f.slots[2].legs[1]) = (f.slots[3].kind, f.slots[3].legs[0]);
     };
-    assert_eq!(after(elsewhere), Some(CLAIM));
-    // Two fetches of two blocks, each with the other's claim.
-    let crossed = |f: &mut Fills, x: &mut Extents| {
-        a_block(f, x, 1, (0, b"a"));
-        let (one, other) = (parts(f, 0), parts(f, 2));
-        set(f, 0, (other.0, one.1, one.2, one.3));
-        set(f, 2, (one.0, other.1, other.2, other.3));
-    };
-    assert_eq!(after(crossed), Some(CLAIM));
-    // A block fetched under a claim on no block: the claims keep no key
-    // of it, so the block is claimed by none.
-    let unkeyed = |f: &mut Fills, x: &mut Extents| {
-        let (claim, chunk) = (seen(f, 1), x.take().unwrap());
-        set(f, 1, (claim, Version(2), 0, chunk));
-    };
-    assert_eq!(after(unkeyed), Some(CLAIM));
-}
-
-#[test]
-fn a_block_is_fetched_into_a_chunk_its_fetch_holds() {
-    // Let go of, and free.
-    let released = |f: &mut Fills, x: &mut Extents| {
-        assert_eq!(x.release(parts(f, 0).3), Ok(true));
-    };
-    assert_eq!(after(released), Some(CHUNK));
-    // Let go of and taken again: the buffer is held, and not by what
-    // the fetch names.
-    let retaken = |f: &mut Fills, x: &mut Extents| {
-        let was = parts(f, 0).3;
-        assert_eq!(x.release(was), Ok(true));
-        let now = x.take().unwrap();
-        assert!(now.buf() == was.buf() && now != was);
-    };
-    assert_eq!(after(retaken), Some(CHUNK));
-    // A buffer that is none of the store's chunks.
-    let foreign = |f: &mut Fills, _: &mut Extents| {
-        let (claim, version, block, _) = parts(f, 0);
-        let chunk = Extents::new(BufId::new(100), 1).take().unwrap();
-        set(f, 0, (claim, version, block, chunk));
-    };
-    assert_eq!(after(foreign), Some(CHUNK));
-    // Held once more, by a reader, the chunk is still the fetch's.
-    let read = |f: &mut Fills, x: &mut Extents| assert_eq!(x.hold(parts(f, 0).3), Ok(()));
-    assert_eq!(after(read), None);
+    assert_eq!(after(late), Some(LEGS));
+    // A block in flight need not be among them: it was due, and its
+    // second request could not be sent.
+    assert_eq!(after(|f, _| f.unage(0)), None);
+    assert_eq!(after(|f, _| f.unage(4)), None);
 }
 
 #[test]
 fn a_fetch_has_a_key_no_longer_than_the_fills_keep() {
-    for at in [0, 1] {
+    // In flight, late and waiting; blocks and sights.
+    for at in [0, 2, 3, 5, 6] {
         assert_eq!(after(|f, _| f.slots[at].key_len = 0), Some(KEY), "{at}");
         let long = |f: &mut Fills, _: &mut Extents| f.slots[at].key_len = KEY_MAX + 1;
         assert_eq!(after(long), Some(KEY), "slot {at}");
         // The longest the fills keep is a key.
-        let longest = |f: &mut Fills, _: &mut Extents| f.slots[at].key_len = KEY_MAX;
-        assert_eq!(after(longest), None, "slot {at}");
+        for len in [KEY_MAX, KEY_MAX - 1] {
+            assert_eq!(after(|f, _| f.slots[at].key_len = len), None, "{at}");
+        }
     }
 }
 
 #[test]
-fn no_two_fetches_have_the_same_claim() {
-    // A claim more is running in each, so that the fetches are as many
-    // as the claims: only the claim held twice is wrong.
-    let sights = |f: &mut Fills, _: &mut Extents| {
-        let twin = f.slots[1].fetch;
-        occupy(f, twin, (0, b"c"));
-        assert!(f.claims.open(9).is_ok());
-    };
-    assert_eq!(after(sights), Some(TWICE));
-    // The same block twice, into the same chunk: not in the slot next
-    // to it, a sight is between them.
-    let blocks = |f: &mut Fills, x: &mut Extents| {
-        assert_eq!(x.hold(parts(f, 0).3), Ok(()));
-        let twin = f.slots[0].fetch;
-        occupy(f, twin, (0, b"a"));
-        assert!(f.claims.open(9).is_ok());
-    };
-    assert_eq!(after(blocks), Some(TWICE));
+fn a_request_for_a_block_lands_in_a_chunk_that_is_held_and_one_for_a_path_in_none() {
+    assert_eq!(after(|f, x| *chunk(f, (3, 0)) = x.take()), Some(CHUNK));
+    // Each request for a block in flight: of a fetch asked for once,
+    // of one asked twice, of a late one.
+    for of in [(0, 0), (1, 0), (1, 1), (2, 1), (4, 0)] {
+        assert_eq!(after(|f, _| *chunk(f, of) = None), Some(CHUNK), "{of:?}");
+        // Let go of, and free.
+        let released = |f: &mut Fills, x: &mut Extents| {
+            assert_eq!(x.release(chunk(f, of).unwrap()), Ok(true));
+        };
+        assert_eq!(after(released), Some(CHUNK), "{of:?}");
+        // Let go of and taken again: the buffer is held, and not by
+        // what the request names.
+        let retaken = |f: &mut Fills, x: &mut Extents| {
+            let was = chunk(f, of).unwrap();
+            assert_eq!(x.release(was), Ok(true));
+            let now = x.take().unwrap();
+            assert!(now.buf() == was.buf() && now != was);
+        };
+        assert_eq!(after(retaken), Some(CHUNK), "{of:?}");
+        // Held once more, by a reader, the chunk is still the request's.
+        let read = |f: &mut Fills, x: &mut Extents| {
+            assert_eq!(x.hold(chunk(f, of).unwrap()), Ok(()));
+        };
+        assert_eq!(after(read), None, "{of:?}");
+    }
+    // A buffer that is none of the store's chunks.
+    let foreign = Extents::new(BufId::new(100), 1).take();
+    assert_eq!(after(|f, _| *chunk(f, (0, 0)) = foreign), Some(CHUNK));
 }
 
 #[test]
-fn no_two_sights_are_of_the_same_path() {
-    // The same origin and the same key, each with its own claim.
-    assert_eq!(after(|f, _| a_sight(f, (0, b"b"))), Some(TWICE));
-    // Not the slot before it.
-    let apart = |f: &mut Fills, _: &mut Extents| {
-        a_sight(f, (0, b"c"));
-        a_sight(f, (0, b"b"));
+fn no_two_requests_land_in_one_chunk() {
+    // The two of one fetch; and those of two in flight, in slots next
+    // to each other or not, the first request of each or the second
+    // of one.
+    let own = [[(1, 1), (1, 0)], [(1, 0), (0, 0)]];
+    let flying = [[(4, 0), (0, 0)], [(4, 0), (1, 1)]];
+    // And of two of which one is late, in the earlier slot or the later.
+    let late = [[(2, 1), (0, 0)], [(4, 0), (2, 1)]];
+    for [one, other] in [own, flying, late].concat() {
+        let shared = |f: &mut Fills, _: &mut Extents| *chunk(f, one) = *chunk(f, other);
+        assert_eq!(after(shared), Some(CHUNK), "{one:?} {other:?}");
+    }
+    // One more fetch, into a chunk of its own.
+    assert_eq!(after(|f, x| put(f, x, Running, Some(9), A, ONCE)), None);
+}
+
+#[test]
+fn a_fetch_whose_requests_wait_has_a_running_claim() {
+    // In flight and waiting, a block and a sight each.
+    for at in [0, 3, 5, 6] {
+        let ended = |f: &mut Fills, _: &mut Extents| {
+            assert!(f.claims.end(f.slots[at].claim, Outcome::Filled));
+        };
+        assert_eq!(after(ended), Some(CLAIM), "slot {at}");
+        // A claim of the slot's last use, of a use to come, of no slot.
+        for (slot, by) in [(None, u32::MAX), (None, 1), (Some(99), 0)] {
+            let other = |f: &mut Fills, _: &mut Extents| {
+                let was = f.slots[at].claim;
+                let generation = was.generation.wrapping_add(by);
+                let slot = slot.unwrap_or(was.slot);
+                f.slots[at].claim = Claim { slot, generation };
+            };
+            assert_eq!(after(other), Some(CLAIM), "slot {at}: {slot:?} {by}");
+        }
+    }
+}
+
+#[test]
+fn the_claim_of_a_block_s_fetch_is_the_claim_on_its_block() {
+    // A block nobody claimed, in flight and waiting: another number,
+    // another version.
+    for (at, up, by) in [(0, 0, 70), (0, 1, 0), (5, 0, 70), (5, 1, 0)] {
+        let unclaimed = |f: &mut Fills, _: &mut Extents| match &mut f.slots[at].kind {
+            Kind::Block { version, block, .. } => {
+                (version.0, *block) = (version.0 + up, *block + by)
+            }
+            Kind::Sight => panic!("slot {at} fetches no block"),
+        };
+        assert_eq!(after(unclaimed), Some(CLAIM), "slot {at}: {up} {by}");
+    }
+    // Two fetches, each on the other's claim: two blocks in flight, a
+    // block and a sight, a block in flight and one that waits.
+    for (one, other) in [(0, 4), (0, 3), (4, 5)] {
+        let crossed = |f: &mut Fills, _: &mut Extents| {
+            let claims = (f.slots[other].claim, f.slots[one].claim);
+            (f.slots[one].claim, f.slots[other].claim) = claims;
+        };
+        assert_eq!(after(crossed), Some(CLAIM), "slots {one} and {other}");
+    }
+}
+
+#[test]
+fn a_late_fetch_needs_no_claim() {
+    // Its claim ended, and the answers are taken: the claim is free.
+    assert_eq!(after(|f, _| while f.next_answer().is_some() {}), None);
+    // Whatever its slot says of one: none, or one that is running, of
+    // a fetch in an earlier slot or a later.
+    let none = Claim {
+        slot: 99,
+        generation: 0,
     };
-    assert_eq!(after(apart), Some(TWICE));
+    assert_eq!(after(|f, _| f.slots[2].claim = none), None);
+    for at in [0, 3] {
+        assert_eq!(after(|f, _| f.slots[2].claim = f.slots[at].claim), None);
+    }
+    // Its block is fetched again beside it, on a new claim.
+    assert_eq!(after(|f, x| put(f, x, Running, Some(2), A, ONCE)), None);
+}
+
+#[test]
+fn no_two_fetches_wait_on_one_claim() {
+    // Slot `twin` is of what slot `one` is of, on its claim; the claim
+    // it had is running still, so the fetches are as many as the
+    // claims. In flight and waiting in each order, blocks and sights.
+    for (one, twin) in [(0, 4), (0, 5), (5, 0), (5, 6), (3, 6), (6, 3), (3, 5)] {
+        let twice = |f: &mut Fills, _: &mut Extents| {
+            (f.slots[twin].claim, f.slots[twin].kind) = (f.slots[one].claim, f.slots[one].kind);
+        };
+        assert_eq!(after(twice), Some(TWICE), "slots {one} and {twin}");
+    }
+}
+
+#[test]
+fn no_two_sights_are_of_one_path() {
+    // Each on a claim of its own, with room for one more to wait: of
+    // the path of the one in flight, `b`, and of the one that waits.
+    let twins: [(Stage, &[u8], Sent); 4] = [
+        (Running, b"b", ONCE),
+        (Running, b"c", ONCE),
+        (Waiting, b"b", [None; 2]),
+        (Waiting, b"c", [None; 2]),
+    ];
+    for (stage, key, sent) in twins {
+        let twice = |f: &mut Fills, x: &mut Extents| {
+            f.sizes.room = 3;
+            put(f, x, stage, None, (0, key), sent);
+        };
+        assert_eq!(after(twice), Some(TWICE), "{stage:?} {key:?}");
+    }
     // Another path: of another origin, or with another key, a longer
     // one that begins the same among them.
-    let others: [Of<'_>; 3] = [(1, b"b"), (0, b"c"), (0, b"bb")];
+    let others: [Of<'_>; 4] = [(1, b"b"), (1, b"c"), (0, b"d"), (0, b"bb")];
     for path in others {
-        assert_eq!(after(|f, _| a_sight(f, path)), None, "{path:?}");
+        assert_eq!(after(|f, x| put(f, x, Running, None, path, ONCE)), None);
     }
-}
-
-#[test]
-fn a_path_may_have_blocks_fetched_and_be_sighted_at_once() {
-    // Two blocks of one path.
-    assert_eq!(after(|f, x| a_block(f, x, 1, (0, b"a"))), None);
-    // A block of a path and its first sight: the sight in the later
-    // slot, and in the earlier.
-    assert_eq!(after(|f, _| a_sight(f, (0, b"a"))), None);
-    assert_eq!(after(|f, x| a_block(f, x, 1, (0, b"b"))), None);
+    // A path's blocks are fetched while it is sighted: the sight in
+    // the later slot, and in the earlier.
+    assert_eq!(after(|f, x| put(f, x, Running, None, A, ONCE)), None);
+    assert_eq!(
+        after(|f, x| put(f, x, Running, Some(9), (0, b"b"), ONCE)),
+        None
+    );
 }

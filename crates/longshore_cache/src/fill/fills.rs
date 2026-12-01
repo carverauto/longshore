@@ -3,8 +3,8 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Fetches in flight: for each, what it is of, the claim its requests
-//! wait on, and for a block the chunk it lands in.
+//! Fetches: for each, what it is of, the claim its requests wait on, and
+//! for a block the chunk it lands in.
 //!
 //! A block is fetched through the origin's store on the same backend,
 //! with one GET of exactly its bytes that names the version by its
@@ -13,108 +13,86 @@
 //! asked about first, with one HEAD, and no block of it is fetched
 //! before the answer says which object is there.
 //!
-//! The table is of fixed size, made once. A fetch keeps its place, its
-//! chunk and its path's key until the origin's store says how it ended:
-//! nothing can stop it sooner, and nothing else may write the chunk
-//! while it runs.
+//! As many fetches are in flight as the fills are planned for. One more
+//! waits its turn, in the order it came, if they are planned with room
+//! to wait (`start`); and a fetch of a block that runs longer than
+//! fetches lately did is asked a second time, beside that number
+//! (`race`).
+//!
+//! The table is of fixed size, made once. A request to the origin keeps
+//! its place, its chunk and its path's key until the origin's store
+//! says how it ended: nothing can stop it sooner, and nothing else may
+//! write the chunk while it runs.
 
 use super::claims::{Claim, ClaimError, Claimed, Claims, Failure, Outcome, Waiter};
 use super::counts::FillCounts;
 use super::judge::Asked;
+use super::parts::{FillError, Parts};
+use super::race::Times;
 use super::sizes::FillSizes;
-use crate::store::{block_count, block_len, Path, Placement, Store, Version};
-use longshore_common::io::extents::{Extent, Extents};
+use crate::store::{block_count, block_len, Path, Placement, Version};
+use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
-use longshore_s3::report::{ETag, Expect, Limit};
-use longshore_s3::s3::{SubmitError, S3};
 
-/// No slot: the end of the list of free ones.
+/// No slot: the end of a list.
 pub(super) const NONE: u32 = u32::MAX;
 
-/// What a fetch works on: the backend, the cache's store with the holds
-/// on its chunks, and the origin's store on the same backend.
-pub struct Parts<'a, IO: Io, P: Placement> {
-    pub(super) io: &'a mut IO,
-    pub(super) x: &'a mut Extents,
-    pub(super) store: &'a mut Store<P>,
-    pub(super) s3: &'a mut S3,
-}
-
-impl<'a, IO: Io, P: Placement> Parts<'a, IO, P> {
-    /// The backend `io`, the cache's `store` with the holds `x` on its
-    /// chunks, and the store `s3` of the origin the fetch is of.
-    pub const fn new(
-        io: &'a mut IO,
-        x: &'a mut Extents,
-        store: &'a mut Store<P>,
-        s3: &'a mut S3,
-    ) -> Parts<'a, IO, P> {
-        Parts { io, x, store, s3 }
-    }
-}
-
-/// Why a fetch was not asked for. Nothing was sent, and nobody waits.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum FillError {
-    /// The key is empty, longer than the fills keep, or not UTF-8. One
-    /// that only the origin's store finds too long, once it is encoded,
-    /// is refused by it ([`FillError::Refused`]).
-    Key,
-    /// The path is not known, or is at another version than the one
-    /// named: the object changed or was forgotten. The request looks
-    /// again.
-    Stale,
-    /// The version has no such block.
-    NoSuchBlock,
-    /// As many fetches are in flight as the fills are planned for, or as
-    /// many again have ended with answers still to be taken.
-    Fills,
-    /// As many requests wait as the fills are planned for.
-    Waiters,
-    /// The cache's store had no chunk to fetch into: every one is being
-    /// read or written. The block is served without being cached.
-    Chunk,
-    /// The origin's store receives bodies longer than a block, and is
-    /// told no other length of a chunk: a fetch could be written past
-    /// its own. A store that fills a cache is configured with a buffer
-    /// size of at most the cache's block.
-    Buffer,
-    /// The origin's store took no request, and why: it has as many in
-    /// progress as it takes, or the key or the version's ETag is one it
-    /// cannot send.
-    Refused(SubmitError),
-}
-
-/// What a place in the table holds.
+/// What a fetch is of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub(super) enum Fetch {
-    Free,
-    /// A block of a version, on its way into `chunk`.
+pub(super) enum Kind {
+    /// A block of a version.
     Block {
-        claim: Claim,
         version: Version,
         block: u32,
-        chunk: Extent,
         asked: Asked,
     },
     /// The first sight of a path.
-    Sight {
-        claim: Claim,
-    },
+    Sight,
+}
+
+/// How far a fetch is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub(super) enum Stage {
+    Free,
+    /// It waits for one in flight to end.
+    Waiting,
+    /// It is in flight, and its requests wait.
+    Running,
+    /// Its requests are answered: of two requests to the origin, the one
+    /// that did not answer them is still in flight.
+    Late,
+}
+
+/// One request to the origin in flight.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub(super) struct Leg {
+    /// The chunk it lands in, for a block.
+    pub(super) chunk: Option<Extent>,
+    /// When it was sent, on the backend's clock.
+    pub(super) since: u64,
 }
 
 #[derive(Clone, Copy, Debug, Hash)]
 pub(super) struct Slot {
-    pub(super) fetch: Fetch,
+    pub(super) stage: Stage,
+    pub(super) claim: Claim,
+    pub(super) kind: Kind,
+    /// Its requests to the origin in flight: the first, and the second
+    /// of a slow one.
+    pub(super) legs: [Option<Leg>; 2],
+    /// Whether it is among those that may be asked a second time.
+    pub(super) young: bool,
     /// The path the fetch is of: its origin, and how long its key is.
     pub(super) origin: u16,
     pub(super) key_len: u32,
-    /// The next of the free slots.
+    /// Its neighbours in the list it is in: of the free, of those that
+    /// wait, or of those that may be asked a second time.
+    pub(super) before: u32,
     pub(super) next: u32,
 }
 
-/// The fetches of a cache in flight, and the requests that wait for
-/// them. See the [module](super).
+/// The fetches of a cache, and the requests that wait for them. See the
+/// [module](super).
 pub struct Fills {
     pub(super) sizes: FillSizes,
     pub(super) claims: Claims,
@@ -123,7 +101,17 @@ pub struct Fills {
     pub(super) keys: Box<[u8]>,
     /// The first of the free slots.
     pub(super) free: u32,
+    /// Those that wait, in the order they came: the first and the last.
+    pub(super) room: (u32, u32),
+    /// Blocks in flight that were asked for once, the one longest in
+    /// flight first: the first and the last.
+    pub(super) young: (u32, u32),
+    /// Fetches in flight whose requests wait; fetches that wait; and
+    /// requests to the origin beside the first of each fetch in flight.
     pub(super) flying: u32,
+    pub(super) queued: u32,
+    pub(super) extras: u32,
+    pub(super) times: Times,
     pub(super) counts: FillCounts,
 }
 
@@ -131,23 +119,40 @@ impl Fills {
     /// The fills `sizes` plans. Allocates everything they will use.
     #[must_use]
     pub fn new(sizes: FillSizes) -> Fills {
-        let fills = sizes.fills.max(1);
-        let sizes = FillSizes { fills, ..sizes };
+        let sizes = FillSizes {
+            fills: sizes.fills.max(1),
+            ..sizes
+        };
+        let (slots, pending) = (sizes.slots(), sizes.fills.saturating_add(sizes.room));
         let slot = |at: u32| Slot {
-            fetch: Fetch::Free,
+            stage: Stage::Free,
+            claim: Claim {
+                slot: NONE,
+                generation: 0,
+            },
+            kind: Kind::Sight,
+            legs: [None; 2],
+            young: false,
             origin: 0,
             key_len: 0,
-            next: if at + 1 < fills { at + 1 } else { NONE },
+            before: NONE,
+            next: if at + 1 < slots { at + 1 } else { NONE },
         };
         Fills {
             sizes,
             // A fetch that ended keeps its claim until its answers are
-            // taken: there is room for as many of those as of fetches.
-            claims: Claims::new(fills.saturating_mul(2), sizes.waiters, sizes.seed),
-            slots: (0..fills).map(slot).collect(),
-            keys: vec![0; fills as usize * sizes.key_max as usize].into_boxed_slice(),
+            // taken: there is room for as many of those as of fetches
+            // whose requests wait.
+            claims: Claims::new(pending.saturating_mul(2), sizes.waiters, sizes.seed),
+            slots: (0..slots).map(slot).collect(),
+            keys: vec![0; slots as usize * sizes.key_max as usize].into_boxed_slice(),
             free: 0,
+            room: (NONE, NONE),
+            young: (NONE, NONE),
             flying: 0,
+            queued: 0,
+            extras: 0,
+            times: Times::new(),
             counts: FillCounts::default(),
         }
     }
@@ -164,10 +169,32 @@ impl Fills {
         self.counts
     }
 
-    /// Fetches in flight.
+    /// Fetches in flight whose requests wait: never more than the fills
+    /// are planned for.
     #[must_use]
     pub const fn in_flight(&self) -> u32 {
         self.flying
+    }
+
+    /// Fetches that wait for one in flight to end.
+    #[must_use]
+    pub const fn queued(&self) -> u32 {
+        self.queued
+    }
+
+    /// Requests to the origin in flight beside the first of each fetch:
+    /// the second of a slow one, or the one of two that its fetch did
+    /// not wait for.
+    #[must_use]
+    pub const fn racing(&self) -> u32 {
+        self.extras
+    }
+
+    /// How long a fetch of a block runs before it is asked a second
+    /// time: the cache's own choice, from its latest fetches.
+    #[must_use]
+    pub const fn race_after_ns(&self) -> u64 {
+        self.times.delay()
     }
 
     /// Requests that wait for a fetch, or for their answer to be taken.
@@ -176,21 +203,20 @@ impl Fills {
         self.claims.waiting()
     }
 
-    /// Whether nothing is in flight and no answer waits to be taken. A
-    /// fetch that ended, and whose last request left after that, counts
-    /// until [`Fills::next_answer`] has been asked once more.
+    /// Whether nothing is in flight or waits, and no answer waits to be
+    /// taken. A fetch that ended, and whose last request left after
+    /// that, counts until [`Fills::next_answer`] has been asked once
+    /// more.
     #[must_use]
     pub const fn at_rest(&self) -> bool {
-        self.flying == 0 && self.claims.at_rest()
+        self.flying == 0 && self.extras == 0 && self.claims.at_rest()
     }
 
-    /// The chunks fetches in flight land in: each is held by its fetch
-    /// until the fetch has ended.
+    /// The chunks requests in flight land in: each is held by the fills
+    /// until its request has ended.
     pub fn held(&self) -> impl Iterator<Item = Extent> + '_ {
-        self.slots.iter().filter_map(|slot| match slot.fetch {
-            Fetch::Block { chunk, .. } => Some(chunk),
-            Fetch::Free | Fetch::Sight { .. } => None,
-        })
+        let legs = self.slots.iter().flat_map(|slot| slot.legs);
+        legs.filter_map(|leg| leg.and_then(|leg| leg.chunk))
     }
 
     /// The next answer: a request, as its caller numbered it, and how
@@ -209,9 +235,9 @@ impl Fills {
     }
 
     /// The request `tag` needs block `block` of `version` of `path`,
-    /// which no tier holds: it waits for the one fetch of it, which is
-    /// started if none is in flight, and is answered through
-    /// [`Fills::next_answer`]. `on` has the store of the path's origin.
+    /// which no tier holds: it waits for the one fetch of it, and is
+    /// answered through [`Fills::next_answer`]. If none is in flight or
+    /// waiting, one is started, or waits its turn.
     pub fn want<IO: Io, P: Placement>(
         &mut self,
         on: &mut Parts<'_, IO, P>,
@@ -219,28 +245,21 @@ impl Fills {
         (version, block): (Version, u32),
         tag: u64,
     ) -> Result<Waiter, FillError> {
-        let key = self.key_of(path)?;
+        let _: &str = self.key_of(path)?;
+        let s3 = on.s3.get(usize::from(path.origin()));
+        let buffer = s3.ok_or(FillError::Origin)?.buffer_size();
         let at = |known: &crate::store::Known<'_>| known.version() == version;
         let known = on.store.known(path).filter(at).ok_or(FillError::Stale)?;
         let (size, each) = (known.size(), on.store.config().block());
-        if on.s3.buffer_size() > each {
+        if buffer > each {
             return Err(FillError::Buffer);
         }
         if u64::from(block) >= block_count(size, each) {
             return Err(FillError::NoSuchBlock);
         }
-        // A fetch that named no version could be answered with another:
-        // none is sent without. The store keeps no ETag that is none.
-        let etag = ETag::new(known.etag()).ok_or(FillError::Stale)?;
         let (claim, waiter) = match self.claims.claim(version, block, tag).map_err(refused)? {
             Claimed::Wait(_, waiter) => return Ok(waiter),
             Claimed::Fetch(claim, waiter) => (claim, waiter),
-        };
-        if self.free == NONE {
-            return Err(self.unclaim(claim, waiter, FillError::Fills));
-        }
-        let Some(chunk) = on.store.take(on.x) else {
-            return Err(self.unclaim(claim, waiter, FillError::Chunk));
         };
         let asked = Asked {
             first: u64::from(block) * u64::from(each),
@@ -248,61 +267,45 @@ impl Fills {
             size,
             whole: size <= u64::from(each),
         };
-        // A block that is the whole object is asked for without a range:
-        // the origin's checksum of the object comes with it.
-        let last = asked.first + u64::from(asked.len) - 1;
-        let range = (!asked.whole).then_some((asked.first, last));
-        let expect = Expect::default().with_etag(Some(etag));
-        let (token, limit) = (self.token(), self.limit(on.io));
-        if let Err(why) = on
-            .s3
-            .get(on.io, token, key, range, &expect, chunk.buf(), limit)
-        {
-            let _: bool = on.store.release(on.x, chunk);
-            return Err(self.unclaim(claim, waiter, FillError::Refused(why)));
-        }
-        let fetch = Fetch::Block {
-            claim,
+        let kind = Kind::Block {
             version,
             block,
-            chunk,
             asked,
         };
-        self.occupy(path, fetch);
-        self.counts.blocks += 1;
-        Ok(waiter)
+        match self.admit(on, path, claim, kind) {
+            Ok(()) => Ok(waiter),
+            Err(why) => Err(self.unclaim(claim, waiter, why)),
+        }
     }
 
     /// The request `tag` needs to know which object is at `path`, which
     /// the cache does not know, or knows no longer: it waits for the one
-    /// question to the origin, which is asked if none is in flight, and
-    /// is answered through [`Fills::next_answer`]. Answered well, the
-    /// cache's store knows the path, and the request looks again.
+    /// question to the origin, and is answered through
+    /// [`Fills::next_answer`]. If none is in flight or waiting, one is
+    /// asked, or waits its turn. Answered well, the cache's store knows
+    /// the path, and the request looks again.
     pub fn sight<IO: Io, P: Placement>(
         &mut self,
         on: &mut Parts<'_, IO, P>,
         path: Path<'_>,
         tag: u64,
     ) -> Result<Waiter, FillError> {
-        let key = self.key_of(path)?;
+        let _: &str = self.key_of(path)?;
+        if on.s3.get(usize::from(path.origin())).is_none() {
+            return Err(FillError::Origin);
+        }
         if let Some(claim) = self.sighting(path) {
             return self.claims.join(claim, tag).map_err(refused);
         }
-        if self.free == NONE {
-            return Err(FillError::Fills);
-        }
         let (claim, waiter) = self.claims.open(tag).map_err(refused)?;
-        let (token, limit) = (self.token(), self.limit(on.io));
-        if let Err(why) = on.s3.head(on.io, token, key, &Expect::default(), limit) {
-            return Err(self.unclaim(claim, waiter, FillError::Refused(why)));
+        match self.admit(on, path, claim, Kind::Sight) {
+            Ok(()) => Ok(waiter),
+            Err(why) => Err(self.unclaim(claim, waiter, why)),
         }
-        self.occupy(path, Fetch::Sight { claim });
-        self.counts.sights += 1;
-        Ok(waiter)
     }
 
     /// The key of `path`, as the origin's store takes it.
-    fn key_of<'p>(&self, path: Path<'p>) -> Result<&'p str, FillError> {
+    pub(super) fn key_of<'p>(&self, path: Path<'p>) -> Result<&'p str, FillError> {
         let key = path.key();
         if key.is_empty() || key.len() > self.sizes.key_max as usize {
             return Err(FillError::Key);
@@ -310,12 +313,13 @@ impl Fills {
         core::str::from_utf8(key).map_err(|_| FillError::Key)
     }
 
-    /// The claim of the first sight of `path` that is in flight.
+    /// The claim of the first sight of `path` that is in flight, or
+    /// waits.
     fn sighting(&self, path: Path<'_>) -> Option<Claim> {
         let mut slots = self.slots.iter().enumerate();
-        slots.find_map(|(at, slot)| match slot.fetch {
-            Fetch::Sight { claim } if self.path(at) == path => Some(claim),
-            Fetch::Sight { .. } | Fetch::Free | Fetch::Block { .. } => None,
+        slots.find_map(|(at, slot)| {
+            let asked = matches!(slot.stage, Stage::Waiting | Stage::Running);
+            (asked && slot.kind == Kind::Sight && self.path(at) == path).then_some(slot.claim)
         })
     }
 
@@ -326,34 +330,9 @@ impl Fills {
         Path::new(slot.origin, &self.keys[from..from + slot.key_len as usize])
     }
 
-    /// The token of the fetch the first free slot would hold.
-    const fn token(&self) -> u64 {
-        self.sizes.token_base + self.free as u64
-    }
-
-    /// How far a fetch asked for now may go.
-    fn limit<IO: Io>(&self, io: &IO) -> Limit {
-        let within = self.sizes.within_ns;
-        let deadline = (within != 0).then(|| io.now_ns().saturating_add(within));
-        Limit::new(self.sizes.attempts, deadline)
-    }
-
-    /// The fetch `fetch` of `path` is in flight: it has the first free
-    /// slot, which there is.
-    fn occupy(&mut self, path: Path<'_>, fetch: Fetch) {
-        let at = self.free as usize;
-        let from = at * self.sizes.key_max as usize;
-        self.keys[from..from + path.key().len()].copy_from_slice(path.key());
-        let slot = &mut self.slots[at];
-        self.free = slot.next;
-        (slot.fetch, slot.origin, slot.next) = (fetch, path.origin(), NONE);
-        slot.key_len = path.key().len() as u32;
-        self.flying += 1;
-    }
-
-    /// The fetch `claim` was made for did not start: the claim is given
-    /// back, and the request that made it does not wait. `why`, for the
-    /// caller to return.
+    /// The fetch `claim` was made for was not asked for: the claim is
+    /// given back, and the request that made it does not wait. `why`,
+    /// for the caller to return.
     fn unclaim(&mut self, claim: Claim, waiter: Waiter, why: FillError) -> FillError {
         let _: bool = self.claims.leave(waiter);
         let _: bool = self.claims.end(claim, Outcome::Failed(Failure::Transport));
