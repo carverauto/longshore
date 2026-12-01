@@ -227,17 +227,10 @@ fn copy_refuses_empty_or_overlong_keys_before_sending() {
         assert_eq!(wakes(&mut r), 0, "{} + {} bytes", from.len(), to.len());
     }
     assert_eq!(r.lanes[0].server.requests(), before);
-    let client = r.client.clone();
-    let mut valid = std::pin::pin!(client.copy("absent", "dst"));
-    let mut cx = Context::from_waker(Waker::noop());
-    assert!(valid.as_mut().poll(&mut cx).is_pending());
+    let mut valid = r.client.copy("absent", "dst");
+    let polled = std::pin::Pin::new(&mut valid).poll(&mut Context::from_waker(Waker::noop()));
+    assert!(polled.is_pending());
     assert_eq!(wakes(&mut r), 1);
-    let answer = loop {
-        if let Poll::Ready(answer) = valid.as_mut().poll(&mut cx) {
-            break answer;
-        }
-        r.pump();
-    };
-    assert_eq!(answer, Ok(false));
+    assert_eq!(r.run(valid), Ok(false));
     assert!(r.lanes[0].server.requests() > before);
 }
