@@ -350,3 +350,75 @@ fn only_xml_white_space_separates_and_no_control_bytes_pass() {
         "<CopyObjectResult>é</CopyObjectResult>".as_bytes()
     ));
 }
+
+/// XML 1.0 Fifth Edition: production 2 (Char), productions 4 and 4a
+/// (NameStartChar, NameChar), section 4.6 (the five predefined entities)
+/// and production 66 (CharRef, whose character must be a Char).
+#[test]
+fn characters_names_and_references_follow_xml_1_0() {
+    let wrap = |inner: &str| {
+        [
+            format!("<CopyObjectResult><ETag>{inner}</ETag></CopyObjectResult>"),
+            format!("<Error><Code>NoSuchKey</Code><Message>{inner}</Message></Error>"),
+        ]
+    };
+    for inner in [
+        "&broken;",
+        "a & b",
+        "&#0;",
+        "&#xD800;",
+        "&#xFFFE;",
+        "&#x110000;",
+        "&#99999999999;",
+        "&#;",
+        "&#x;",
+        "\u{FFFE}",
+        "\u{FFFF}",
+    ] {
+        let [result, error] = wrap(inner);
+        assert!(!is_copy_result(result.as_bytes()), "{result:?}");
+        assert_eq!(code_of(error.as_bytes()), None, "{error:?}");
+    }
+    for inner in [
+        "&amp;&lt;&gt;&quot;&apos;",
+        "&#65;&#x42;&#x10FFFF;",
+        "<![CDATA[&broken;]]>",
+    ] {
+        let [result, error] = wrap(inner);
+        assert!(is_copy_result(result.as_bytes()), "{result:?}");
+        assert_eq!(
+            code_of(error.as_bytes()),
+            Some(b"NoSuchKey".to_vec()),
+            "{error:?}"
+        );
+    }
+    assert!(!is_copy_result(b"<CopyObjectResult a=\"&broken;\"/>"));
+    assert_eq!(
+        code_of(b"<Error a=\"&#0;\"><Code>NoSuchKey</Code></Error>"),
+        None
+    );
+    assert!(is_copy_result(b"<CopyObjectResult a=\"&amp;&#x41;\"/>"));
+    assert!(is_copy_result(
+        "<CopyObjectResult><Ètag·x\u{300}>e</Ètag·x\u{300}></CopyObjectResult>".as_bytes()
+    ));
+    for bad_start in ["·x", "\u{300}x", "-x", "1x", "\u{D7}x"] {
+        let doc = format!("<CopyObjectResult><{bad_start}/></CopyObjectResult>");
+        assert!(!is_copy_result(doc.as_bytes()), "{doc:?}");
+    }
+    assert!(!is_copy_result(
+        "<CopyObjectResult><a\u{D7}b/></CopyObjectResult>".as_bytes()
+    ));
+    assert!(!is_copy_result(b"<CopyObjectResult/><?\xC2\xB7pi?>"));
+    assert_eq!(
+        code_of(b"<Error><Code>NoSuch&#75;ey</Code></Error>"),
+        Some(b"NoSuchKey".to_vec())
+    );
+    assert_eq!(
+        code_of(b"<Error><Code>Slow&#x44;own</Code></Error>"),
+        Some(b"SlowDown".to_vec())
+    );
+    assert_eq!(
+        code_of(b"<Error><Code><![CDATA[NoSuch&#75;ey]]></Code></Error>"),
+        Some(b"NoSuch&#75;ey".to_vec())
+    );
+}

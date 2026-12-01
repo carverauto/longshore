@@ -108,7 +108,8 @@ pub(crate) fn is_copy_result(doc: &[u8]) -> bool {
 pub(crate) const CODE_MAX: usize = 64;
 
 /// The code of an error document whose root element is `Error`, as Amazon
-/// S3 sends one, gathered into `buf` past any comments within it: empty
+/// S3 sends one, gathered into `buf` past any comments within it, its
+/// references decoded and CDATA kept as written: empty
 /// when it names none, or one that is not plain text of at most
 /// [`CODE_MAX`] bytes. `None` when `doc` is not such a document, so an
 /// `<Error>` inside a comment or another element is not read as one.
@@ -126,12 +127,33 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
                 loop {
                     match scan.next() {
                         Some(Tok::Other) => {}
-                        Some(Tok::Text(text) | Tok::Cdata(text)) => {
+                        Some(Tok::Cdata(text)) => {
                             let Some(to) = buf.get_mut(len..len + text.len()) else {
                                 return Some(&[]);
                             };
                             to.copy_from_slice(text);
                             len += text.len();
+                        }
+                        Some(Tok::Text(mut text)) => {
+                            while let Some(&first) = text.first() {
+                                let mut utf8 = [0; 4];
+                                let (piece, used): (&[u8], usize) = if first == b'&' {
+                                    let Some((c, used)) = reference(text) else {
+                                        return Some(&[]);
+                                    };
+                                    (c.encode_utf8(&mut utf8).as_bytes(), used)
+                                } else {
+                                    let plain =
+                                        text.iter().position(|b| *b == b'&').unwrap_or(text.len());
+                                    (&text[..plain], plain)
+                                };
+                                let Some(to) = buf.get_mut(len..len + piece.len()) else {
+                                    return Some(&[]);
+                                };
+                                to.copy_from_slice(piece);
+                                len += piece.len();
+                                text = &text[used..];
+                            }
                         }
                         Some(Tok::Close(b"Code")) => return Some(&buf[..len]),
                         _ => return Some(&[]),
@@ -153,6 +175,71 @@ fn is_xml_ws(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\r')
 }
 
+/// Whether `c` is an XML 1.0 `Char` (production 2).
+fn is_xml_char(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
+}
+
+/// Whether `c` may start an XML 1.0 name (production 4).
+fn is_name_start(c: char) -> bool {
+    matches!(c,
+        ':' | 'A'..='Z' | '_' | 'a'..='z'
+        | '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}'
+        | '\u{370}'..='\u{37D}' | '\u{37F}'..='\u{1FFF}' | '\u{200C}'..='\u{200D}'
+        | '\u{2070}'..='\u{218F}' | '\u{2C00}'..='\u{2FEF}' | '\u{3001}'..='\u{D7FF}'
+        | '\u{F900}'..='\u{FDCF}' | '\u{FDF0}'..='\u{FFFD}' | '\u{10000}'..='\u{EFFFF}')
+}
+
+/// Whether `c` may continue an XML 1.0 name (production 4a).
+fn is_name_char(c: char) -> bool {
+    is_name_start(c)
+        || matches!(c,
+            '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
+}
+
+/// The character the reference at the start of `text`, which starts with
+/// `&`, stands for, and the reference's length: one of the five entities
+/// XML predefines, or a character reference to an XML `Char`.
+fn reference(text: &[u8]) -> Option<(char, usize)> {
+    let end = text.iter().position(|b| *b == b';')?;
+    let body = &text[1..end];
+    let c = match body {
+        b"amp" => '&',
+        b"lt" => '<',
+        b"gt" => '>',
+        b"quot" => '"',
+        b"apos" => '\'',
+        _ => {
+            let (digits, radix) = match body.strip_prefix(b"#x") {
+                Some(hex) => (hex, 16),
+                None => (body.strip_prefix(b"#")?, 10),
+            };
+            if digits.is_empty() {
+                return None;
+            }
+            let mut value = 0u32;
+            for d in digits {
+                let digit = char::from(*d).to_digit(radix)?;
+                value = value.checked_mul(radix)?.checked_add(digit)?;
+            }
+            char::from_u32(value).filter(|c| is_xml_char(*c))?
+        }
+    };
+    Some((c, end + 1))
+}
+
+/// Whether every `&` in `text` begins a [`reference`].
+fn references_valid(text: &[u8]) -> bool {
+    let mut at = 0;
+    while let Some(amp) = text[at..].iter().position(|b| *b == b'&') {
+        match reference(&text[at + amp..]) {
+            Some((_, len)) => at += amp + len,
+            None => return false,
+        }
+    }
+    true
+}
+
 /// Elements open at once that [`root_element`] follows, the root counted.
 const DEPTH_MAX: usize = 16;
 
@@ -162,11 +249,12 @@ const DEPTH_MAX: usize = 16;
 /// root. `None` if `doc` is not such a document: text or CDATA outside the
 /// root, a second root, an end tag that does not match the element it
 /// closes, an element that does not close, elements nested deeper than
-/// [`DEPTH_MAX`], markup that is not well formed, or bytes that are not
-/// UTF-8 or are control characters XML does not allow.
+/// [`DEPTH_MAX`], markup that is not well formed, a reference to an entity
+/// XML does not predefine or to a character it does not allow, or bytes
+/// that are not UTF-8 or characters XML does not allow.
 fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
     let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
-    if std::str::from_utf8(doc).is_err() || doc.iter().any(|b| *b < 0x20 && !is_xml_ws(*b)) {
+    if !std::str::from_utf8(doc).is_ok_and(|text| text.chars().all(is_xml_char)) {
         return None;
     }
     let mut scan = Scan { doc, at: 0 };
@@ -239,7 +327,7 @@ impl<'a> Scan<'a> {
         let (tok, len) = if rest[0] != b'<' {
             let len = rest.iter().position(|b| *b == b'<').unwrap_or(rest.len());
             let text = &rest[..len];
-            if text.windows(3).any(|w| w == b"]]>") {
+            if text.windows(3).any(|w| w == b"]]>") || !references_valid(text) {
                 return self.bad();
             }
             (Tok::Text(text), len)
@@ -400,7 +488,7 @@ impl<'a> Scan<'a> {
             let quote = *body.get(i).filter(|q| matches!(q, b'"' | b'\''))?;
             let value = &body[i + 1..];
             let end = value.iter().position(|b| *b == quote)?;
-            if value[..end].contains(&b'<') {
+            if value[..end].contains(&b'<') || !references_valid(&value[..end]) {
                 return None;
             }
             at = i + 1 + end + 1;
@@ -410,13 +498,17 @@ impl<'a> Scan<'a> {
     /// The length of the XML name at the start of `body`: 0 if none starts
     /// there.
     fn name_len(body: &[u8]) -> usize {
-        let start = |b: u8| b.is_ascii_alphabetic() || matches!(b, b'_' | b':') || b >= 0x80;
-        if !body.first().is_some_and(|b| start(*b)) {
+        let text = match std::str::from_utf8(body) {
+            Ok(text) => text,
+            Err(e) => std::str::from_utf8(&body[..e.valid_up_to()]).unwrap_or_default(),
+        };
+        let mut chars = text.char_indices();
+        if !chars.next().is_some_and(|(_, c)| is_name_start(c)) {
             return 0;
         }
-        body.iter()
-            .position(|b| !(start(*b) || b.is_ascii_digit() || matches!(b, b'-' | b'.')))
-            .unwrap_or(body.len())
+        chars
+            .find(|(_, c)| !is_name_char(*c))
+            .map_or(text.len(), |(at, _)| at)
     }
 }
 

@@ -334,6 +334,31 @@ fn a_copy_reads_no_document_from_a_malformed_declaration() {
     assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
 }
 
+/// A reference to an entity XML does not define makes a copy answer no
+/// document, while a character reference in the code is read as written.
+#[test]
+fn a_copy_answer_with_an_undefined_entity_is_no_document() {
+    let mut w = world(46, Faults::default(), 3);
+    w.server.script(raw(
+        "200 OK",
+        "<CopyObjectResult><ETag>&broken;</ETag></CopyObjectResult>",
+    ));
+    w.s3.copy(&mut w.io, 1, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    w.server.script(raw(
+        "404 Not Found",
+        "<Error><Code>NoSuchKey</Code><Message>&broken;</Message></Error>",
+    ));
+    w.s3.copy(&mut w.io, 2, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
+    w.server.script(raw(
+        "404 Not Found",
+        "<Error><Code>NoSuch&#75;ey</Code></Error>",
+    ));
+    w.s3.copy(&mut w.io, 3, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::NotFound);
+}
+
 /// A key is refused by its length once encoded, at exactly the limit: one
 /// byte of the path's room is kept back, so 511 encoded bytes are the most.
 #[test]
