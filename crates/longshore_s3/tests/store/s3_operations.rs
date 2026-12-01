@@ -228,6 +228,13 @@ fn a_copy_200_is_a_copy_only_with_a_copy_object_result() {
     ));
     w.s3.copy(&mut w.io, 7, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    // Nor does an end tag that closes some other element.
+    w.server.script(raw(
+        "200 OK",
+        "<CopyObjectResult><ETag>x</Wrong></CopyObjectResult>",
+    ));
+    w.s3.copy(&mut w.io, 8, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
 }
 
 /// Amazon S3's error document is a root `Error` element. One inside a
@@ -258,6 +265,20 @@ fn a_copy_reads_only_a_real_error_document() {
     ));
     w.s3.copy(&mut w.io, 3, "from", "to").unwrap();
     assert_eq!(w.last(), Done::new(3, Outcome::NotFound, 2));
+    // A comment inside the code does not hide it.
+    w.server.script(raw(
+        "404 Not Found",
+        "<Error><Code><!-- note -->NoSuchKey</Code></Error>",
+    ));
+    w.s3.copy(&mut w.io, 4, "from", "to").unwrap();
+    assert_eq!(w.last(), Done::new(4, Outcome::NotFound, 1));
+    // A 404 whose error document is malformed is not an absent source.
+    w.server.script(raw(
+        "404 Not Found",
+        "<Error><Code>NoSuchKey</Code><Message>x</Wrong></Error>",
+    ));
+    w.s3.copy(&mut w.io, 5, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
 }
 
 /// A key is refused by its length once encoded, at exactly the limit: one

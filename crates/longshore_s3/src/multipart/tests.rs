@@ -112,6 +112,18 @@ fn reads_an_error_code_only_from_a_root_error_element() {
         root_error_code(b"<Error><Code>X</Code></Error><Error/>"),
         None
     );
+    assert_eq!(
+        root_error_code(b"<Error><Code>NoSuchKey</Code><Message>x</Wrong></Error>"),
+        None
+    );
+    assert_eq!(
+        root_error_code(b"<Error><Code><!-- diagnostic -->SlowDown</Code></Error>"),
+        Some(&b"SlowDown"[..])
+    );
+    assert_eq!(
+        root_error_code(b"<Error><Code><?pi x?>NoSuchKey<!-- note --></Code></Error>"),
+        Some(&b"NoSuchKey"[..])
+    );
 }
 
 #[test]
@@ -132,4 +144,19 @@ fn a_copy_result_is_a_closed_root_element() {
     assert!(!is_copy_result(b"<CopyObjectResultX></CopyObjectResultX>"));
     assert!(!is_copy_result(b"OK<CopyObjectResult/>"));
     assert!(!is_copy_result(b""));
+    assert!(!is_copy_result(
+        b"<CopyObjectResult><ETag>x</Wrong></CopyObjectResult>"
+    ));
+    assert!(!is_copy_result(
+        b"<CopyObjectResult><ETag>x</CopyObjectResult></ETag>"
+    ));
+    let nested = |n: usize| {
+        let mut doc = b"<CopyObjectResult>".to_vec();
+        doc.extend(b"<a>".repeat(n));
+        doc.extend(b"</a>".repeat(n));
+        doc.extend(b"</CopyObjectResult>");
+        doc
+    };
+    assert!(is_copy_result(&nested(15)));
+    assert!(!is_copy_result(&nested(16)));
 }

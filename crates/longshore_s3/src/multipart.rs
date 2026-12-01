@@ -118,10 +118,15 @@ pub(crate) fn root_error_code(doc: &[u8]) -> Option<&[u8]> {
     while let Some(tok) = scan.next() {
         match tok {
             Tok::Open(b"Code", false) if depth == 0 => {
-                return Some(match (scan.next(), scan.next()) {
-                    (Some(Tok::Text(code)), Some(Tok::Close(b"Code"))) => code,
-                    _ => b"",
-                });
+                let mut code = None;
+                loop {
+                    match scan.next() {
+                        Some(Tok::Other) => {}
+                        Some(Tok::Text(text)) if code.is_none() => code = Some(text),
+                        Some(Tok::Close(b"Code")) => return Some(code.unwrap_or(b"")),
+                        _ => return Some(b""),
+                    }
+                }
             }
             Tok::Open(_, false) => depth += 1,
             Tok::Close(_) => depth = depth.saturating_sub(1),
@@ -132,47 +137,50 @@ pub(crate) fn root_error_code(doc: &[u8]) -> Option<&[u8]> {
     Some(b"")
 }
 
+/// Elements open at once that [`root_element`] follows, the root counted.
+const DEPTH_MAX: usize = 16;
+
 /// The name and content of the one root element of the XML document
 /// `doc`, which may start with a byte order mark and have white space,
 /// comments and processing instructions around the root. `None` if `doc`
-/// is not such a document: text outside the root, a second root, a root
-/// that does not close, or markup that does not end.
+/// is not such a document: text outside the root, a second root, an end
+/// tag that does not match the element it closes, an element that does
+/// not close, elements nested deeper than [`DEPTH_MAX`], or markup that
+/// does not end.
 fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
     let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
     let mut scan = Scan { doc, at: 0 };
-    let mut root: Option<(&[u8], usize)> = None;
+    let mut open: [&[u8]; DEPTH_MAX] = [b""; DEPTH_MAX];
+    let mut depth = 0usize;
+    let mut content_at = 0;
     let mut found = None;
-    let mut depth = 0u32;
     loop {
         let start = scan.at;
         let Some(tok) = scan.next() else {
-            return found;
+            return found.filter(|_| depth == 0);
         };
         match tok {
             Tok::Bad => return None,
             Tok::Other => {}
             Tok::Text(text) if depth == 0 && !text.trim_ascii().is_empty() => return None,
             Tok::Text(_) => {}
-            Tok::Open(_, _) if depth == 0 && root.is_some() => return None,
-            Tok::Open(name, true) if depth == 0 => {
-                root = Some((name, scan.at));
-                found = Some((name, &doc[scan.at..scan.at]));
-            }
-            Tok::Open(name, false) if depth == 0 => {
-                root = Some((name, scan.at));
-                depth = 1;
-            }
+            Tok::Open(_, _) if depth == 0 && found.is_some() => return None,
+            Tok::Open(name, true) if depth == 0 => found = Some((name, &doc[scan.at..scan.at])),
             Tok::Open(_, true) => {}
-            Tok::Open(_, false) => depth += 1,
-            Tok::Close(_) if depth == 0 => return None,
-            Tok::Close(name) => {
-                depth -= 1;
+            Tok::Open(name, false) => {
+                *open.get_mut(depth)? = name;
                 if depth == 0 {
-                    let (open, at) = root?;
-                    if name != open {
-                        return None;
-                    }
-                    found = Some((open, &doc[at..start]));
+                    content_at = scan.at;
+                }
+                depth += 1;
+            }
+            Tok::Close(name) => {
+                depth = depth.checked_sub(1)?;
+                if open[depth] != name {
+                    return None;
+                }
+                if depth == 0 {
+                    found = Some((name, &doc[content_at..start]));
                 }
             }
         }
