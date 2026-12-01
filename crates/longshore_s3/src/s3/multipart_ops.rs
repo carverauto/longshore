@@ -203,7 +203,7 @@ impl S3 {
                 if doc.is_empty() && r.body_len() > 0 {
                     return Some(Ok(Outcome::Fatal(Fatal::BadResponse)));
                 }
-                let Some(code) = multipart::error_code_in(doc) else {
+                let Some(code) = multipart::root_error_code(doc) else {
                     let copied = kind != Kind::Copy
                         || self.cfg.vendor != Vendor::S3
                         || multipart::is_copy_result(doc);

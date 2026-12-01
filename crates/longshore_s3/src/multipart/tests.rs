@@ -97,3 +97,39 @@ fn refuses_a_manifest_that_a_store_would_refuse_or_that_does_not_fit() {
     assert!(write_manifest(&mut out[..need - 1], &[part(1, t)]).is_none());
     assert!(write_manifest(&mut out[..need], &[part(1, t)]).is_some());
 }
+
+#[test]
+fn reads_an_error_code_only_from_a_root_error_element() {
+    let doc = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchKey</Code><Message>m</Message></Error>";
+    assert_eq!(root_error_code(doc), Some(&b"NoSuchKey"[..]));
+    assert_eq!(root_error_code(b"<Error></Error>"), Some(&b""[..]));
+    assert_eq!(
+        root_error_code(b"<html><!-- <Error><Code>X</Code></Error> --></html>"),
+        None
+    );
+    assert_eq!(root_error_code(b"<Error><Code>X</Code>"), None);
+    assert_eq!(
+        root_error_code(b"<Error><Code>X</Code></Error><Error/>"),
+        None
+    );
+}
+
+#[test]
+fn a_copy_result_is_a_closed_root_element() {
+    assert!(is_copy_result(
+        b"<CopyObjectResult xmlns=\"a/b\"><ETag>&quot;e&quot;</ETag></CopyObjectResult>"
+    ));
+    assert!(is_copy_result(
+        b"\xEF\xBB\xBF<?xml version=\"1.0\"?><!-- c --><CopyObjectResult/>\n"
+    ));
+    assert!(is_copy_result(
+        b"<CopyObjectResult><![CDATA[</CopyObjectResult>]]></CopyObjectResult>"
+    ));
+    assert!(!is_copy_result(
+        b"<CopyObjectResult><ETag>x</ETag><!-- </CopyObjectResult>"
+    ));
+    assert!(!is_copy_result(b"<html><!-- <CopyObjectResult --></html>"));
+    assert!(!is_copy_result(b"<CopyObjectResultX></CopyObjectResultX>"));
+    assert!(!is_copy_result(b"OK<CopyObjectResult/>"));
+    assert!(!is_copy_result(b""));
+}

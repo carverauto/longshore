@@ -221,6 +221,43 @@ fn a_copy_200_is_a_copy_only_with_a_copy_object_result() {
         .script(raw("200 OK", "\u{feff}  <CopyObjectResult/>\n"));
     w.s3.copy(&mut w.io, 6, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Copied);
+    // A closing tag inside a comment does not close the root.
+    w.server.script(raw(
+        "200 OK",
+        "<CopyObjectResult><ETag>x</ETag><!-- </CopyObjectResult>",
+    ));
+    w.s3.copy(&mut w.io, 7, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+}
+
+/// Amazon S3's error document is a root `Error` element. One inside a
+/// comment of some other page is not the store's answer: it neither makes
+/// a 200 copy retry nor a 404 copy an absent source, while a real one does.
+#[test]
+fn a_copy_reads_only_a_real_error_document() {
+    let mut w = world(44, Faults::default(), 3);
+    w.server.script(raw(
+        "200 OK",
+        "<html><!-- <Error><Code>SlowDown</Code></Error> --></html>",
+    ));
+    w.s3.copy(&mut w.io, 1, "from", "to").unwrap();
+    assert_eq!(
+        w.last(),
+        Done::new(1, Outcome::Fatal(Fatal::ErrorDocument), 1)
+    );
+    w.server.script(raw(
+        "404 Not Found",
+        "<html><!-- <Error><Code>NoSuchKey</Code></Error> --></html>",
+    ));
+    w.s3.copy(&mut w.io, 2, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
+    // A real SlowDown in a 200 is tried again; the source is not there.
+    w.server.script(raw(
+        "200 OK",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>SlowDown</Code><Message>Reduce your request rate.</Message></Error>",
+    ));
+    w.s3.copy(&mut w.io, 3, "from", "to").unwrap();
+    assert_eq!(w.last(), Done::new(3, Outcome::NotFound, 2));
 }
 
 /// A key is refused by its length once encoded, at exactly the limit: one

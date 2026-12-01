@@ -99,40 +99,177 @@ pub fn error_code_in(doc: &[u8]) -> Option<&[u8]> {
 }
 
 /// Whether `doc` is a document whose root element is `CopyObjectResult`,
-/// as Amazon S3 answers a copy that succeeded: after an optional byte
-/// order mark, white space and XML declaration, the root opens with
-/// `<CopyObjectResult` and the document ends where that element does.
-pub fn is_copy_result(doc: &[u8]) -> bool {
-    const ROOT: &[u8] = b"CopyObjectResult";
-    let doc = doc
-        .strip_prefix(b"\xEF\xBB\xBF")
-        .unwrap_or(doc)
-        .trim_ascii();
-    let doc = match doc.strip_prefix(b"<?xml") {
-        Some(rest) => match rest.windows(2).position(|w| w == b"?>") {
-            Some(end) => rest[end + 2..].trim_ascii_start(),
-            None => return false,
-        },
-        None => doc,
-    };
-    let Some(rest) = doc.strip_prefix(b"<").and_then(|d| d.strip_prefix(ROOT)) else {
-        return false;
-    };
-    if !matches!(
-        rest.first(),
-        Some(b'>' | b'/') | Some(b' ' | b'\t' | b'\r' | b'\n')
-    ) {
-        return false;
+/// as Amazon S3 answers a copy that succeeded.
+pub(crate) fn is_copy_result(doc: &[u8]) -> bool {
+    root_element(doc).is_some_and(|(name, _)| name == b"CopyObjectResult")
+}
+
+/// The code of an error document whose root element is `Error`, as Amazon
+/// S3 sends one: empty when it names none. `None` when `doc` is not such a
+/// document, so an `<Error>` inside a comment or another element is not
+/// read as one.
+pub(crate) fn root_error_code(doc: &[u8]) -> Option<&[u8]> {
+    let (name, inner) = root_element(doc)?;
+    if name != b"Error" {
+        return None;
     }
-    let Some(open_end) = rest.iter().position(|b| *b == b'>') else {
-        return false;
-    };
-    if rest[..open_end].ends_with(b"/") {
-        return open_end + 1 == rest.len();
+    let mut scan = Scan { doc: inner, at: 0 };
+    let mut depth = 0u32;
+    while let Some(tok) = scan.next() {
+        match tok {
+            Tok::Open(b"Code", false) if depth == 0 => {
+                return Some(match (scan.next(), scan.next()) {
+                    (Some(Tok::Text(code)), Some(Tok::Close(b"Code"))) => code,
+                    _ => b"",
+                });
+            }
+            Tok::Open(_, false) => depth += 1,
+            Tok::Close(_) => depth = depth.saturating_sub(1),
+            Tok::Open(_, true) | Tok::Text(_) | Tok::Other => {}
+            Tok::Bad => break,
+        }
     }
-    rest.strip_suffix(b">")
-        .and_then(|r| r.strip_suffix(ROOT))
-        .is_some_and(|r| r.ends_with(b"</"))
+    Some(b"")
+}
+
+/// The name and content of the one root element of the XML document
+/// `doc`, which may start with a byte order mark and have white space,
+/// comments and processing instructions around the root. `None` if `doc`
+/// is not such a document: text outside the root, a second root, a root
+/// that does not close, or markup that does not end.
+fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
+    let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
+    let mut scan = Scan { doc, at: 0 };
+    let mut root: Option<(&[u8], usize)> = None;
+    let mut found = None;
+    let mut depth = 0u32;
+    loop {
+        let start = scan.at;
+        let Some(tok) = scan.next() else {
+            return found;
+        };
+        match tok {
+            Tok::Bad => return None,
+            Tok::Other => {}
+            Tok::Text(text) if depth == 0 && !text.trim_ascii().is_empty() => return None,
+            Tok::Text(_) => {}
+            Tok::Open(_, _) if depth == 0 && root.is_some() => return None,
+            Tok::Open(name, true) if depth == 0 => {
+                root = Some((name, scan.at));
+                found = Some((name, &doc[scan.at..scan.at]));
+            }
+            Tok::Open(name, false) if depth == 0 => {
+                root = Some((name, scan.at));
+                depth = 1;
+            }
+            Tok::Open(_, true) => {}
+            Tok::Open(_, false) => depth += 1,
+            Tok::Close(_) if depth == 0 => return None,
+            Tok::Close(name) => {
+                depth -= 1;
+                if depth == 0 {
+                    let (open, at) = root?;
+                    if name != open {
+                        return None;
+                    }
+                    found = Some((open, &doc[at..start]));
+                }
+            }
+        }
+    }
+}
+
+/// One piece of an XML document.
+enum Tok<'a> {
+    /// An element's start tag: its name, and whether it closes itself.
+    Open(&'a [u8], bool),
+    /// An element's end tag.
+    Close(&'a [u8]),
+    /// Character data, from text or a CDATA section, as written.
+    Text(&'a [u8]),
+    /// A comment or a processing instruction.
+    Other,
+    /// Markup that does not end, or that a store's response never has.
+    Bad,
+}
+
+/// Reads `doc` one [`Tok`] at a time from `at`, without allocating.
+struct Scan<'a> {
+    doc: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Scan<'a> {
+    fn next(&mut self) -> Option<Tok<'a>> {
+        let rest = self.doc.get(self.at..).filter(|r| !r.is_empty())?;
+        let (tok, len) = if rest[0] != b'<' {
+            let len = rest.iter().position(|b| *b == b'<').unwrap_or(rest.len());
+            (Tok::Text(&rest[..len]), len)
+        } else if let Some(body) = rest.strip_prefix(b"<!--") {
+            Self::until(body, b"-->", 4, Tok::Other)
+        } else if let Some(body) = rest.strip_prefix(b"<![CDATA[") {
+            match body.windows(3).position(|w| w == b"]]>") {
+                Some(end) => (Tok::Text(&body[..end]), 9 + end + 3),
+                None => (Tok::Bad, rest.len()),
+            }
+        } else if let Some(body) = rest.strip_prefix(b"<?") {
+            Self::until(body, b"?>", 2, Tok::Other)
+        } else if rest.starts_with(b"<!") {
+            (Tok::Bad, rest.len())
+        } else if let Some(body) = rest.strip_prefix(b"</") {
+            let name_len = Self::name_len(body);
+            match body[name_len..]
+                .iter()
+                .position(|b| !b.is_ascii_whitespace())
+            {
+                Some(gt) if name_len > 0 && body[name_len + gt] == b'>' => {
+                    (Tok::Close(&body[..name_len]), 2 + name_len + gt + 1)
+                }
+                _ => (Tok::Bad, rest.len()),
+            }
+        } else {
+            let body = &rest[1..];
+            let name_len = Self::name_len(body);
+            let mut i = name_len;
+            let mut quote = None;
+            let end = loop {
+                match (body.get(i), quote) {
+                    (None, _) => break None,
+                    (Some(c), Some(q)) if *c == q => quote = None,
+                    (Some(_), Some(_)) => {}
+                    (Some(b'"' | b'\''), None) => quote = body.get(i).copied(),
+                    (Some(b'>'), None) => break Some(i),
+                    (Some(_), None) => {}
+                }
+                i += 1;
+            };
+            match end {
+                Some(gt) if name_len > 0 => (
+                    Tok::Open(&body[..name_len], body[..gt].ends_with(b"/")),
+                    1 + gt + 1,
+                ),
+                _ => (Tok::Bad, rest.len()),
+            }
+        };
+        self.at += len;
+        Some(tok)
+    }
+
+    /// The piece that ends with `end` in `body`, which follows an opener
+    /// of `open` bytes.
+    fn until(body: &[u8], end: &[u8], open: usize, tok: Tok<'a>) -> (Tok<'a>, usize) {
+        match body.windows(end.len()).position(|w| w == end) {
+            Some(at) => (tok, open + at + end.len()),
+            None => (Tok::Bad, open + body.len()),
+        }
+    }
+
+    /// The length of the name at the start of `body`.
+    fn name_len(body: &[u8]) -> usize {
+        body.iter()
+            .position(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'))
+            .unwrap_or(body.len())
+    }
 }
 
 /// Write the completion document for `parts` into `out` and return its
