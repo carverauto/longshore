@@ -98,31 +98,33 @@ fn refuses_a_manifest_that_a_store_would_refuse_or_that_does_not_fit() {
     assert!(write_manifest(&mut out[..need], &[part(1, t)]).is_some());
 }
 
+/// [`root_error_code`], copied out of its buffer.
+fn code_of(doc: &[u8]) -> Option<Vec<u8>> {
+    root_error_code(doc, &mut [0; CODE_MAX]).map(<[u8]>::to_vec)
+}
+
 #[test]
 fn reads_an_error_code_only_from_a_root_error_element() {
     let doc = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchKey</Code><Message>m</Message></Error>";
-    assert_eq!(root_error_code(doc), Some(&b"NoSuchKey"[..]));
-    assert_eq!(root_error_code(b"<Error></Error>"), Some(&b""[..]));
+    assert_eq!(code_of(doc), Some(b"NoSuchKey".to_vec()));
+    assert_eq!(code_of(b"<Error></Error>"), Some(Vec::new()));
     assert_eq!(
-        root_error_code(b"<html><!-- <Error><Code>X</Code></Error> --></html>"),
+        code_of(b"<html><!-- <Error><Code>X</Code></Error> --></html>"),
         None
     );
-    assert_eq!(root_error_code(b"<Error><Code>X</Code>"), None);
+    assert_eq!(code_of(b"<Error><Code>X</Code>"), None);
+    assert_eq!(code_of(b"<Error><Code>X</Code></Error><Error/>"), None);
     assert_eq!(
-        root_error_code(b"<Error><Code>X</Code></Error><Error/>"),
-        None
-    );
-    assert_eq!(
-        root_error_code(b"<Error><Code>NoSuchKey</Code><Message>x</Wrong></Error>"),
+        code_of(b"<Error><Code>NoSuchKey</Code><Message>x</Wrong></Error>"),
         None
     );
     assert_eq!(
-        root_error_code(b"<Error><Code><!-- diagnostic -->SlowDown</Code></Error>"),
-        Some(&b"SlowDown"[..])
+        code_of(b"<Error><Code><!-- diagnostic -->SlowDown</Code></Error>"),
+        Some(b"SlowDown".to_vec())
     );
     assert_eq!(
-        root_error_code(b"<Error><Code><?pi x?>NoSuchKey<!-- note --></Code></Error>"),
-        Some(&b"NoSuchKey"[..])
+        code_of(b"<Error><Code><?pi x?>NoSuchKey<!-- note --></Code></Error>"),
+        Some(b"NoSuchKey".to_vec())
     );
 }
 
@@ -144,6 +146,19 @@ fn a_copy_result_is_a_closed_root_element() {
     assert!(!is_copy_result(b"<CopyObjectResultX></CopyObjectResultX>"));
     assert!(!is_copy_result(b"OK<CopyObjectResult/>"));
     assert!(!is_copy_result(b""));
+    assert!(is_copy_result(
+        b"<CopyObjectResult a = 'x' b=\"y/>\" ><ETag>e</ETag ></CopyObjectResult >"
+    ));
+    assert!(!is_copy_result(b"<CopyObjectResult broken/>"));
+    assert!(!is_copy_result(b"<CopyObjectResult a=x/>"));
+    assert!(!is_copy_result(b"<CopyObjectResult a=\"x\"b=\"y\"/>"));
+    assert!(!is_copy_result(b"<CopyObjectResult a=\"<\"/>"));
+    assert!(!is_copy_result(b"<CopyObjectResult<x>/>"));
+    assert!(!is_copy_result(b"<CopyObjectResult></CopyObjectResult<>"));
+    assert!(!is_copy_result(
+        b"<CopyObjectResult><1a></1a></CopyObjectResult>"
+    ));
+    assert!(!is_copy_result(b"<CopyObjectResult / >"));
     assert!(!is_copy_result(
         b"<CopyObjectResult><ETag>x</Wrong></CopyObjectResult>"
     ));
@@ -159,4 +174,27 @@ fn a_copy_result_is_a_closed_root_element() {
     };
     assert!(is_copy_result(&nested(15)));
     assert!(!is_copy_result(&nested(16)));
+}
+
+#[test]
+fn reads_an_error_code_split_by_comments() {
+    assert_eq!(
+        code_of(b"<Error><Code>Slow<!-- detail -->Down</Code></Error>"),
+        Some(b"SlowDown".to_vec())
+    );
+    assert_eq!(
+        code_of(b"<Error><Code>NoSuch<?pi?>K<!-- d -->ey</Code></Error>"),
+        Some(b"NoSuchKey".to_vec())
+    );
+    assert_eq!(
+        code_of(b"<Error><Code>No<b/>SuchKey</Code></Error>"),
+        Some(Vec::new())
+    );
+    let long = [
+        b"<Error><Code>".as_slice(),
+        &[b'A'; CODE_MAX + 1],
+        b"</Code></Error>",
+    ]
+    .concat();
+    assert_eq!(code_of(&long), Some(Vec::new()));
 }

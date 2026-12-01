@@ -272,6 +272,23 @@ fn a_copy_reads_only_a_real_error_document() {
     ));
     w.s3.copy(&mut w.io, 4, "from", "to").unwrap();
     assert_eq!(w.last(), Done::new(4, Outcome::NotFound, 1));
+    // Nor does one that splits it, and a split SlowDown is still retried.
+    w.server.script(raw(
+        "404 Not Found",
+        "<Error><Code>NoSuch<!-- detail -->Key</Code></Error>",
+    ));
+    w.s3.copy(&mut w.io, 6, "from", "to").unwrap();
+    assert_eq!(w.last(), Done::new(6, Outcome::NotFound, 1));
+    w.server.script(raw(
+        "200 OK",
+        "<Error><Code>Slow<!-- detail -->Down</Code></Error>",
+    ));
+    w.s3.copy(&mut w.io, 7, "from", "to").unwrap();
+    assert_eq!(w.last(), Done::new(7, Outcome::NotFound, 2));
+    // A start tag with a stray word in it is no copy result.
+    w.server.script(raw("200 OK", "<CopyObjectResult broken/>"));
+    w.s3.copy(&mut w.io, 8, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
     // A 404 whose error document is malformed is not an absent source.
     w.server.script(raw(
         "404 Not Found",

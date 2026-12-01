@@ -104,11 +104,15 @@ pub(crate) fn is_copy_result(doc: &[u8]) -> bool {
     root_element(doc).is_some_and(|(name, _)| name == b"CopyObjectResult")
 }
 
+/// The longest error code [`root_error_code`] reads.
+pub(crate) const CODE_MAX: usize = 64;
+
 /// The code of an error document whose root element is `Error`, as Amazon
-/// S3 sends one: empty when it names none. `None` when `doc` is not such a
-/// document, so an `<Error>` inside a comment or another element is not
-/// read as one.
-pub(crate) fn root_error_code(doc: &[u8]) -> Option<&[u8]> {
+/// S3 sends one, gathered into `buf` past any comments within it: empty
+/// when it names none, or one that is not plain text of at most
+/// [`CODE_MAX`] bytes. `None` when `doc` is not such a document, so an
+/// `<Error>` inside a comment or another element is not read as one.
+pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Option<&'b [u8]> {
     let (name, inner) = root_element(doc)?;
     if name != b"Error" {
         return None;
@@ -118,13 +122,19 @@ pub(crate) fn root_error_code(doc: &[u8]) -> Option<&[u8]> {
     while let Some(tok) = scan.next() {
         match tok {
             Tok::Open(b"Code", false) if depth == 0 => {
-                let mut code = None;
+                let mut len = 0;
                 loop {
                     match scan.next() {
                         Some(Tok::Other) => {}
-                        Some(Tok::Text(text)) if code.is_none() => code = Some(text),
-                        Some(Tok::Close(b"Code")) => return Some(code.unwrap_or(b"")),
-                        _ => return Some(b""),
+                        Some(Tok::Text(text)) => {
+                            let Some(to) = buf.get_mut(len..len + text.len()) else {
+                                return Some(&[]);
+                            };
+                            to.copy_from_slice(text);
+                            len += text.len();
+                        }
+                        Some(Tok::Close(b"Code")) => return Some(&buf[..len]),
+                        _ => return Some(&[]),
                     }
                 }
             }
@@ -134,7 +144,7 @@ pub(crate) fn root_error_code(doc: &[u8]) -> Option<&[u8]> {
             Tok::Bad => break,
         }
     }
-    Some(b"")
+    Some(&[])
 }
 
 /// Elements open at once that [`root_element`] follows, the root counted.
@@ -226,37 +236,23 @@ impl<'a> Scan<'a> {
             (Tok::Bad, rest.len())
         } else if let Some(body) = rest.strip_prefix(b"</") {
             let name_len = Self::name_len(body);
+            if name_len == 0 {
+                return self.bad();
+            }
             match body[name_len..]
                 .iter()
                 .position(|b| !b.is_ascii_whitespace())
             {
-                Some(gt) if name_len > 0 && body[name_len + gt] == b'>' => {
+                Some(gt) if body[name_len + gt] == b'>' => {
                     (Tok::Close(&body[..name_len]), 2 + name_len + gt + 1)
                 }
                 _ => (Tok::Bad, rest.len()),
             }
         } else {
             let body = &rest[1..];
-            let name_len = Self::name_len(body);
-            let mut i = name_len;
-            let mut quote = None;
-            let end = loop {
-                match (body.get(i), quote) {
-                    (None, _) => break None,
-                    (Some(c), Some(q)) if *c == q => quote = None,
-                    (Some(_), Some(_)) => {}
-                    (Some(b'"' | b'\''), None) => quote = body.get(i).copied(),
-                    (Some(b'>'), None) => break Some(i),
-                    (Some(_), None) => {}
-                }
-                i += 1;
-            };
-            match end {
-                Some(gt) if name_len > 0 => (
-                    Tok::Open(&body[..name_len], body[..gt].ends_with(b"/")),
-                    1 + gt + 1,
-                ),
-                _ => (Tok::Bad, rest.len()),
+            match Self::start_tag(body) {
+                Some((name_len, closes, len)) => (Tok::Open(&body[..name_len], closes), 1 + len),
+                None => (Tok::Bad, rest.len()),
             }
         };
         self.at += len;
@@ -272,10 +268,64 @@ impl<'a> Scan<'a> {
         }
     }
 
-    /// The length of the name at the start of `body`.
+    /// The rest of the document is not read.
+    fn bad(&mut self) -> Option<Tok<'a>> {
+        self.at = self.doc.len();
+        Some(Tok::Bad)
+    }
+
+    /// A start tag after its `<`: the length of its name, whether it closes
+    /// itself, and its length through `>`. Between the name and the end
+    /// there may only be attributes, each after white space, written
+    /// `name = "value"` or with single quotes, and no `<` in a value.
+    fn start_tag(body: &[u8]) -> Option<(usize, bool, usize)> {
+        let skip = |mut i: usize| {
+            while body.get(i).is_some_and(u8::is_ascii_whitespace) {
+                i += 1;
+            }
+            i
+        };
+        let name_len = Self::name_len(body);
+        if name_len == 0 {
+            return None;
+        }
+        let mut at = name_len;
+        loop {
+            let i = skip(at);
+            match *body.get(i)? {
+                b'>' => return Some((name_len, false, i + 1)),
+                b'/' => return (body.get(i + 1) == Some(&b'>')).then_some((name_len, true, i + 2)),
+                _ if i == at => return None,
+                _ => {}
+            }
+            let attr_len = Self::name_len(&body[i..]);
+            if attr_len == 0 {
+                return None;
+            }
+            let i = skip(i + attr_len);
+            if body.get(i) != Some(&b'=') {
+                return None;
+            }
+            let i = skip(i + 1);
+            let quote = *body.get(i).filter(|q| matches!(q, b'"' | b'\''))?;
+            let value = &body[i + 1..];
+            let end = value.iter().position(|b| *b == quote)?;
+            if value[..end].contains(&b'<') {
+                return None;
+            }
+            at = i + 1 + end + 1;
+        }
+    }
+
+    /// The length of the XML name at the start of `body`: 0 if none starts
+    /// there.
     fn name_len(body: &[u8]) -> usize {
+        let start = |b: u8| b.is_ascii_alphabetic() || matches!(b, b'_' | b':') || b >= 0x80;
+        if !body.first().is_some_and(|b| start(*b)) {
+            return 0;
+        }
         body.iter()
-            .position(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'))
+            .position(|b| !(start(*b) || b.is_ascii_digit() || matches!(b, b'-' | b'.')))
             .unwrap_or(body.len())
     }
 }

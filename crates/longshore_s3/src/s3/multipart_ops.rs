@@ -203,15 +203,15 @@ impl S3 {
                 if doc.is_empty() && r.body_len() > 0 {
                     return Some(Ok(Outcome::Fatal(Fatal::BadResponse)));
                 }
-                let code = if kind == Kind::Copy {
-                    multipart::root_error_code(doc)
+                let mut code_buf = [0; multipart::CODE_MAX];
+                let strict = kind == Kind::Copy && self.cfg.vendor == Vendor::S3;
+                let code = if strict {
+                    multipart::root_error_code(doc, &mut code_buf)
                 } else {
                     multipart::error_code_in(doc)
                 };
                 let Some(code) = code else {
-                    let copied = kind != Kind::Copy
-                        || self.cfg.vendor != Vendor::S3
-                        || multipart::is_copy_result(doc);
+                    let copied = !strict || multipart::is_copy_result(doc);
                     return (!copied).then_some(Ok(Outcome::Fatal(Fatal::ErrorDocument)));
                 };
                 const TRANSIENT: [&[u8]; 4] = [

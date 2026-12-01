@@ -126,8 +126,11 @@ impl S3 {
             // A copy of something that is not there, only when the store
             // says so: any other 404, such as a missing bucket, is an error.
             (Kind::Copy, 404)
-                if multipart::root_error_code(self.client.discarded_body(io, r.conn()))
-                    == Some(b"NoSuchKey") =>
+                if self.cfg.vendor != Vendor::S3
+                    || multipart::root_error_code(
+                        self.client.discarded_body(io, r.conn()),
+                        &mut [0; multipart::CODE_MAX],
+                    ) == Some(b"NoSuchKey") =>
             {
                 Outcome::NotFound
             }
