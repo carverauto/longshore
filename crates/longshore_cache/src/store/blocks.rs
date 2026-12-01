@@ -114,11 +114,12 @@ impl Blocks {
         self.len -= 1;
         // Close the gap: each entry behind it that the gap would cut off
         // from its home moves up into it.
+        // No run of entries is longer than the table.
         let mut at = hole;
-        loop {
+        for _ in 0..=self.mask {
             at = (at + 1) & self.mask;
             if self.keys[at] == EMPTY {
-                return Some(place);
+                break;
             }
             let home = self.home(self.keys[at]);
             // Whether `home` lies cyclically in `(hole, at]`: then the entry
@@ -132,6 +133,7 @@ impl Blocks {
                 hole = at;
             }
         }
+        Some(place)
     }
 }
 

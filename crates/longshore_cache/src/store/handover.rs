@@ -16,7 +16,7 @@ use super::tier::Job;
 use super::{Placement, Store};
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::Io;
-use longshore_file::FileError;
+use longshore_file::{File, FileError};
 
 impl<P: Placement> Store<P> {
     /// The record whose append to the log in use has just begun goes to
@@ -40,7 +40,7 @@ impl<P: Placement> Store<P> {
         match tier.files.write_at(io, x, file, range, log.re.off) {
             Ok(ticket) => {
                 tier.jobs[ticket.index() as usize] = Job::Mirror;
-                (log.re.off, log.re.ops) = (log.re.off + len as u64, log.re.ops + 1);
+                log.re.off += len as u64;
                 (log.re.part, log.out) = (true, log.out + 1);
             }
             Err(why) => self.rewrite_part_failed(io, x, why),
@@ -64,6 +64,7 @@ impl<P: Placement> Store<P> {
             | Phase::Base
             | Phase::Level
             | Phase::Both
+            | Phase::Unmade
             | Phase::Drop => self.rewrite_give_up(io, x),
         }
     }
@@ -78,7 +79,6 @@ impl<P: Placement> Store<P> {
         let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) else {
             return;
         };
-        log.re.ops = log.re.ops.saturating_sub(1);
         // Given up meanwhile: the record no longer waits for it.
         if !core::mem::take(&mut log.re.part) {
             return self.rewrite_pump(io, x);
@@ -100,7 +100,6 @@ impl<P: Placement> Store<P> {
         let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) else {
             return;
         };
-        log.re.ops = log.re.ops.saturating_sub(1);
         let doubt = core::mem::replace(&mut log.re.doubt, Doubt::None);
         match (result, doubt) {
             // The new log is in place, and whole.
@@ -112,6 +111,8 @@ impl<P: Placement> Store<P> {
             (Err(_), Doubt::Old(why)) => return self.log_failed(io, x, why),
         }
         self.log_part_done(io, x);
+        // With no record in flight the new log is the log from here.
+        self.log_pump(io, x);
     }
 
     /// When the new log is in place and no record is in flight to the
@@ -138,28 +139,58 @@ impl<P: Placement> Store<P> {
     }
 
     /// A step of the rewrite failed, or the old log did: the old log
-    /// stays the one in use, and the new file is closed when nothing is
-    /// in flight on it.
+    /// stays the one in use, and the new file is closed, behind whatever
+    /// is in flight on it.
     pub(super) fn rewrite_give_up<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
+        let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) else {
+            return;
+        };
+        if matches!(log.re.phase, Phase::Idle | Phase::Unmade | Phase::Drop) {
+            return;
+        }
+        (log.re.fill, log.re.flying, log.re.half, log.re.tail) = (0, 0, 0, None);
+        // A record on its way to both waits for the old log alone.
+        let parted = core::mem::take(&mut log.re.part);
+        if parted {
+            log.out = log.out.saturating_sub(1);
+        }
+        match log.re.file.take() {
+            Some(made) => self.rewrite_close(io, made),
+            // Its making has not ended: it is closed when it has.
+            None => log.re.phase = Phase::Unmade,
+        }
+        if let Some(tier) = self.tier.as_mut() {
+            tier.disk.unpass();
+        }
+        self.rewrite_failed();
+        if parted {
+            self.log_part_done(io, x);
+        }
+    }
+
+    /// Close the new file of a rewrite that was given up: the rewrite is
+    /// over when that has ended, which is after everything that was in
+    /// flight on the file.
+    pub(super) fn rewrite_close<IO: Io>(&mut self, io: &mut IO, made: File) {
         let Some(tier) = self.tier.as_mut() else {
             return;
         };
         let Some(log) = tier.log.as_mut() else {
             return;
         };
-        if matches!(log.re.phase, Phase::Idle | Phase::Drop) {
-            return;
+        log.re.phase = match tier.files.close(io, made) {
+            Ok(ticket) => {
+                tier.jobs[ticket.index() as usize] = Job::Unmake;
+                Phase::Drop
+            }
+            Err(_) => Phase::Idle,
+        };
+    }
+
+    /// The new file of a rewrite that was given up is closed.
+    pub(super) fn rewrite_closed(&mut self) {
+        if let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) {
+            log.re.phase = Phase::Idle;
         }
-        (log.re.phase, log.re.fill, log.re.flying) = (Phase::Drop, 0, 0);
-        (log.re.half, log.re.tail) = (0, None);
-        log.re.at = log.off + (log.re.most / 4).max(1);
-        tier.disk.unpass();
-        self.counts.log_rewrites_failed += 1;
-        // A record on its way to both waits for the old log alone.
-        if core::mem::take(&mut log.re.part) {
-            log.out = log.out.saturating_sub(1);
-            self.log_part_done(io, x);
-        }
-        self.rewrite_pump(io, x);
     }
 }

@@ -47,6 +47,9 @@ pub struct Deck<P: Placement = Clock> {
     /// Ticks the deck may still take: a test that kills the process
     /// part of the way through gives it only so many.
     pub ticks: usize,
+    /// Ticks it has taken: no test needs more than a few thousand, and a
+    /// store that never comes to rest fails its test here.
+    pub steps: usize,
 }
 
 /// The log of a deck whose tier keeps one.
@@ -136,6 +139,7 @@ impl<P: Placement> Deck<P> {
             names: (0..drives).map(path).collect(),
             log: LOG.to_string(),
             ticks: usize::MAX,
+            steps: 0,
         }
     }
 
@@ -218,7 +222,8 @@ impl<P: Placement> Deck<P> {
         if self.ticks == 0 || self.io.tick(true, &mut self.out).is_err() {
             return false;
         }
-        self.ticks -= 1;
+        (self.ticks, self.steps) = (self.ticks - 1, self.steps + 1);
+        assert!(self.steps < 20_000, "a store that never comes to rest");
         while let Some(c) = self.out.pop() {
             let taken = self.s.store.on_completion(&mut self.io, &mut self.s.x, c);
             assert!(taken, "a completion that is not the store's");

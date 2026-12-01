@@ -78,7 +78,9 @@ impl<P: Placement> Store<P> {
     /// Send blocks to disk for a planned stop: as many as the tier writes
     /// at once, each with a free chunk to go into, in the policy's order.
     pub(super) fn save_more(&mut self) {
-        loop {
+        // A policy names each chunk once: no more are asked for in one
+        // go than there are, whatever a policy does.
+        for _ in 0..self.owners.len() {
             let Some(tier) = self.tier.as_mut() else {
                 return;
             };

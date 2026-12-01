@@ -456,8 +456,11 @@ of it, so it comes first.
     everything, as before, and a chunk it named is written again only
     when it has been told. Nothing of the tier waits for the new log.
   - **The new log, in three stretches.** *Its base:* a cursor goes over
-    the chunk table, 256 chunks a poll at most, and says of each chunk
-    the old log names what it keeps; what the old log is told meanwhile
+    the chunk table and says of each chunk the old log names what it
+    keeps, of as many chunks a poll as the plan gives (`with_log_scan`,
+    256 unset); a chunk it has nothing to say of is passed as it is
+    met, so that a rewrite always has an operation in flight until its
+    base is written, and never waits for somebody else's; what the old log is told meanwhile
     of a chunk the cursor has passed, the new one is told too. Both go
     into a chunk of the new log's own, used as two halves so that one
     is filled while the other is appended. *Level:* a chunk the old log
@@ -486,6 +489,10 @@ of it, so it comes first.
     a new log says nothing the one in use has not said; the new log has
     named the paths that carry its own. No table is cleared when a
     rewrite begins or ends.
+  - **Given up.** The new file is closed, and the rewrite is over when
+    that close has ended: the files report it after everything that was
+    in flight on the file, so nothing of a rewrite that was given up is
+    taken for the next one's.
   - **When.** Past the bound the plan gives (`with_log_most`, sixteen
     blocks unset, never for 0); after a rewrite, when the new log has
     grown to twice its length and past the bound, so that a log whose
@@ -506,6 +513,25 @@ of it, so it comes first.
     times; the
     allocation guard; and an exploration with the log rewritten
     whenever it has doubled and a kill anywhere (44,853 states).
+  - **What the mutation run of the group showed** (1,801 mutants, 100
+    surviving and 26 hung). The digest the explorations merge states by
+    had no test of its own, since the explorations do not run under
+    it: now each part is pinned, and the bytes a log will read again
+    are named to the byte. A rewrite's base had never taken more than
+    one poll in any test, so nothing told a chunk the cursor had passed
+    from one it had not: the bound a poll is a setting, and every
+    rewrite test runs with a chunk a poll too. That showed a rewrite
+    that could sit with nothing in flight, waiting for somebody else's
+    poll; a chunk it has nothing to say of is now passed as it is met.
+    Loops that a wrong policy or a wrong number could make endless are
+    bounded: what a stop asks its policy for, what a start looks at to
+    bring back, the entries of one fill of the log, a run of the block
+    table. A stop is checked not to sync while a block is on its way
+    (the check at rest), and one write of a new log's own is in flight
+    at a time. The count of operations in flight on a new file is gone:
+    a rewrite given up is over when its file's close has ended. And the
+    tests no longer hang where the store would: a deck gives a store
+    twenty thousand ticks, a read of a board five seconds.
   - **No deliberate bug of its own.** The one tried, a chunk freed that
     the new log is not told of, is not reached by the exploration's
     run, and the others either fail safe (the next start refuses the

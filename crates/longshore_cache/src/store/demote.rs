@@ -174,7 +174,7 @@ impl<P: Placement> Store<P> {
         // A deliberate bug the explorations must find: a write that ends
         // is believed whatever became of its block meanwhile.
         #[cfg(longshore_mutant = "cache_stale_write_believed")]
-        let mine = mine || ok;
+        let mine = core::cmp::max(mine, ok);
         if !(ok && mine) {
             tier.disk.give(d);
             if mine {

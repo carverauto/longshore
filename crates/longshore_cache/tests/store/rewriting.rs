@@ -17,17 +17,24 @@ use longshore_common::io::extents::Extent;
 use longshore_common::sim::PlacedFault;
 
 /// The length past which the log of these decks is rewritten.
-const MOST: u64 = 600;
+pub const MOST: u64 = 600;
 
 /// Four chunks in memory, eight on two drives, and a log rewritten past
-/// `most` bytes.
-fn sizes(most: u64) -> StoreSizes {
-    deck::sizes(4, 8, (8, 2)).with_log().with_log_most(most)
+/// `most` bytes by a cursor that looks at `scan` chunks a poll.
+pub fn sizes(most: u64, scan: u32) -> StoreSizes {
+    deck::sizes(4, 8, (8, 2))
+        .with_log()
+        .with_log_most(most)
+        .with_log_scan(scan)
 }
 
+/// The cursor through the table in one poll, and a chunk a poll: a
+/// rewrite of one tick's base, and one whose base takes eight.
+const SCANS: [u32; 2] = [256, 1];
+
 /// A deck with the four blocks of `a` on disk; their version.
-fn kept(most: u64) -> (Deck<Scripted>, Version) {
-    let mut d = Deck::ready(sizes(most), Scripted::default());
+pub fn kept(most: u64, scan: u32) -> (Deck<Scripted>, Version) {
+    let mut d = Deck::ready(sizes(most, scan), Scripted::default());
     let v = d.s.learn("a", "etag-a", 4).unwrap();
     for block in 0..4 {
         let _: Extent = d.keep("a", v, block);
@@ -41,7 +48,7 @@ fn kept(most: u64) -> (Deck<Scripted>, Version) {
 /// The object `b` changes, for the `round`th time, and its one block is
 /// fetched and named a victim: the log hears of the new block, and that
 /// the chunk of the one before is free. The version.
-fn change(d: &mut Deck<Scripted>, round: u32) -> Version {
+pub fn change(d: &mut Deck<Scripted>, round: u32) -> Version {
     let w = d.s.learn("b", &format!("e{round}"), 1).unwrap();
     let chunk = d.keep("b", w, 0);
     d.s.store.policy_mut().next = vec![d.s.number(chunk)];
@@ -49,7 +56,7 @@ fn change(d: &mut Deck<Scripted>, round: u32) -> Version {
 }
 
 /// As [`change`], and the tier run to rest.
-fn churn(d: &mut Deck<Scripted>, round: u32) -> Version {
+pub fn churn(d: &mut Deck<Scripted>, round: u32) -> Version {
     let w = change(d, round);
     d.demote(w, 0);
     w
@@ -57,8 +64,8 @@ fn churn(d: &mut Deck<Scripted>, round: u32) -> Version {
 
 /// The round of [`churn`] in which a deck of [`kept`] first rewrites its
 /// log, and the ticks that round takes.
-fn first_rewrite() -> (u32, usize) {
-    let (mut d, _) = kept(MOST);
+pub fn first_rewrite(scan: u32) -> (u32, usize) {
+    let (mut d, _) = kept(MOST, scan);
     for round in 0..64 {
         d.ticks = 1_000;
         let _: Version = churn(&mut d, round);
@@ -71,7 +78,7 @@ fn first_rewrite() -> (u32, usize) {
 
 /// Whether the block of `b` the store has, if it has one, is the block
 /// of the version it knows: `versions` are those of each round.
-fn b_is_itself(d: &mut Deck<Scripted>, versions: &[Version]) -> bool {
+pub fn b_is_itself(d: &mut Deck<Scripted>, versions: &[Version]) -> bool {
     let Some(known) = d.s.store.known(shelf::path("b")) else {
         return true;
     };
@@ -95,9 +102,8 @@ fn b_is_itself(d: &mut Deck<Scripted>, versions: &[Version]) -> bool {
     itself
 }
 
-#[test]
-fn a_log_that_has_grown_is_rewritten_to_what_the_tier_keeps() {
-    let (mut d, v) = kept(MOST);
+fn a_log_that_has_grown_is_rewritten_to_what_the_tier_keeps_at(scan: u32) {
+    let (mut d, v) = kept(MOST, scan);
     let mut versions = Vec::new();
     let mut longest = 0;
     for round in 0..40 {
@@ -112,16 +118,15 @@ fn a_log_that_has_grown_is_rewritten_to_what_the_tier_keeps() {
     assert!(d.s.store.log_bytes() < MOST);
     assert_eq!(d.s.store.disk_state(), DiskState::Ready);
     // The new log says what the old one said of what is kept.
-    let mut next = d.killed(sizes(MOST), Scripted::default());
+    let mut next = d.killed(sizes(MOST, scan), Scripted::default());
     next.open();
     assert_eq!(next.s.store.disk_blocks(), 5);
     assert!(b_is_itself(&mut next, &versions));
     assert_eq!(cached(&mut next, v), [0, 1, 2, 3]);
 }
 
-#[test]
-fn a_log_with_no_bound_is_never_rewritten() {
-    let (mut d, _) = kept(0);
+fn a_log_with_no_bound_is_never_rewritten_at(scan: u32) {
+    let (mut d, _) = kept(0, scan);
     for round in 0..40 {
         let _: Version = churn(&mut d, round);
     }
@@ -129,13 +134,12 @@ fn a_log_with_no_bound_is_never_rewritten() {
     assert!(d.s.store.log_bytes() > 3 * MOST);
 }
 
-#[test]
-fn nothing_waits_for_a_rewrite_of_the_log() {
+fn nothing_waits_for_a_rewrite_of_the_log_at(scan: u32) {
     // The same work on two decks, one whose log is rewritten again and
     // again and one whose log is not: tick for tick they have the same
     // blocks in the same places, the same chunks free, and every read
     // ends at the same tick.
-    let ((mut with, v), (mut without, _)) = (kept(MOST), kept(0));
+    let ((mut with, v), (mut without, _)) = (kept(MOST, scan), kept(0, scan));
     let mut reading: [Option<Extent>; 2] = [None; 2];
     for round in 0..60 {
         for (k, d) in [&mut with, &mut without].into_iter().enumerate() {
@@ -183,16 +187,15 @@ fn nothing_waits_for_a_rewrite_of_the_log() {
     assert!(counts.0.demoted() >= 40, "{:?}", counts.0);
 }
 
-#[test]
-fn a_kill_at_any_point_of_a_rewrite_loses_no_block() {
-    let (round, ticks) = first_rewrite();
+fn a_kill_at_any_point_of_a_rewrite_loses_no_block_at(scan: u32) {
+    let (round, ticks) = first_rewrite(scan);
     assert!(round >= 4 && ticks >= 6, "round {round}, {ticks} ticks");
     for kill in 0..=ticks {
-        let (mut d, v) = kept(MOST);
+        let (mut d, v) = kept(MOST, scan);
         let mut versions: Vec<Version> = (0..round).map(|r| churn(&mut d, r)).collect();
         d.ticks = kill;
         versions.push(churn(&mut d, round));
-        let mut next = d.killed(sizes(MOST), Scripted::default());
+        let mut next = d.killed(sizes(MOST, scan), Scripted::default());
         next.open();
         // The old log or the new: each names every block of `a`, and of
         // `b` the block it has as itself.
@@ -201,14 +204,13 @@ fn a_kill_at_any_point_of_a_rewrite_loses_no_block() {
     }
 }
 
-#[test]
-fn a_step_of_a_rewrite_that_fails_leaves_the_log_in_use_and_it_is_tried_again() {
-    let (round, _) = first_rewrite();
+fn a_step_of_a_rewrite_that_fails_leaves_the_log_in_use_and_it_is_tried_again_at(scan: u32) {
+    let (round, _) = first_rewrite(scan);
     let (mut failed, mut given_up, mut read_only, mut whole) = (0, 0, 0, 0);
     // Operations are numbered from the simulator's first: those before
     // the round of the rewrite are passed, and then come that round's.
     for failing in 1..2_000 {
-        let (mut d, v) = kept(MOST);
+        let (mut d, v) = kept(MOST, scan);
         let mut versions: Vec<Version> = (0..round).map(|r| churn(&mut d, r)).collect();
         d.io.place_disk_fault(failing, PlacedFault::Fail);
         versions.push(churn(&mut d, round));
@@ -241,7 +243,7 @@ fn a_step_of_a_rewrite_that_fails_leaves_the_log_in_use_and_it_is_tried_again() 
             // for it; or what failed was nothing of the rewrite.
             whole += counts.log_rewrites();
         }
-        let mut next = d.killed(sizes(MOST), Scripted::default());
+        let mut next = d.killed(sizes(MOST, scan), Scripted::default());
         next.open();
         assert!(b_is_itself(&mut next, &versions), "operation {failing}");
         assert_eq!(cached(&mut next, v), [0, 1, 2, 3], "operation {failing}");
@@ -259,10 +261,9 @@ fn a_step_of_a_rewrite_that_fails_leaves_the_log_in_use_and_it_is_tried_again() 
     );
 }
 
-#[test]
-fn a_planned_stop_that_begins_while_the_log_is_rewritten_waits_for_it() {
-    let (round, ticks) = first_rewrite();
-    let saving = |most| sizes(most).with_save();
+fn a_planned_stop_that_begins_while_the_log_is_rewritten_waits_for_it_at(scan: u32) {
+    let (round, ticks) = first_rewrite(scan);
+    let saving = |most| sizes(most, scan).with_save();
     for begun in 0..=ticks {
         let mut d = Deck::ready(saving(MOST), Scripted::default());
         let v = d.s.learn("a", "etag-a", 4).unwrap();
@@ -293,57 +294,53 @@ fn a_planned_stop_that_begins_while_the_log_is_rewritten_waits_for_it() {
 }
 
 #[test]
-fn an_operation_that_fails_while_a_log_is_rewritten_under_load_loses_no_block() {
-    // The object changes while the log is rewritten, so that records are
-    // on their way to the old log, to both, and to the new one alone
-    // when an operation fails: each operation in turn, in runs that
-    // differ in the ticks between two changes and before the first.
-    let (round, _) = first_rewrite();
-    let (mut failed, mut given_up, mut read_only, mut whole) = (0, 0, 0, 0);
-    for (every, first) in [(1, 0), (2, 1), (3, 2)] {
-        let mut fired = false;
-        for failing in 1..2_000 {
-            let (mut d, v) = kept(MOST);
-            let mut versions: Vec<Version> = (0..round).map(|r| churn(&mut d, r)).collect();
-            d.io.place_disk_fault(failing, PlacedFault::Fail);
-            for tick in 0..12 {
-                if tick >= first && (tick - first) % every == 0 {
-                    versions.push(change(&mut d, versions.len() as u32));
-                    let spare: Vec<Extent> = core::iter::from_fn(|| d.s.take()).collect();
-                    for chunk in spare {
-                        let _: bool = d.s.release(chunk);
-                    }
-                }
-                d.poll();
-                let _: bool = d.step();
-            }
-            d.settle();
-            if d.io.disk_fault_counters().placed_fail() == 0 {
-                if fired {
-                    break;
-                }
-                continue;
-            }
-            (fired, failed) = (true, failed + 1);
-            let run = format!("a change every {every} ticks from {first}, operation {failing}");
-            assert!(d.s.store.at_rest(), "{run}");
-            let counts = d.s.store.counts();
-            if d.s.store.disk_state() == DiskState::ReadOnly {
-                read_only += 1;
-            } else if counts.log_rewrites_failed() > 0 {
-                given_up += 1;
-            } else {
-                whole += counts.log_rewrites();
-            }
-            let mut next = d.killed(sizes(MOST), Scripted::default());
-            next.open();
-            assert!(b_is_itself(&mut next, &versions), "{run}");
-            assert_eq!(cached(&mut next, v), [0, 1, 2, 3], "{run}");
-        }
+fn a_rewrite_says_of_as_many_chunks_a_poll_as_it_is_given() {
+    // Five chunks keep a block when the log is first rewritten. Told
+    // all at once, one tick writes what they keep; told a chunk a poll,
+    // and polled twice a tick, it takes two ticks more.
+    let ((round, at_once), (same, one_each)) = (first_rewrite(256), first_rewrite(1));
+    assert_eq!(round, same);
+    assert_eq!(one_each, at_once + 2, "{at_once} ticks, and {one_each}");
+}
+
+#[test]
+fn a_log_that_has_grown_is_rewritten_to_what_the_tier_keeps() {
+    for scan in SCANS {
+        a_log_that_has_grown_is_rewritten_to_what_the_tier_keeps_at(scan);
     }
-    println!(
-        "{failed} operations failed: {given_up} given up, {read_only} read-only, {whole} whole"
-    );
-    assert!(failed >= 60, "{failed} operations failed");
-    assert!(given_up >= 12 && read_only >= 12 && whole >= 12);
+}
+
+#[test]
+fn a_log_with_no_bound_is_never_rewritten() {
+    for scan in SCANS {
+        a_log_with_no_bound_is_never_rewritten_at(scan);
+    }
+}
+
+#[test]
+fn nothing_waits_for_a_rewrite_of_the_log() {
+    for scan in SCANS {
+        nothing_waits_for_a_rewrite_of_the_log_at(scan);
+    }
+}
+
+#[test]
+fn a_kill_at_any_point_of_a_rewrite_loses_no_block() {
+    for scan in SCANS {
+        a_kill_at_any_point_of_a_rewrite_loses_no_block_at(scan);
+    }
+}
+
+#[test]
+fn a_step_of_a_rewrite_that_fails_leaves_the_log_in_use_and_it_is_tried_again() {
+    for scan in SCANS {
+        a_step_of_a_rewrite_that_fails_leaves_the_log_in_use_and_it_is_tried_again_at(scan);
+    }
+}
+
+#[test]
+fn a_planned_stop_that_begins_while_the_log_is_rewritten_waits_for_it() {
+    for scan in SCANS {
+        a_planned_stop_that_begins_while_the_log_is_rewritten_waits_for_it_at(scan);
+    }
 }

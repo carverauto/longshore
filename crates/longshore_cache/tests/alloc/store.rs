@@ -111,6 +111,9 @@ fn happened(c: longshore_cache::store::StoreCounts) {
     assert!(c.disk_reads() - ended <= 1, "{c:?}");
 }
 
+/// Ticks a start or a stop is given: neither takes a hundredth of it.
+const TICKS_MOST: u32 = 5_000;
+
 /// Run a store whose cache files are being opened until its tier is
 /// ready; whether it got there.
 fn ready(
@@ -120,7 +123,11 @@ fn ready(
 ) -> bool {
     use longshore_cache::store::DiskState;
     use longshore_common::io::Io;
-    while store.disk_state() == DiskState::Opening {
+    // A start is a few dozen ticks: one that takes thousands never ends.
+    for _ in 0..TICKS_MOST {
+        if store.disk_state() != DiskState::Opening {
+            break;
+        }
         if io.tick(true, out).is_err() {
             return false;
         }
@@ -145,7 +152,10 @@ fn stopped(
         return false;
     }
     let mut saved = false;
-    while !store.at_rest() {
+    for _ in 0..TICKS_MOST {
+        if store.at_rest() {
+            break;
+        }
         if io.tick(true, out).is_err() {
             return false;
         }
@@ -157,7 +167,7 @@ fn stopped(
             saved |= matches!(event, StoreEvent::Saved { .. });
         }
     }
-    saved
+    saved && store.at_rest()
 }
 
 #[test]
@@ -279,7 +289,10 @@ fn a_start_after_a_planned_stop_allocates_nothing() {
         if !ready(&mut next, &mut nx, (&mut io, &mut out)) {
             return Err("the tier was never ready");
         }
-        while !next.at_rest() {
+        for _ in 0..TICKS_MOST {
+            if next.at_rest() {
+                break;
+            }
             if io.tick(true, &mut out).is_err() {
                 return Err("the simulator can go no further");
             }
@@ -293,6 +306,9 @@ fn a_start_after_a_planned_stop_allocates_nothing() {
                     return Err("an event nobody asked for");
                 }
             }
+        }
+        if !next.at_rest() {
+            return Err("the start never came to rest");
         }
         next.audit(&nx, &[]).map_err(|broken| broken.what())
     });

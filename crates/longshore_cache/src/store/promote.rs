@@ -87,7 +87,9 @@ impl<P: Placement> Store<P> {
     /// block that a request is reading comes back with that read.
     pub(super) fn restore_more<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
         let spare = (self.owners.len() / 16).clamp(1, super::BATCH_MOST);
-        loop {
+        // Each place in the stop's order is looked at once.
+        let places = self.tier.as_ref().map_or(0, |tier| tier.by_rank.len());
+        for _ in 0..places {
             let Some(tier) = self.tier.as_mut() else {
                 return;
             };

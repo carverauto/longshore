@@ -62,6 +62,8 @@ pub(crate) enum Job {
     Mirror,
     /// Its rename over the log in use.
     Swap,
+    /// The close of the new log of a rewrite that was given up.
+    Unmake,
     /// A step of ending a planned stop: a sync, or the mark.
     Stop,
     /// The write of the block in memory chunk `chunk` to disk chunk
@@ -130,9 +132,13 @@ impl Tier {
             // Every read's event, and the tier ready or off.
             events: Fifo::new(s.reads as usize + 1, StoreEvent::DiskReady),
             victims: [0; BATCH_MOST],
-            log: s
-                .log
-                .then(|| Log::new(files.path_max(), s.drives, config.log_most())),
+            log: s.log.then(|| {
+                Log::new(
+                    files.path_max(),
+                    s.drives,
+                    (config.log_most(), config.log_scan()),
+                )
+            }),
             by_rank: vec![0; if s.save { s.memory as usize } else { 0 }].into_boxed_slice(),
             saved: 0,
             restored: 0,
@@ -159,6 +165,7 @@ impl Tier {
             | Job::Rebase
             | Job::Mirror
             | Job::Swap
+            | Job::Unmake
             | Job::Stop => None,
         })
     }

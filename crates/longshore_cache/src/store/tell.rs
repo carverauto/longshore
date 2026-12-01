@@ -59,7 +59,12 @@ impl<P: Placement> Store<P> {
     /// Entries for the chunks at the front of the queue, into the buffer
     /// being filled, until one does not fit.
     pub(super) fn log_fill<IO: Io>(&mut self, io: &mut IO) {
-        while self.log_tell(io) {}
+        // Each chunk owes one thing at a time, and a stop one more.
+        for _ in 0..=self.cfg.disk() {
+            if !self.log_tell(io) {
+                break;
+            }
+        }
     }
 
     /// Where entries go now. `None` for a log that is said nothing: one
@@ -234,3 +239,7 @@ pub(super) fn put(out: &mut [u8], entries: &[Entry<'_>]) -> Option<usize> {
     }
     Some(len)
 }
+
+#[cfg(test)]
+#[path = "tell_tests.rs"]
+mod tests;

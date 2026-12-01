@@ -47,6 +47,9 @@ pub struct StoreSizes {
     /// The length past which a log is rewritten; `None` for the plan's
     /// own.
     pub(crate) log_most: Option<u64>,
+    /// Chunks a rewrite of the log looks at in one poll; `None` for the
+    /// plan's own.
+    pub(crate) log_scan: Option<u32>,
     pub(crate) save: bool,
     pub(crate) token_base: u64,
 }
@@ -69,6 +72,7 @@ impl StoreSizes {
             writes: DISK_WRITES_DEFAULT,
             log: false,
             log_most: None,
+            log_scan: None,
             save: false,
             token_base: 0,
         }
@@ -110,6 +114,16 @@ impl StoreSizes {
     #[must_use]
     pub const fn with_log_most(mut self, bytes: u64) -> StoreSizes {
         self.log_most = Some(bytes);
+        self
+    }
+
+    /// The chunks of the disk tier a rewrite of the log says in one poll
+    /// what they keep, at least one: what bounds the work a poll does
+    /// for it. A rewrite of a tier that keeps more takes that many polls
+    /// more, and nothing waits for it meanwhile. Unset, it is 256.
+    #[must_use]
+    pub const fn with_log_scan(mut self, chunks: u32) -> StoreSizes {
+        self.log_scan = Some(chunks);
         self
     }
 
@@ -275,6 +289,16 @@ impl StoreConfig {
     #[must_use]
     pub const fn log(&self) -> bool {
         self.sizes.log
+    }
+
+    /// Chunks a rewrite of the log says in one poll what they keep.
+    #[must_use]
+    pub const fn log_scan(&self) -> u32 {
+        match self.sizes.log_scan {
+            Some(0) => 1,
+            Some(chunks) => chunks,
+            None => 256,
+        }
     }
 
     /// The length in bytes past which the log is rewritten; 0 if it

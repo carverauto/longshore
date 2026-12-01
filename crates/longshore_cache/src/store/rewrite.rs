@@ -41,9 +41,6 @@ use longshore_common::io::extents::Extents;
 use longshore_common::io::{Io, OpenFlags};
 use longshore_file::{File, FileError};
 
-/// Chunks the cursor looks at in one poll, at most.
-const SCAN_MOST: u32 = 256;
-
 impl<P: Placement> Store<P> {
     /// One step of rewriting the log, if one is due or under way.
     pub(super) fn rewrite_pump<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
@@ -73,19 +70,18 @@ impl<P: Placement> Store<P> {
             Phase::Both => match tier.files.rename(io, log.new_path(), log.path()) {
                 Ok(ticket) => {
                     tier.jobs[ticket.index() as usize] = Job::Swap;
-                    (log.re.phase, log.re.ops) = (Phase::Rename, log.re.ops + 1);
+                    log.re.phase = Phase::Rename;
                 }
                 Err(_) => self.rewrite_give_up(io, x),
             },
-            Phase::Drop if log.re.ops == 0 => {
-                log.re.phase = Phase::Idle;
-                if let Some(file) = log.re.file.take() {
-                    tier.close(io, file);
-                }
-            }
             // The new log takes the old one's place when the log is next
             // looked at with no record in flight.
-            Phase::Open | Phase::Head | Phase::Rename | Phase::Swap | Phase::Drop => {}
+            Phase::Open
+            | Phase::Head
+            | Phase::Rename
+            | Phase::Swap
+            | Phase::Unmade
+            | Phase::Drop => {}
         }
     }
 
@@ -106,14 +102,20 @@ impl<P: Placement> Store<P> {
             Ok(ticket) => {
                 tier.jobs[ticket.index() as usize] = Job::Rebase;
                 log.re.attempt += 1;
-                (log.re.phase, log.re.ops) = (Phase::Open, 1);
+                log.re.phase = Phase::Open;
                 (log.re.half, log.re.fill, log.re.flying) = (0, 0, 0);
                 (log.re.part, log.re.tail) = (false, None);
             }
-            Err(_) => {
-                log.re.at = log.off + (log.re.most / 4).max(1);
-                self.counts.log_rewrites_failed += 1;
-            }
+            Err(_) => self.rewrite_failed(),
+        }
+    }
+
+    /// A rewrite was given up: it is counted, and the next is tried
+    /// when the log has grown by a quarter of its bound.
+    pub(super) fn rewrite_failed(&mut self) {
+        if let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) {
+            log.re.at = log.off + (log.re.most / 4).max(1);
+            self.counts.log_rewrites_failed += 1;
         }
     }
 
@@ -131,12 +133,23 @@ impl<P: Placement> Store<P> {
         let Some(log) = tier.log.as_mut() else {
             return;
         };
-        log.re.ops = log.re.ops.saturating_sub(1);
         log.re.flying = 0;
         if log.re.file.is_none() {
             log.re.file = file;
         }
         match (log.re.phase, result) {
+            // The file could not be made: there is none to close.
+            (Phase::Open, Err(_)) => {
+                log.re.phase = Phase::Idle;
+                self.rewrite_failed();
+            }
+            // Given up while it was being made: closed, if it was made.
+            (Phase::Unmade, _) => {
+                log.re.phase = Phase::Idle;
+                if let Some(made) = log.re.file.take() {
+                    self.rewrite_close(io, made);
+                }
+            }
             (Phase::Open, Ok(_)) => {
                 let (Some(new), Some(buffer)) = (log.re.file, log.re.buffer) else {
                     return self.rewrite_give_up(io, x);
@@ -151,7 +164,7 @@ impl<P: Placement> Store<P> {
                 match tier.files.write_at(io, x, new, (buffer, 0, len), 0) {
                     Ok(ticket) => {
                         tier.jobs[ticket.index() as usize] = Job::Rebase;
-                        (log.re.phase, log.re.ops) = (Phase::Head, log.re.ops + 1);
+                        log.re.phase = Phase::Head;
                         // From the first half: the second is filled next.
                         (log.re.flying, log.re.half) = (Header::LEN, 1);
                     }
@@ -163,7 +176,7 @@ impl<P: Placement> Store<P> {
                 tier.disk.unpass();
                 self.rewrite_pump(io, x);
             }
-            (Phase::Open | Phase::Head | Phase::Base | Phase::Level | Phase::Both, Err(_)) => {
+            (Phase::Head | Phase::Base | Phase::Level | Phase::Both, Err(_)) => {
                 self.rewrite_give_up(io, x);
             }
             // The last of its own, with the rename in flight or done.
@@ -184,11 +197,15 @@ impl<P: Placement> Store<P> {
     }
 
     /// Say what the chunks at the cursor keep, into the new log's own
-    /// chunk: as many as it has room for, of a bounded stretch of the
-    /// table.
+    /// chunk: of as many chunks as a poll is given, and as the chunk has
+    /// room for. A chunk there is nothing to say of is passed as it is
+    /// met, so that a rewrite is never left with nothing in flight and
+    /// chunks still to pass.
     fn rewrite_base<IO: Io>(&mut self, io: &mut IO) {
         let block = self.cfg.block() as usize;
-        for _ in 0..SCAN_MOST {
+        let mut told = 0;
+        // The cursor passes each chunk once.
+        for _ in 0..=self.cfg.disk() {
             let Some(tier) = self.tier.as_mut() else {
                 return;
             };
@@ -206,6 +223,10 @@ impl<P: Placement> Store<P> {
                 tier.disk.pass(false);
                 continue;
             };
+            if told == log.re.scan {
+                return;
+            }
+            told += 1;
             let path = self.paths.get(chunk.path);
             let named = Entry::Path {
                 slot: chunk.path,
@@ -255,7 +276,6 @@ impl<P: Placement> Store<P> {
             Ok(ticket) => {
                 tier.jobs[ticket.index() as usize] = Job::Rebase;
                 (log.re.flying, log.re.fill, log.re.half) = (len, 0, 1 - log.re.half);
-                log.re.ops += 1;
                 if reserved.is_none() {
                     log.re.off += len as u64;
                 }
@@ -283,6 +303,12 @@ impl<P: Placement> Store<P> {
             log.re.tail = Some(log.re.off);
             log.re.off += (RECORD_HEAD + log.re.fill) as u64;
         }
-        self.rewrite_write(io, x);
+        // That is appended now, or with nothing of its own left the new
+        // log is renamed.
+        self.rewrite_pump(io, x);
     }
 }
+
+#[cfg(test)]
+#[path = "rewrite_tests.rs"]
+mod tests;

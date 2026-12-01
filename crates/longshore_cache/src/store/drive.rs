@@ -98,9 +98,10 @@ impl<P: Placement> Store<P> {
     }
 
     /// Whether the disk tier has nothing in flight and nothing waiting to
-    /// start: no file being opened, no read, no write, nothing its log is
-    /// still owed, no log being rewritten, no planned stop under way, no
-    /// saved block left for a start to bring back. A store with no disk tier always is.
+    /// start: no file being opened, no read, no write, no step of a
+    /// planned stop, nothing its log is still owed, no log being
+    /// rewritten, no saved block left for a start to bring back. A store
+    /// with no disk tier always is.
     #[must_use]
     pub fn at_rest(&self) -> bool {
         let idle = |tier: &super::Tier| {
@@ -110,8 +111,6 @@ impl<P: Placement> Store<P> {
                 tier.state,
                 DiskState::Off | DiskState::ReadOnly | DiskState::Stopped
             );
-            let stopping =
-                |log: &super::logfile::Log| matches!(log.stop, Stop::Saving | Stop::Draining);
             // Saved blocks a start has yet to look at, to bring back.
             let restoring = tier.state == DiskState::Ready
                 && tier.restored != tier.saved
@@ -121,12 +120,7 @@ impl<P: Placement> Store<P> {
                 && !restoring
                 && !tier.log.as_ref().is_some_and(rewriting)
                 && tier.jobs.iter().all(|job| *job == Job::None)
-                && (frozen
-                    || tier
-                        .log
-                        .as_ref()
-                        .is_none_or(|log| log.fill == 0 && !stopping(log))
-                        && tier.disk.due().is_none())
+                && (frozen || tier.disk.due().is_none())
         };
         self.tier.as_ref().is_none_or(idle)
     }
@@ -168,6 +162,7 @@ impl<P: Placement> Store<P> {
                 Job::Rebase => self.rewrite_stepped(io, x, (file, result)),
                 Job::Mirror => self.rewrite_mirrored(io, x, result),
                 Job::Swap => self.rewrite_renamed(io, x, result),
+                Job::Unmake => self.rewrite_closed(),
                 Job::Stop => self.stop_stepped(io, x, (file, result)),
                 Job::Write { disk, chunk } => self.wrote(x, (disk, chunk), result.is_ok()),
                 Job::Read { disk, chunk } => self.read_done(io, x, (disk, chunk), result),

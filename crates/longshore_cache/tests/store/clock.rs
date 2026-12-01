@@ -235,6 +235,49 @@ fn a_stop_saves_what_was_read_last_first_and_each_block_once() {
 }
 
 #[test]
+fn a_stop_names_what_was_read_at_all_before_what_never_was() {
+    // Chunk 2 read; then the hand passes every chunk, names the three
+    // nobody read and takes the second chance of chunk 2 away. Other
+    // blocks come into the three: the stop finds chunk 2 read once, and
+    // not since the hand passed, and the others never.
+    let mut clock = full(4);
+    clock.on_memory_hit(2);
+    let named = victims(&mut clock, 3);
+    assert_eq!(named.iter().map(|v| v.0).collect::<Vec<u32>>(), [0, 1, 3]);
+    for chunk in [0, 1, 3] {
+        clock.on_memory_leave(chunk);
+        clock.on_memory_admit(chunk);
+    }
+    assert_eq!(to_save(&mut clock, 1), [2, 0, 1, 3]);
+}
+
+#[test]
+fn a_stop_comes_to_the_last_chunk_of_the_last_round() {
+    // One block, never read, in the last chunk: the stop goes all three
+    // rounds before it comes to it, and names it.
+    let mut clock = Clock::new(4);
+    clock.on_memory_admit(3);
+    let mut one = [9u32];
+    assert_eq!((clock.memory_to_save(&mut one), one[0]), (1, 3));
+    assert_eq!(clock.memory_to_save(&mut one), 0);
+}
+
+#[test]
+fn a_block_that_comes_behind_the_last_rounds_place_is_not_saved() {
+    let mut clock = full(4);
+    // Nothing was read: the third round is the first to name a chunk.
+    let mut one = [9u32];
+    assert_eq!((clock.memory_to_save(&mut one), one[0]), (1, 0));
+    // A block comes into the chunk the round has passed: there is no
+    // round after this one.
+    clock.on_memory_leave(0);
+    clock.on_memory_admit(0);
+    clock.on_memory_hit(0);
+    assert_eq!(to_save(&mut clock, 1), [1, 2, 3]);
+    assert_eq!(to_save(&mut clock, 1), []);
+}
+
+#[test]
 fn a_block_that_comes_behind_the_stops_place_waits_for_the_next_round() {
     let mut clock = Clock::new(4);
     clock.on_memory_admit(2);

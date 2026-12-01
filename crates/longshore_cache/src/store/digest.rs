@@ -320,16 +320,16 @@ impl Digest for Log {
             flying: own_flying,
             off: new_off,
             tail,
-            ops,
             part,
             doubt,
             attempt,
             at: due,
             // Fixed when the tier is built.
             most: _,
+            scan: _,
         } = re;
         d.add(&(out, seq, phase, new, buffer, own, own_flying));
-        d.add(&(new_off, ops, part, doubt, attempt, due, half, tail));
+        d.add(&(new_off, part, doubt, attempt, due, half, tail));
         d.add(&(marked, retracted, stop, owes_saving, rank, dir));
         d.add(&dir_lens);
         for (i, len) in dir_lens.iter().enumerate() {
@@ -353,3 +353,7 @@ impl Digest for Log {
         d.add(&names[..*name_len]);
     }
 }
+
+#[cfg(test)]
+#[path = "digest_tests.rs"]
+mod tests;

@@ -130,6 +130,10 @@ fn the_mark_of_a_planned_stop_ends_a_log() {
     assert!(ended(&again) && !marked(&again));
     assert!(!again.replay(&bytes(&[Entry::Free { chunk: 1 }])));
     assert!(!takes(&[here, Entry::Free { chunk: 1 }]));
+    assert!(
+        !takes(&[path(2, b"a", 2 * B), here]),
+        "behind another entry of its record"
+    );
     // What a start of another boot wrote there says nothing of now.
     let (mut other, _) = store();
     assert!(other.replay(&bytes(&[Entry::Retracted { boot: [9; 16] }])));

@@ -105,8 +105,12 @@ impl Hand {
     /// where it was left: a block that comes behind a round's place waits
     /// for the next round, and after the last is not saved.
     fn next_saved(&mut self) -> Option<u32> {
-        while self.saving.0 < 3 {
+        // Each step is a chunk passed or a round ended.
+        for _ in 0..3 * (self.marks.len() + 1) {
             let (round, at) = self.saving;
+            if round >= 3 {
+                break;
+            }
             let Some(mark) = self.marks.get_mut(at) else {
                 self.saving = (round + 1, 0);
                 continue;

@@ -175,8 +175,9 @@ pub(crate) struct Log {
 impl Log {
     /// A log not yet named, for a tier of `drives` cache files, whose
     /// files take paths of up to `path_max` bytes.
-    /// Past `most` bytes it is rewritten; 0 for never.
-    pub(crate) fn new(path_max: u32, drives: u32, most: u64) -> Log {
+    /// Past `most` bytes it is rewritten, 0 for never, by a cursor that
+    /// looks at `scan` chunks a poll.
+    pub(crate) fn new(path_max: u32, drives: u32, (most, scan): (u64, u32)) -> Log {
         Log {
             step: Step::Idle,
             file: None,
@@ -206,7 +207,7 @@ impl Log {
             dir_lens: vec![0; drives as usize + 1].into_boxed_slice(),
             out: 0,
             seq: 1,
-            re: Relog::new(most),
+            re: Relog::new(most, scan),
         }
     }
 
@@ -225,7 +226,8 @@ impl Log {
         let room = self.names.len();
         let at = i as usize * room;
         let len = usize::from(self.dir_lens.get(i as usize).copied().unwrap_or(0));
-        core::str::from_utf8(&self.dirs[at..at + len]).unwrap_or_default()
+        let dir = self.dirs.get(at..at + len).unwrap_or_default();
+        core::str::from_utf8(dir).unwrap_or_default()
     }
 
     /// Remember the directory `path`, a file's, lies in as that of file
@@ -258,3 +260,7 @@ impl Log {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "logfile_tests.rs"]
+mod tests;

@@ -173,6 +173,13 @@ fn a_path_entry_that_cannot_be_so_is_refused() {
     };
     assert!(!named(etag(b"")), "no ETag");
     assert!(named(etag(&[b'e'; 96])) && !named(etag(&[b'e'; 97])));
+    // Every object taken back is given a version, and there is a last
+    // one.
+    let (mut last, _) = store();
+    last.next_version = crate::store::VERSIONS_MOST - 1;
+    assert!(last.replay(&bytes(&[path(0, b"a", B)])));
+    assert_eq!(last.next_version, crate::store::VERSIONS_MOST);
+    assert!(!last.replay(&bytes(&[path(1, b"b", B)])), "none is left");
     // One path in two slots, while a block of it is left in the first.
     assert!(!takes(&[path(0, b"a", B), add(0, 0, 0), path(1, b"a", B)]));
     assert!(takes(&[path(0, b"a", B), path(1, b"a", B)]), "none left");

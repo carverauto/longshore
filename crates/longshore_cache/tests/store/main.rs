@@ -27,6 +27,8 @@ mod knowing;
 #[cfg(test)]
 mod lives;
 #[cfg(test)]
+mod loaded;
+#[cfg(test)]
 mod logging;
 #[cfg(test)]
 mod marked;
@@ -60,5 +62,9 @@ mod shelf;
 mod span;
 #[cfg(test)]
 mod starting;
+#[cfg(test)]
+mod stopping;
+#[cfg(test)]
+mod taking;
 #[cfg(test)]
 mod tier;

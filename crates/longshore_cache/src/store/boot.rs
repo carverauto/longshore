@@ -253,7 +253,7 @@ impl<P: Placement> Store<P> {
                     // mark is left to stand while chunks are written
                     // again.
                     #[cfg(longshore_mutant = "cache_mark_not_retracted")]
-                    let marked = marked && false;
+                    let marked = core::cmp::min(marked, false);
                     self.replayed();
                     return if marked {
                         self.retract(io, x)

@@ -156,6 +156,61 @@ fn requests_come_before_the_starts_own_reads() {
 }
 
 #[test]
+fn a_start_with_saved_blocks_still_to_look_at_is_not_at_rest() {
+    // A memory tier with room to spare: the start goes on bringing
+    // blocks back until it has looked at every one a stop saved.
+    let roomy = deck::sizes(8, 8, (8, 2)).with_log().with_save();
+    let mut d = Deck::ready(roomy, Scripted::default());
+    let v = d.s.learn("a", "etag-a", 4).unwrap();
+    let order: Vec<u32> = (0..4)
+        .map(|block| {
+            let kept = d.keep("a", v, block);
+            d.s.number(kept)
+        })
+        .collect();
+    d.s.store.policy_mut().save_next = order;
+    assert_eq!(d.save(), Ok(()));
+    d.settle();
+    assert_eq!(d.take(), [StoreEvent::Saved { blocks: 4 }]);
+    let mut next = d.killed(roomy, Scripted::default());
+    next.start_open().unwrap();
+    while next.s.store.disk_state() == DiskState::Opening {
+        assert!(next.step());
+    }
+    assert_eq!(next.take(), [StoreEvent::DiskReady]);
+    let again = version(&next);
+    // The start's first two reads end; two requests read the other two
+    // blocks, and nobody takes their events: the tier has as many reads
+    // open as the start reads beside, and waits.
+    next.io.tick(true, &mut next.out).unwrap();
+    while let Some(c) = next.out.pop() {
+        assert!(next.s.store.on_completion(&mut next.io, &mut next.s.x, c));
+    }
+    let asked = [next.read(again, 2).unwrap(), next.read(again, 3).unwrap()];
+    next.take_events = false;
+    next.poll();
+    while next.io.tick(true, &mut next.out).is_ok() {
+        while let Some(c) = next.out.pop() {
+            assert!(next.s.store.on_completion(&mut next.io, &mut next.s.x, c));
+        }
+        next.poll();
+    }
+    // Nothing is in flight, and it has two saved blocks still to look at.
+    assert_eq!(next.s.store.memory_blocks(), 4);
+    assert!(!next.s.store.at_rest(), "it is not done");
+    // The events taken, the next poll looks at the two: each is in
+    // memory, with the request that read it.
+    next.take_events = true;
+    next.poll();
+    next.settle();
+    assert_eq!(next.take().len(), 2);
+    assert!(next.s.store.at_rest());
+    for chunk in asked {
+        assert!(!next.s.release(chunk));
+    }
+}
+
+#[test]
 fn a_second_stop_saves_in_its_own_order_and_ends_the_firsts() {
     let (d, v) = stopped();
     let mut second = d.killed(sizes(), Scripted::default());

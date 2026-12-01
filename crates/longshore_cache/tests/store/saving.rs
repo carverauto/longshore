@@ -9,9 +9,9 @@
 use crate::deck::{self, Deck, WRITES};
 use crate::scripted::{Scripted, Told};
 use crate::shelf::{self, BLOCK};
-use longshore_cache::store::{DiskState, FileError, StoreError, StoreEvent, StoreSizes, Version};
+use longshore_cache::store::{DiskState, StoreError, StoreEvent, StoreSizes, Version};
 use longshore_common::io::extents::Extent;
-use longshore_common::sim::{DiskFaults, PlacedFault};
+use longshore_common::io::Io;
 
 pub const WHOLE: usize = BLOCK as usize;
 
@@ -41,7 +41,7 @@ pub const fn chunk(block: u32) -> u32 {
 
 /// The blocks of `a` the store that starts after a kill has, in memory
 /// or on disk, each compared with what `v` wrote.
-fn found(d: Deck<Scripted>, v: Version) -> Vec<u32> {
+pub fn found(d: Deck<Scripted>, v: Version) -> Vec<u32> {
     let mut next = d.killed(sizes(), Scripted::default());
     next.open();
     cached(&mut next, v)
@@ -96,8 +96,13 @@ fn a_planned_stop_writes_what_is_in_memory_and_marks_the_log() {
         4,
         "every chunk of the memory tier is free"
     );
-    // Four blocks said to the log, the object they are of, and the mark.
-    assert!(d.s.store.log_bytes() > before + 4 * 25 + 1);
+    // Four records, each eight bytes and its entries: that a stop
+    // begins; the object and the two blocks written first; the two
+    // written next; and the mark.
+    let object = 18 + "etag-a".len() as u64 + 1;
+    let records = [1, object + 2 * 25, 2 * 25, 1];
+    let said: u64 = records.iter().map(|entries| 8 + entries).sum();
+    assert_eq!(d.s.store.log_bytes(), before + said);
     // Each left memory and came to disk.
     let told = d.s.store.policy_mut().take();
     let left = told.iter().filter(|t| matches!(t, Told::Leave(_))).count();
@@ -145,7 +150,7 @@ fn a_block_that_comes_while_the_stop_writes_is_saved_and_one_that_comes_after_is
     // The stop is writing its first two: a fetch that ends now is kept,
     // and saved when the stop comes to it.
     let bytes = deck::pattern(w, 3, WHOLE);
-    longshore_common::io::Io::buf(&mut d.io, last.buf())[..WHOLE].copy_from_slice(&bytes);
+    d.io.buf(last.buf())[..WHOLE].copy_from_slice(&bytes);
     assert_eq!(d.s.insert("a", w, 3, last), Ok(()));
     assert!(!d.s.release(last));
     d.settle();
@@ -202,6 +207,62 @@ fn a_stop_with_nothing_in_memory_and_no_chunk_free_on_disk_ends() {
 }
 
 #[test]
+fn a_stop_waits_for_the_chunks_the_log_has_still_to_be_told_are_free() {
+    // Every chunk on disk keeps a block of an object that goes, and the
+    // log has not been told yet that they are free, when four blocks of
+    // another are in memory and a stop begins. The stop names a block
+    // only when a chunk is free for it: none is given up.
+    let small = deck::sizes(4, 8, (4, 2)).with_log().with_save();
+    let mut d = Deck::ready(small, Scripted::default());
+    let gone = d.s.learn("z", "etag-z", 4).unwrap();
+    for block in 0..4 {
+        let _: Extent = d.keep("z", gone, block);
+        d.demote(gone, block);
+    }
+    assert!(d.s.forget("z"));
+    let v = d.s.learn("a", "etag-a", 4).unwrap();
+    let order: Vec<u32> = (0..4)
+        .map(|block| {
+            let kept = d.keep("a", v, block);
+            d.s.number(kept)
+        })
+        .collect();
+    d.s.store.policy_mut().save_next = order;
+    let _: Vec<StoreEvent> = d.take();
+    assert_eq!(d.save(), Ok(()));
+    assert_eq!(d.s.store.memory_blocks(), 4, "none is on its way yet");
+    d.settle();
+    assert_eq!(d.take(), [StoreEvent::Saved { blocks: 4 }]);
+    assert_eq!((d.s.store.memory_blocks(), d.s.store.disk_blocks()), (0, 4));
+    assert_eq!(d.s.store.counts().saved(), 4);
+    let mut next = d.rebooted(small, Scripted::default());
+    next.open();
+    assert_eq!(cached(&mut next, v), [0, 1, 2, 3]);
+}
+
+#[test]
+fn a_block_whose_write_has_ended_is_owed_to_the_log_until_the_store_is_polled() {
+    let (mut d, v) = warm();
+    let chunk = d.s.find(v, 0).unwrap();
+    assert!(!d.s.release(chunk));
+    d.s.store.policy_mut().next = vec![d.s.number(chunk)];
+    let spare = d.s.take();
+    d.poll();
+    assert!(!d.s.store.at_rest(), "its write is in flight");
+    // The write ends, and nothing else has happened: the log is owed
+    // the block, though nothing is in flight.
+    d.io.tick(true, &mut d.out).unwrap();
+    while let Some(c) = d.out.pop() {
+        assert!(d.s.store.on_completion(&mut d.io, &mut d.s.x, c));
+    }
+    assert_eq!(d.s.store.disk_blocks(), 1);
+    assert!(!d.s.store.at_rest(), "the log has not heard of it");
+    d.settle();
+    assert!(d.s.store.at_rest());
+    assert!(spare.is_none_or(|taken| d.s.release(taken)));
+}
+
+#[test]
 fn a_stop_is_begun_once_by_a_store_that_keeps_room_for_it() {
     // No room kept; no disk tier at all; a tier that is not ready.
     let mut plain = Deck::ready(deck::sizes(4, 8, (8, 2)).with_log(), Scripted::default());
@@ -249,130 +310,4 @@ fn nothing_is_written_once_a_stop_has_ended() {
     assert!(d.take().is_empty());
     // The next start has what the log said when it was marked.
     assert_eq!(found(d, v), [0, 1]);
-}
-
-#[test]
-fn a_sync_that_fails_ends_the_stop_with_no_mark() {
-    let (mut d, v) = warm();
-    d.s.store.policy_mut().save_next = vec![chunk(0), chunk(1), chunk(2), chunk(3)];
-    d.io.set_disk_faults(DiskFaults::NONE.with_sync_fail(1_000_000));
-    assert_eq!(d.save(), Ok(()));
-    d.settle();
-    let events = d.take();
-    assert!(
-        matches!(
-            events[..],
-            [StoreEvent::DiskReadOnly {
-                why: FileError::SyncFailed { .. }
-            }]
-        ),
-        "{events:?}"
-    );
-    assert_eq!(d.s.store.disk_state(), DiskState::ReadOnly);
-    assert!(d.s.store.at_rest());
-    // In this boot the log is as true as it was: the blocks are found.
-    d.io.set_disk_faults(DiskFaults::NONE);
-    assert_eq!(found(d, v), [0, 1, 2, 3]);
-}
-
-/// How many file operations a start on new files is.
-fn start_ops() -> u64 {
-    for n in 1..64 {
-        let mut d = Deck::closed(sizes(), Scripted::default(), 1);
-        d.io.place_disk_fault(n, PlacedFault::Fail);
-        d.start_open().unwrap();
-        d.settle();
-        if d.io.disk_fault_counters().placed_fail() == 0 {
-            return n - 1;
-        }
-    }
-    panic!("a start that never ends");
-}
-
-#[test]
-fn each_step_of_a_stop_that_fails_leaves_a_log_that_is_true() {
-    let before = start_ops();
-    let (mut saved, mut failed) = (0, 0);
-    // Each operation of a stop, failed in turn: the writes of the four
-    // blocks, the appends, the syncs, the directories, the mark.
-    for failing in 1..64 {
-        let (mut d, v) = warm();
-        d.s.store.policy_mut().save_next = vec![chunk(0), chunk(1), chunk(2), chunk(3)];
-        d.io.place_disk_fault(before + failing, PlacedFault::Fail);
-        assert_eq!(d.save(), Ok(()));
-        d.settle();
-        let events = d.take();
-        assert!(d.s.store.at_rest(), "operation {failing}");
-        if d.io.disk_fault_counters().placed_fail() == 0 {
-            // Past the stop's last operation: none of it failed.
-            assert_eq!(events, [StoreEvent::Saved { blocks: 4 }]);
-            assert!(failing > 20, "a stop of {failing} operations");
-            break;
-        }
-        match events[..] {
-            // A block whose write failed is dropped, and the stop goes on.
-            [StoreEvent::Saved { blocks: 4 }] => saved += 1,
-            [StoreEvent::DiskReadOnly { .. }] => failed += 1,
-            ref other => panic!("operation {failing}: {other:?}"),
-        }
-        // Whatever the next start finds reads back as itself.
-        let blocks = found(d, v);
-        assert!(blocks.len() <= 4, "operation {failing}: {blocks:?}");
-    }
-    assert!(saved >= 4 && failed >= 8, "{saved} saved, {failed} failed");
-}
-
-#[test]
-fn a_kill_at_any_point_of_a_stop_leaves_a_log_that_is_true() {
-    let (mut whole, _) = warm();
-    whole.s.store.policy_mut().save_next = vec![chunk(0), chunk(1), chunk(2), chunk(3)];
-    whole.ticks = 1_000;
-    assert_eq!(whole.save(), Ok(()));
-    whole.settle();
-    let ticks = 1_000 - whole.ticks;
-    assert!(ticks > 12, "{ticks} ticks to stop");
-    let mut all = 0;
-    for kill in 0..=ticks {
-        let (mut d, v) = warm();
-        d.s.store.policy_mut().save_next = vec![chunk(0), chunk(1), chunk(2), chunk(3)];
-        d.ticks = kill;
-        assert_eq!(d.save(), Ok(()));
-        d.settle();
-        // What was written and said to the log is found, each as itself.
-        let blocks = found(d, v);
-        all += blocks.len();
-        if kill == ticks {
-            assert_eq!(blocks, [0, 1, 2, 3]);
-        }
-    }
-    assert!(all > 2 * ticks, "{all} blocks over {ticks} kills");
-}
-
-#[test]
-fn a_stop_leaves_its_files_and_their_names_on_the_drives() {
-    // A power loss, and a start that is told it is the same boot, so
-    // that it takes the log back if it finds it whole: after a planned
-    // stop it does, every block; without one, the files' names are gone,
-    // and what was written and not synced with them.
-    for stopped in [true, false] {
-        let (mut d, v) = warm();
-        d.s.store.policy_mut().save_next = vec![chunk(0), chunk(1), chunk(2), chunk(3)];
-        if stopped {
-            assert_eq!(d.save(), Ok(()));
-            d.settle();
-            assert_eq!(d.take(), [StoreEvent::Saved { blocks: 4 }]);
-        } else {
-            for block in 0..4 {
-                d.demote(v, block);
-            }
-            assert_eq!(d.s.store.disk_blocks(), 4);
-        }
-        let boot = d.boot;
-        let mut next = d.rebooted(sizes(), Scripted::default());
-        next.boot = boot;
-        next.open();
-        let kept = cached(&mut next, v);
-        let all: &[u32] = if stopped { &[0, 1, 2, 3] } else { &[] };
-        assert_eq!(kept, all, "stopped: {stopped}");
-    }
 }

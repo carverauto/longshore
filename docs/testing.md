@@ -92,6 +92,13 @@ and `unviable.txt` (mutants that do not compile, which count for nothing).
   change removed a bound no test asserts: add the assertion, or the bound.
 - `cargo mutants --list -p longshore_cache` names every mutant; the name is
   what an exclusion's pattern is matched against.
+- After a full run, what was fixed is checked again without another full
+  run: the mutants on the lines changed since (`cargo mutants -p
+  longshore_cache --in-diff <diff>`), and the ones that survived or hung,
+  by name with their line numbers left out (`--re`). A pass of a few
+  hundred mutants takes minutes where the full run takes most of an hour.
+- Every mutant runs every test, so a slow test is paid for some two
+  thousand times: a long sweep is cut into tests that run side by side.
 
 The tool is installed where it runs (`cargo install --locked
 cargo-mutants`, 27.1 or later) and no crate depends on it; nothing in the

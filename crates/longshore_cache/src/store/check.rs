@@ -8,7 +8,8 @@
 use super::blocks::Place;
 use super::disk::Use;
 use super::key::BLOCK_BITS;
-use super::tier::DiskState;
+use super::logfile::Stop;
+use super::tier::{DiskState, Job};
 use super::{block_count, Placement, Store};
 use crate::Broken;
 use longshore_common::io::extents::{Extent, Extents};
@@ -24,6 +25,8 @@ pub(crate) const DISK: &str =
     "a disk chunk is not what the index and the tier's reads and writes say";
 pub(crate) const DISK_FREE: &str = "the disk tier's free chunks are not those that hold nothing";
 pub(crate) const RESERVE: &str = "more blocks are cached than the disk tier could hold at a stop";
+pub(crate) const STOP: &str =
+    "a planned stop syncs while a block is on its way to disk or the log is still owed";
 pub(crate) const REWRITE: &str =
     "a log being written names a chunk the log in use does not, or the two are counted apart wrongly";
 
@@ -157,6 +160,18 @@ impl<P: Placement> Store<P> {
         if writing != tier.writes as usize {
             return Some(DISK);
         }
+        // A planned stop syncs, and marks, what is all there: nothing is
+        // being written, and the log has heard of everything.
+        let syncing = |log: &super::logfile::Log| {
+            !matches!(
+                log.stop,
+                Stop::No | Stop::Saving | Stop::Draining | Stop::Done | Stop::Failed
+            )
+        };
+        let moving = tier.moving() != 0 || tier.disk.due().is_some();
+        if tier.log.as_ref().is_some_and(syncing) && moving {
+            return Some(STOP);
+        }
         // While a log is written beside the one in use, from a chunk of
         // its own, it names a chunk only if that one does, and the
         // chunks the cursor has passed that only the one in use names
@@ -168,8 +183,12 @@ impl<P: Placement> Store<P> {
         let ahead = passed().any(|(_, c)| c.based && !c.logged);
         let beside = tier.log.as_ref().is_some_and(|log| log.re.mirrors());
         let both = tier.log.as_ref().is_some_and(|log| log.re.both());
+        // And one record of its own is appended at a time: the other
+        // half of its chunk is the one being filled.
+        let own = tier.jobs.iter().filter(|job| **job == Job::Rebase);
         if (beside && (ahead || apart.count() != tier.disk.unbased() as usize))
             || (!beside && !both && tier.disk.passed() != 0)
+            || own.count() > 1
         {
             return Some(REWRITE);
         }

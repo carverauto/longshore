@@ -5,7 +5,9 @@ while any of the four fails (`cache-verification`).
 
 The full mutation run is made once a group, when its last task is done
 (the user, 2026-11-30: a run after each task takes too long), and what it
-finds is fixed before the group is closed. Until then a task is done when
+finds is fixed before the group is closed. What is fixed is checked again
+with the mutants on the changed lines and the ones that survived or
+hung, not with another full run (the user, 2026-12-01). Until then a task is done when
 its tests, lints and the other checks pass.
 
 ## 0. The four checks, before the code (`cache-verification`, `model-checking`)
@@ -121,18 +123,28 @@ start killed between the retraction and its own log, after a reboot,
 left the next start cold. For the last the record written over a mark
 now names its boot. 337 tests. No mutation run.
 
-- [ ] 1.13 The log rewritten while the cache runs (the user, 2026-11-30): past a bound on its length the tier writes a new log under the temporary name, holding what it keeps, from a cursor over the chunk table and a bounded amount a poll, while entries go on being appended to the old log and, for chunks the cursor has passed, to the new; renamed over the old when whole; reads and demotions never wait for it; kills at every point of it, and a rewrite that fails leaves the old log in use; full mutation run clean
+- [x] 1.13 The log rewritten while the cache runs (the user, 2026-11-30): past a bound on its length the tier writes a new log under the temporary name, holding what it keeps, from a cursor over the chunk table and a bounded amount a poll, while entries go on being appended to the old log and, for chunks the cursor has passed, to the new; renamed over the old when whole; reads and demotions never wait for it; kills at every point of it, and a rewrite that fails leaves the old log in use; full mutation run clean
 
-Task 1.13 as built on 2026-11-30, the group's mutation run still to be
-made: past its bound the log is rewritten beside the one in use, from
-a cursor over the chunk table and what is said meanwhile of the chunks
-it has passed; when the two say the same every record goes to both, and
-the new one is renamed over the old. A store that rewrites its log does
-the same work tick for tick as one that does not; kills at every tick,
-every operation failed in turn under load, a stop begun at every tick,
-the campaign of lives, the allocation guard, and an exploration with a
-kill anywhere. 344 tests. The box is ticked when the mutation run of the
-group is clean.
+Task 1.13 as done on 2026-12-01: past its bound the log is rewritten
+beside the one in use, from a cursor over the chunk table and what is
+said meanwhile of the chunks it has passed; when the two say the same
+every record goes to both, and the new one is renamed over the old. A
+store that rewrites its log does the same work tick for tick as one that
+does not; kills at every tick, every operation failed in turn under
+load, a stop begun at every tick, each with the base written in one
+poll and with a chunk a poll; the campaign of lives, the allocation
+guard, and an exploration with a kill anywhere. 387 tests.
+
+Group 1 as closed on 2026-12-01. The full mutation run (cargo-mutants
+27.1.0): 1,801 mutants in 49 minutes, 1,496 caught, 179 that do not
+build, 100 surviving and 26 hung. Each was answered with a test or a
+change, none with an exclusion; what they showed is in the design notes
+of task 1.13. The re-checks were of the mutants on the lines changed
+since the run and of the survivors and hangs only (the user, 2026-12-01:
+no second full run to confirm), about 250 mutants a pass: 7 and 4 left
+after the first, 1 after the second, none after the third. Explorations
+and their four deliberate bugs, the loom models and the tests pass on
+macOS and in the Linux container.
 
 ## 2. Filling (`cache-filling`)
 - [ ] 2.1 Claims: one fetch a block, waiters, failure answered to all

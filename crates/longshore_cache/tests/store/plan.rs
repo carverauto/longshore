@@ -205,6 +205,14 @@ fn a_log_adds_three_chunks_two_files_and_three_operations_of_its_own() {
     assert_eq!(logged.log_most(), 16 * u64::from(BLOCK_MIN));
     let (_, bound) = StoreConfig::plan(with_small(), sizes.with_log().with_log_most(4096)).unwrap();
     assert_eq!(bound.log_most(), 4096);
+    // A rewrite says of 256 chunks a poll what they keep, unless the
+    // plan says of how many: of one at least.
+    assert_eq!(logged.log_scan(), 256);
+    let scan = |chunks| {
+        let sizes = sizes.with_log().with_log_scan(chunks);
+        StoreConfig::plan(with_small(), sizes).unwrap().1.log_scan()
+    };
+    assert_eq!((scan(7), scan(1), scan(0)), (7, 1, 1));
     // A log is of a disk tier.
     let none = StoreSizes::new(4, 4).with_block(BLOCK_MIN).with_log();
     assert_eq!(plan(with_small(), none), Some(ConfigError::Disk));

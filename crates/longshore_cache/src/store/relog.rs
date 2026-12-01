@@ -31,8 +31,11 @@ pub(crate) enum Phase {
     /// It is in place: when nothing is in flight to the old log, the new
     /// one is the log.
     Swap,
-    /// Given up: when nothing is in flight on the new file, it is
-    /// closed.
+    /// Given up while the new file was being made: when it is made, it
+    /// is closed.
+    Unmade,
+    /// Given up: the new file is being closed, behind whatever was in
+    /// flight on it.
     Drop,
 }
 
@@ -63,8 +66,6 @@ pub(crate) struct Relog {
     /// was in its chunk then and is not appended yet.
     pub(crate) off: u64,
     pub(crate) tail: Option<u64>,
-    /// Operations in flight on the new file, its rename among them.
-    pub(crate) ops: u8,
     /// The record being appended to the old log is being appended to
     /// the new one too, and that has not ended.
     pub(crate) part: bool,
@@ -76,10 +77,12 @@ pub(crate) struct Relog {
     /// bound it is planned with; 0 for a log that is never rewritten.
     pub(crate) at: u64,
     pub(crate) most: u64,
+    /// Chunks its cursor says in one poll what they keep, at most.
+    pub(crate) scan: u32,
 }
 
 impl Relog {
-    pub(crate) const fn new(most: u64) -> Relog {
+    pub(crate) const fn new(most: u64, scan: u32) -> Relog {
         Relog {
             phase: Phase::Idle,
             file: None,
@@ -89,12 +92,12 @@ impl Relog {
             flying: 0,
             off: 0,
             tail: None,
-            ops: 0,
             part: false,
             doubt: Doubt::None,
             attempt: 1,
             at: most,
             most,
+            scan,
         }
     }
 
@@ -120,3 +123,7 @@ impl Relog {
         self.half * (block / 2) + RECORD_HEAD + self.fill
     }
 }
+
+#[cfg(test)]
+#[path = "relog_tests.rs"]
+mod tests;

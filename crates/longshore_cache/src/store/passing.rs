@@ -88,3 +88,7 @@ impl Disk {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "passing_tests.rs"]
+mod tests;
