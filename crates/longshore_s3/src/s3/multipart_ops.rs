@@ -208,6 +208,7 @@ impl S3 {
                 let code = if kind == Kind::Copy && self.cfg.vendor == Vendor::S3 {
                     match multipart::copy_answer(doc, &mut code_buf) {
                         CopyAnswer::Copied => return None,
+                        CopyAnswer::Error(b"NoSuchKey") => return Some(Ok(Outcome::NotFound)),
                         CopyAnswer::Error(code) => code,
                         CopyAnswer::Invalid => {
                             return Some(Ok(Outcome::Fatal(Fatal::ErrorDocument)))

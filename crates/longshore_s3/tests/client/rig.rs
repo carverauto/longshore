@@ -14,6 +14,8 @@ use std::task::{Context, Poll, Waker};
 
 const WIDE: Limits = LIMITS.with_ops_max(LIMITS.ops_max() + 2);
 pub const LEN: usize = 1000;
+/// Each worker's first token: its lane wakes it with this one.
+pub const TOKEN_BASE: u64 = 7 << 40;
 
 /// One I/O lane: what would be one thread, with the server it talks to.
 pub struct LaneRig {
@@ -49,7 +51,7 @@ pub fn rig_with(lanes: usize, operations: u32) -> Rig {
                     .unwrap(),
             );
             let _: std::net::SocketAddr = server.start(&mut io, ADDR).unwrap();
-            let layout = Layout::new(operations, TX, 2, 7 << 40, 10 * MS);
+            let layout = Layout::new(operations, TX, 2, TOKEN_BASE, 10 * MS);
             let (mut worker, lane) = Worker::new(&mut io, S3::new(s3_config(3, false)), layout)
                 .expect("the simulator can be woken");
             worker.start(&mut io);

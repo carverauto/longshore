@@ -173,21 +173,44 @@ fn copy_duplicates_an_object_reports_missing_and_allocates_nothing() {
     assert_eq!(fetched, Some(LEN));
 }
 
+/// Wakes each worker has had from its lane since the last turn: one tick
+/// of every lane, its completions taken as usual, counting those that
+/// carry the lane's wake token.
+#[cfg(test)]
+fn wakes(r: &mut Rig) -> usize {
+    use longshore_common::io::{Io, Token};
+    let mut wakes = 0;
+    for l in &mut r.lanes {
+        l.io.tick(false, &mut l.out).expect("simulation tick");
+        while let Some(c) = l.out.pop() {
+            wakes += usize::from(c.token() == Token::new(TOKEN_BASE));
+            if !l.worker.on_completion(&mut l.io, c) {
+                assert!(l.server.on_completion(&mut l.io, c), "unrouted {c:?}");
+            }
+        }
+        l.worker.turn(&mut l.io);
+    }
+    wakes
+}
+
 /// The keys are refused before anything is sent: the first poll, with no
-/// I/O thread run, already has the answer, and running the I/O thread
-/// after it finds nothing to send, so the server sees no request. A valid
-/// copy afterwards reaches the server, which shows the count would move.
-/// Both keys travel together in one request, so a short destination after
-/// a source that fits alone still overflows
+/// I/O thread run, already has the answer, and the worker is never woken,
+/// so nothing reached its queue; the server sees no request either. A
+/// valid copy, polled once the same way, does wake the worker, which shows
+/// the wake would be seen. Both keys travel together in one request, so a
+/// short destination after a source that fits alone still overflows
 /// [`KEY_MAX`](longshore_s3::client::KEY_MAX) together.
 #[test]
 fn copy_refuses_empty_or_overlong_keys_before_sending() {
     use std::future::Future;
     use std::task::{Context, Poll, Waker};
     let mut r = rig(1);
+    for _ in 0..10 {
+        r.pump();
+    }
+    let _: usize = wakes(&mut r);
+    let before = r.lanes[0].server.requests();
     let source = "k".repeat(longshore_s3::client::KEY_MAX - 2);
-    let requests = |rig: &Rig| rig.lanes[0].server.requests();
-    let before = requests(&r);
     for (from, to) in [("", "dst"), ("src", ""), (source.as_str(), "dst")] {
         let polled = {
             let mut pending = std::pin::pin!(r.client.copy(from, to));
@@ -201,12 +224,20 @@ fn copy_refuses_empty_or_overlong_keys_before_sending() {
             from.len(),
             to.len()
         );
-        for _ in 0..100 {
-            r.pump();
-        }
-        assert_eq!(requests(&r), before, "{} + {} bytes", from.len(), to.len());
-        assert_eq!(r.lanes[0].worker.store().in_progress(), 0);
+        assert_eq!(wakes(&mut r), 0, "{} + {} bytes", from.len(), to.len());
     }
-    assert_eq!(r.run(r.client.copy("absent", "dst")), Ok(false));
-    assert!(requests(&r) > before);
+    assert_eq!(r.lanes[0].server.requests(), before);
+    let client = r.client.clone();
+    let mut valid = std::pin::pin!(client.copy("absent", "dst"));
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(valid.as_mut().poll(&mut cx).is_pending());
+    assert_eq!(wakes(&mut r), 1);
+    let answer = loop {
+        if let Poll::Ready(answer) = valid.as_mut().poll(&mut cx) {
+            break answer;
+        }
+        r.pump();
+    };
+    assert_eq!(answer, Ok(false));
+    assert!(r.lanes[0].server.requests() > before);
 }

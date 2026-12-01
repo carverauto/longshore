@@ -359,6 +359,26 @@ fn a_copy_answer_with_an_undefined_entity_is_no_document() {
     assert_eq!(w.last().outcome(), Outcome::NotFound);
 }
 
+/// A store may answer a copy 200 and then find the source gone: the
+/// error document in the body names NoSuchKey, the same absent source a
+/// 404 would name.
+#[test]
+fn a_copy_200_naming_no_such_key_is_an_absent_source() {
+    let mut w = world(47, Faults::default(), 3);
+    w.server.script(raw(
+        "200 OK",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>",
+    ));
+    w.s3.copy(&mut w.io, 1, "from", "to").unwrap();
+    assert_eq!(w.last(), Done::new(1, Outcome::NotFound, 1));
+    w.server.script(raw(
+        "404 Not Found",
+        "<Error><Code>NoSuchKey</Code></Error>",
+    ));
+    w.s3.copy(&mut w.io, 2, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::NotFound);
+}
+
 /// A key is refused by its length once encoded, at exactly the limit: one
 /// byte of the path's room is kept back, so 511 encoded bytes are the most.
 #[test]

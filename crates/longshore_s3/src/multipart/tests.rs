@@ -252,12 +252,13 @@ fn a_document_that_is_not_well_formed_is_neither_result_nor_error() {
 fn declarations_and_processing_instructions_follow_the_xml_grammar() {
     let good: [&str; 5] = [
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
-        "<?xml version='1.1' standalone='no' ?>",
+        "<?xml version='1.0' standalone='no' ?>",
         "<?pi?>",
         "<?pi data?>",
         "<?xml-stylesheet href=\"a\"?>",
     ];
-    let bad: [&str; 11] = [
+    let bad: [&str; 12] = [
+        "<?xml version=\"1.1\"?>",
         "<?xml?>",
         "<?xml ?>",
         "<?XML version=\"1.0\"?>",
@@ -505,5 +506,24 @@ fn many_siblings_are_read_in_linear_time_without_allocating() {
         start.elapsed() < std::time::Duration::from_secs(2),
         "{:?}",
         start.elapsed()
+    );
+}
+
+/// An `Error` has one `Code`. Two, however the first is written, leave the
+/// code unknown, so neither a retry nor an absent source can be read from
+/// the second.
+#[test]
+fn an_error_with_two_codes_names_none() {
+    for doc in [
+        "<Error><Code/><Code>NoSuchKey</Code></Error>",
+        "<Error><Code></Code><Code>NoSuchKey</Code></Error>",
+        "<Error><Code>SlowDown</Code><Code/></Error>",
+    ] {
+        assert_eq!(code_of(doc.as_bytes()), None, "{doc}");
+    }
+    assert_eq!(code_of(b"<Error><Code/></Error>"), Some(Vec::new()));
+    assert_eq!(
+        code_of(b"<Error><Message><Code>x</Code></Message><Code>NoSuchKey</Code></Error>"),
+        Some(b"NoSuchKey".to_vec())
     );
 }

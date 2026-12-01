@@ -196,7 +196,8 @@ const DEPTH_MAX: usize = 16;
 /// and given only once the whole document is read. The answer is
 /// [`CopyAnswer::Invalid`] for text or CDATA outside the root, a second
 /// root, an end tag that does not match the element it closes, an element
-/// that does not close, elements nested deeper than [`DEPTH_MAX`], markup
+/// that does not close, an `Error` with more than one direct `Code`,
+/// elements nested deeper than [`DEPTH_MAX`], markup
 /// that is not well formed, a reference to an entity XML does not
 /// predefine or to a character it does not allow, bytes that are not UTF-8
 /// or characters XML does not allow, or a declared encoding those bytes
@@ -214,6 +215,18 @@ pub(crate) fn copy_answer<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> CopyAn
         if let Some(c) = code.as_mut().filter(|c| depth == 2 && !c.done) {
             c.read(buf, &tok);
         }
+        if let Tok::Open(b"Code", closes) = tok {
+            if depth == 1 && root == Some(b"Error") {
+                if code.is_some() {
+                    return CopyAnswer::Invalid;
+                }
+                code = Some(Code {
+                    len: 0,
+                    plain: true,
+                    done: closes,
+                });
+            }
+        }
         match tok {
             Tok::Bad => return CopyAnswer::Invalid,
             Tok::Other | Tok::Text(_) | Tok::Cdata(_) | Tok::Open(_, true) if depth > 0 => {}
@@ -223,13 +236,6 @@ pub(crate) fn copy_answer<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> CopyAn
             Tok::Open(_, _) if root.is_some() && depth == 0 => return CopyAnswer::Invalid,
             Tok::Open(name, true) => (root, closed) = (Some(name), true),
             Tok::Open(name, false) => {
-                if depth == 1 && root == Some(b"Error") && name == b"Code" && code.is_none() {
-                    code = Some(Code {
-                        len: 0,
-                        plain: true,
-                        done: false,
-                    });
-                }
                 let Some(slot) = open.get_mut(depth) else {
                     return CopyAnswer::Invalid;
                 };
@@ -428,16 +434,15 @@ impl<'a> Scan<'a> {
     }
 
     /// Whether `decl`, what follows `<?xml` up to `?>`, is an XML 1.0
-    /// declaration: a version `1.` and digits, then optionally an encoding
-    /// the document is in (UTF-8, or US-ASCII for a document of ASCII
+    /// declaration: version `1.0`, whose rules this reads by, then
+    /// optionally an encoding the document is in (UTF-8, or US-ASCII for a document of ASCII
     /// bytes without a byte order mark), then optionally `standalone` `yes`
     /// or `no`, in that order.
     fn declaration(&self, decl: &[u8]) -> bool {
         let Some((version, mut at)) = Self::pseudo(decl, 0, b"version") else {
             return false;
         };
-        let digits = version.strip_prefix(b"1.").unwrap_or_default();
-        if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        if version != b"1.0" {
             return false;
         }
         if let Some((encoding, next)) = Self::pseudo(decl, at, b"encoding") {
