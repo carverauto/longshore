@@ -139,8 +139,9 @@ impl Server {
     }
 
     /// Serve the object at `found`, whole or the range asked for; HEAD
-    /// sends no body, `TruncateBody` sends half of it, and `FlipBit`
-    /// damages one byte of it.
+    /// sends no body, `TruncateBody` sends half of it, `FlipBit` damages
+    /// one byte of it, `HalfRange` serves half the range asked for and
+    /// `IgnoreRange` the whole object for any.
     fn get<IO: Io>(
         &mut self,
         io: &mut IO,
@@ -162,8 +163,14 @@ impl Server {
         let o = &self.objects[slot];
         let room = self.cfg.buffer_size() as usize;
         // A satisfiable range is served as 206 with just those bytes.
-        if let Some((a, b)) = c.range.filter(|(a, b)| a <= b && *a < o.len && is_get) {
+        let heeded = is_get && behavior != Behavior::IgnoreRange;
+        if let Some((a, b)) = c.range.filter(|(a, b)| a <= b && *a < o.len && heeded) {
             let b = b.min(o.len - 1);
+            let b = if behavior == Behavior::HalfRange {
+                a + (b - a) / 2
+            } else {
+                b
+            };
             let n = (b - a + 1) as usize;
             if n > room {
                 return self.status(io, i, 500, "Internal Server Error", 0, 0, false);
@@ -171,7 +178,8 @@ impl Server {
             self.conns[i].asked.set_reply_range(a, b);
             io.buf(self.body_buf(i))[..n].copy_from_slice(&o.data[a as usize..a as usize + n]);
             flip(io.buf(self.body_buf(i)), n, behavior);
-            return self.status(io, i, 206, "Partial Content", n as u64, n as u32, false);
+            let send = if truncate { n as u32 / 2 } else { n as u32 };
+            return self.status(io, i, 206, "Partial Content", n as u64, send, truncate);
         }
         // An object assembled from parts may be larger than one buffer.
         if is_get && o.len as usize > room {

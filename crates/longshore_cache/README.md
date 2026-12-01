@@ -39,6 +39,7 @@ forgotten with all the cache holds of it. As many fetches are in flight
 as the fills are planned for, the rest waiting their turn in a bounded
 room; and a block whose fetch runs longer than nine in ten of the latest
 did is asked for a second time, the first of the two to end well being
-the block. The faulty origin and the exploration come next.
+the block. All of it is run against an origin that misbehaves, by seed.
+The exploration comes next.
 
 See `docs/testing.md` for how to run each check.

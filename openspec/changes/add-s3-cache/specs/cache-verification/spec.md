@@ -17,6 +17,14 @@ Every path of the cache SHALL run on `SimIo` with a simulated origin, clients, a
 - **WHEN** a seeded run fails
 - **THEN** the same seed fails the same way, step for step
 
+#### Scenario: An origin that misbehaves
+- **WHEN** a seeded run sends requests for paths and blocks through the fills while the simulated origin stalls, resets, cuts bodies short, answers with other ranges and with statuses, and has its objects stored anew and erased, on a quiet network and on one with faults
+- **THEN** each request that stays is answered exactly once and none that left, every block the store holds is the bytes of the object its version names, the books of fills and store agree after every call, and at the end nothing is in flight and no chunk is kept
+
+#### Scenario: A path replays
+- **WHEN** a path of a fill is run again, or a campaign with the same seed
+- **THEN** the backend's trace hash, the time and the answers are the same, and no two paths give the same hash but those that differ only in the bytes of a body, which their answers tell apart
+
 #### Scenario: The check at rest
 - **WHEN** any step of a simulation test ends with no operation in flight
 - **THEN** the index and both tiers agree, no chunk is leaked or doubly owned, and every hold has an owner

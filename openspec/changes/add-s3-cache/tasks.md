@@ -198,7 +198,23 @@ requests that are merely slow, two origins on one backend
 books, the delay from times of every shape, and the allocation guard
 with fetches that wait and that race. No mutation run.
 
-- [ ] 2.4 Simulated origin (the in-tree server) with stalls, resets, short bodies, wrong ranges and changed objects; trace hashes for every path
+- [x] 2.4 Simulated origin (the in-tree server) with stalls, resets, short bodies, wrong ranges and changed objects; trace hashes for every path
+
+Task 2.4 as done on 2026-12-01: the in-tree server, the origin of every
+test of the fills, learned what a fetch of a range still had to be shown:
+a body cut short (`TruncateBody`, which a range ignored before), a valid
+answer of half the range (`HalfRange`), and the whole object for a range
+(`IgnoreRange`); its own crate's tests and the S3 store's pass with it.
+A campaign by seed (`tests/fill/campaign.rs`) sends requests in bursts
+while the origin is told at random to misbehave and its objects are
+stored anew and erased, on a quiet network and on one with faults: each
+request that stays is answered once, every block the store holds is the
+object its version names, the books agree after every call, and nothing
+is left in flight or held. Each path of a fill replays to its trace hash
+(`tests/fill/paths.rs`), on a quiet network and with faults. Bit flips
+are left out of these networks: a range carries no checksum, which the
+design now says. 564 tests. No mutation run.
+
 - [ ] 2.5 Exploration of fills (claims, the race, the cap, a changed object during a multi-block read) with its deliberate bug (a fill without `If-Match`); full mutation run clean
 
 ## 3. Serving (`cache-serving`)

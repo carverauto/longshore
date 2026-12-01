@@ -68,6 +68,8 @@ impl Server {
             Behavior::ChunkedBody(chunk) => self.chunked_body(io, i, chunk),
             Behavior::Normal
             | Behavior::TruncateBody
+            | Behavior::HalfRange
+            | Behavior::IgnoreRange
             | Behavior::ApplyThenClose
             | Behavior::FlipBit(_) => return false,
         }

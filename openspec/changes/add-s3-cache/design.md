@@ -762,6 +762,50 @@ of it, so it comes first.
     before them; the table's check (`Fills::audit`) knows the stages,
     the three lists and the bounds, and is shown each kind of broken
     books.
+- **As built (task 2.4): the faulty origin.** The in-tree server is the
+  origin of every test of the fills, on the same simulated backend as
+  the cache's store and the S3 store that fetches from it
+  (`tests/common/origin.rs`); what it holds was put there through that
+  S3 store, so its ETags, ranges and checksums are its own.
+  - **What it can be told to do with a request.** It already stalled,
+    closed without an answer, answered with any status or with bytes
+    given whole, and flipped a bit of a body. Three things a fill has to
+    survive were missing for a fetch of a range, and were added to it
+    (`longshore_http_client::server::Behavior`): `TruncateBody` now cuts
+    the body of a range short as it did that of an object; `HalfRange`
+    answers with a valid 206 of half the range asked; `IgnoreRange`
+    answers a range with the whole object. Objects change and vanish by
+    being stored anew and erased.
+  - **A campaign by seed** (`tests/fill/campaign.rs`): requests for
+    paths and blocks come in bursts, wait and leave, while the origin is
+    told at random to misbehave and its objects are stored anew and
+    erased underneath, on a quiet network and on one with resets, short
+    sends, receives in parts and delays. Whatever happens, each request
+    that stays is answered once and none that left; every block the
+    store holds is compared with the bytes of the object its version's
+    ETag names, out of every object the origin was ever given; the books
+    of fills and store agree after every call; and at the end the fills
+    are at rest with no chunk kept. The seeds are chosen so that every
+    way a fetch ends is met, with the bound, the room and the race at
+    work, and the test says so.
+  - **A trace hash a path** (`tests/fill/paths.rs`): each path of a fill
+    is a small run that replays to the same hash of every completion
+    the backend delivered, the same time and the same answers, and no
+    two paths are the same run, with one pair that must be: a whole
+    object that comes damaged is, completion for completion, the run of
+    one that comes whole, since the hash is of tokens, results and
+    times and of no byte of a body; the answers tell them apart. The
+    same paths replay on a network with faults, seed by seed; a
+    campaign replays by its seed, and another seed is another run.
+  - **What the network cannot be allowed to do here is flip bits.** A
+    fetch of a range carries no checksum of its bytes: S3 gives one for
+    whole objects only. On a plain connection a bit that TCP's own
+    checksum missed would be cached; over TLS the record's tag catches
+    it. The cache's promise for a block of a larger object therefore
+    rests on the connection, and the faults of these runs are those a
+    connection survives. A block that is the whole object is checked
+    against the origin's CRC-64/NVME, and that is tested with a flipped
+    bit.
 - **A block's bytes are never hashed by the cache** (principle 4).
 
 ### Serving

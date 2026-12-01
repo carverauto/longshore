@@ -104,6 +104,10 @@ path = "tests/http/adversarial.rs"
 name = "http_client_config"
 path = "tests/http/client_config.rs"
 
+[[test]]
+name = "http_ranges"
+path = "tests/http/ranges.rs"
+
 [lints]
 workspace = true
 

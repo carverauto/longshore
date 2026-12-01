@@ -8,6 +8,8 @@
 //! (`Claims::audit`).
 
 #[cfg(test)]
+mod campaign;
+#[cfg(test)]
 mod changing;
 #[cfg(test)]
 mod claiming;
@@ -26,6 +28,12 @@ mod origin;
 mod origin_checks;
 #[cfg(test)]
 mod origins;
+#[cfg(test)]
+mod paths;
+#[cfg(test)]
+mod paths_faulty;
+#[cfg(test)]
+mod paths_objects;
 #[cfg(test)]
 mod props;
 #[cfg(test)]

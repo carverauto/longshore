@@ -21,8 +21,17 @@ pub enum Behavior {
     TlsAlert(u8),
     /// Carry out the request, then close without responding: the response is lost.
     ApplyThenClose,
-    /// Send the head and half the body, then close.
+    /// Send the head and half the body, then close: of an object, or of
+    /// the range of one that was asked for.
     TruncateBody,
+    /// Serve a GET of a range with the first half of the range asked
+    /// for, and say so: a 206 whose `Content-Range` and `Content-Length`
+    /// are those of the bytes sent, which are not all that was asked
+    /// for. A range of one byte is served as it is.
+    HalfRange,
+    /// Serve a GET of a range as if no range had been asked for: the
+    /// whole object, with status 200.
+    IgnoreRange,
     /// Read the request and never respond.
     Stall,
     /// Respond with bytes that are not HTTP.
