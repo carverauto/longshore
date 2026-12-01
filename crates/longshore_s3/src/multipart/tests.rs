@@ -234,3 +234,58 @@ fn a_document_that_is_not_well_formed_is_neither_result_nor_error() {
         Some(b"NoSuchKey".to_vec())
     );
 }
+
+/// XML 1.0 sections 2.6 and 2.8: an XML declaration names a version, then
+/// optionally an encoding and standalone, in that order, under the target
+/// `xml` in lower case; any other processing instruction has a target that
+/// is not `xml` and white space before its data.
+#[test]
+fn declarations_and_processing_instructions_follow_the_xml_grammar() {
+    let good: [&str; 5] = [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
+        "<?xml version='1.1' standalone='no' ?>",
+        "<?pi?>",
+        "<?pi data?>",
+        "<?xml-stylesheet href=\"a\"?>",
+    ];
+    let bad: [&str; 11] = [
+        "<?xml?>",
+        "<?xml ?>",
+        "<?XML version=\"1.0\"?>",
+        "<?Xml version=\"1.0\"?>",
+        "<?xml encoding=\"UTF-8\" version=\"1.0\"?>",
+        "<?xml version=\"1.0\" standalone=\"yes\" encoding=\"UTF-8\"?>",
+        "<?xml version=\"2.0\"?>",
+        "<?xml version=\"1.0\" version=\"1.0\"?>",
+        "<?xml version=\"1.0\" standalone=\"maybe\"?>",
+        "<?pi=x?>",
+        "<?pi/?>",
+    ];
+    let documents = |prolog: &str| {
+        [
+            format!("{prolog}<CopyObjectResult/>"),
+            format!("{prolog}<Error><Code>NoSuchKey</Code></Error>"),
+            format!("{prolog}<Error><Code>SlowDown</Code></Error>"),
+        ]
+    };
+    for prolog in good {
+        let [result, missing, slow] = documents(prolog);
+        assert!(is_copy_result(result.as_bytes()), "{result}");
+        assert_eq!(
+            code_of(missing.as_bytes()),
+            Some(b"NoSuchKey".to_vec()),
+            "{missing}"
+        );
+        assert_eq!(
+            code_of(slow.as_bytes()),
+            Some(b"SlowDown".to_vec()),
+            "{slow}"
+        );
+    }
+    for prolog in bad {
+        let [result, missing, slow] = documents(prolog);
+        assert!(!is_copy_result(result.as_bytes()), "{result}");
+        assert_eq!(code_of(missing.as_bytes()), None, "{missing}");
+        assert_eq!(code_of(slow.as_bytes()), None, "{slow}");
+    }
+}

@@ -249,14 +249,22 @@ impl<'a> Scan<'a> {
                 None => return self.bad(),
             }
         } else if let Some(body) = rest.strip_prefix(b"<?") {
-            let target = &body[..Self::name_len(body)];
-            let declaration = target.eq_ignore_ascii_case(b"xml");
-            match body.windows(2).position(|w| w == b"?>") {
-                Some(end) if !target.is_empty() && (!declaration || self.at == 0) => {
-                    (Tok::Other, 2 + end + 2)
-                }
-                _ => return self.bad(),
+            let name_len = Self::name_len(body);
+            let target = &body[..name_len];
+            let Some(end) = body.windows(2).position(|w| w == b"?>") else {
+                return self.bad();
+            };
+            let well_formed = if target == b"xml" {
+                self.at == 0 && Self::declaration(&body[name_len..end])
+            } else {
+                name_len > 0
+                    && !target.eq_ignore_ascii_case(b"xml")
+                    && (end == name_len || body[name_len].is_ascii_whitespace())
+            };
+            if !well_formed {
+                return self.bad();
             }
+            (Tok::Other, 2 + end + 2)
         } else if rest.starts_with(b"<!") {
             (Tok::Bad, rest.len())
         } else if let Some(body) = rest.strip_prefix(b"</") {
@@ -282,6 +290,59 @@ impl<'a> Scan<'a> {
         };
         self.at += len;
         Some(tok)
+    }
+
+    /// Whether `decl`, what follows `<?xml` up to `?>`, is an XML 1.0
+    /// declaration: a version `1.` and digits, then optionally an encoding
+    /// name, then optionally `standalone` `yes` or `no`, in that order.
+    fn declaration(decl: &[u8]) -> bool {
+        let Some((version, mut at)) = Self::pseudo(decl, 0, b"version") else {
+            return false;
+        };
+        let digits = version.strip_prefix(b"1.").unwrap_or_default();
+        if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+            return false;
+        }
+        if let Some((encoding, next)) = Self::pseudo(decl, at, b"encoding") {
+            let named = encoding.first().is_some_and(u8::is_ascii_alphabetic)
+                && encoding
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+            if !named {
+                return false;
+            }
+            at = next;
+        }
+        if let Some((standalone, next)) = Self::pseudo(decl, at, b"standalone") {
+            if standalone != b"yes" && standalone != b"no" {
+                return false;
+            }
+            at = next;
+        }
+        decl[at..].iter().all(u8::is_ascii_whitespace)
+    }
+
+    /// The value of the pseudo-attribute `name` at `at` in a declaration,
+    /// after white space, and where it ends.
+    fn pseudo<'d>(decl: &'d [u8], at: usize, name: &[u8]) -> Option<(&'d [u8], usize)> {
+        let skip = |mut i: usize| {
+            while decl.get(i).is_some_and(u8::is_ascii_whitespace) {
+                i += 1;
+            }
+            i
+        };
+        let i = skip(at);
+        if i == at || !decl[i..].starts_with(name) {
+            return None;
+        }
+        let i = skip(i + name.len());
+        if decl.get(i) != Some(&b'=') {
+            return None;
+        }
+        let i = skip(i + 1);
+        let quote = *decl.get(i).filter(|q| matches!(q, b'"' | b'\''))?;
+        let end = decl[i + 1..].iter().position(|b| *b == quote)?;
+        Some((&decl[i + 1..i + 1 + end], i + 1 + end + 1))
     }
 
     /// The rest of the document is not read.

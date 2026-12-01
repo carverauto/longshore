@@ -301,6 +301,16 @@ fn a_copy_reads_only_a_real_error_document() {
     ));
     w.s3.copy(&mut w.io, 10, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
+    // An XML declaration without a version declares nothing.
+    w.server.script(raw("200 OK", "<?xml?><CopyObjectResult/>"));
+    w.s3.copy(&mut w.io, 11, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    w.server.script(raw(
+        "404 Not Found",
+        "<?xml?><Error><Code>NoSuchKey</Code></Error>",
+    ));
+    w.s3.copy(&mut w.io, 12, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
     // A 404 whose error document is malformed is not an absent source.
     w.server.script(raw(
         "404 Not Found",
