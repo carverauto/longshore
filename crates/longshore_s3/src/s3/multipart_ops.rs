@@ -203,7 +203,12 @@ impl S3 {
                 if doc.is_empty() && r.body_len() > 0 {
                     return Some(Ok(Outcome::Fatal(Fatal::BadResponse)));
                 }
-                let code = multipart::error_code_in(doc)?;
+                let Some(code) = multipart::error_code_in(doc) else {
+                    let copied = kind != Kind::Copy
+                        || self.cfg.vendor != Vendor::S3
+                        || doc.windows(17).any(|w| w == b"<CopyObjectResult");
+                    return (!copied).then_some(Ok(Outcome::Fatal(Fatal::ErrorDocument)));
+                };
                 const TRANSIENT: [&[u8]; 4] = [
                     b"InternalError",
                     b"SlowDown",

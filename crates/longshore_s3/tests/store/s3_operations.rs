@@ -191,6 +191,27 @@ fn a_copy_404_is_an_absent_source_only_with_the_no_such_key_code() {
     assert_eq!(w.last().outcome(), Outcome::NotFound);
 }
 
+/// A copy succeeds only when the store answers 200 with a CopyObjectResult
+/// document, as Amazon S3's CopyObject does. An empty 200 or a page from
+/// a proxy says nothing was copied.
+#[test]
+fn a_copy_200_is_a_copy_only_with_a_copy_object_result() {
+    let mut w = world(43, Faults::default(), 3);
+    w.server.script(raw("200 OK", ""));
+    w.s3.copy(&mut w.io, 1, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    w.server
+        .script(raw("200 OK", "<html><body>OK</body></html>"));
+    w.s3.copy(&mut w.io, 2, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    w.server.script(raw(
+        "200 OK",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CopyObjectResult><ETag>&quot;x&quot;</ETag></CopyObjectResult>",
+    ));
+    w.s3.copy(&mut w.io, 3, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Copied);
+}
+
 /// A key is refused by its length once encoded, at exactly the limit: one
 /// byte of the path's room is kept back, so 511 encoded bytes are the most.
 #[test]

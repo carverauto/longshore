@@ -328,11 +328,7 @@ impl S3 {
         match class {
             Class::Retry if again => return self.attempt(io, i),
             Class::RetryDelayed if again => {
-                let delay = self
-                    .cfg
-                    .backoff_ns
-                    .saturating_mul(1 << s.delays.min(16))
-                    .min(self.cfg.backoff_max_ns);
+                let delay = self.cfg.backoff_after(s.delays);
                 self.slots[i].delays += 1;
                 return self.wait(io, i, delay);
             }

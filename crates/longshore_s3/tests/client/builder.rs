@@ -21,6 +21,15 @@ fn refused(b: Builder) -> bool {
     matches!(b.build(), Err(BuildError::Setting(_)))
 }
 
+/// Built, with its I/O threads started, where the client runs at all.
+fn built(b: Builder) -> bool {
+    match b.build() {
+        Ok(_) => cfg!(any(target_os = "linux", target_os = "macos")),
+        Err(BuildError::Unsupported) => !cfg!(any(target_os = "linux", target_os = "macos")),
+        Err(_) => false,
+    }
+}
+
 #[test]
 fn a_region_longer_than_64_bytes_is_refused() {
     let b = settings("bucket.s3.example.com").region(&"r".repeat(65));
@@ -73,7 +82,7 @@ fn ip_literal_hosts_pass_validation_without_nameservers_or_address() {
             .operations(1)
             .streams(0)
             .portable(true);
-        assert!(!refused(b), "{host:?} should be accepted as an IP literal");
+        assert!(built(b), "{host:?} should be accepted as an IP literal");
     }
     let bad_bracketed_v4 = Builder::new("[127.0.0.1]", "us-east-1", credentials);
     assert!(refused(bad_bracketed_v4));
@@ -115,8 +124,9 @@ fn an_ipv6_literal_host_is_refused_with_tls_and_an_ipv4_literal_is_not() {
         Err(e) => panic!("[::1]:9443: expected a setting error naming IPv6, got {e}"),
         Ok(_) => panic!("[::1]:9443: an IPv6 literal with TLS must be refused"),
     }
-    #[cfg(feature = "tls-core")]
-    assert!(plain("127.0.0.1").tls(true).build().is_ok());
+    if TlsProvider::preferred().is_some() {
+        assert!(built(plain("127.0.0.1").tls(true)));
+    }
 }
 
 #[test]
@@ -148,7 +158,7 @@ fn timing_and_retry_settings_are_validated() {
         .attempts_max(2)
         .backoff(Duration::from_millis(50))
         .backoff_max(Duration::from_millis(500));
-    assert!(!refused(ok));
+    assert!(built(ok));
 }
 
 #[test]

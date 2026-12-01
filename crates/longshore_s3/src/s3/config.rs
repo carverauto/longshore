@@ -192,6 +192,15 @@ impl Config {
         self.backoff_max_ns
     }
 
+    /// The delay after `delays` earlier slow-down delays: `backoff_ns`
+    /// doubled that many times, at most `backoff_max_ns`.
+    pub(crate) fn backoff_after(&self, delays: u32) -> u64 {
+        let factor = 1u64.checked_shl(delays).unwrap_or(u64::MAX);
+        self.backoff_ns
+            .saturating_mul(factor)
+            .min(self.backoff_max_ns)
+    }
+
     /// This configuration waiting at most `backoff_max_ns` after a slow-down response.
     #[must_use]
     pub fn with_backoff_max_ns(mut self, backoff_max_ns: u64) -> Config {
