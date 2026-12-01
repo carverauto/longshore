@@ -147,6 +147,12 @@ pub(crate) fn root_error_code<'b>(doc: &[u8], buf: &'b mut [u8; CODE_MAX]) -> Op
     Some(&[])
 }
 
+/// Whether `b` is XML 1.0 white space: space, tab, line feed or carriage
+/// return.
+fn is_xml_ws(b: u8) -> bool {
+    matches!(b, b' ' | b'\t' | b'\n' | b'\r')
+}
+
 /// Elements open at once that [`root_element`] follows, the root counted.
 const DEPTH_MAX: usize = 16;
 
@@ -156,9 +162,13 @@ const DEPTH_MAX: usize = 16;
 /// root. `None` if `doc` is not such a document: text or CDATA outside the
 /// root, a second root, an end tag that does not match the element it
 /// closes, an element that does not close, elements nested deeper than
-/// [`DEPTH_MAX`], or markup that is not well formed.
+/// [`DEPTH_MAX`], markup that is not well formed, or bytes that are not
+/// UTF-8 or are control characters XML does not allow.
 fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
     let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
+    if std::str::from_utf8(doc).is_err() || doc.iter().any(|b| *b < 0x20 && !is_xml_ws(*b)) {
+        return None;
+    }
     let mut scan = Scan { doc, at: 0 };
     let mut open: [&[u8]; DEPTH_MAX] = [b""; DEPTH_MAX];
     let mut depth = 0usize;
@@ -172,7 +182,7 @@ fn root_element(doc: &[u8]) -> Option<(&[u8], &[u8])> {
         match tok {
             Tok::Bad => return None,
             Tok::Other => {}
-            Tok::Text(text) if depth == 0 && !text.trim_ascii().is_empty() => return None,
+            Tok::Text(text) if depth == 0 && !text.iter().all(|b| is_xml_ws(*b)) => return None,
             Tok::Cdata(_) if depth == 0 => return None,
             Tok::Text(_) | Tok::Cdata(_) => {}
             Tok::Open(_, _) if depth == 0 && found.is_some() => return None,
@@ -259,7 +269,7 @@ impl<'a> Scan<'a> {
             } else {
                 name_len > 0
                     && !target.eq_ignore_ascii_case(b"xml")
-                    && (end == name_len || body[name_len].is_ascii_whitespace())
+                    && (end == name_len || is_xml_ws(body[name_len]))
             };
             if !well_formed {
                 return self.bad();
@@ -272,10 +282,7 @@ impl<'a> Scan<'a> {
             if name_len == 0 {
                 return self.bad();
             }
-            match body[name_len..]
-                .iter()
-                .position(|b| !b.is_ascii_whitespace())
-            {
+            match body[name_len..].iter().position(|b| !is_xml_ws(*b)) {
                 Some(gt) if body[name_len + gt] == b'>' => {
                     (Tok::Close(&body[..name_len]), 2 + name_len + gt + 1)
                 }
@@ -319,14 +326,14 @@ impl<'a> Scan<'a> {
             }
             at = next;
         }
-        decl[at..].iter().all(u8::is_ascii_whitespace)
+        decl[at..].iter().all(|b| is_xml_ws(*b))
     }
 
     /// The value of the pseudo-attribute `name` at `at` in a declaration,
     /// after white space, and where it ends.
     fn pseudo<'d>(decl: &'d [u8], at: usize, name: &[u8]) -> Option<(&'d [u8], usize)> {
         let skip = |mut i: usize| {
-            while decl.get(i).is_some_and(u8::is_ascii_whitespace) {
+            while decl.get(i).is_some_and(|b| is_xml_ws(*b)) {
                 i += 1;
             }
             i
@@ -358,7 +365,7 @@ impl<'a> Scan<'a> {
     /// name twice: at most [`ATTRIBUTES_MAX`] of them.
     fn start_tag(body: &[u8]) -> Option<(usize, bool, usize)> {
         let skip = |mut i: usize| {
-            while body.get(i).is_some_and(u8::is_ascii_whitespace) {
+            while body.get(i).is_some_and(|b| is_xml_ws(*b)) {
                 i += 1;
             }
             i

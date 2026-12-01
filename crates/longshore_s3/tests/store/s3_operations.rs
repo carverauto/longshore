@@ -301,16 +301,30 @@ fn a_copy_reads_only_a_real_error_document() {
     ));
     w.s3.copy(&mut w.io, 10, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
+}
+
+/// A copy answer whose XML declaration is not one is no document at all,
+/// neither a result nor an error.
+#[test]
+fn a_copy_reads_no_document_from_a_malformed_declaration() {
+    let mut w = world(45, Faults::default(), 3);
     // An XML declaration without a version declares nothing.
     w.server.script(raw("200 OK", "<?xml?><CopyObjectResult/>"));
-    w.s3.copy(&mut w.io, 11, "from", "to").unwrap();
+    w.s3.copy(&mut w.io, 1, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
     w.server.script(raw(
         "404 Not Found",
         "<?xml?><Error><Code>NoSuchKey</Code></Error>",
     ));
-    w.s3.copy(&mut w.io, 12, "from", "to").unwrap();
+    w.s3.copy(&mut w.io, 2, "from", "to").unwrap();
     assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(404)));
+    // A form feed is not XML white space.
+    w.server.script(raw(
+        "200 OK",
+        "<?xml\x0cversion=\"1.0\"?><CopyObjectResult/>",
+    ));
+    w.s3.copy(&mut w.io, 3, "from", "to").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
     // A 404 whose error document is malformed is not an absent source.
     w.server.script(raw(
         "404 Not Found",

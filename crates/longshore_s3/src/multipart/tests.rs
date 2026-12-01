@@ -289,3 +289,64 @@ fn declarations_and_processing_instructions_follow_the_xml_grammar() {
         assert_eq!(code_of(slow.as_bytes()), None, "{slow}");
     }
 }
+
+/// XML 1.0 section 2.3: white space is space, tab, line feed and carriage
+/// return only; section 2.2: other C0 controls are not characters at all,
+/// and a document is UTF-8 here.
+#[test]
+fn only_xml_white_space_separates_and_no_control_bytes_pass() {
+    let ff = |s: &str| s.replace('~', "\x0c");
+    let shapes = [
+        "<?xml~version=\"1.0\"?>{root}",
+        "<?pi~data?>{root}",
+        "~{root}",
+        "{root}~",
+    ];
+    let roots = [
+        "<CopyObjectResult/>",
+        "<Error><Code>NoSuchKey</Code></Error>",
+        "<Error><Code>SlowDown</Code></Error>",
+    ];
+    for shape in shapes {
+        let [result, missing, slow] = roots.map(|r| ff(&shape.replace("{root}", r)));
+        assert!(!is_copy_result(result.as_bytes()), "{result:?}");
+        assert_eq!(code_of(missing.as_bytes()), None, "{missing:?}");
+        assert_eq!(code_of(slow.as_bytes()), None, "{slow:?}");
+        let [good_result, good_missing, good_slow] =
+            roots.map(|r| shape.replace("{root}", r).replace('~', " \t\r\n"));
+        assert!(is_copy_result(good_result.as_bytes()), "{good_result:?}");
+        assert_eq!(
+            code_of(good_missing.as_bytes()),
+            Some(b"NoSuchKey".to_vec()),
+            "{good_missing:?}"
+        );
+        assert_eq!(
+            code_of(good_slow.as_bytes()),
+            Some(b"SlowDown".to_vec()),
+            "{good_slow:?}"
+        );
+    }
+    for doc in [
+        ff("<CopyObjectResult~/>"),
+        ff("<CopyObjectResult a=\"1\"~b=\"2\"/>"),
+        ff("<CopyObjectResult></CopyObjectResult~>"),
+        ff("<Error~><Code>NoSuchKey</Code></Error>"),
+        ff("<Error><Code>NoSuchKey</Code~></Error>"),
+    ] {
+        assert!(!is_copy_result(doc.as_bytes()), "{doc:?}");
+        assert_eq!(code_of(doc.as_bytes()), None, "{doc:?}");
+    }
+    assert!(!is_copy_result(
+        b"<CopyObjectResult>\x00</CopyObjectResult>"
+    ));
+    assert!(!is_copy_result(
+        b"<CopyObjectResult>\x0b</CopyObjectResult>"
+    ));
+    assert!(!is_copy_result(
+        b"<CopyObjectResult>\xff</CopyObjectResult>"
+    ));
+    assert_eq!(code_of(b"<Error><Code>NoSuchKey\x00</Code></Error>"), None);
+    assert!(is_copy_result(
+        "<CopyObjectResult>é</CopyObjectResult>".as_bytes()
+    ));
+}
