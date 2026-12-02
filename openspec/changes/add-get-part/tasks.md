@@ -1,0 +1,22 @@
+## 1. The store
+- [ ] 1.1 `Answer::upload_status` (`InProgress`, `Completed`; a value not known sets `malformed`), read from `x-amz-multipart-upload-status`; a test stating the size of `Outcome`
+- [ ] 1.2 `S3::get_part` and `S3::get_part_with`: the request (`part=&partNumber=N&uploadId=X`, `Range`, `x-amz-checksum-mode` for a whole part), refusals before sending (part number, range, Google Cloud Storage), the report as `get` has it
+- [ ] 1.3 A whole part's CRC-64/NVME checked against the bytes received, a mismatch retried within the limit
+- [ ] 1.4 Simulation tests: in progress, completed, a range, a range past the part's end (416), `NoSuchPart` and `NoSuchUpload` told apart, a store that answers without the state (a `ListParts`-like 200), damaged bytes, resets and short reads within the limit, a deadline; and under the allocation guard
+
+## 2. The in-tree server
+- [ ] 2.1 `GetPart` for an upload in progress, from its stored parts: 200, 206 for a range, 416 past the end, the part's `ETag`, `IN_PROGRESS`, `NoSuchPart`, `NoSuchUpload`
+- [ ] 2.2 The lengths of a completed upload's parts kept beside its object, and `GetPart` answered from the object with `COMPLETED`
+
+## 3. The client
+- [ ] 3.1 `Client::get_part` with a lent buffer and a budget; through a client with a cache it goes to the origin. `Upload::upload_id` once the stream has begun
+- [ ] 3.2 Tests: one thread writing an upload stream while another follows it part by part with its upload id (not stored yet, stored, past the last once completed, aborted); a client with a cache sending nothing to its shard
+- [ ] 3.3 `longshore_s3_cache`: a test that a `GetPart` is relayed to the origin whole and never served from the cache
+
+## 4. Real stores
+- [ ] 4.1 Amazon S3, a general-purpose bucket, an upload started after 2026-11-29 (needs an AWS account): parts read in progress and completed, a range, `NoSuchPart`; whether the upload's state is on every answer; which query form is taken (`part=` or `part`); whether `If-Match` and `versionId` are honoured; whether a part's CRC-64/NVME comes back after a full-object checksum was asked for. Recorded in `bench/results/`. The change is archived only after this
+- [ ] 4.2 RustFS (`deploy/cache/origin.yaml`): what it answers a `GetPart`, recorded beside 4.1
+
+## 5. Documentation and checks
+- [ ] 5.1 `docs/client.md` and the module documentation: the call, the upload's state, what an answer without it means, and how a reader follows an upload
+- [ ] 5.2 fmt, clippy with every feature set, tests, docs, license headers; the S3 store's exploration still passes on macOS and in the Linux container
