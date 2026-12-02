@@ -32,6 +32,17 @@ impl Virtual {
         }
         // A new connection: what the slot was told before is not kept.
         self.packets.forget(sock.0);
+        let cut = self
+            .cuts
+            .iter()
+            .any(|(socks, at)| socks.contains(&sock.0) && *at == addr);
+        if cut {
+            // No listener is at this address: the connect is never
+            // answered, and ends with its caller's own time out.
+            self.socks[s].state = SockState::Connecting;
+            self.socks[s].addr = Some(SimAddr::Ip(SocketAddr::from(([0, 0, 0, 0], 0))));
+            return None;
+        }
         let route = self.routes.iter().position(|r| r.addr == addr);
         let (addr, segment) = route.map_or((addr, 0), |k| {
             (self.routes[k].listener, self.routes[k].segment)

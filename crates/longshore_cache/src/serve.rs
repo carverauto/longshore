@@ -137,7 +137,11 @@ impl Cache {
         // A key another shard owns is served there.
         let key_max = self.cfg.store.sizes.key_max as usize;
         let key = &self.keys[i * key_max..i * key_max + request.target.key_len];
-        let marked = fields.header(bytes, "x-longshore-hop").is_some();
+        // The deliberate bug the two nodes' exploration must find: the
+        // mark is not heeded, and a request goes round while the maps
+        // differ.
+        let marked = fields.header(bytes, "x-longshore-hop").is_some()
+            && !cfg!(longshore_mutant = "cache_hop_unmarked");
         match (self.route(request.target.origin, key), marked) {
             (Route::Here, _) => {}
             (Route::There(peer), false) => {

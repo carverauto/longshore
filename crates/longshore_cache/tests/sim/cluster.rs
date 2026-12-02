@@ -139,9 +139,14 @@ fn a_shard_tells_its_node_as_leaving_once_its_map_says_so() {
     let (_, before) = ask(&mut f, 0, shards);
     let told = longshore_s3::shards::Shards::read(&before, None).unwrap();
     assert!(!told.nodes().next().unwrap().is_leaving());
-    let leaving = longshore_s3::shards::Shards::new().with(own.leaving(true)).unwrap();
+    let leaving = longshore_s3::shards::Shards::new()
+        .with(own.leaving(true))
+        .unwrap();
     assert!(membership.publish(&leaving));
     let (_, after) = ask(&mut f, 1, shards);
     let later = longshore_s3::shards::Shards::read(&after, None).unwrap();
-    assert!(later.nodes().next().unwrap().is_leaving(), "told as the map has it");
+    assert!(
+        later.nodes().next().unwrap().is_leaving(),
+        "told as the map has it"
+    );
 }

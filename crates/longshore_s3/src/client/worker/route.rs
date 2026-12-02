@@ -132,7 +132,7 @@ impl Route {
         let node = self.map.node(owner.node)?;
         let port = *node.ports().get(usize::from(owner.core))?;
         let addr = SocketAddr::new(node.addr()?, port);
-        Some((addr, host_of(addr)))
+        Some((addr, crate::shards::host_id(addr)))
     }
 
     /// Where request `r` goes: to the owner of its key, if it is one the
@@ -374,19 +374,4 @@ fn done(outcome: &Outcome) -> bool {
         | Outcome::ErasedMany { .. }
         | Outcome::Fatal(_) => false,
     }
-}
-
-/// The host a shard's connections are kept apart as: from 1, the
-/// origin's being 0.
-fn host_of(addr: SocketAddr) -> u16 {
-    // FNV-1a of the address and port: the same in every run.
-    let mut fnv: u64 = 0xcbf2_9ce4_8422_2325;
-    let bytes = match addr.ip() {
-        std::net::IpAddr::V4(ip) => ip.to_ipv6_mapped().octets(),
-        std::net::IpAddr::V6(ip) => ip.octets(),
-    };
-    for b in bytes.iter().chain(addr.port().to_le_bytes().iter()) {
-        fnv = (fnv ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
-    }
-    (fnv % u64::from(u16::MAX)) as u16 + 1
 }

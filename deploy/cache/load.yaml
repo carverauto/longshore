@@ -1,0 +1,61 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+# Seeding: the bucket `data` and 200 objects of 300 KB, written through
+# the cache, which signs them on to the origin. Load: four readers of
+# random objects through the shared port, each line of their log one
+# second: `<unix time> ok=<n> other=<n> err=<n> last=<status:bytes of
+# the last answer that was not a whole 200>`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: seed
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              curl -sf -X PUT http://cache:9000/data -o /dev/null || true
+              for i in $(seq 0 199); do
+                head -c 300000 /dev/urandom > /tmp/b
+                curl -sf -X PUT --data-binary @/tmp/b http://cache:9000/data/obj-$i -o /dev/null || exit 1
+              done
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: load
+  template:
+    metadata:
+      labels:
+        app: load
+    spec:
+      containers:
+        - name: reader
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                ok=0; other=0; err=0; last=-; end=$(( $(date +%s) + 1 ))
+                while [ $(date +%s) -lt $end ]; do
+                  got=$(curl -s -o /dev/null -w "%{http_code}:%{size_download}" --max-time 5 \
+                    http://cache:9000/data/obj-$(( $(od -An -N2 -tu2 /dev/urandom) % 200 )))
+                  # A 200 counts only with the whole body.
+                  case $got in 200:300000) ok=$((ok+1));; 000:*) err=$((err+1));;
+                    *) other=$((other+1)); last=$got;; esac
+                done
+                echo "$(date +%s) ok=$ok other=$other err=$err last=$last"
+              done

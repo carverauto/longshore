@@ -272,3 +272,52 @@ fn a_shard_whose_backend_fails_ends_alone_and_the_other_serves_on() {
     origin_thread.join().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The node of two shards on `io_uring`, on Linux: every key read through
+/// each port, and no relay between its cores failing.
+#[cfg(target_os = "linux")]
+#[test]
+fn on_io_uring_relays_between_cores_do_not_fail() {
+    use longshore_common::io::uring::UringIo;
+    let _turn = turn();
+    let (at, stop_origin, origin_thread) = origin();
+    let dir = std::env::temp_dir().join(format!("lsu-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (listen, own) = (port(), two_ports());
+    let node = Node::start::<UringIo>(shared(at, listen, own, dir.to_str().unwrap()))
+        .expect("the node starts");
+    let ports = [listen, own, own + 1];
+    for _ in 0..5 {
+        for (n, port) in (0..KEYS).flat_map(|n| ports.map(|p| (n, p))) {
+            let addr = SocketAddr::from(([127, 0, 0, 1], port));
+            let (status, read) = get(addr, &format!("key-{n}"));
+            assert_eq!(status, "HTTP/1.1 200 OK", "key-{n} at {port}");
+            let want = body(n, BODY);
+            if read != want {
+                let first = read.iter().zip(&want).position(|(a, b)| a != b);
+                let same = read.iter().zip(&want).filter(|(a, b)| a == b).count();
+                panic!(
+                    "key-{n} at {port}: {} bytes, first wrong at {first:?}, {same} right",
+                    read.len()
+                );
+            }
+        }
+    }
+    node.stop();
+    let (mut hops, mut failed) = (0, 0);
+    for _ in 0..2 {
+        match node.next(Duration::from_secs(10)) {
+            Some(Note::Ended(_, Ended::Stopped { counts, .. })) => {
+                hops += counts.hopped();
+                failed += counts.hops_failed();
+            }
+            other => panic!("not a stop: {other:?}"),
+        }
+    }
+    node.join();
+    stop_origin.store(true, Ordering::Release);
+    origin_thread.join().unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(hops > 0);
+    assert_eq!(failed, 0, "{failed} of {hops} relays failed");
+}

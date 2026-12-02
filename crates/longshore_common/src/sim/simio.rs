@@ -131,6 +131,8 @@ pub struct Virtual {
     pub(super) disk_counters: DiskFaultCounters,
     /// Extra addresses of listeners.
     pub(super) routes: Vec<Route>,
+    /// Partitions: the sockets of each range reach nothing at its address.
+    pub(super) cuts: Vec<(core::ops::Range<u32>, SocketAddr)>,
     /// The path limit connects to routed addresses report with their size.
     pub(super) path_limit: u32,
     pub(super) ring_base: u32,
@@ -193,6 +195,7 @@ impl Virtual {
             file_op_seq: 0,
             disk_counters: DiskFaultCounters::default(),
             routes: Vec::new(),
+            cuts: Vec::new(),
             path_limit: 0,
             ring_base: limits.ring_base(),
             ring_free: (0..limits.ring_buffers as u16).rev().collect(),
@@ -386,6 +389,28 @@ impl SimIo {
             segment: segment_size,
             connects: 0,
         });
+    }
+
+    /// Cut the sockets `socks` off from `addr`, as a partition between a
+    /// party that owns those sockets and a node there: a connect across
+    /// it is never answered, as a lost SYN, and a connection across it is
+    /// reset at once. Test setup, so it may allocate.
+    pub fn cut(&mut self, socks: core::ops::Range<u32>, addr: SocketAddr) {
+        let w = self.world_mut();
+        for s in socks.clone() {
+            let sock = &w.socks[s as usize];
+            if sock.state == SockState::Open && sock.addr == Some(SimAddr::Ip(addr)) {
+                let peer = sock.peer as usize;
+                w.socks[s as usize].reset = true;
+                w.socks[peer].reset = true;
+            }
+        }
+        w.cuts.push((socks, addr));
+    }
+
+    /// Mend every cut: what connects from here reaches its address again.
+    pub fn heal(&mut self) {
+        self.world_mut().cuts.clear();
     }
 
     /// The largest segment the simulated path could carry, which connects

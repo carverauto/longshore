@@ -31,6 +31,8 @@
 //! not here.
 
 #[cfg(test)]
+mod cluster;
+#[cfg(test)]
 #[path = "../../../longshore_common/tests/explore/mod.rs"]
 #[expect(
     dead_code,
@@ -87,6 +89,7 @@ mod stops_world;
 #[cfg(test)]
 mod tiers;
 
+use cluster::Cluster;
 use explore::{check, explore, replay_broken, Bounds, Failure};
 use longshore_common::sim::Faults;
 use serving::Serving;
@@ -128,6 +131,62 @@ fn tiers(kills: u8, holds: u8, orders: u32) -> Tiers {
     } else {
         scenario
     }
+}
+
+/// The two nodes' scenario within `faults` faults and `orders` departures
+/// from the first order of completions and of the maps' changes.
+#[cfg(test)]
+fn cluster(faults: u32, orders: u32) -> Cluster {
+    let bounds = Bounds::new()
+        .faults(faults)
+        .orders(orders)
+        .steps(400)
+        .timeout(Duration::from_secs(900))
+        .states(200_000_000);
+    Cluster::new(bounds)
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn two_nodes_whose_maps_change_relay_once_up_to_two_departures_and_reach_their_cases() {
+    let report = explore(&cluster(0, 2).relayed_cases());
+    assert!(report.states > 100, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+fn two_nodes_with_a_reset_or_a_refused_connect_keep_the_invariants() {
+    let faults = Faults::NONE
+        .with_reset(100_000)
+        .with_connect_refused(100_000);
+    let report = explore(&cluster(1, 0).faults(faults));
+    assert!(report.states > 100, "{report}");
+}
+
+#[test]
+fn a_cluster_run_that_breaks_nothing_replays_clean() {
+    assert!(replay_broken(&cluster(0, 1), &[]).is_empty());
+}
+
+#[test]
+#[cfg_attr(
+    not(longshore_mutant = "cache_hop_unmarked"),
+    ignore = "needs --cfg longshore_mutant=\"cache_hop_unmarked\""
+)]
+fn a_relay_that_forgets_its_mark_is_found() {
+    let scenario = cluster(0, 2);
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, cluster::ONE_HOP, "{failure}");
+    assert!(replay_broken(&scenario, answers).contains(&cluster::ONE_HOP));
 }
 
 /// The scenario within `faults` faults and `orders` departures from the

@@ -19,7 +19,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 const HEARTBEAT: u64 = 1 << 50;
-const NS: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53)), 53);
+pub const NS: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53)), 53);
 const PORT: u16 = 9000;
 const B: [u8; 4] = [10, 1, 0, 2];
 const C: [u8; 4] = [10, 1, 0, 3];
@@ -27,16 +27,16 @@ const GONE: [u8; 4] = [10, 1, 0, 9];
 
 /// A nameserver that answers every name with the A records it is given,
 /// and no AAAA records; or nothing at all.
-struct Names {
-    sock: Sock,
-    buf: BufId,
-    token: u64,
-    records: Vec<[u8; 4]>,
-    answering: bool,
+pub struct Names {
+    pub sock: Sock,
+    pub buf: BufId,
+    pub token: u64,
+    pub records: Vec<[u8; 4]>,
+    pub answering: bool,
 }
 
 impl Names {
-    fn start(io: &mut SimIo, sock: Sock, buf: BufId, token: u64) -> Names {
+    pub fn start(io: &mut SimIo, sock: Sock, buf: BufId, token: u64) -> Names {
         io.bind_udp(sock, NS);
         let names = Names {
             sock,
@@ -60,7 +60,7 @@ impl Names {
     }
 
     /// Take `c` if it is the nameserver's: whether it was.
-    fn on(&mut self, io: &mut SimIo, c: Completion) -> bool {
+    pub fn on(&mut self, io: &mut SimIo, c: Completion) -> bool {
         if c.token().get() == self.token + 1 {
             self.listen(io);
             return true;

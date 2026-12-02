@@ -198,11 +198,25 @@ impl Cache {
         let At::Ready(chunk) = p.at else {
             return;
         };
-        let op = Op::SendZc {
-            sock: self.sock(i),
-            buf: chunk.buf(),
-            off: p.off + p.sent,
-            len: p.len - p.sent,
+        let (sock, buf, off, len) = (self.sock(i), chunk.buf(), p.off + p.sent, p.len - p.sent);
+        // A connection from another core of the node is a Unix-domain
+        // socket, which no kernel sends from in place: an ordinary send,
+        // ended by one completion.
+        let op = if self.conns[i].clear {
+            Op::Send {
+                sock,
+                buf,
+                off,
+                len,
+                zero_copy: false,
+            }
+        } else {
+            Op::SendZc {
+                sock,
+                buf,
+                off,
+                len,
+            }
         };
         let kind = K_PART + j as u64;
         if self.put(io, i, kind, op).is_ok() {

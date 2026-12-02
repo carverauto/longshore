@@ -149,8 +149,11 @@ impl RefresherConfig {
             .with_sockets_max(add(sock, asks + dns)?)
             .with_small_buffers(add(small, buffers)?);
         let head = planned.small(small).get();
+        // An ask lasts a round at most: a node that does not answer, its
+        // connect lost, must not hold a connection the next round needs.
         let client = ClientConfig::builder(asks, sock, head, ANSWER_MOST, sizes.token_base)
             .head_max(ANSWER_MOST)
+            .request_timeout_ns(sizes.round_ns)
             .build()
             .map_err(|_| RefresherError::Limits)?;
         let ops = Client::ops_in_flight_max(&client) + 2 * dns;
@@ -291,7 +294,7 @@ impl Refresher {
         self.ask(io);
         let over = self.asked.iter().flatten().all(|a| *a == Asked::Done);
         if self.ends_ns.is_some_and(|end| over || now >= end) {
-            self.end(now);
+            self.end(io, now);
         }
     }
 
@@ -335,7 +338,9 @@ impl Refresher {
             let answer = self.answer_of(token);
             let mut room = [0u8; 64];
             let host = addr_host(addr, &mut room);
-            let req = Request::new("GET", "/?x-longshore-shards", host, 0, addr)
+            // Each node its own connections: the pool reuses one by host.
+            let id = longshore_s3::shards::host_id(addr);
+            let req = Request::new("GET", "/?x-longshore-shards", host, id, addr)
                 .with_response_buf(Some(answer));
             if self.client.start(io, token, &req).is_err() {
                 return;
@@ -378,7 +383,15 @@ impl Refresher {
     }
 
     /// The round is over: publish what it learned.
-    fn end(&mut self, now: u64) {
+    fn end<IO: Io>(&mut self, io: &mut IO, now: u64) {
+        // What was asked and not answered within the round is let go of:
+        // its connection is the next round's.
+        for k in 0..NODES_MOST {
+            if let Some(Asked::Out(_, token)) = self.asked[k] {
+                let _: Handled = self.client.cancel(io, token);
+                self.asked[k] = Some(Asked::Done);
+            }
+        }
         self.ends_ns = None;
         self.next_ns = now + self.cfg.sizes.every_ns;
         let _: bool = self.membership.publish(&self.learned);

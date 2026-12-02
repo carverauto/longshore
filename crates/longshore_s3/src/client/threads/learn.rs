@@ -158,7 +158,7 @@ impl<'a, B: Backend> Learner<'a, B> {
             return;
         };
         (self.due, self.next) = (false, self.next + 1);
-        self.s3.aim(Some((addr, 1)));
+        self.s3.aim(Some((addr, crate::shards::host_id(addr))));
         let call = Forward::new(Method::Get, "")
             .with_query(b"x-longshore-membership")
             .into_buf(BufId::new(0));

@@ -320,6 +320,22 @@ const FNV_BASIS: u64 = 0xCBF2_9CE4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01B3;
 
 /// FNV-1a of `bytes`, from `h`.
+/// The host a node's connections are kept apart as in an HTTP client's
+/// pool, from 1 (0 is a store's own endpoint): a hash of the address and
+/// port, the same in every run. A pool reuses an idle connection by its
+/// host, whatever address a request names, so each node needs one of its
+/// own: two nodes that share one, as unlikely as it is, reach each other's
+/// node, which relays what is not its own.
+#[must_use]
+pub fn host_id(addr: std::net::SocketAddr) -> u16 {
+    let ip = match addr.ip() {
+        IpAddr::V4(ip) => ip.to_ipv6_mapped().octets(),
+        IpAddr::V6(ip) => ip.octets(),
+    };
+    let h = fnv(fnv(FNV_BASIS, &ip), &addr.port().to_le_bytes());
+    (h % u64::from(u16::MAX)) as u16 + 1
+}
+
 fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
     for b in bytes {
         h ^= u64::from(*b);

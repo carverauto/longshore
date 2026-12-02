@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # A longshore cache of three nodes in front of the bucket `data` of the
-# MinIO in origin.yaml. Its nodes find each other by the headless
+# RustFS in origin.yaml. Its nodes find each other by the headless
 # service's name: scale the StatefulSet and nothing is reconfigured.
 apiVersion: v1
 kind: Service
@@ -12,7 +12,6 @@ metadata:
   name: cache
 spec:
   clusterIP: None # headless: the name's records are the pods
-  publishNotReadyAddresses: true # a node not ready is left out by the nodes themselves
   selector:
     app: longshore-cache
   ports:
@@ -32,7 +31,9 @@ data:
     cached.cluster_name = cache.default.svc.cluster.local
     cached.cluster_every = 2s
     cached.cluster_round = 1s
-    cached.leave_wait = 4s
+    # Above the cluster's rounds and the service's DNS lifetime (5 s):
+    # clients stop coming before the node stops listening.
+    cached.leave_wait = 8s
     cached.stop_timeout = 20s
     cached.drives = /var/cache/longshore
     cached.origin.0.bucket = data

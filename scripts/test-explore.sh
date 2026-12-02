@@ -132,6 +132,8 @@ if [ "$mutants" -eq 1 ]; then
         serving_evict::tests::a_chunk_let_go_at_a_sends_first_completion_is_found
     mutant cache_write_not_forgotten longshore_cache cache_explore \
         modes::tests::a_path_not_forgotten_before_a_write_is_answered_is_found
+    mutant cache_hop_unmarked longshore_cache cache_explore \
+        a_relay_that_forgets_its_mark_is_found
     FEATURES=seeded-tls,sim
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found

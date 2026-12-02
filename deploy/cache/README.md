@@ -1,6 +1,6 @@
 # A longshore cache on Kubernetes
 
-Three nodes of `longshore-cached` in front of one MinIO, found by each
+Three nodes of `longshore-cached` in front of one RustFS, found by each
 other through a headless service: scaling the StatefulSet up or down
 changes the cluster, and nothing is reconfigured.
 
@@ -18,11 +18,13 @@ What it shows:
   `cache.default.svc.cluster.local` every `cached.cluster_every` and asks
   each address for its shards (`GET /?x-longshore-shards`); an address that
   does not answer yet is left out, so a pod that is starting serves nothing
-  it does not own. `publishNotReadyAddresses` lets the nodes see a pod as
-  soon as it has an address.
+  it does not own. A pod is in the records once it listens, which is
+  once its disk tier is ready.
 - **A pod stopped leaves first.** On `SIGTERM` a node marks itself leaving
-  in what it tells the others, waits `cached.leave_wait` (above
-  `cluster_every + cluster_round`) for them to move its keys away, then
+  in what it tells the others, and Kubernetes takes it out of the
+  name's records; it waits `cached.leave_wait` (above `cluster_every +
+  cluster_round` and the records' 5 s lifetime) for the other nodes to
+  move its keys away and for clients to stop coming, then
   stops: every answer under way is sent and, with `store.save`, its memory
   tier is saved to its volume. `terminationGracePeriodSeconds` is above the
   wait and `cached.stop_timeout` together.

@@ -304,10 +304,10 @@ run, at the user's choice. As-built notes are in the design under
 - [x] 5.2 Relay to the owner over TCP and over Unix-domain sockets; the membership request; 503 when the owner cannot be reached
 - [x] 5.3 `longshore-cached`: configuration, one pinned thread a core, shutdown within a bound with the memory tier saved when set to and the node announced as leaving first, a failed shard leaving the others running
 - [x] 5.4 `longshore_s3::client`: shards on the builder, routing by owner, shards from a list or a name, the deadline and the fall back to the origin for reads and for writes, the bounded table of keys written directly and its notices; the model check of the new hand-offs
-- [ ] 5.5 A simulated cluster of several nodes, clients, a resolver and one origin on `SimIo`, with partitions, nodes added and removed, and writes that fall back
-- [ ] 5.6 A Kubernetes example in `deploy/`: a StatefulSet and its headless service, scaled up and down under load, the result recorded
+- [x] 5.5 A simulated cluster of several nodes, clients, a resolver and one origin on `SimIo`, with partitions, nodes added and removed, and writes that fall back
+- [x] 5.6 A Kubernetes example in `deploy/`: a StatefulSet and its headless service, scaled up and down under load, the result recorded
 - [ ] 5.7 Exploration of two nodes with a membership change and a relayed request, with its deliberate bug; loom models of the membership shared by a node's shards, of shutdown, and of the client's shard map, fallback and table of keys written directly; full mutation run clean
-- [ ] 5.8 A rolling update of the Kubernetes example with the save setting on: a grace period above the save's bound, volumes that outlast a pod, each node back warm; the times of the save and the restore recorded
+- [x] 5.8 A rolling update of the Kubernetes example with the save setting on: a grace period above the save's bound, volumes that outlast a pod, each node back warm; the times of the save and the restore recorded
 
 ## 6. On real kernels and a real store
 - [ ] 6.1 `cache_uring` in `longshore-bench`: the checks on `UringIo` and `PosixIo` through `scripts/test-linux.sh`

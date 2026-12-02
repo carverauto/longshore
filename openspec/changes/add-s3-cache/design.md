@@ -1366,6 +1366,70 @@ of it, so it comes first.
   (`model/membership.rs`).
   - The map thread wakes on its own period, so a client dropped waits up
     to that period for it to end.
+- **As built (task 5.5): a simulated cluster.** `tests/sim/world.rs`
+  plans four nodes of one shard each, their refreshers, an origin, a
+  nameserver, a routing client and plain clients on one `SimIo`
+  (`cluster_world`): the nodes find each other by a name and every client
+  reads correctly, a routing one with no relay; a node added to the name's
+  records takes its keys and one removed gives them up; a client cut off
+  from an owner (`SimIo::cut`, a partition: a connect across it is never
+  answered, a connection across it reset; `SimIo::heal` mends it) reads
+  and writes at the origin and tells the owner afterwards; nodes whose
+  maps differ while one is cut off from another answer every read
+  correctly; and seeded short sends, short receives and delays. Found by
+  it, both in the learning of the map:
+  - A refresher sent every node's request as the same host of its HTTP
+    client, whose pool reuses an idle connection by host: a request for a
+    node added went over a connection kept to another, which answered.
+    The map kept a node removed and missed one added; on Kubernetes,
+    nodes added saw only the nodes that were there before them. Each
+    node's requests are now their own host (`shards::host_id`, a hash of
+    the address), in the refresher, the client's routing and its learner.
+  - A node cut off, whose connects are never answered, held the
+    refresher's connections for good: later rounds asked nobody and the
+    map shrank to the node itself, healed or not. A round's asks now last
+    the round at most, and those not answered are cancelled as it ends.
+- **As built (task 5.7): two nodes explored.** `tests/explore/cluster.rs`:
+  a client asks node A for a key node B owns while either node's map may
+  change between any two ticks, A's to own the key and B's to have A own
+  it, so that for a while each may think the other owns it. Every
+  request ends once, with the object or a 503 whole; a request is
+  relayed at most once (counted at the network, through other addresses
+  of the nodes' listeners: an explored build has no counters); both
+  nodes' books agree; nothing is left. 42,601 states within two
+  departures without faults, reaching a relay to the owner and one while
+  the maps disagree; 5,909 with a reset or a refused connect. Bounded so
+  (the stateright author's advice, 2026-12-02: bound the space, and leave
+  out what only records history): at three departures and one with a
+  fault it took 500 s of the cores the other explorations of the binary
+  run on, and on Linux the exploration of fills, which needs 200 s alone,
+  ran out of its 900. Its deliberate bug, a relay whose mark is not heeded
+  (`cache_hop_unmarked`), is found: the request goes round. The loom
+  models: the map shared by threads (`longshore_s3`'s `client_model`,
+  `model/membership.rs`), and the stop (`cache_model`, from group 3);
+  the client's fallback and its table of written keys are one I/O
+  thread's each, and hand nothing between threads.
+- **As built (tasks 5.6 and 5.8): on Kubernetes.** `deploy/cache/`: an
+  image built from the checkout; a headless service and a StatefulSet of
+  pods of two cores, found by each other through the service's name, a
+  volume per pod and a grace period above the leave and the stop; a
+  RustFS origin; readers that count whole bodies; and the runs that scale
+  the set up and down (`scale.sh`) and roll it twice (`roll.sh`) under
+  them. On OrbStack's Kubernetes on `io_uring`: 191,381 whole reads while
+  scaled 3, 5, 2, 3 and 159,246 over two rolling updates, none failed; a
+  stop took 8.2 s, the leave of 8 s and a save of under 230 ms; a start
+  served within 35 to 70 ms with every saved block back and nothing
+  fetched again (`bench/results/cache-k8s-orbstack.md`). Found by the runs:
+  the host shared by every node's request (above, task 5.5); a pod scaled
+  away kept in the service's records while it stopped
+  (`publishNotReadyAddresses`, now off; the leave is above the records'
+  lifetime); and, on `io_uring` only, a read relayed between two cores of
+  a pod answered with a head and no body, since the owner sent the body in
+  place, which Linux refuses on a Unix-domain socket. A connection from
+  another core is sent to with an ordinary send; the simulator now refuses
+  an in-place send on a Unix-domain socket as Linux does, which three of
+  the relay tests fail without the fix; and `cached_program` has a test of
+  the node on `io_uring`, run on Linux.
 - **As built (task 5.3): the program.** `crates/longshore-cached` reads
   one file: its own lines (`cached.<name>`) and the cache's settings,
   every other line, its own lines blanked so that a refusal names the

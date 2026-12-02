@@ -26,6 +26,7 @@ impl Digest for Virtual {
             // Counts for tests; the simulator never reads them.
             disk_counters: _,
             routes,
+            cuts,
             path_limit,
             ring_base,
             ring_free,
@@ -52,6 +53,10 @@ impl Digest for Virtual {
         d.add(&placed_faults);
         d.add(&file_op_seq);
         d.add(&routes);
+        // Only when there is one: a world never cut digests as before.
+        if !cuts.is_empty() {
+            d.add(&cuts);
+        }
         d.add(&path_limit);
         d.add(&ring_base);
         // Only the free stack's live part: what lies above it is never read.

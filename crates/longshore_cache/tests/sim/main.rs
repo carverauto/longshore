@@ -14,6 +14,8 @@ mod bounds;
 #[cfg(test)]
 mod cluster;
 #[cfg(test)]
+mod cluster_world;
+#[cfg(test)]
 mod described;
 #[cfg(test)]
 #[path = "../common/equiv/mod.rs"]
@@ -76,5 +78,7 @@ mod stream;
 mod through;
 #[cfg(test)]
 mod uploads;
+#[cfg(test)]
+mod world;
 #[cfg(test)]
 mod writes;

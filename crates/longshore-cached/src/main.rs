@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 fn main() -> ExitCode {
+    let began = Instant::now();
     let Some(path) = std::env::args().nth(1).filter(|a| !a.starts_with('-')) else {
         eprintln!("usage: longshore-cached <file>");
         return ExitCode::from(2);
@@ -42,7 +43,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    eprintln!("longshore-cached: {} shards serving", node.cores());
+    eprintln!(
+        "longshore-cached: {} shards serving, {} ms after start",
+        node.cores(),
+        began.elapsed().as_millis()
+    );
     let to = node.sender();
     let signals = std::thread::Builder::new()
         .name("longshore-cached-signals".to_string())
@@ -104,7 +109,8 @@ fn serve(node: Node) -> ExitCode {
             Note::Ended(core, Ended::Stopped { saved, in_time, .. }) => {
                 let saved = saved.map_or(String::new(), |b| format!(", {b} blocks saved"));
                 let late = if in_time { "" } else { ", past its bound" };
-                eprintln!("longshore-cached: core {core} stopped{saved}{late}");
+                let after = leaving.map_or(0, |at| at.elapsed().as_millis());
+                eprintln!("longshore-cached: core {core} stopped{saved}{late}, {after} ms after the signal");
                 ended += 1;
             }
             Note::Refresher(why) => eprintln!("longshore-cached: the cluster: {why}"),
