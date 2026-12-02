@@ -284,3 +284,16 @@ fn stat_options_and_copy_use_this_stores_header_names() {
         )
         .is_err());
 }
+
+/// Google Cloud Storage's copy answers keep their meaning: a 404 is an
+/// absent source whatever its body, and a 200 is a copy.
+#[test]
+fn a_gcs_copy_404_is_an_absent_source_and_a_200_a_copy() {
+    let mut w = world(9, Faults::default(), 3);
+    w.server.script(Behavior::Status(404));
+    w.s3.copy(&mut w.io, 1, "from", "to").unwrap();
+    assert_eq!(w.last(), Done::new(1, Outcome::NotFound, 1));
+    w.server.script(Behavior::Status(200));
+    w.s3.copy(&mut w.io, 2, "from", "to").unwrap();
+    assert_eq!(w.last(), Done::new(2, Outcome::Copied, 1));
+}

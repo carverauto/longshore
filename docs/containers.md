@@ -5,6 +5,12 @@ found by running the ring checks in a Kubernetes pod with a non-root user,
 every capability dropped and the default seccomp profile, on containerd
 2.3 and Linux 6.8.
 
+Both limits apply only to the `io_uring` backend. The portable backend
+(`PosixIo`, or `Builder::portable(true)` on the S3 client) uses `epoll`
+on Linux with ordinary heap buffers. It locks no memory and runs under
+the default container profile without an `io_uring` seccomp exception or
+a higher `RLIMIT_MEMLOCK`.
+
 The first is seccomp. The default profile of the container runtime refuses
 the three `io_uring` system calls, so creating a ring fails with
 "Operation not permitted". The pod needs a profile that is the runtime's

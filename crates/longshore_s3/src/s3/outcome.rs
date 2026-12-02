@@ -110,11 +110,30 @@ impl S3 {
                     ControlFlow::Continue(()) => ControlFlow::Continue(decided),
                 };
             }
+            // Amazon S3 answers a copy it made with 200 and its result;
+            // another success status says nothing was copied.
+            (Kind::Copy, status)
+                if self.cfg.vendor == Vendor::S3
+                    && status != 200
+                    && (200..300).contains(&status) =>
+            {
+                Outcome::Fatal(Fatal::Status(status))
+            }
             // Nothing left to abort.
             (Kind::Abort, 404) => Outcome::Aborted,
             (Kind::Stat, 200) => Outcome::Stat(self.stat_of(io, s.response_buf, r.conn())),
-            // A copy of something that is not there.
-            (Kind::Stat | Kind::Copy, 404) | (Kind::Fetch { .. }, 404) => Outcome::NotFound,
+            (Kind::Stat, 404) | (Kind::Fetch { .. }, 404) => Outcome::NotFound,
+            // A copy of something that is not there, only when the store
+            // says so: any other 404, such as a missing bucket, is an error.
+            (Kind::Copy, 404)
+                if self.cfg.vendor != Vendor::S3
+                    || multipart::copy_answer(
+                        self.client.discarded_body(io, r.conn()),
+                        &mut [0; multipart::CODE_MAX],
+                    ) == multipart::CopyAnswer::Error(b"NoSuchKey") =>
+            {
+                Outcome::NotFound
+            }
             // A server may ignore Range and send the whole object. Those are
             // not the bytes that were asked for.
             (Kind::Fetch { range: Some(_) }, status)
@@ -272,7 +291,7 @@ impl S3 {
             }
             Class::Retry => self.attempt(io, i),
             Class::RetryDelayed => {
-                let delay = (self.cfg.backoff_ns << s.delays.min(16)).min(self.cfg.backoff_max_ns);
+                let delay = self.cfg.backoff_after(s.delays);
                 self.slots[i].delays += 1;
                 self.wait(io, i, delay);
             }

@@ -14,7 +14,7 @@
 //! neither completed nor aborted keeps its parts in the store.
 
 use super::lane::{Finished, Kind};
-use super::{error_of, Buffer, Client, Error, Pending};
+use super::{error_of, request, Buffer, Client, Error, Pending};
 use crate::multipart::{write_manifest, Part, UploadId};
 use crate::s3::{Checksum, Outcome};
 
@@ -39,7 +39,7 @@ impl Client {
         let kind = Kind::Begin {
             checksums: self.sends_checksums(),
         };
-        self.unbuffered(key, kind, |f, _| match f {
+        self.unbuffered(&request(0, key, kind, 0, 0), |f, _| match f {
             Finished::Outcome(Outcome::Begun { upload }) => Ok(*upload),
             other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
                 Err(error_of(other))
@@ -130,7 +130,7 @@ impl Client {
     /// Abort an upload and discard its parts. Aborting an upload that no
     /// longer exists succeeds.
     pub fn upload_abort(&self, key: &str, upload: &UploadId) -> Pending<Result<(), Error>> {
-        self.unbuffered(key, Kind::Abort, |f, _| match f {
+        self.unbuffered(&request(0, key, Kind::Abort, 0, 0), |f, _| match f {
             Finished::Outcome(Outcome::Aborted) => Ok(()),
             other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
                 Err(error_of(other))

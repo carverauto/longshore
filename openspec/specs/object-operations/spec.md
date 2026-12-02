@@ -31,8 +31,8 @@ signed with the request and adds no allocation.
 
 ### Requirement: Server-side copy
 The store SHALL copy an object from one key to another without the bytes
-passing through the client, and SHALL treat an error document returned with
-status 200 as a failure.
+passing through the client. Response classification follows the contract
+documented on [`S3::copy`](../../../crates/longshore_s3/src/s3/object_ops.rs).
 
 #### Scenario: Copy within a bucket
 - **WHEN** `copy` is called from an existing key to a new key

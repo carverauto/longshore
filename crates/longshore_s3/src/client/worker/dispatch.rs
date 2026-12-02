@@ -47,6 +47,7 @@ impl Worker {
                 .store_no_clobber(io, token, key, buf, r.len, checksum),
             Kind::Fetch { range } => self.s3.fetch(io, token, key, range, buf),
             Kind::Erase => self.s3.erase(io, token, key),
+            Kind::Copy { from_len } => self.submit_copy(io, token, key, from_len),
             Kind::Begin { checksums } => self.s3.multipart_begin(io, token, key, checksums),
             Kind::Part { checksum } => match &r.upload {
                 Some(upload) => self
@@ -95,6 +96,20 @@ impl Worker {
         match sent {
             Ok(()) => self.running[r.op as usize] = true,
             Err(e) => self.answer(r.op, &Finished::Rejected(e)),
+        }
+    }
+
+    fn submit_copy<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        key: &str,
+        from_len: u16,
+    ) -> Result<(), crate::s3::SubmitError> {
+        let split = usize::from(from_len);
+        match (key.get(..split), key.get(split..)) {
+            (Some(from), Some(to)) => self.s3.copy(io, token, from, to),
+            _ => Err(crate::s3::SubmitError::BadKey),
         }
     }
 }

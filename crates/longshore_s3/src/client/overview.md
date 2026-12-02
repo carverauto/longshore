@@ -39,7 +39,7 @@ assert_eq!(&body.as_slice()[..5], b"hello");
 | Copying | [`store_from`], [`fetch_into`] | one | bytes already in the caller's own memory |
 | Streams | [`upload`], [`download`] | none, or one with [`Upload::write`] | an object larger than one buffer, or of unknown length |
 | Multipart | [`upload_begin`], [`upload_part`], [`upload_complete`], [`upload_abort`] | none | a caller that places the parts itself |
-| Queries | [`stat`], [`stat_head`], [`list`], [`list_next`], [`erase`] | no body | asking about objects, and erasing them |
+| Queries | [`stat`], [`stat_head`], [`list`], [`list_next`], [`copy`], [`erase`] | no body | asking about, copying and erasing objects |
 | Reported | [`put`], [`head`], [`get`] | none | a caller that must know exactly what the store answered |
 
 "Copies" counts copies the client makes. By default the client also reads
@@ -236,6 +236,7 @@ loop that already owns the core.
 [`stat_head`]: Client::stat_head
 [`list`]: Client::list
 [`list_next`]: Client::list_next
+[`copy`]: Client::copy
 [`erase`]: Client::erase
 [`put`]: Client::put
 [`head`]: Client::head

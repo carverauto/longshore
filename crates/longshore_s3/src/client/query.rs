@@ -14,7 +14,7 @@
 //! it, so the token never crosses the request queue.
 
 use super::lane::{Finished, Kind};
-use super::{error_of, Buffer, Client, Error, Pending};
+use super::{error_of, request, Buffer, Client, Error, Pending};
 use crate::list::{unescape, Listing};
 use crate::s3::{Outcome, SubmitError, LIST_TOKEN_ENCODED_MAX, S3};
 use crate::stat::Stat;
@@ -35,7 +35,7 @@ impl Client {
     /// # Ok(()) }
     /// ```
     pub fn stat(&self, key: &str) -> Pending<Result<Option<Stat>, Error>> {
-        self.unbuffered(key, Kind::Stat { head: false }, stat_of)
+        self.unbuffered(&request(0, key, Kind::Stat { head: false }, 0, 0), stat_of)
     }
 
     /// [`Client::stat`], also copying the response head into `into`, for

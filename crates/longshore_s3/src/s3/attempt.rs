@@ -81,7 +81,7 @@ impl S3 {
             .request_timeout_ns()
             .saturating_mul(u64::from(self.cfg.attempts_max))
             / self.cfg.backoff_ns.max(1))
-        .max(1);
+        .clamp(1, u64::from(u32::MAX));
         if u64::from(self.slots[i].address_waits) >= waits_max {
             return self.fail_unsent(i, Fatal::NoAddress);
         }

@@ -56,7 +56,11 @@ deadline is due.
   or `Event::Closed`. `addr` is a `SocketAddr` or `Addr::unix(path)`.
 - `ConnOpts` sets the framing, the receive mode, the connect, handshake and
   idle timeouts, how much frame memory the caller may hold before the
-  connection stops reading, and reconnecting. A reconnecting connection
+  connection stops reading, and reconnecting. The idle timeout
+  (`with_idle_timeout_ns`) defaults to `0` (disabled). When enabled, the
+  connection ends with `Why::Timeout` if no send or receive completes
+  within the interval, including when a peer stops reading while sends
+  wait. A reconnecting connection
   keeps its handle: `Event::Down`, then `Event::Up` again, with delays that
   double to a maximum, with jitter.
 - `listen(io, addr, ListenConfig)` returns a `Listener`. A listener can
@@ -65,7 +69,10 @@ deadline is due.
   (`with_peer_addr`, at the cost of one accept operation per connection),
   and hold a limit (`with_limit`): one connection over the limit is
   accepted as `Event::Refused`, may be sent one frame (queued in the turn
-  the event is pulled), and is closed without a further event.
+  the event is pulled), and is closed without a further event. On a
+  Unix-domain path `listen` does not unlink an existing socket file, since
+  another process may still hold it; callers remove a stale path before
+  binding, or pair removal with `with_bind_retry_ns` across a restart.
 - `close_listener` stops a listener. Its slot can hold a new listener
   once its close and its last accept have ended, a turn or two later;
   until then `listen` may answer `NoSlots`. A connection it accepted is

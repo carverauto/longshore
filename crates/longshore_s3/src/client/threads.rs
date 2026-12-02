@@ -11,9 +11,15 @@ use super::{Client, TlsProvider};
 use crate::creds::Credentials;
 use crate::s3::{KeyPrefix, Validate};
 use longshore_dns::Family;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Duration;
+
+/// How often an I/O thread wakes to run its timers: the shortest wait it
+/// can keep. [`Builder::backoff`] and [`Builder::request_timeout`] must be
+/// at least this.
+pub(super) const HEARTBEAT: Duration = Duration::from_millis(50);
 
 /// Why a client could not be built.
 #[derive(Debug)]
@@ -86,11 +92,15 @@ pub struct Builder {
     prefer_large_segments: Option<usize>,
     nameservers: Vec<SocketAddr>,
     address: Option<SocketAddr>,
+    request_timeout: Duration,
+    attempts_max: u32,
+    backoff: Duration,
+    backoff_max: Duration,
 }
 
 impl Builder {
     /// One I/O thread, 64 connections, 64 buffers of 8 MiB, plain HTTP on
-    /// port 80, IPv4.
+    /// port 80 and IPv4 DNS lookups. See [`Builder::host`] for IP literals.
     pub fn new(host: &str, region: &str, credentials: Credentials) -> Builder {
         Builder {
             host: host.into(),
@@ -118,6 +128,12 @@ impl Builder {
             prefer_large_segments: None,
             nameservers: Vec::new(),
             address: None,
+            request_timeout: Duration::from_nanos(
+                longshore_http_client::client::REQUEST_TIMEOUT_NS_DEFAULT,
+            ),
+            attempts_max: crate::s3::ATTEMPTS_MAX_DEFAULT,
+            backoff: Duration::from_nanos(crate::s3::BACKOFF_NS_DEFAULT),
+            backoff_max: Duration::from_nanos(crate::s3::BACKOFF_MAX_NS_DEFAULT),
         }
     }
 
@@ -128,8 +144,31 @@ impl Builder {
             .unwrap_or(4.min(self.operations.saturating_sub(1)))
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn request_timeout_ns(&self) -> u64 {
+        self.request_timeout.as_nanos() as u64
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn backoff_ns(&self) -> u64 {
+        self.backoff.as_nanos() as u64
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(super) fn backoff_max_ns(&self) -> u64 {
+        self.backoff_max.as_nanos() as u64
+    }
+
     fn check(&self) -> Result<(), BuildError> {
         let bad = |what| Err(BuildError::Setting(what));
+        if self.tls
+            && matches!(
+                crate::s3::ip_literal_authority(&self.host),
+                Some(IpAddr::V6(_))
+            )
+        {
+            return bad("an IPv6 literal host works over plain HTTP only: use a DNS name for TLS");
+        }
         if self.tls {
             match self.tls_provider.or(TlsProvider::preferred()) {
                 None => return bad(
@@ -162,15 +201,21 @@ impl Builder {
         if self.buffer_size < 8192 {
             return bad("buffer_size must be at least 8192");
         }
-        if self.host.is_empty() || self.host.len() > 253 {
-            return bad("host must be 1 to 253 bytes");
-        }
         if self
             .credentials_file
             .as_ref()
             .is_some_and(|p| !p.is_absolute() || p.to_str().is_none())
         {
             return bad("credentials_file must be an absolute path in UTF-8");
+        }
+        self.check_endpoint()?;
+        self.check_timing()
+    }
+
+    fn check_endpoint(&self) -> Result<(), BuildError> {
+        let bad = |what| Err(BuildError::Setting(what));
+        if self.host.is_empty() || self.host.len() > 253 {
+            return bad("host must be 1 to 253 bytes");
         }
         if let Some(bucket) = &self.bucket_in_path {
             let valid = (3..=63).contains(&bucket.len())
@@ -189,9 +234,34 @@ impl Builder {
         }
         let mut query = [0u8; 512];
         if self.address.is_none()
+            && parse_host_ip(&self.host).is_none()
             && longshore_dns::codec::encode_query(&self.host, 0, &mut query).is_err()
         {
             return bad("host is not a name DNS can look up");
+        }
+        Ok(())
+    }
+
+    fn check_timing(&self) -> Result<(), BuildError> {
+        let bad = |what| Err(BuildError::Setting(what));
+        if self.request_timeout < HEARTBEAT
+            || u64::try_from(self.request_timeout.as_nanos()).is_err()
+        {
+            return bad("request_timeout must be at least 50 ms and fit in u64 nanoseconds");
+        }
+        if self.attempts_max == 0 {
+            return bad("attempts_max must be at least 1");
+        }
+        if u64::try_from(self.backoff.as_nanos()).is_err()
+            || u64::try_from(self.backoff_max.as_nanos()).is_err()
+        {
+            return bad("backoff and backoff_max must fit in u64 nanoseconds");
+        }
+        if self.backoff < HEARTBEAT {
+            return bad("backoff must be at least 50 ms");
+        }
+        if self.backoff > self.backoff_max {
+            return bad("backoff must not exceed backoff_max");
         }
         Ok(())
     }
@@ -200,6 +270,17 @@ impl Builder {
     /// client will use is allocated here.
     pub fn build(mut self) -> Result<Client, BuildError> {
         self.check()?;
+        if self.address.is_none() {
+            if let Some(ip) = parse_host_ip(&self.host) {
+                let at = SocketAddr::new(ip, self.port);
+                self.address = Some(at);
+                self.host = match (ip, self.port == if self.tls { 443 } else { 80 }) {
+                    (_, false) => at.to_string(),
+                    (IpAddr::V4(v4), true) => v4.to_string(),
+                    (IpAddr::V6(v6), true) => format!("[{v6}]"),
+                };
+            }
+        }
         if self.address.is_none() && self.nameservers.is_empty() {
             let conf = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
             self.nameservers = longshore_dns::codec::parse_resolv_conf(&conf)
@@ -319,6 +400,12 @@ impl Drop for Threads {
             let _: Option<()> = j.join().ok();
         }
     }
+}
+
+/// Parse an IPv4 literal, a bare IPv6 literal, or a bracketed `[IPv6]`
+/// literal: an address with no port.
+fn parse_host_ip(host: &str) -> Option<IpAddr> {
+    crate::s3::ip_literal_authority(host).filter(|_| host.parse::<SocketAddr>().is_err())
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]

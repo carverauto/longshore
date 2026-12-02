@@ -13,10 +13,19 @@ use crate::s3::Validate;
 use longshore_dns::Family;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 impl Builder {
     /// Host header and DNS name of the store: `bucket.endpoint`, or the
-    /// endpoint's own name with [`Builder::bucket_in_path`].
+    /// endpoint's own name with [`Builder::bucket_in_path`]. An IPv4 or
+    /// IPv6 literal (with or without brackets for IPv6) connects straight
+    /// to that address on [`Builder::port`] without reading
+    /// `/etc/resolv.conf` or running DNS unless [`Builder::address`] supplies
+    /// the connection address. With automatic detection, the Host header
+    /// and signature carry the literal, bracketed for IPv6, with the port
+    /// when it differs from the scheme's default. Use a DNS name for HTTPS
+    /// over IPv6 because [`Builder::build`] rejects IPv6 literal hosts with
+    /// [`Builder::tls`].
     pub fn host(mut self, host: &str) -> Builder {
         self.host = host.into();
         self
@@ -206,8 +215,46 @@ impl Builder {
     }
 
     /// Connect here and resolve nothing, for a store at a known address.
+    /// See [`Builder::host`] for automatic address selection.
     pub fn address(mut self, address: Option<SocketAddr>) -> Builder {
         self.address = address;
+        self
+    }
+
+    /// Time limit for a single HTTP request attempt before it is cancelled
+    /// and retried or failed. 60 s by default. Must be at least 50 ms, the
+    /// I/O thread's timer tick, and fit in `u64` nanoseconds.
+    pub fn request_timeout(mut self, timeout: Duration) -> Builder {
+        self.request_timeout = timeout;
+        self
+    }
+
+    /// Attempts per operation, including the first. 4 by default. Must be
+    /// at least 1. Lowering this together with [`Builder::request_timeout`]
+    /// also bounds how long dropping a client waits for in-flight requests
+    /// to end against an unresponsive store or an unresolvable name: an
+    /// operation ends within about
+    /// `2 × attempts_max × (2 × request_timeout + backoff_max)`, not
+    /// counting time it waits for a free connection.
+    pub fn attempts_max(mut self, attempts: u32) -> Builder {
+        self.attempts_max = attempts;
+        self
+    }
+
+    /// First delay after a slow-down response, doubling up to
+    /// [`Builder::backoff_max`], and the pause between lookups while the
+    /// host's address is unknown. 200 ms by default. Must be at least
+    /// 50 ms, fit in `u64` nanoseconds and be at most [`Builder::backoff_max`].
+    pub fn backoff(mut self, backoff: Duration) -> Builder {
+        self.backoff = backoff;
+        self
+    }
+
+    /// Longest delay between retries after a slow-down response. 5 s by
+    /// default. Must be at least [`Builder::backoff`] and fit in `u64`
+    /// nanoseconds.
+    pub fn backoff_max(mut self, backoff_max: Duration) -> Builder {
+        self.backoff_max = backoff_max;
         self
     }
 }
