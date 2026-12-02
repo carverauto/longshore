@@ -1,0 +1,315 @@
+crates/longshore_s3_cache/tests/fill/confirming.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-297
+crates/longshore/Cargo.toml
+  s_86dd7e895d1527::t_3779f588cce4c6 20,23,27,30
+crates/longshore_s3_cache/src/bin/longshore-cached/boot.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-81
+crates/longshore_s3_cache/tests/explore/fills.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-321
+crates/longshore_s3_cache/tests/fill/racing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-333
+crates/longshore_s3_cache/tests/store/shelf.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-201
+openspec/changes/add-s3-cache/specs/cache-storage/spec.md
+  s_86dd7e895d1527::t_21fae24bac60a9 3
+openspec/notes/s3-cache/s3-cache-draft.md
+  s_86dd7e895d1527::t_e9a1f4db878b01 8
+crates/longshore_s3_cache/tests/alloc/keys.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-115
+crates/longshore_s3_cache/tests/tls/shards.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-99
+crates/longshore_s3_cache/tests/fill/tokens.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-294
+docs/design.md
+  s_86dd7e895d1527::t_e9a1f4db878b01 54
+  s_86dd7e895d1527::t_21fae24bac60a9 39-40,55
+crates/longshore_s3_cache/tests/sim/pieces.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-193
+crates/longshore_s3_cache/tests/units/answers.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-89
+crates/longshore_s3_cache/tests/sim/uploads.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-184
+crates/longshore_s3_cache/tests/sim/listing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-101
+crates/longshore_s3_cache/tests/units/stopping.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-229
+scripts/test-mutants.sh
+  s_86dd7e895d1527::t_e9a1f4db878b01 33
+crates/longshore_s3_cache/tests/sim/cluster.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-152
+crates/longshore_s3_cache/tests/store/describing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-93
+crates/longshore_s3_cache/tests/store/saving.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-313
+crates/longshore_s3_cache/tests/store/starting.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-233
+crates/longshore_s3_cache/tests/tls/failing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-158
+crates/longshore_s3_cache/tests/fill/main.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-79
+crates/longshore_s3_cache/tests/sim/asking.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-95
+crates/longshore_s3_cache/src/bin/longshore-cached/main.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-157
+crates/longshore_s3_cache/tests/store/knowing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-209
+scripts/test-model.sh
+  s_86dd7e895d1527::t_e9a1f4db878b01 11,29
+crates/longshore_s3_cache/tests/store/demoting.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-398
+crates/longshore_s3_cache/tests/common/origin.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-355
+.github/workflows/ci.yml
+  s_86dd7e895d1527::t_e9a1f4db878b01 127-128
+  s_86dd7e895d1527::t_e25f02fec3c3be 27
+crates/longshore_s3_cache/tests/common/equiv/world.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-326
+crates/longshore_s3_cache/tests/store/opening.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-166
+.cargo/mutants.toml
+  s_86dd7e895d1527::t_e9a1f4db878b01 16
+crates/longshore_s3_cache/tests/fill/drive.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-151
+crates/longshore_s3_cache/tests/store/reserve.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-173
+crates/longshore_s3_cache/tests/fill/paths_objects.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-163
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_4dfaac5314e40a 1433-1435
+  s_86dd7e895d1527::t_09888213baffd5 1360,1431
+  s_86dd7e895d1527::t_e9a1f4db878b01 67,104,588,620
+Cargo.toml
+  s_86dd7e895d1527::t_647c5baa9c1612 13
+crates/longshore_s3_cache/tests/common/front.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-401
+crates/longshore_s3_cache/tests/store/marked.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-266
+crates/longshore_s3_cache/tests/store/tier.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-253
+crates/longshore_s3_cache/tests/fill/sighting.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-294
+crates/longshore_s3_cache/tests/explore/serving_close.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-246
+crates/longshore_s3_cache/tests/tls/serving.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-202
+crates/longshore_s3_cache/tests/explore/modes_drive.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-394
+crates/longshore_s3_cache/tests/alloc/fills.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-344
+crates/longshore_s3_cache/tests/explore/stops.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-185
+crates/longshore_s3_cache/tests/sim/world.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-431
+crates/longshore_s3_cache/src/bin/longshore-cached/node.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-182
+crates/longshore_s3_cache/tests/fill/full.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-152
+crates/longshore_s3_cache/tests/store/counting.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-357
+crates/longshore_s3_cache/tests/store/lives.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-385
+crates/longshore_s3_cache/tests/alloc/confirm.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-268
+crates/longshore_s3_cache/tests/store/span.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-78
+crates/longshore_s3_cache/tests/store/evicting.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-98
+crates/longshore_s3_cache/tests/store/taking.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-125
+crates/longshore_s3_cache/tests/fill/joining.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-251
+crates/longshore_s3_cache/tests/store/stopping.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-140
+crates/longshore_s3_cache/tests/explore/tiers.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-393
+crates/longshore_s3_cache/tests/explore/cluster.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-444
+crates/longshore_s3_cache/tests/store/points.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-146
+crates/longshore_s3_cache/tests/explore/fills_world.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-343
+crates/longshore_s3_cache/tests/fill/asking_anew.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-202
+crates/longshore_s3_cache/tests/fill/props.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-175
+crates/longshore_s3_cache/tests/sim/stop.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-58
+crates/longshore_s3_cache/tests/explore/stops_world.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-353
+crates/longshore_s3_cache/tests/store/restarts.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-210
+deploy/cache/Dockerfile
+  s_86dd7e895d1527::t_e9a1f4db878b01 10
+crates/longshore_s3_cache/tests/units/tls.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-105
+crates/longshore_s3_cache/tests/explore/serving_world.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-353
+crates/longshore_s3_cache/tests/sim/hops.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-306
+crates/longshore_s3_cache/tests/store/plan.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-260
+crates/longshore_s3_cache/tests/explore/serving_refuse.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-300
+crates/longshore_s3_cache/tests/fill/filling.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-118
+crates/longshore_s3_cache/tests/fill/sight_failing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-240
+crates/longshore_s3_cache/src/bin/longshore-cached/build.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-434
+crates/longshore_s3_cache/tests/fill/wrong.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-193
+crates/longshore_s3_cache/tests/store/rewriting.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-346
+crates/longshore_s3_cache/tests/model/main.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-300
+crates/longshore_s3_cache/tests/store/reading.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-352
+crates/longshore_s3_cache/tests/units/hits.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-222
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_21fae24bac60a9 14,321
+  s_86dd7e895d1527::t_e9a1f4db878b01 34
+crates/longshore_s3_cache/tests/fill/origins.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-324
+crates/longshore_s3_cache/tests/store/restoring.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-308
+crates/longshore_s3_cache/tests/units/plan.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-294
+crates/longshore_s3_cache/tests/explore/stage.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-334
+crates/longshore_s3_cache/tests/sim/named.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-196
+crates/longshore_s3_cache/tests/fill/waiting.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-216
+crates/longshore_s3_cache/tests/store/loaded.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-99
+crates/longshore_s3_cache/tests/store/props.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-127
+crates/longshore_s3_cache/src/bin/longshore-cached/refresh.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-95
+crates/longshore_s3_cache/tests/fill/spoiling.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-106
+crates/longshore_s3_cache/tests/sim/shared.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-223
+crates/longshore_s3_cache/tests/store/scripted.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-103
+crates/longshore_s3_cache/src/bin/longshore-cached/start.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-126
+crates/longshore_s3_cache/tests/explore/fills_setup.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-93
+crates/longshore_s3_cache/tests/units/writes.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-284
+crates/longshore_s3_cache/README.md
+  s_86dd7e895d1527::t_6254ea0b34b46f 5-10
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-4,12-13,27,44,114-205
+  s_86dd7e895d1527::t_e9ee0dceb6d234 11
+crates/longshore_s3_cache/tests/common/rig.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-288
+crates/longshore_s3_cache/tests/fill/origin_checks.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-397
+crates/longshore_s3_cache/tests/fill/paths_faulty.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-227
+crates/longshore_s3_cache/src/bin/longshore-cached/shard.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-208
+crates/longshore_s3_cache/tests/sim/modes.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-175
+crates/longshore_s3_cache/tests/units/bench.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-241
+crates/longshore_s3_cache/src/bin/longshore-cached/program.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-463
+crates/longshore_s3_cache/tests/tls/stage.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-320
+crates/longshore_s3_cache/tests/common/equiv/judge.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-134
+openspec/changes/add-s3-cache/specs/cache-verification/spec.md
+  s_86dd7e895d1527::t_e9a1f4db878b01 6,72
+crates/longshore_s3_cache/tests/alloc/fill.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-116
+openspec/project.md
+  s_86dd7e895d1527::t_21fae24bac60a9 75-78
+  s_86dd7e895d1527::t_e9a1f4db878b01 74,112,139
+crates/longshore_s3_cache/tests/store/drives.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-294
+crates/longshore_s3_cache/tests/sim/short.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-136
+crates/longshore_s3_cache/tests/alloc/main.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-170
+crates/longshore_s3_cache/tests/fill/confirm_failing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-192
+crates/longshore_s3_cache/tests/store/clock.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-299
+crates/longshore_s3_cache/tests/fill/refusing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-309
+docs/testing.md
+  s_86dd7e895d1527::t_e9a1f4db878b01 60,66,94,98
+crates/longshore_s3_cache/tests/store/deck.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-363
+crates/longshore_s3_cache/tests/units/digest.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-139
+openspec/changes/add-s3-cache/proposal.md
+  s_86dd7e895d1527::t_21fae24bac60a9 14-15,20
+  s_86dd7e895d1527::t_5bf49ccc6c978a 63
+crates/longshore_s3_cache/tests/fill/campaign.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-335
+openspec/changes/add-s3-cache/specs/model-checking/spec.md
+  s_86dd7e895d1527::t_e9a1f4db878b01 3
+scripts/check-package-dev-deps.sh
+  s_86dd7e895d1527::t_3779f588cce4c6 18-27,32
+crates/longshore_s3_cache/tests/alloc/store.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-319
+crates/longshore_s3_cache/tests/common/equiv/mod.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-205
+crates/longshore_s3_cache/tests/explore/serving_evict.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-261
+README.md
+  s_86dd7e895d1527::t_21fae24bac60a9 138,156-160
+scripts/test-explore.sh
+  s_86dd7e895d1527::t_e9a1f4db878b01 70,121,123,125,127,129,131,133,135
+crates/longshore_s3_cache/tests/sim/through.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-173
+crates/longshore_s3_cache/tests/fill/paths.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-296
+crates/longshore_s3_cache/tests/sim/signed.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-201
+crates/longshore_s3_cache/tests/store/logging.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-277
+crates/longshore_s3_cache/tests/fill/changing.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-185
+crates/longshore_s3_cache/Cargo.toml
+  s_86dd7e895d1527::t_3779f588cce4c6 11-12
+  s_86dd7e895d1527::t_e9a1f4db878b01 2,13-18,67
+crates/longshore_s3_cache/tests/fill/claiming.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 1-233
+Cargo.lock
+  s_86dd7e895d1527::t_be708cf963ef00 953-972
+crates/longshore_s3_cache/src/bin/longshore-cached/tests/client.rs
+  s_86dd7e895d1527::t_b80f1833062a65 11-13
+crates/longshore_s3_cache/src/bin/longshore-cached/tests/cluster.rs
+  s_86dd7e895d1527::t_33eda0fe40aab6 11-15
+crates/longshore_s3_cache/src/bin/longshore-cached/tests/flaky.rs
+  s_86dd7e895d1527::t_2dc8ad9448a035 9
+crates/longshore_s3_cache/src/bin/longshore-cached/tests/node.rs
+  s_86dd7e895d1527::t_82a075f52f17e3 14-17,228
+crates/longshore_s3_cache/src/bin/longshore-cached/tests/save.rs
+  s_86dd7e895d1527::t_3a291ec487a724 10-12,43
+crates/longshore_s3_cache/src/store/format.rs
+  s_86dd7e895d1527::t_76d41602d113cd 266-273,352-355
+crates/longshore_s3_cache/src/store/replay_tests.rs
+  s_86dd7e895d1527::t_fa9d120d3040ad 310-314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8004c9fb08952233e93ece8c3525ff7b2740729",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
