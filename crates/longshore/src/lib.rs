@@ -317,9 +317,6 @@
 //! - `tls` (with a TLS provider feature), from `longshore_tls`: TLS 1.3
 //!   handshake and record layer.
 //! - [`checksum`], from `longshore_crc`.
-//! - [`cache`], from `longshore_cache`: a cache for S3, one set a core on
-//!   the same backend as the files of its disk tier and the store of its
-//!   origin. Being built: so far it answers every request 503.
 //! - [`store`], from `longshore_s3`: the object store API: operations,
 //!   signing, retries, listing and credentials.
 //! - [`client`], from `longshore_s3`: a handle any thread can share, over
@@ -328,7 +325,6 @@
 //! - `sim` (feature `sim`), from `longshore_common`: a deterministic
 //!   simulator that stands in for the kernel in tests.
 
-pub use longshore_cache as cache;
 pub use longshore_common::io;
 #[cfg(feature = "sim")]
 pub use longshore_common::sim;

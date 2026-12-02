@@ -1,6 +1,6 @@
 ## ADDED Requirements
 ### Requirement: A cache set on the shared backend
-The system SHALL provide a crate, `longshore_cache`, re-exported by `longshore` as `cache`, whose `Cache` set is written against the `Io` trait, does no I/O itself, and is planned and driven as `longshore_tcp`'s `Net` and `longshore_file`'s `Files` are, so that it shares one backend and one thread with them and with the S3 store.
+The system SHALL provide a crate, `longshore_s3_cache`, neither published nor re-exported by `longshore` until it is done, whose `Cache` set is written against the `Io` trait, does no I/O itself, and is planned and driven as `longshore_tcp`'s `Net` and `longshore_file`'s `Files` are, so that it shares one backend and one thread with them and with the S3 store.
 
 #### Scenario: One ring for all of it
 - **WHEN** a `Cache`, the `Files` of its disk tier and the stores of its origins are planned onto one `Limits`

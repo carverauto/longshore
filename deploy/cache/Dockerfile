@@ -7,7 +7,7 @@
 FROM rust:1-bookworm AS build
 WORKDIR /src
 COPY . .
-RUN cargo build --release -p longshore-cached
+RUN cargo build --release -p longshore_s3_cache --bin longshore-cached
 
 FROM debian:bookworm-slim
 COPY --from=build /src/target/release/longshore-cached /usr/local/bin/longshore-cached

@@ -11,12 +11,13 @@ a repeated read into that round trip. The evaluation, what T4 teaches and
 the latency model are in `openspec/notes/s3-cache/s3-cache-draft.md`.
 
 ## What Changes
-- A new crate, `longshore_cache`, re-exported as `longshore::cache`: a
+- A new crate, `longshore_s3_cache` (not published, and not re-exported by
+  `longshore`, until the change is done): a
   `Cache` set written against the `Io` trait, planned and driven as `Net`
   and `Files` are, so that it shares one backend and one thread with them
   and with the store. It holds the tiers, the index, the fills and the
   serving of requests, and does no I/O itself.
-- A new program, `longshore-cached`: one thread a core, each with one
+- A program, `longshore-cached`, a binary of that crate: one thread a core, each with one
   backend, one `Cache`, one store an origin, sharing nothing.
 - **Storage** (`cache-storage`): objects cached as aligned blocks of a
   fixed size in chunks of the same size, in a memory tier that is the
@@ -59,7 +60,7 @@ the latency model are in `openspec/notes/s3-cache/s3-cache-draft.md`.
 - Affected specs: new `cache-storage`, `cache-filling`, `cache-serving`,
   `cache-consistency`, `cache-cluster`, `cache-verification`;
   `high-level-client` and `model-checking` (one requirement added each).
-- Affected code: new `crates/longshore_cache` and `crates/longshore-cached`;
+- Affected code: new `crates/longshore_s3_cache`, its program a binary of it;
   `longshore_s3::sigv4` (verification beside signing); `longshore_s3::client`
   (routing and fallback); `longshore` (re-export); `longshore-bench`
   (`cache_uring`); `fuzz/` (cache equivalence); `scripts/test-mutants.sh`,

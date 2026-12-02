@@ -3,7 +3,7 @@
 The cache SHALL be built under four checks that exist before the code they check: deterministic simulation with injected faults, exhaustive exploration of its state machines with stateright, concurrency model checking with loom of everything more than one thread touches, and mutation testing with `cargo-mutants`. Each group of `tasks.md` SHALL add its code together with its part of all four, and SHALL not be marked done while any of them fails for that code.
 
 #### Scenario: The harness comes first
-- **WHEN** the crate `longshore_cache` is created
+- **WHEN** the crate `longshore_s3_cache` is created
 - **THEN** its simulator rig, its first exploration, its loom test target and its mutation run exist and pass in continuous integration before any tier, fill or request code is merged
 
 #### Scenario: A group is closed
@@ -69,7 +69,7 @@ Every piece of state that more than one thread can reach (the membership a node'
 - **THEN** it does not compile
 
 ### Requirement: Mutation tested with cargo-mutants
-The crates this change adds (`longshore_cache`, `longshore-cached`) and the code it adds to `longshore_s3` (SigV4 verification, routing and fallback) SHALL be mutation tested with `cargo-mutants` (27.1 or later, the version pinned where continuous integration installs it), a development tool and no dependency of any crate, from one script, `scripts/test-mutants.sh`, configured in `.cargo/mutants.toml`: on every pull request for the lines the pull request changes, and in full before a group of tasks is closed. The tests a mutant is run against SHALL be the ordinary tests of the mutated crate with its simulator (unit, simulation, property and contract tests), each mutant under a time limit. A mutant that no test catches, and a mutant whose tests run into the time limit, SHALL each fail the run unless the mutant is listed in `.cargo/mutants.toml` with the reason it cannot change behaviour. No source file SHALL carry an attribute or a dependency for the tool's sake.
+The crates this change adds (`longshore_s3_cache`, `longshore-cached`) and the code it adds to `longshore_s3` (SigV4 verification, routing and fallback) SHALL be mutation tested with `cargo-mutants` (27.1 or later, the version pinned where continuous integration installs it), a development tool and no dependency of any crate, from one script, `scripts/test-mutants.sh`, configured in `.cargo/mutants.toml`: on every pull request for the lines the pull request changes, and in full before a group of tasks is closed. The tests a mutant is run against SHALL be the ordinary tests of the mutated crate with its simulator (unit, simulation, property and contract tests), each mutant under a time limit. A mutant that no test catches, and a mutant whose tests run into the time limit, SHALL each fail the run unless the mutant is listed in `.cargo/mutants.toml` with the reason it cannot change behaviour. No source file SHALL carry an attribute or a dependency for the tool's sake.
 
 #### Scenario: A surviving mutant
 - **WHEN** `cargo-mutants` changes a line of the cache and every test still passes

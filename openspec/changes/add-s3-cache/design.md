@@ -64,7 +64,7 @@ of it, so it comes first.
 ## Decisions
 
 ### Shape
-- **A library and a program.** `longshore_cache::Cache` is a set like `Net`
+- **A library and a program.** `longshore_s3_cache::Cache` is a set like `Net`
   and `Files`: `CacheConfig::plan(limits, sizes)` returns the `Limits` with
   its sockets, files, buffers, operations and tokens added;
   `Cache::new(config, &limits)` makes every table; `on_completion`, `poll`
@@ -101,7 +101,7 @@ of it, so it comes first.
   arena. A path that finds no room evicts the oldest path with no block in
   memory.
 - **As built (tasks 1.2 to 1.4): the storage half is a set of its own,**
-  `longshore_cache::store::Store`, with a plan of its own, taking the
+  `longshore_s3_cache::store::Store`, with a plan of its own, taking the
   caller's `Extents` on each call as `Files` does. It does no I/O, so its
   tests need no backend; the cache will hold one and drive it.
   - **Keys lie in the slots.** Each path slot has `key_max` bytes for its
@@ -585,7 +585,7 @@ of it, so it comes first.
   requests for it wait on the claim. Claims are a fixed table. As each key
   has one owning shard, this is fetch-once for the whole cluster with no
   protocol between nodes.
-- **As built (task 2.1): claims.** `longshore_cache::fill::Claims`, a
+- **As built (task 2.1): claims.** `longshore_s3_cache::fill::Claims`, a
   table of its own that does no I/O, as the store's index does none.
   - **Every request waits, the first one too.** `claim` tells the first
     request for a block to fetch and the later ones to wait, and each is
@@ -617,7 +617,7 @@ of it, so it comes first.
   the store's CRC-64/NVME where the answer covers the whole object. A
   fetch that is short, refused or mismatched enters nothing, and its
   waiters are answered with the origin's error.
-- **As built (task 2.2): fills.** `longshore_cache::fill::Fills`, the
+- **As built (task 2.2): fills.** `longshore_s3_cache::fill::Fills`, the
   fetches in flight: a table of fixed size beside the claims, driven like
   the origin's store. `want` and `sight` take what a fetch works on (the
   backend, the cache's store and its holds, the origin's store) as one
@@ -1357,7 +1357,7 @@ of it, so it comes first.
   answers; an owner that cannot be reached, answers 503 or stalls past the
   deadline; a write around a down owner told afterwards; no shards), and
   on the kernel's sockets against a node of two cores
-  (`longshore-cached`'s `cached_program`): every key read at its owner,
+  (`longshore-cached`'s own tests): every key read at its owner,
   none relayed between cores, and the origin at once once the node is
   gone. Found by that test: the node matched only
   `/?x-longshore-membership`, and a signed request writes the query as
@@ -1428,10 +1428,11 @@ of it, so it comes first.
   place, which Linux refuses on a Unix-domain socket. A connection from
   another core is sent to with an ordinary send; the simulator now refuses
   an in-place send on a Unix-domain socket as Linux does, which three of
-  the relay tests fail without the fix; and `cached_program` has a test of
+  the relay tests fail without the fix; and the program's own tests have one of
   the node on `io_uring`, run on Linux.
-- **As built (task 5.3): the program.** `crates/longshore-cached` reads
-  one file: its own lines (`cached.<name>`) and the cache's settings,
+- **As built (task 5.3): the program.** `longshore-cached`, a binary of
+  `longshore_s3_cache` (`src/bin/longshore-cached/`; first a crate of its
+  own, folded in so that there is one cache crate), reads one file: its own lines (`cached.<name>`) and the cache's settings,
   every other line, its own lines blanked so that a refusal names the
   right line. Each core's thread is pinned if told, builds its backend
   from the settings' plan with the origins' TLS buffers and resolvers

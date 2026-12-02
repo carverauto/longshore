@@ -30,7 +30,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 # The crates whose tests a mutant is run against.
-PACKAGES="longshore_cache"
+PACKAGES="longshore_s3_cache"
 # The oldest cargo-mutants that reads this script's options.
 NEEDS_MAJOR=27
 

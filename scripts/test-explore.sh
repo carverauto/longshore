@@ -67,7 +67,7 @@ FEATURES=seeded-tls
 explore longshore_tcp tcp_model explored::
 FEATURES=
 explore longshore_s3 store_s3_explore
-explore longshore_cache cache_explore
+explore longshore_s3_cache cache_explore
 # The TLS stream pair needs the seeded handshake.
 FEATURES=seeded-tls,sim
 explore longshore_stream stream_tls_explore scenario::
@@ -118,21 +118,21 @@ if [ "$mutants" -eq 1 ]; then
         explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
     mutant s3_retry_past_limit longshore_s3 store_s3_explore \
         scenario::tests::an_attempt_past_the_limit_is_found
-    mutant cache_short_send_starts_over longshore_cache cache_explore \
+    mutant cache_short_send_starts_over longshore_s3_cache cache_explore \
         an_answer_sent_again_from_its_start_after_a_short_send_is_found
-    mutant cache_stale_write_believed longshore_cache cache_explore \
+    mutant cache_stale_write_believed longshore_s3_cache cache_explore \
         a_write_believed_after_its_block_was_dropped_is_found
-    mutant cache_log_before_write longshore_cache cache_explore \
+    mutant cache_log_before_write longshore_s3_cache cache_explore \
         a_block_said_to_the_log_before_it_is_written_is_found
-    mutant cache_mark_not_retracted longshore_cache cache_explore \
+    mutant cache_mark_not_retracted longshore_s3_cache cache_explore \
         a_mark_left_to_stand_while_chunks_are_written_again_is_found
-    mutant cache_fill_without_if_match longshore_cache cache_explore \
+    mutant cache_fill_without_if_match longshore_s3_cache cache_explore \
         fills::a_fill_without_if_match_is_found
-    mutant cache_hold_released_early longshore_cache cache_explore \
+    mutant cache_hold_released_early longshore_s3_cache cache_explore \
         serving_evict::tests::a_chunk_let_go_at_a_sends_first_completion_is_found
-    mutant cache_write_not_forgotten longshore_cache cache_explore \
+    mutant cache_write_not_forgotten longshore_s3_cache cache_explore \
         modes::tests::a_path_not_forgotten_before_a_write_is_answered_is_found
-    mutant cache_hop_unmarked longshore_cache cache_explore \
+    mutant cache_hop_unmarked longshore_s3_cache cache_explore \
         a_relay_that_forgets_its_mark_is_found
     FEATURES=seeded-tls,sim
     mutant tls_flip_delivered longshore_stream stream_tls_explore \

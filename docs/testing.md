@@ -57,13 +57,13 @@ fail and tears clients down with work in flight. It is built with the
 
 ## The cache's four checks
 
-`longshore_cache` is built under four checks, each in place before the code
+`longshore_s3_cache` is built under four checks, each in place before the code
 it checks (`openspec/changes/add-s3-cache`, the `cache-verification`
 specification). A group of that change's tasks is closed only when all four
 pass for what the group added.
 
 ```sh
-cargo test -p longshore_cache                 # simulation, units, the allocation guard
+cargo test -p longshore_s3_cache                 # simulation, units, the allocation guard
 ./scripts/test-explore.sh --mutants           # every exploration, the cache's among them, and each deliberate bug
 ./scripts/test-model.sh                       # the loom models, the cache's among them
 ./scripts/test-mutants.sh                     # cargo-mutants over the lines this branch changed
@@ -91,11 +91,11 @@ and `unviable.txt` (mutants that do not compile, which count for nothing).
   module.
 - A mutant in `timeout.txt` hung. Everything in the cache is bounded, so the
   change removed a bound no test asserts: add the assertion, or the bound.
-- `cargo mutants --list -p longshore_cache` names every mutant; the name is
+- `cargo mutants --list -p longshore_s3_cache` names every mutant; the name is
   what an exclusion's pattern is matched against.
 - After a full run, what was fixed is checked again without another full
   run: the mutants on the lines changed since (`cargo mutants -p
-  longshore_cache --in-diff <diff>`), and the ones that survived or hung,
+  longshore_s3_cache --in-diff <diff>`), and the ones that survived or hung,
   by name with their line numbers left out (`--re`). A pass of a few
   hundred mutants takes minutes where the full run takes most of an hour.
 - Every mutant runs every test, so a slow test is paid for some two

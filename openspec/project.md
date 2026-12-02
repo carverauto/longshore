@@ -71,10 +71,11 @@ either redesigned or left out.
   `longshore_s3` (`store`, `crypto`, `client`), `longshore_tcp` (`tcp`:
   `Net`, `KernelTransport`, the shared `check` suites), `longshore_file`
   (`file`: `Files`, a planned set of files and operations with whole
-  transfers, ordered sequences and one `FileError`), `longshore_cache`
-  (`cache`: `Cache`, a cache for S3 planned and driven like `Net` and
-  `Files`; being built by `add-s3-cache`), and the `longshore`
-  facade crate that re-exports them (plus `longshore-bench` for benchmarks
+  transfers, ordered sequences and one `FileError`), `longshore_s3_cache`
+  (`Cache`, a cache for S3 planned and driven like `Net` and `Files`, and
+  its program `longshore-cached` as a binary of the crate; being built by
+  `add-s3-cache`, so neither re-exported nor published, `publish = false`),
+  and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across
   `Virtual` (`SimIo`) and `Posix` (`PosixIo` via `kqueue` on macOS and
@@ -108,7 +109,7 @@ either redesigned or left out.
   ring-failure checks (`client_faults`, `uring_faults`)
 - Concurrency model checks via `scripts/test-model.sh` (`--cfg longshore_model`
   with `loom` for `longshore_mailbox` `mailbox_model`, `longshore_s3`
-  `client_model` and `longshore_cache` `cache_model`); each test records every call and its result, and its
+  `client_model` and `longshore_s3_cache` `cache_model`); each test records every call and its result, and its
   history must be one a sequential spec can give, judged by stateright's
   linearizability tester (`tests/explore/history.rs`)
 - Exhaustive explorations via `scripts/test-explore.sh` (stateright from the
@@ -135,7 +136,7 @@ either redesigned or left out.
   any build of the facade turns it on
 - Mutation testing of the cache via `scripts/test-mutants.sh`
   (`cargo-mutants`, a tool installed where it runs and no dependency,
-  configured in `.cargo/mutants.toml`): each mutant of `longshore_cache`
+  configured in `.cargo/mutants.toml`): each mutant of `longshore_s3_cache`
   is run against the crate's tests on the simulator; a mutant no test
   catches, or whose tests hang, fails the run unless listed there with a
   reason. The lines a pull request changes on every pull request, every

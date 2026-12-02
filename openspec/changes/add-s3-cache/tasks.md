@@ -11,7 +11,7 @@ hung, not with another full run (the user, 2026-12-01). Until then a task is don
 its tests, lints and the other checks pass.
 
 ## 0. The four checks, before the code (`cache-verification`, `model-checking`)
-- [x] 0.1 Crate `longshore_cache`, re-exported as `longshore::cache`, with `CacheConfig::plan` and `Cache::new` beside `Net` and `Files` on one `Limits`, and nothing else; `Cache` checked at compile time to be neither `Send` nor `Sync`; license headers, `docs/design.md` layout table
+- [x] 0.1 Crate `longshore_s3_cache` (not published, not in `longshore` until done), with `CacheConfig::plan` and `Cache::new` beside `Net` and `Files` on one `Limits`, and nothing else; `Cache` checked at compile time to be neither `Send` nor `Sync`; license headers, `docs/design.md` layout table
 - [x] 0.2 Simulator rig: a `Cache`, its `Files`, a simulated origin (the in-tree server) with the store that reaches it, and hand-driven clients on one `SimIo` (a resolver joins with the first name resolved, 5.1); seeds, trace hashes, the check at rest called after every step, `alloc_guard::sealed`
 - [x] 0.3 Exploration target for the cache in `scripts/test-explore.sh`: digest, bounds, the first property (every request ends exactly once) and its deliberate bug under `--cfg longshore_mutant`; run on macOS and in the Linux container
 - [x] 0.4 Loom target for the cache in `scripts/test-model.sh`, on `longshore_mailbox`'s `sync` shim, with the sequential-specification check of histories
@@ -31,7 +31,7 @@ it is done when it has run once on a runner.
 - [x] 1.3 Memory tier over `Extents` of the aligned class: take, hold, release, generations checked on every lookup
 - [x] 1.4 `Placement` trait and the CLOCK default; eviction in batches at insertion; the check at rest (index and tiers agree, no chunk leaks) run after every step of the tests
 
-Tasks 1.2 to 1.4 as done on 2026-11-30: `longshore_cache::store`, 157 tests
+Tasks 1.2 to 1.4 as done on 2026-11-30: `longshore_s3_cache::store`, 157 tests
 in the crate on macOS and in the Linux container; the full mutation run of
 613 mutants, 538 caught, 75 that do not build, none surviving, none hung,
 with no exclusion listed. Its first run left 22 survivors and 9 hangs, and
@@ -318,5 +318,5 @@ run, at the user's choice. As-built notes are in the design under
 ## 7. Documentation and the gate
 - [ ] 7.1 `docs/cache.md`: what it is and is not, the modes and what each cannot see, sizing, security, running it; `docs/limits.md`, `docs/status.md`, README
 - [ ] 7.2 `cargo fmt`, clippy with `--all-features` and with `--no-default-features`, tests, model checks, explorations with their mutants, the full mutation run with its summary recorded, license headers, `openspec validate --strict`
-- [ ] 7.3 `openspec/project.md`: the twelfth crate, the program, and the cache's place in the testing strategy
+- [ ] 7.3 `openspec/project.md`: the cache crate and its program, and the cache's place in the testing strategy
 - [ ] 7.4 Continuous integration runs all four on every pull request, `cargo-mutants` installed there at a pinned version and run on the changed lines; `docs/testing.md` says how to run each and how to read a surviving or hanging mutant; `openspec/project.md`'s testing strategy names the mutation run

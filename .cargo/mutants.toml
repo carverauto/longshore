@@ -13,7 +13,7 @@
 
 # What is mutated: the code the cache adds. The crate's own check suites
 # and its tests are not mutated; they are what a mutant is run against.
-examine_globs = ["crates/longshore_cache/src/**/*.rs"]
+examine_globs = ["crates/longshore_s3_cache/src/**/*.rs"]
 
 # A mutant is run against its crate's ordinary tests on the simulator. A
 # test that runs five times as long as it does unmutated, and at least

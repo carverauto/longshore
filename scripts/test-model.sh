@@ -8,7 +8,7 @@
 # (`crates/longshore_mailbox/tests/mailbox/model.rs`), the shareable
 # client's hand-offs between callers and I/O threads
 # (`crates/longshore_s3/tests/client/model.rs`), and what a second thread
-# reaches of a cache (`crates/longshore_cache/tests/model/main.rs`).
+# reaches of a cache (`crates/longshore_s3_cache/tests/model/main.rs`).
 #
 # They need the crate built with `--cfg longshore_model`, which swaps its
 # locks, atomics and thread parking for the model checker's. That is a
@@ -26,5 +26,5 @@ RUSTFLAGS="${RUSTFLAGS:-} --cfg longshore_model" \
     --test client_model -- --nocapture
 
 RUSTFLAGS="${RUSTFLAGS:-} --cfg longshore_model" \
-    cargo test -p longshore_cache --release --target-dir target/model \
+    cargo test -p longshore_s3_cache --release --target-dir target/model \
     --test cache_model -- --nocapture

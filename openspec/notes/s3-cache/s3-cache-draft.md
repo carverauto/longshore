@@ -5,7 +5,7 @@ for the cache itself. Every latency figure for the cache below is a model
 built from measured parts (sources named at each one), not a measurement.
 Once the direction is agreed, this becomes one or more OpenSpec changes.
 
-Working name: `longshore_cache` (the library) and `longshore-cached` (the
+Working name: `longshore_s3_cache` (the library) and `longshore-cached` (the
 server).
 
 ## 1. Is it a good idea?
