@@ -1,0 +1,116 @@
+crates/longshore_cache/tests/sim/cluster_world.rs
+  s_86dd7e895d1527::t_532e75c9f6b6ad 171-200
+  s_86dd7e895d1527::t_2a9d89b795e4b1 13
+  s_86dd7e895d1527::t_edd6272c7bb8c3 52-53,89,121,137
+  s_86dd7e895d1527::t_d4e20285eca53b 1-11,14-21,25-51,54-68,71-88,90-95,97-101,107-120,122-130,136,143-144,147,153-170,201
+  s_86dd7e895d1527::t_a55cb298ff30cf 12,22-24,70,102-106,131-135,138-142,148-152
+  s_86dd7e895d1527::t_4f0cb10117c44f 145-146
+  s_86dd7e895d1527::t_d86c411840007b 69
+  s_86dd7e895d1527::t_b021cfcf94ca1a 96
+crates/longshore_cache/src/refresher.rs
+  s_86dd7e895d1527::t_eba3e609eb71c2 152-153,156,297,386-394
+  s_86dd7e895d1527::t_b021cfcf94ca1a 341-343
+deploy/cache/README.md
+  s_86dd7e895d1527::t_6cb12642ccc62d 21-22,24-27
+  s_86dd7e895d1527::t_24a330c2f1d578 3
+crates/longshore_cache/tests/sim/main.rs
+  s_86dd7e895d1527::t_d4e20285eca53b 17-18,82-83
+bench/results/cache-k8s-orbstack.md
+  s_86dd7e895d1527::t_867bd9d96d68ad 1-62
+crates/longshore_s3/src/client/worker/route.rs
+  s_86dd7e895d1527::t_b021cfcf94ca1a 135
+crates/longshore_common/src/sim/simio/ops.rs
+  s_86dd7e895d1527::t_ef3de8b385fc2a 62-69,95-96
+deploy/cache/Dockerfile.dockerignore
+  s_86dd7e895d1527::t_654eeb138d708a 1-12
+scripts/test-explore.sh
+  s_86dd7e895d1527::t_a41b13faa78684 135-136
+crates/longshore_s3/src/client/threads/learn.rs
+  s_86dd7e895d1527::t_b021cfcf94ca1a 161
+crates/longshore_cache/src/serve.rs
+  s_86dd7e895d1527::t_84a3fa5292abff 140-144
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_d13869809e0b26 307-308,310
+crates/longshore_cache/tests/sim/named.rs
+  s_86dd7e895d1527::t_8331e5e834db26 31-33
+  s_86dd7e895d1527::t_05615db2c5d7fd 22,30,34-35,39,63
+crates/longshore_s3/src/shards.rs
+  s_86dd7e895d1527::t_b021cfcf94ca1a 323-338
+Cargo.toml
+  s_86dd7e895d1527::t_a41b13faa78684 83
+crates/longshore_cache/tests/sim/cluster.rs
+  s_86dd7e895d1527::t_a55cb298ff30cf 142-144,148-151
+deploy/cache/scale.sh
+  s_86dd7e895d1527::t_0cb830e163fbd7 1-23
+crates/longshore_cache/src/body.rs
+  s_86dd7e895d1527::t_313f4470abe07f 201-219
+crates/longshore_common/src/sim/simio.rs
+  s_86dd7e895d1527::t_e6a7fc2c457c8a 134-135,198,394-414
+  s_86dd7e895d1527::t_7556db13f356da 415
+deploy/cache/roll.sh
+  s_86dd7e895d1527::t_9f3d6ceafe7ac3 1-44
+crates/longshore-cached/src/main.rs
+  s_86dd7e895d1527::t_90efb0a994f8b3 16,46-50,112-113
+crates/longshore_common/src/sim/simio/ops_net.rs
+  s_86dd7e895d1527::t_e6a7fc2c457c8a 39-45
+  s_86dd7e895d1527::t_a55cb298ff30cf 35-38
+crates/longshore_cache/tests/explore/main.rs
+  s_86dd7e895d1527::t_84a3fa5292abff 92
+  s_86dd7e895d1527::t_1910b8a6cfc684 33,136-153,156-164,169-182,184-190
+  s_86dd7e895d1527::t_4678314a9c9606 154-155,168,183
+  s_86dd7e895d1527::t_a55cb298ff30cf 34,165-167
+  s_86dd7e895d1527::t_5cbf061a11c5bf 191
+deploy/cache/cache.yaml
+  s_86dd7e895d1527::t_6cb12642ccc62d 34-36
+  s_86dd7e895d1527::t_24a330c2f1d578 7
+crates/longshore_cache/tests/sim/world.rs
+  s_86dd7e895d1527::t_b85de8fef32a25 88,122,144,327-380
+  s_86dd7e895d1527::t_b59eb9aa72be76 42
+  s_86dd7e895d1527::t_1b689c45b318df 184
+  s_86dd7e895d1527::t_b6db86551d47db 1-41,43-50,52-58,60-61,63-65,67-69,72-83,86-87,89-121,123-143,145-146,154-169,171-183,189-202,206-216,222-313,381-384,392-431
+  s_86dd7e895d1527::t_532e75c9f6b6ad 59,62,70-71
+  s_86dd7e895d1527::t_d4e20285eca53b 84-85,147,170,324-326,385-391
+  s_86dd7e895d1527::t_a55cb298ff30cf 148-153,185-188,203-205,217-221,317-321
+  s_86dd7e895d1527::t_37949be9192f51 51
+  s_86dd7e895d1527::t_c0a6723308c32f 66,314-316,322-323
+crates/longshore_cache/tests/explore/cluster.rs
+  s_86dd7e895d1527::t_f215e9b54a1994 60-66,68,277,279
+  s_86dd7e895d1527::t_a55cb298ff30cf 152-159,171-174,284-287,346-348,366-370,401-408
+  s_86dd7e895d1527::t_1910b8a6cfc684 24,137-138,208,299,321,364,379,423
+  s_86dd7e895d1527::t_a41b13faa78684 17
+  s_86dd7e895d1527::t_47630fc28886e2 1-16,18-23,25-59,67,69-136,139-151,160-170,175-176,178,180-185,188-207,209-276,278,280-283,288-298,300-320,322-345,349-363,365,371-378,380-400,409-422,424-444
+  s_86dd7e895d1527::t_8331e5e834db26 177,179,186-187
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_d13869809e0b26 1408-1428
+  s_86dd7e895d1527::t_6113c8b4248a55 1369-1407
+  s_86dd7e895d1527::t_f5d13a3d155cad 1429-1431
+  s_86dd7e895d1527::t_76aff5e9fa30ed 1432
+deploy/cache/load.yaml
+  s_86dd7e895d1527::t_864ef9e31ddccf 52,60
+  s_86dd7e895d1527::t_267be548ee6fef 9-10,54,56-58
+  s_86dd7e895d1527::t_2028f20994b741 1-8,11-51,53,55,59,61
+crates/longshore-cached/tests/program/node.rs
+  s_86dd7e895d1527::t_3e15cdc6ab957d 275-294,304-323
+  s_86dd7e895d1527::t_a7963d3e4797aa 295-298,303
+  s_86dd7e895d1527::t_a55cb298ff30cf 299-302
+deploy/cache/origin.yaml
+  s_86dd7e895d1527::t_24a330c2f1d578 6-7,41-42,44-46,49
+crates/longshore_common/src/sim/simio/digest.rs
+  s_86dd7e895d1527::t_e6a7fc2c457c8a 29,56-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9edbe0ec08726ffabe4a0d7d392912eb336ca67e",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
