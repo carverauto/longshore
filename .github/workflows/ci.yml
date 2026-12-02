@@ -155,6 +155,11 @@ jobs:
             --features longshore_common/sim,longshore_http_client/sim,longshore_mailbox/sim,longshore_file/sim,longshore_tcp/sim,longshore_s3/sim,longshore_s3_cache/sim,longshore_stream/sim,longshore_stream/seeded-tls,longshore_tcp/seeded-tls \
             --all-targets --target-dir target/explore -- -D warnings
       - name: Explorations
+        # A runner is slower than the machines the explorations' time limits
+        # were set on: the limits are doubled here (the space each covers is
+        # the same).
+        env:
+          LONGSHORE_EXPLORE_TIME_SCALE: "2"
         run: ./scripts/test-explore.sh ${{ matrix.args }}
 
   mutants:

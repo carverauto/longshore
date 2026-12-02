@@ -301,8 +301,18 @@ impl Bounds {
         self.steps
     }
 
+    /// The time the exploration may take: its bound, times the whole
+    /// number in `LONGSHORE_EXPLORE_TIME_SCALE` if that is set, for a
+    /// machine slower than the ones the bounds were set on (CI's runners).
+    /// The limit keeps an exploration whose bounds blow up from running
+    /// on; it says nothing about the space, which is covered or not.
     pub fn time_limit(&self) -> Duration {
-        self.timeout
+        let scale = std::env::var("LONGSHORE_EXPLORE_TIME_SCALE")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .filter(|n| *n >= 1)
+            .unwrap_or(1);
+        self.timeout * scale
     }
 
     pub fn states_max(&self) -> usize {

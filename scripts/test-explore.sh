@@ -168,9 +168,11 @@ cache() {
                 }
             }' scripts/explore-cache-times.txt -)
     echo "== cache explorations, share $shard:" $picked
-    # $picked is a list of words, test names with no spaces.
+    # One at a time: each exploration runs its own checker threads, and a
+    # share run on a small runner all at once slows every one of them past
+    # its time limit. $picked is a list of words, test names with no spaces.
     # shellcheck disable=SC2086
-    [ -z "$picked" ] || explore longshore_s3_cache cache_explore --exact $picked
+    [ -z "$picked" ] || explore longshore_s3_cache cache_explore --test-threads 1 --exact $picked
 }
 
 case "$part" in

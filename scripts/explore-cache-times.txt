@@ -1,7 +1,8 @@
-# Seconds each cache exploration took on one core of an Apple M-series
-# machine (2026-12-02), for scripts/test-explore.sh to share them out
-# evenly: a test not listed weighs 1. Stale times only unbalance the
-# shares; every test still runs in exactly one.
+# Seconds each cache exploration took run alone, with the checker threads
+# its bounds give it, on an Apple M-series machine (2026-12-02), for
+# scripts/test-explore.sh to share them out evenly; a share runs its tests
+# one at a time as they were timed. A test not listed weighs 1. Stale times
+# only unbalance the shares; every test still runs in exactly one.
 0.0 a_block_said_to_the_log_before_it_is_written_is_found
 0.0 a_cluster_run_that_breaks_nothing_replays_clean
 0.0 a_list_of_answers_that_breaks_nothing_of_a_stop_replays_clean
