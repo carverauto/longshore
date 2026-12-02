@@ -127,9 +127,13 @@ fn call_future_await_wait_and_detach_tag_order() {
 
     // Blocking wait() path via worker thread.
     let tx2 = tx.clone();
+    // The caller detaches before the worker answers: the worker waits to
+    // hear it has, or it may answer first and the detach take the answer.
+    let (detached, heard) = std::sync::mpsc::channel::<()>();
     let h = std::thread::spawn(move || {
         while let Recv::Message((worker_slot, arg)) = rx.recv_parked() {
             if arg == 999 {
+                heard.recv().unwrap();
                 let tag = rx.answer(worker_slot, Ok(arg));
                 assert_eq!(tag, Some(77));
                 // Verify slot was already freed into pool before tag returned.
@@ -162,6 +166,7 @@ fn call_future_await_wait_and_detach_tag_order() {
     tx2.send_slot(detach_slot, Some(77), (detach_slot, 999))
         .unwrap();
     assert_eq!(tx2.detach(detach_slot), None);
+    detached.send(()).unwrap();
     h.join().unwrap();
 }
 
