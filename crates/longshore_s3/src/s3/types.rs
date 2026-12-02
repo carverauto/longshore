@@ -246,6 +246,10 @@ pub struct Done {
 
 /// The longest error code kept from a store's error document.
 pub const CODE_MAX: usize = 64;
+// The copy answer's reader is written apart from the store, for a fuzz
+// target to include: it must read codes and ETags to the store's sizes.
+const _: () = assert!(crate::multipart::CODE_MAX == CODE_MAX);
+const _: () = assert!(crate::multipart::FIELD_MAX == crate::report::ETAG_MAX);
 
 /// An error code as a store's error document gives it, such as
 /// `NoSuchUpload`.

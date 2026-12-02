@@ -24,11 +24,11 @@
 use libfuzzer_sys::fuzz_target;
 use longshore_common::sim::Faults;
 
-#[path = "../../crates/longshore_cache/tests/common/peer.rs"]
+#[path = "../../crates/longshore_s3_cache/tests/common/peer.rs"]
 #[allow(dead_code)]
 mod peer;
 
-#[path = "../../crates/longshore_cache/tests/common/equiv/mod.rs"]
+#[path = "../../crates/longshore_s3_cache/tests/common/equiv/mod.rs"]
 #[allow(dead_code, unused_imports)]
 mod equiv;
 

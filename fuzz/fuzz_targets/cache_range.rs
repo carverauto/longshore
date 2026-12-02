@@ -16,7 +16,7 @@ use libfuzzer_sys::fuzz_target;
 
 // Compiled straight from its source file; see fuzz/Cargo.toml.
 #[allow(dead_code)]
-#[path = "../../crates/longshore_cache/src/range.rs"]
+#[path = "../../crates/longshore_s3_cache/src/range.rs"]
 mod range;
 use range::{Range, Resolved};
 

@@ -8,14 +8,18 @@
 //! is the result or an error, so that markup inside a comment or another
 //! element is never read as either.
 
+// Paths given, so that the module reads the same where a fuzz target
+// includes `multipart.rs` by its path.
+#[path = "answer/scan.rs"]
 mod scan;
 use scan::{is_xml_ws, reference, Scan, Tok};
 
-/// The longest error code [`copy_answer`] reads.
-pub(crate) const CODE_MAX: usize = crate::s3::CODE_MAX;
+/// The longest error code [`copy_answer`] reads: `s3::CODE_MAX`, which
+/// the store holds it to.
+pub(crate) const CODE_MAX: usize = 64;
 /// The room [`copy_answer`] reads a code or an ETag into: the longer of
-/// the two.
-pub(crate) const FIELD_MAX: usize = crate::report::ETAG_MAX;
+/// the two, `report::ETAG_MAX`.
+pub(crate) const FIELD_MAX: usize = 258;
 
 /// What Amazon S3's answer to a copy says, read from its XML document.
 #[derive(Debug, PartialEq, Eq)]
@@ -179,4 +183,5 @@ fn decode_into(buf: &mut [u8], len: &mut usize, mut text: &[u8]) -> bool {
 }
 
 #[cfg(test)]
+#[path = "answer/tests.rs"]
 mod tests;

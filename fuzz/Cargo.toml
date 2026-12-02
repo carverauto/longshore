@@ -44,7 +44,7 @@ longshore_http_client = { path = "../crates/longshore_http_client", default-feat
 # cache on the simulator in front of the in-tree origin, which its
 # origin's store asks. `cache_equiv` compiles the cache's own equivalence
 # harness (`tests/common/equiv`) from its source files.
-longshore_cache = { path = "../crates/longshore_cache", default-features = false }
+longshore_s3_cache = { path = "../crates/longshore_s3_cache", default-features = false }
 longshore_s3 = { path = "../crates/longshore_s3", default-features = false }
 # rustls's key type, to key its record layer from fuzzer-chosen bytes.
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }

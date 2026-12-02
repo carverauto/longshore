@@ -18,13 +18,16 @@ use longshore_http_client::head::parse_request;
 // inline module sets the directory, so `request.rs` finds its own
 // submodules under `src/request/` as it does in the crate.
 #[allow(dead_code)]
-#[path = "../../crates/longshore_cache/src/"]
+#[path = "../../crates/longshore_s3_cache/src/"]
 mod cache {
     pub mod conditions;
+    pub mod heads;
     pub mod range;
     pub mod request;
 }
+// What the included files name at their crate's root.
 use cache::conditions::{check, Verdict};
+use cache::heads;
 use cache::range::{Range, Resolved};
 use cache::request::Request;
 
@@ -64,9 +67,17 @@ fuzz_target!(|data: &[u8]| {
         }
     }
     let etag = fields.header(buf, "x-etag").unwrap_or(b"\"e\"");
-    let verdict = check(fields, buf, etag);
-    // With no condition, the object is served.
-    let conditioned =
-        fields.header(buf, "if-match").is_some() || fields.header(buf, "if-none-match").is_some();
-    assert!(conditioned || verdict == Verdict::Serve);
+    // With no condition, the object is served, whatever its date.
+    let conditioned = [
+        "if-match",
+        "if-none-match",
+        "if-modified-since",
+        "if-unmodified-since",
+    ]
+    .iter()
+    .any(|name| fields.header(buf, name).is_some());
+    for modified in [None, Some(0), Some(u64::from(room) << 24), Some(u64::MAX)] {
+        let verdict = check(fields, buf, etag, modified);
+        assert!(conditioned || verdict == Verdict::Serve);
+    }
 });

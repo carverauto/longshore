@@ -16,15 +16,15 @@
 //! The input is read two bytes at a time, an act and its argument.
 
 use libfuzzer_sys::fuzz_target;
-use longshore_cache::fill::FillSizes;
-use longshore_cache::store::{Path, StoreSizes, BLOCK_MIN};
-use longshore_cache::{Cache, CacheConfig, CacheSizes, Origin};
 use longshore_common::io::{BufId, Completion, Completions, Io, Limits, Op, Shut, Sock, Token};
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client::ClientConfig;
 use longshore_http_client::server::{Server, ServerConfig};
 use longshore_s3::creds::Credentials;
 use longshore_s3::s3::{Config, Endpoint, Vendor, S3};
+use longshore_s3_cache::fill::FillSizes;
+use longshore_s3_cache::store::{Path, StoreSizes, BLOCK_MIN};
+use longshore_s3_cache::{Cache, CacheConfig, CacheSizes, Origin};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 const MS: u64 = 1_000_000;
