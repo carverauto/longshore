@@ -1,0 +1,41 @@
+fuzz/fuzz_targets/cache_range.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 19
+fuzz/fuzz_targets/cache_client.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 25-27
+crates/longshore_s3/src/s3/types.rs
+  s_86dd7e895d1527::t_899b9a582623cb 249-252
+fuzz/fuzz_targets/cache_equiv.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 27,31
+crates/longshore_s3/src/multipart/answer.rs
+  s_86dd7e895d1527::t_899b9a582623cb 11-13,17-19,21-22,186
+crates/longshore_s3/src/multipart.rs
+  s_86dd7e895d1527::t_899b9a582623cb 101,103
+fuzz/fuzz_targets/cache_request.rs
+  s_86dd7e895d1527::t_e9a1f4db878b01 21
+  s_86dd7e895d1527::t_827cd87c3610de 24,70-82
+  s_86dd7e895d1527::t_344f55f0e44a08 30
+  s_86dd7e895d1527::t_288728a3feffea 28
+fuzz/Cargo.toml
+  s_86dd7e895d1527::t_e9a1f4db878b01 47
+fuzz/fuzz_targets/multipart_response.rs
+  s_86dd7e895d1527::t_344f55f0e44a08 45
+  s_86dd7e895d1527::t_899b9a582623cb 31-38
+fuzz/Cargo.lock
+  s_86dd7e895d1527::t_78425645a73276 168,226-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45ac19c3e01cb944a7cbdad30ef968ace9ad76fa",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
