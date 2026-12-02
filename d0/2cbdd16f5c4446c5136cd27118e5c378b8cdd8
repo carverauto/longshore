@@ -1,0 +1,116 @@
+crates/longshore_s3/src/s3/exact.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 294
+crates/longshore_s3/src/s3/config.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 15-21,46-48,196-202
+  s_86dd7e895d1527::t_745c201af61f2a 203-204
+crates/longshore_s3/src/multipart/answer/tests.rs
+  s_86dd7e895d1527::t_e45f52349d4eae 1-10,12,14-18,20-370,372-398,401-428,462
+  s_86dd7e895d1527::t_dc66cd81a82df4 11,13,19,371,399-400,429-461
+crates/longshore_s3/src/client.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 312,320-338,343,347,368-378
+  s_86dd7e895d1527::t_75b962057984f5 379-380
+crates/longshore_s3/src/multipart.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 103
+  s_86dd7e895d1527::t_e45f52349d4eae 101-102
+crates/longshore_s3/tests/client/routed.rs
+  s_86dd7e895d1527::t_4728c0e071eb2e 307-309,312-313,319
+  s_86dd7e895d1527::t_16ff18789bfbe1 323-338
+  s_86dd7e895d1527::t_7b3d628abe3279 274-306,310-311,314-318,320-322
+crates/longshore_s3/src/client/multipart.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 17,42,133
+openspec/specs/object-operations/spec.md
+  s_86dd7e895d1527::t_b6976392caca17 34-43,49-55
+  s_86dd7e895d1527::t_972f5278be657a 56
+crates/longshore_s3/src/client/threads.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 14,17-22,95-98,107,135-140,153-167,170-177,217-225,244,252-275,280-290,486-489
+  s_86dd7e895d1527::t_d55d5f094a25ae 291
+  s_86dd7e895d1527::t_09991091827f6d 490-491
+crates/longshore_s3/src/s3/outcome.rs
+  s_86dd7e895d1527::t_bbf16404d323e5 188
+  s_86dd7e895d1527::t_9925f0d9b69725 74-89
+  s_86dd7e895d1527::t_98dc35e50e71d5 169-177,181-187,189-192,348
+crates/longshore_s3/src/client/pending.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 104-113
+crates/longshore_s3/src/client/exact.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 160-162
+docs/containers.md
+  s_86dd7e895d1527::t_98dc35e50e71d5 8-13
+crates/longshore_s3/src/client/worker/route.rs
+  s_86dd7e895d1527::t_db3518533cc418 141,146,185,210,235,238,242,249,364,377-399,412
+  s_86dd7e895d1527::t_53c30658a02215 400-410
+  s_86dd7e895d1527::t_3c24fc2a3bb089 411
+crates/longshore_s3/src/client/worker/dispatch.rs
+  s_86dd7e895d1527::t_db3518533cc418 132
+  s_86dd7e895d1527::t_209cc4f62e6c45 133-135
+crates/longshore_s3/tests/store/gcs_sim.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 287-299
+crates/longshore_s3/src/client/lane.rs
+  s_86dd7e895d1527::t_53c30658a02215 60-63
+  s_86dd7e895d1527::t_98dc35e50e71d5 101-105
+  s_86dd7e895d1527::t_db3518533cc418 56-59,64-76
+crates/longshore_s3/src/client/query.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 17,38
+crates/longshore_s3/tests/client/query.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 153-236
+crates/longshore_s3/src/s3/attempt.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 93
+crates/longshore_s3/src/multipart/answer.rs
+  s_86dd7e895d1527::t_3c51682b5c4413 11-13
+  s_86dd7e895d1527::t_db015fe5aa15cb 15-18,23-26,52,60,62-63,65-72,75,77,79,108-113,116-117,122-124,127-129,135-138,140-141,149-150,159,161
+  s_86dd7e895d1527::t_e45f52349d4eae 1-10,14,19-22,27-51,53-59,61,64,73-74,76,78,80-107,114-115,118-121,125-126,130-134,139,142-148,151-158,160,162-182
+crates/longshore_s3/tests/store/s3_operations.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 171-381
+docs/tcp.md
+  s_86dd7e895d1527::t_98dc35e50e71d5 59-63,72-75
+crates/longshore_s3/tests/client/portable.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 72-305
+crates/longshore_s3/src/client/threads/run.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 151,269,283-285
+crates/longshore_s3/src/multipart/answer/scan.rs
+  s_86dd7e895d1527::t_3c51682b5c4413 1-108,110-114,116-300
+  s_86dd7e895d1527::t_bbf16404d323e5 109,115
+crates/longshore_s3/src/s3.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 102,106,313
+crates/longshore_s3/tests/client/rig.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 17-18,54
+openspec/changes/add-s3-cache/specs/high-level-client/spec.md
+  s_86dd7e895d1527::t_e2355b1718563c 3,29-31
+  s_86dd7e895d1527::t_b6709b9960b116 32
+crates/longshore_s3/src/s3/multipart_ops.rs
+  s_86dd7e895d1527::t_bbf16404d323e5 255,258
+  s_86dd7e895d1527::t_98dc35e50e71d5 18,256-257,259-267
+docs/client.md
+  s_86dd7e895d1527::t_98dc35e50e71d5 37,40,146-150
+crates/longshore_s3/src/client/threads/setters.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 16,30-38,228,233-247,251-271
+  s_86dd7e895d1527::t_36ed1da4a24795 248-250
+crates/longshore_s3/tests/client/builder.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 12,24-32,73-162
+  s_86dd7e895d1527::t_2b519b8f0f29e3 163
+crates/longshore_s3/src/client/overview.md
+  s_86dd7e895d1527::t_98dc35e50e71d5 42,239
+crates/longshore_s3/tests/store/s3_object_ops.rs
+  s_86dd7e895d1527::t_f6417fcb0bcfe3 196,198-203,205,208-221,223,225-226,228-229
+  s_86dd7e895d1527::t_94d6dc52368b18 207
+  s_86dd7e895d1527::t_ed736b2e6bd466 222,224,227
+  s_86dd7e895d1527::t_10cf38665a5656 197,204,206
+crates/longshore_s3/src/s3/object_ops.rs
+  s_86dd7e895d1527::t_98dc35e50e71d5 148-152,157-159,192-194,371-385
+  s_86dd7e895d1527::t_8c0dfffcea6117 386
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d02cbdd16f5c4446c5136cd27118e5c378b8cdd8",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
