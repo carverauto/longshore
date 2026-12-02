@@ -31,12 +31,28 @@ signed with the request and adds no allocation.
 
 ### Requirement: Server-side copy
 The store SHALL copy an object from one key to another without the bytes
-passing through the client, and SHALL treat an error document returned with
-status 200 as a failure.
+passing through the client. On Amazon S3 it SHALL report a copy made only
+for status 200 with a well-formed XML 1.0 document in UTF-8 whose root is
+`CopyObjectResult`, SHALL treat an error document returned with status 200
+as a failure (retried when its code is a transient one), SHALL report a
+missing source only when the store's error code is `NoSuchKey`, and SHALL
+read an error's code and a result's ETag only from the root's direct
+children, never from markup a comment or another element holds. A copy
+SHALL be refused before any request when the bucket cannot be named: the
+host is an IP address and the bucket is not in the path. The high-level
+client SHALL offer the copy too, both keys in one request message.
 
 #### Scenario: Copy within a bucket
 - **WHEN** `copy` is called from an existing key to a new key
 - **THEN** a fetch of the new key returns the same bytes and no object body was sent or received by the copy
+
+#### Scenario: Missing source
+- **WHEN** the store answers a copy with 404 and code `NoSuchKey`
+- **THEN** the copy reports that there is nothing at the source, and a 404 with another code, such as `NoSuchBucket`, is a failure
+
+#### Scenario: An error inside a comment
+- **WHEN** a copy is answered with status 200 and a document whose `Error` or `ETag` appears only inside a comment
+- **THEN** it is not read as the copy's error code or ETag
 
 ### Requirement: Batch erase
 The store SHALL erase up to 1000 keys in one request and SHALL report which

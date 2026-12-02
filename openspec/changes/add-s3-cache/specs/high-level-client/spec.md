@@ -1,6 +1,6 @@
 ## ADDED Requirements
 ### Requirement: Reading through a cache
-The system SHALL let a client be built with the shards of a cache and a deadline, and then send each fetch, ranged fetch, `stat`, `head` and `get` to the shard that owns its key, signed with the client's cache credentials, and send the same request to the origin with the origin's credentials when the shard does not answer within the deadline, cannot be connected to, or answers 503; SHALL send each write of a key under a prefix the cache serves through the owner shard, and to the origin directly when the shard cannot take it, then telling the owner of the keys it wrote directly; SHALL accept the shards as a list or as a DNS name it resolves on its own schedule; and a client built without shards SHALL behave as before.
+The system SHALL let a client be built with the shards of a cache and a deadline, and then send each fetch, ranged fetch, `stat`, `head` and `get` to the shard that owns its key, signed with the client's cache credentials, and send the same request to the origin with the origin's credentials when the shard does not answer within the deadline, cannot be connected to, or answers 503; SHALL send each write of a key under a prefix the cache serves (a store, an erase, a `put`, and a copy, which writes its destination key) through the owner shard of that key, and to the origin directly when the shard cannot take it, then telling the owner of each key it wrote directly or may have written there, a write whose answer was lost included; SHALL accept the shards as a list or as a DNS name it resolves on its own schedule; and a client built without shards SHALL behave as before.
 
 #### Scenario: Straight to the owner
 - **WHEN** a client built with a cache's shards fetches a key
@@ -25,6 +25,10 @@ The system SHALL let a client be built with the shards of a cache and a deadline
 #### Scenario: A write when the owner is down
 - **WHEN** the owner shard cannot be connected to, answers 503, or the write was not sent when the deadline passes
 - **THEN** the write is sent to the origin directly and its result is what the caller receives
+
+#### Scenario: A copy goes to the owner of its destination
+- **WHEN** a client with shards copies one key to another
+- **THEN** the copy goes through the shard that owns the destination key, and a read of the destination afterwards is never the object the shard held before the copy
 
 #### Scenario: A write of unknown outcome is not sent twice by itself
 - **WHEN** a write was sent to the shard and no answer came

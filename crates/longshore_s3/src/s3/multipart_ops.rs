@@ -15,6 +15,7 @@
 //! store. A bucket rule that expires incomplete uploads is the backstop.
 
 use super::*;
+use crate::multipart::CopyAnswer;
 
 impl S3 {
     /// `name=` followed by the encoded upload id, after `prefix`.
@@ -251,7 +252,19 @@ impl S3 {
                 if doc.is_empty() && r.body_len() > 0 {
                     return Some(Ok(Outcome::Fatal(Fatal::BadResponse)));
                 }
-                let code = multipart::error_code_in(doc)?;
+                let mut code_buf = [0; multipart::FIELD_MAX];
+                let code = if kind == Kind::Copy && self.cfg.vendor == Vendor::S3 {
+                    match multipart::copy_answer(doc, &mut code_buf) {
+                        CopyAnswer::Copied(_) => return None,
+                        CopyAnswer::Error(b"NoSuchKey") => return Some(Ok(Outcome::NotFound)),
+                        CopyAnswer::Error(code) => code,
+                        CopyAnswer::Invalid => {
+                            return Some(Ok(Outcome::Fatal(Fatal::ErrorDocument)))
+                        }
+                    }
+                } else {
+                    multipart::error_code_in(doc)?
+                };
                 const TRANSIENT: [&[u8]; 4] = [
                     b"InternalError",
                     b"SlowDown",

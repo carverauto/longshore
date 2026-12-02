@@ -138,12 +138,12 @@ impl Route {
     /// Where request `r` goes: to the owner of its key, if it is one the
     /// cache takes and nothing sends it to the origin.
     pub(super) fn target(&self, r: &Request) -> Option<(SocketAddr, u16)> {
-        let key = &r.key[..usize::from(r.key_len)];
+        let key = r.object_key();
         let read = matches!(
             r.kind,
             Kind::Fetch { .. } | Kind::Stat { .. } | Kind::Head | Kind::Get { .. }
         );
-        let write = matches!(r.kind, Kind::Store { .. } | Kind::Erase | Kind::Put { .. });
+        let write = is_write(r.kind);
         if !(read || write) || (read && (self.overflow || self.is_written(key))) {
             return None;
         }
@@ -182,7 +182,7 @@ impl Route {
             let (read, write) = self.held[op].map_or((false, false), |r| {
                 (
                     matches!(r.kind, Kind::Fetch { .. } | Kind::Stat { .. }),
-                    matches!(r.kind, Kind::Store { .. } | Kind::Erase),
+                    matches!(r.kind, Kind::Store { .. } | Kind::Erase | Kind::Copy { .. }),
                 )
             });
             let unsent = write && !self.s3.is_sent(op as u64);
@@ -207,7 +207,7 @@ impl Route {
         let again = cut || elsewhere(outcome, read || !sent);
         if !again && !read && done(outcome) {
             // Written through its owner: the owner knows.
-            self.unwrite(&r.key[..usize::from(r.key_len)]);
+            self.unwrite(r.object_key());
         }
         // Kept while it goes to the origin: a write done there is noticed.
         if again {
@@ -232,21 +232,21 @@ impl Route {
     /// A write of `r` at the origin, after its owner could not take it,
     /// ended with `outcome`: keep its key for a notice if it was done.
     fn wrote_around(&mut self, r: &Request, outcome: &Finished) {
-        if !matches!(r.kind, Kind::Store { .. } | Kind::Erase | Kind::Put { .. }) {
+        if !is_write(r.kind) {
             return;
         }
-        let key = &r.key[..usize::from(r.key_len)];
+        let key = r.object_key();
         let Finished::Outcome(outcome) = outcome else {
             return;
         };
-        if !done(outcome) || self.is_written(key) {
+        if !may_have_changed(outcome) || self.is_written(key) {
             return;
         }
         match self.written.iter_mut().find(|w| w.is_none()) {
             Some(room) => {
                 let mut written = Written {
                     key: [0; KEY_MAX],
-                    len: r.key_len,
+                    len: key.len() as u16,
                     notice: None,
                 };
                 written.key[..key.len()].copy_from_slice(key);
@@ -361,7 +361,7 @@ fn elsewhere(outcome: &Outcome, again: bool) -> bool {
 /// Whether an operation that ended with `outcome` was done.
 fn done(outcome: &Outcome) -> bool {
     match outcome {
-        Outcome::Stored | Outcome::Erased | Outcome::AlreadyExists { .. } => true,
+        Outcome::Stored | Outcome::Erased | Outcome::AlreadyExists { .. } | Outcome::Copied => true,
         Outcome::Report(r) => matches!(r.end, End::Answered(a) if a.status / 100 == 2),
         Outcome::Fetched { .. }
         | Outcome::Listed { .. }
@@ -370,8 +370,43 @@ fn done(outcome: &Outcome) -> bool {
         | Outcome::PartStored { .. }
         | Outcome::Aborted
         | Outcome::Stat(_)
-        | Outcome::Copied
         | Outcome::ErasedMany { .. }
         | Outcome::Fatal(_) => false,
+    }
+}
+
+/// Whether requests of `kind` change the object at their key: a store, an
+/// erase, a `put` and a copy (its destination).
+fn is_write(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Store { .. } | Kind::Erase | Kind::Put { .. } | Kind::Copy { .. }
+    )
+}
+
+/// Whether a write at the origin that ended with `outcome` may have
+/// changed its object: done, or sent and not refused. A write whose
+/// answer was lost may have landed, so its owner must hear of it too.
+fn may_have_changed(outcome: &Outcome) -> bool {
+    match outcome {
+        Outcome::Fatal(Fatal::Status(status)) => *status >= 500,
+        Outcome::Fatal(Fatal::NoAddress) | Outcome::NotFound => false,
+        Outcome::Fatal(_) => true,
+        Outcome::Report(r) => match r.end {
+            End::Answered(a) => a.status / 100 == 2 || a.status >= 500,
+            End::NotSent(_) => false,
+            End::Unknown(_) => true,
+        },
+        Outcome::Stored
+        | Outcome::AlreadyExists { .. }
+        | Outcome::Fetched { .. }
+        | Outcome::Listed { .. }
+        | Outcome::Erased
+        | Outcome::Begun { .. }
+        | Outcome::PartStored { .. }
+        | Outcome::Aborted
+        | Outcome::Stat(_)
+        | Outcome::Copied
+        | Outcome::ErasedMany { .. } => done(outcome),
     }
 }

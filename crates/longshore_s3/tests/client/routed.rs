@@ -272,6 +272,71 @@ mod routed {
     }
 
     #[test]
+    fn a_copy_goes_to_the_owner_of_its_destination() {
+        let mut r = rig(SHARD);
+        r.both("src");
+        r.both("dst");
+        let copied = r.run(r.client.copy("src", "dst"));
+        assert_eq!(copied, Ok(true));
+        assert_eq!(
+            (r.shard.requests(), r.origin.requests()),
+            (1, 0),
+            "the owner of the destination copies it"
+        );
+        assert_eq!(r.worker.route().unwrap().untold(), 0);
+        assert_eq!(r.fetched("dst"), b'c', "read through the owner");
+    }
+
+    #[test]
+    fn a_copy_around_an_owner_that_cannot_be_reached_is_told_afterwards() {
+        let mut r = rig(GONE);
+        r.both("src");
+        let _: Option<&[u8]> = r.shard.store_object("/dst", &[b'c'; LEN]);
+        let copied = r.run(r.client.copy("src", "dst"));
+        assert_eq!(copied, Ok(true));
+        assert_eq!(
+            r.origin.object_len("/dst"),
+            Some(LEN as u32),
+            "copied around"
+        );
+        assert_eq!(
+            r.worker.route().unwrap().untold(),
+            1,
+            "its destination is kept for a notice"
+        );
+        // The owner answers again but stalls, and still holds the
+        // destination as it was: the destination is read from the origin
+        // at once until the owner is told.
+        let back = Node::new(b"cache-0", Some(SHARD.ip()), &[SHARD.port()]).unwrap();
+        assert!(r.membership.publish(&Shards::new().with(back).unwrap()));
+        r.shard.script(Behavior::Stall);
+        let asked = r.io.now_ns();
+        assert_eq!(
+            r.fetched("dst"),
+            b'o',
+            "the copy, not the owner's old object"
+        );
+        assert!(r.io.now_ns() - asked < DEADLINE, "without asking the owner");
+    }
+
+    #[test]
+    fn a_write_around_the_owner_whose_answers_were_lost_is_told_afterwards() {
+        let mut r = rig(GONE);
+        r.both("w");
+        for _ in 0..3 {
+            r.origin.script(Behavior::ApplyThenClose);
+        }
+        let erased = r.run(r.client.erase("w"));
+        assert!(erased.is_err(), "no answer came back: {erased:?}");
+        assert_eq!(r.origin.object_len("/w"), None, "but the origin erased it");
+        assert_eq!(
+            r.worker.route().unwrap().untold(),
+            1,
+            "a write that may have landed is kept for a notice"
+        );
+    }
+
+    #[test]
     fn a_lane_with_no_shards_reads_from_the_origin() {
         let mut r = rig(SHARD);
         assert!(r.membership.publish(&Shards::new()));

@@ -53,6 +53,27 @@ pub(super) struct Request {
     pub stream: Streamed,
 }
 
+impl Request {
+    /// The key whose object the request changes or reads: a copy's
+    /// destination, the key of anything else.
+    pub(super) fn object_key(&self) -> &[u8] {
+        let from = if let Kind::Copy { from_len } = self.kind {
+            usize::from(from_len)
+        } else {
+            0
+        };
+        self.key
+            .get(from..usize::from(self.key_len))
+            .unwrap_or_default()
+    }
+}
+
+/// A copy's source and destination, from `key` split at `from_len`.
+pub(super) fn copy_keys(key: &str, from_len: u16) -> Option<(&str, &str)> {
+    let split = usize::from(from_len);
+    Some((key.get(..split)?, key.get(split..)?))
+}
+
 /// How a request stands to an upload stream (see `super::upload`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Streamed {
@@ -77,6 +98,11 @@ pub(super) enum Kind {
         range: Option<(u64, u64)>,
     },
     Erase,
+    /// Copy the object at `key[..from_len]` to `key[from_len..key_len]`
+    /// inside the store.
+    Copy {
+        from_len: u16,
+    },
     /// Begin a multipart upload, asking the store to keep a checksum of
     /// the whole object or not.
     Begin {

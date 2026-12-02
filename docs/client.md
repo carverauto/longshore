@@ -34,10 +34,10 @@ assert_eq!(&body.as_slice()[..5], b"hello");
 Every operation returns a value that is a `Future` and also has a blocking
 `wait`, so the same calls work under any async executor and from plain
 threads. When no buffer or operation slot is free a call waits. It has
-store, conditional store, fetch, ranged fetch, erase, `stat`, listing,
+store, conditional store, fetch, ranged fetch, erase, `copy`, `stat`, listing,
 multipart upload, upload and download streams, the copying forms
 `store_from` and `fetch_into`, and the reporting `put`, `head` and `get`.
-Copy, batch erase and presigned URLs are on the low-level API only. The
+Batch erase and presigned URLs are on the low-level API only. The
 module documentation of `longshore::client` says which form to pick, and
 `crates/longshore_s3/examples/` has a program for each.
 
@@ -143,6 +143,11 @@ long-running program needs:
   stores and multipart uploads. A conditional store always sends one, because when a retry
   is refused as already existing, the checksum is how the client tells its
   own earlier write from another writer's object.
+- Use `request_timeout`, `attempts_max`, `backoff` and `backoff_max` to
+  tune operation latency and shutdown drain. Use an IP-literal host in
+  `Builder::new` to connect without DNS. See the
+  [builder settings](../crates/longshore_s3/src/client/threads/setters.rs)
+  for defaults, limits and endpoint rules.
 
 ## How it is tested
 

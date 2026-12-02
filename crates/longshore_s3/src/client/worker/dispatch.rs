@@ -129,6 +129,10 @@ fn submit<IO: Io>(
         } => s3.store_no_clobber(io, token, key, buf, r.len, checksum),
         Kind::Fetch { range } => s3.fetch(io, token, key, range, buf),
         Kind::Erase => s3.erase(io, token, key),
+        Kind::Copy { from_len } => match super::super::lane::copy_keys(key, from_len) {
+            Some((from, to)) => s3.copy(io, token, from, to),
+            None => Err(crate::s3::SubmitError::BadKey),
+        },
         Kind::Begin { checksums } => s3.multipart_begin(io, token, key, checksums),
         Kind::Part { checksum } => match &r.upload {
             Some(upload) => {

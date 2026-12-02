@@ -98,6 +98,9 @@ pub fn error_code_in(doc: &[u8]) -> Option<&[u8]> {
     Some(element(&doc[at..], "Code").unwrap_or(b""))
 }
 
+mod answer;
+pub(crate) use answer::{copy_answer, CopyAnswer, FIELD_MAX};
+
 /// Write the completion document for `parts` into `out` and return its
 /// length. Parts must be in ascending part-number order, which is the order
 /// the store requires. `None` if they are not, a number is out of range, or

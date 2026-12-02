@@ -309,8 +309,27 @@ impl Client {
 
     /// Erase the object under `key`. Erasing a key that is not there succeeds.
     pub fn erase(&self, key: &str) -> Pending<Result<(), Error>> {
-        self.unbuffered(key, Kind::Erase, |f, _| match f {
+        self.unbuffered(&request(0, key, Kind::Erase, 0, 0), |f, _| match f {
             Finished::Outcome(Outcome::Erased | Outcome::NotFound) => Ok(()),
+            other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
+                Err(error_of(other))
+            }
+        })
+    }
+
+    /// Copy the object at `from_key` to `to_key` inside the store. No bytes
+    /// pass through the client. `Ok(true)` if the object was copied,
+    /// `Ok(false)` if there is nothing at `from_key`. Uses no lent buffer,
+    /// so it runs on whichever I/O thread is open and least busy.
+    ///
+    /// Both keys travel in one request message, so together they may be at
+    /// most [`KEY_MAX`] bytes. Either empty, or longer together, fails with
+    /// [`Error::BadKey`]. See [`S3::copy`](crate::s3::S3::copy) for bucket
+    /// addressing and response handling.
+    pub fn copy(&self, from_key: &str, to_key: &str) -> Pending<Result<bool, Error>> {
+        self.unbuffered(&copy_request(from_key, to_key), |f, _| match f {
+            Finished::Outcome(Outcome::Copied) => Ok(true),
+            Finished::Outcome(Outcome::NotFound) => Ok(false),
             other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {
                 Err(error_of(other))
             }
@@ -321,12 +340,11 @@ impl Client {
     /// thread is open and least busy when it is sent.
     fn unbuffered<T>(
         &self,
-        key: &str,
-        kind: Kind,
+        built: &Result<Request, Error>,
         map: fn(&Finished, u32) -> Result<T, Error>,
     ) -> Pending<Result<T, Error>> {
         let first = self.lanes[least_busy(&self.lanes)].clone();
-        let pending = Pending::new((first, self.alive.clone()), key, kind, None, 0, None, map);
+        let pending = Pending::from_built((first, self.alive.clone()), built, None, map);
         if self.lanes.len() > 1 {
             pending.on_any(self.lanes.clone())
         } else {
@@ -345,6 +363,19 @@ fn error_of(f: &Finished) -> Error {
         Finished::Rejected(_) => Error::Unexpected,
         Finished::Closed => Error::Closed,
     }
+}
+
+/// Build a copy request carrying both keys in the message's key buffer.
+fn copy_request(from_key: &str, to_key: &str) -> Result<Request, Error> {
+    let total = from_key.len().saturating_add(to_key.len());
+    if to_key.is_empty() || total > KEY_MAX {
+        return Err(Error::BadKey);
+    }
+    let from_len = from_key.len() as u16;
+    let mut r = request(0, from_key, Kind::Copy { from_len }, 0, 0)?;
+    r.key[from_key.len()..total].copy_from_slice(to_key.as_bytes());
+    r.key_len = total as u16;
+    Ok(r)
 }
 
 /// Build the request for `key`, or say why it cannot be sent.

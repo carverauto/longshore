@@ -9,6 +9,7 @@
 use longshore_s3::client::{BuildError, Builder, TlsProvider};
 use longshore_s3::creds::Credentials;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 #[cfg(test)]
 fn settings(host: &str) -> Builder {
@@ -18,6 +19,15 @@ fn settings(host: &str) -> Builder {
 
 fn refused(b: Builder) -> bool {
     matches!(b.build(), Err(BuildError::Setting(_)))
+}
+
+/// Built, with its I/O threads started, where the client runs at all.
+fn built(b: Builder) -> bool {
+    match b.build() {
+        Ok(_) => cfg!(any(target_os = "linux", target_os = "macos")),
+        Err(BuildError::Unsupported) => !cfg!(any(target_os = "linux", target_os = "macos")),
+        Err(_) => false,
+    }
 }
 
 #[test]
@@ -58,6 +68,97 @@ fn ordinary_settings_pass_the_checks() {
             "192.0.2.54:53".parse().unwrap(),
         ]);
     assert!(!refused(b));
+}
+
+#[test]
+fn ip_literal_hosts_pass_validation_without_nameservers_or_address() {
+    let credentials = Credentials::new("AKIDEXAMPLE", "secret").unwrap();
+    for host in ["127.0.0.1", "::1", "[::1]", "2001:db8::1", "[2001:db8::1]"] {
+        let b = Builder::new(host, "us-east-1", credentials)
+            .port(9000)
+            .bucket_in_path(Some("horizon".into()))
+            .connections(1)
+            .buffers(1)
+            .operations(1)
+            .streams(0)
+            .portable(true);
+        assert!(built(b), "{host:?} should be accepted as an IP literal");
+    }
+    let bad_bracketed_v4 = Builder::new("[127.0.0.1]", "us-east-1", credentials);
+    assert!(refused(bad_bracketed_v4));
+}
+
+#[test]
+fn an_ipv6_literal_host_is_refused_with_tls_and_an_ipv4_literal_is_not() {
+    let credentials = Credentials::new("AKIDEXAMPLE", "secret").unwrap();
+    let plain = |host: &str| {
+        Builder::new(host, "us-east-1", credentials)
+            .port(9443)
+            .bucket_in_path(Some("horizon".into()))
+            .connections(1)
+            .buffers(1)
+            .operations(1)
+            .streams(0)
+            .portable(true)
+    };
+    // With or without a TLS provider compiled in, and with one asked for
+    // that is not, the refusal names the IPv6 limit.
+    for host in ["::1", "[::1]", "2001:db8::1", "[2001:db8::1]"] {
+        let providers = [TlsProvider::AwsLc, TlsProvider::Ring, TlsProvider::Rustls];
+        let tried = std::iter::once(plain(host).tls(true))
+            .chain(providers.map(|p| plain(host).tls(true).tls_provider(p)));
+        for b in tried {
+            match b.build() {
+                Err(BuildError::Setting(msg)) => assert!(msg.contains("IPv6"), "{host:?}: {msg}"),
+                Err(e) => panic!("{host:?}: expected a setting error naming IPv6, got {e}"),
+                Ok(_) => panic!("{host:?}: an IPv6 literal with TLS must be refused"),
+            }
+        }
+    }
+    // A fixed address does not lift the limit for a host in authority form.
+    let fixed = plain("[::1]:9443")
+        .address(Some("[::1]:9443".parse().unwrap()))
+        .tls(true);
+    match fixed.build() {
+        Err(BuildError::Setting(msg)) => assert!(msg.contains("IPv6"), "{msg}"),
+        Err(e) => panic!("[::1]:9443: expected a setting error naming IPv6, got {e}"),
+        Ok(_) => panic!("[::1]:9443: an IPv6 literal with TLS must be refused"),
+    }
+    if TlsProvider::preferred().is_some() {
+        assert!(built(plain("127.0.0.1").tls(true)));
+    }
+}
+
+#[test]
+fn timing_and_retry_settings_are_validated() {
+    let base = || {
+        settings("bucket.s3.example.com")
+            .address(Some("127.0.0.1:1".parse().unwrap()))
+            .connections(1)
+            .buffers(1)
+            .operations(1)
+            .streams(0)
+            .portable(true)
+    };
+    assert!(refused(base().request_timeout(Duration::ZERO)));
+    assert!(refused(base().request_timeout(Duration::from_millis(49))));
+    assert!(refused(base().backoff(Duration::ZERO)));
+    assert!(refused(base().backoff(Duration::from_millis(49))));
+    assert!(refused(base().request_timeout(Duration::MAX)));
+    assert!(refused(base().attempts_max(0)));
+    assert!(refused(base().backoff(Duration::MAX)));
+    assert!(refused(base().backoff_max(Duration::MAX)));
+    assert!(refused(
+        base()
+            .backoff(Duration::from_secs(2))
+            .backoff_max(Duration::from_secs(1))
+    ));
+    let ok = base()
+        .request_timeout(Duration::from_secs(10))
+        .attempts_max(2)
+        .backoff(Duration::from_millis(50))
+        .backoff_max(Duration::from_millis(500));
+    assert!(built(ok));
 }
 
 #[test]

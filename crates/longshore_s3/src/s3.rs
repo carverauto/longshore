@@ -99,9 +99,11 @@ pub use forward::{Forward, Method};
 pub use said_head::{SaidBody, SaidHead, SaidHeaders};
 pub use types::*;
 
+pub(crate) use config::{ATTEMPTS_MAX_DEFAULT, BACKOFF_MAX_NS_DEFAULT, BACKOFF_NS_DEFAULT};
 use consts::{AUTH_MAX, CHECKSUM_HEADER, NO_OPTIONS, PATH_MAX, QUERY_MAX};
 pub use consts::{BUCKET_MAX, CREDENTIALS_FILE_MAX, KEY_ENCODED_MAX, LIST_TOKEN_ENCODED_MAX};
 use kind::Kind;
+pub(crate) use object_ops::ip_literal_authority;
 use provider::Provider;
 use slot::Slot;
 use state::State;
@@ -308,7 +310,7 @@ impl S3 {
 
     fn wait<IO: Io>(&mut self, io: &mut IO, i: usize, ns: u64) {
         self.slots[i].state = State::Waiting {
-            until: io.now_ns() + ns,
+            until: io.now_ns().saturating_add(ns),
         };
     }
 

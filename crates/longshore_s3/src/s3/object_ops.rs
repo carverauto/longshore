@@ -145,12 +145,18 @@ impl S3 {
 
     /// Copy the object at `from_key` to `to_key` inside the store. No bytes
     /// pass through the client. The outcome is [`Outcome::Copied`], or
-    /// [`Outcome::NotFound`] if there is nothing at `from_key`.
+    /// [`Outcome::NotFound`] for a missing source. For S3, success requires
+    /// HTTP 200 with a valid UTF-8 XML 1.0 `CopyObjectResult` document.
+    /// S3 reports a missing source with a valid `NoSuchKey` error document
+    /// in either HTTP 200 or 404. An HTTP 404 from Google Cloud Storage
+    /// also maps to [`Outcome::NotFound`].
     ///
     /// The source bucket is this store's own. With the bucket in the host
     /// name it is found by [`bucket_in_host`]; on a store whose endpoint
     /// that cannot recognise, a bucket whose name contains dots must be
-    /// addressed in the path instead.
+    /// addressed in the path instead. A host that is an IP address names
+    /// no bucket, so there a copy without the bucket in the path is
+    /// refused with [`SubmitError::BadKey`].
     pub fn copy<IO: Io>(
         &mut self,
         io: &mut IO,
@@ -183,6 +189,9 @@ impl S3 {
         let mut source = [0u8; QUERY_MAX];
         let bucket = match &self.cfg.bucket_in_path {
             Some(bucket) => bucket.as_bytes(),
+            None if ip_literal_authority(&self.cfg.host).is_some() => {
+                return Err(SubmitError::BadKey)
+            }
             None => bucket_in_host(self.cfg.vendor, &self.cfg.host).as_bytes(),
         };
         let key_at = bucket.len() + 2;
@@ -358,4 +367,20 @@ impl S3 {
         );
         presign::presign(out, &target, access, key, io.unix_secs(), expires_secs)
     }
+}
+
+/// The IP address `host` names, if it is an address rather than a name:
+/// IPv4 or bare IPv6, or either in authority form with a port, IPv6 in
+/// brackets with or without one.
+pub(crate) fn ip_literal_authority(host: &str) -> Option<std::net::IpAddr> {
+    if let Ok(at) = host.parse::<SocketAddr>() {
+        return Some(at.ip());
+    }
+    if let Some(inner) = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        return inner
+            .parse::<std::net::Ipv6Addr>()
+            .ok()
+            .map(std::net::IpAddr::V6);
+    }
+    host.parse::<std::net::IpAddr>().ok()
 }
