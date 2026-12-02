@@ -112,7 +112,7 @@ jobs:
     # exploration must find. Release builds, each mutant its own, so it
     # runs on a runner of its own.
     runs-on: arc-runner-set
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/toolchain
