@@ -106,13 +106,38 @@ jobs:
         run: ./scripts/test-model.sh
 
   explore:
-    name: Explorations
+    name: Explorations (${{ matrix.part }})
     # Every state of the pool, the mailbox and the explorer's toy within
     # their bounds, with stateright, and each deliberate bug, which its
-    # exploration must find. Release builds, each mutant its own, so it
-    # runs on a runner of its own.
+    # exploration must find. Release builds, each bug its own. Split into
+    # jobs that run side by side, each on a runner of its own: everything
+    # but the cache, the cache's explorations in shares, and the bugs in
+    # shares (scripts/test-explore.sh --part, --shard).
     runs-on: arc-runner-set
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: all but the cache
+            args: --part rest
+            lint: true
+          - part: cache 0/4
+            args: --part cache --shard 0/4
+          - part: cache 1/4
+            args: --part cache --shard 1/4
+          - part: cache 2/4
+            args: --part cache --shard 2/4
+          - part: cache 3/4
+            args: --part cache --shard 3/4
+          - part: bugs 0/4
+            args: --part mutants --shard 0/4
+          - part: bugs 1/4
+            args: --part mutants --shard 1/4
+          - part: bugs 2/4
+            args: --part mutants --shard 2/4
+          - part: bugs 3/4
+            args: --part mutants --shard 3/4
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/toolchain
@@ -121,25 +146,33 @@ jobs:
       - name: Lint the explored build
         # Under --cfg longshore_explore, diagnostics are compiled out: its
         # code is linted as built, in the explorations' target directory.
+        # Once, in the job that runs most of them.
+        if: matrix.lint
         env:
           RUSTFLAGS: -D warnings --cfg longshore_explore
         run: |
           cargo clippy -p longshore_common -p longshore_http_client -p longshore_mailbox -p longshore_file -p longshore_tcp -p longshore_s3 -p longshore_stream -p longshore_s3_cache \
             --features longshore_common/sim,longshore_http_client/sim,longshore_mailbox/sim,longshore_file/sim,longshore_tcp/sim,longshore_s3/sim,longshore_s3_cache/sim,longshore_stream/sim,longshore_stream/seeded-tls,longshore_tcp/seeded-tls \
             --all-targets --target-dir target/explore -- -D warnings
-      - name: Explorations and their mutants
-        run: ./scripts/test-explore.sh --mutants
+      - name: Explorations
+        run: ./scripts/test-explore.sh ${{ matrix.args }}
 
   mutants:
-    name: Mutation testing of the cache
+    name: Mutation testing of the cache (${{ matrix.shard }})
     # cargo-mutants over the lines a pull request changes in the cache: each
     # mutant is built and run against the crate's tests, and one that no
-    # test catches, or whose tests hang, fails the job. Builds of its own,
-    # in copies of the tree, so it runs on a runner of its own. The full
-    # run, over every mutant, closes each group of tasks
-    # (scripts/test-mutants.sh --full).
+    # test catches, or whose tests hang, fails the job. In four shares side
+    # by side, each on a runner of its own, building in copies of the tree.
+    # A runner checks about fifteen mutants in its time, so a change with
+    # more than sixty is not run here, and a warning on the pull request
+    # says so: the full run over every mutant, which closes each group of
+    # tasks (scripts/test-mutants.sh --full), checks it.
     runs-on: arc-runner-set
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0/4, 1/4, 2/4, 3/4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -150,7 +183,7 @@ jobs:
         # A tool installed here, at a pinned version; no crate depends on it.
         run: cargo install --locked cargo-mutants --version 27.1.0
       - name: Mutants of the changed lines
-        run: ./scripts/test-mutants.sh --jobs 2 --base "origin/${{ github.base_ref || 'main' }}"
+        run: ./scripts/test-mutants.sh --jobs 2 --shard ${{ matrix.shard }} --most 60 --base "origin/${{ github.base_ref || 'main' }}"
 
   tcp-campaigns:
     name: TCP fault campaigns

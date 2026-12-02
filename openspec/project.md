@@ -139,8 +139,12 @@ either redesigned or left out.
   configured in `.cargo/mutants.toml`): each mutant of `longshore_s3_cache`
   is run against the crate's tests on the simulator; a mutant no test
   catches, or whose tests hang, fails the run unless listed there with a
-  reason. The lines a pull request changes on every pull request, every
-  mutant before a group of `add-s3-cache`'s tasks is closed
+  reason. The lines a pull request changes on every pull request, in four
+  shares side by side, when they have at most sixty mutants (more is
+  skipped with a warning on the pull request); every mutant before a group
+  of `add-s3-cache`'s tasks is closed. CI runs the explorations in parts
+  side by side too (`--part`, `--shard`): all but the cache's, the cache's
+  in four shares even by measured time, and the deliberate bugs in four
 - Non-TLS verification (`--no-default-features` clippy/tests and `cargo tree`
   ensuring `longshore_tls` and `aws-lc-sys` are excluded) and opaque-box
   E2E tests (`crates/longshore/tests/e2e.rs`)

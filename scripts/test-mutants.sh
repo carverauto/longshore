@@ -16,6 +16,13 @@
 #   scripts/test-mutants.sh --list       name every mutant, and run none
 #   ... --jobs N                         build and test N mutants at once,
 #                                        each in a copy of the tree (1)
+#   ... --shard K/N                      only the K-th of N shares of the
+#                                        mutants, for runners side by side
+#   ... --most M                         with the changed lines: run none
+#                                        if they have more than M mutants,
+#                                        and say so (CI's budget; the full
+#                                        run that closes a group of tasks
+#                                        checks them all)
 #
 # What is mutated, the time limit and the exclusions are in
 # .cargo/mutants.toml. The tool is installed where this runs
@@ -37,6 +44,8 @@ NEEDS_MAJOR=27
 mode=diff
 base=main
 jobs=1
+shard=""
+most=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --full) mode=full ;;
@@ -51,8 +60,18 @@ while [ $# -gt 0 ]; do
             jobs=$2
             shift
             ;;
+        --shard)
+            [ $# -ge 2 ] || { echo "test-mutants: --shard needs K/N" >&2; exit 2; }
+            shard=$2
+            shift
+            ;;
+        --most)
+            [ $# -ge 2 ] || { echo "test-mutants: --most needs a number" >&2; exit 2; }
+            most=$2
+            shift
+            ;;
         *)
-            echo "usage: $0 [--full | --list | --base REF] [--jobs N]" >&2
+            echo "usage: $0 [--full | --list | --base REF] [--jobs N] [--shard K/N] [--most M]" >&2
             exit 2
             ;;
     esac
@@ -73,6 +92,10 @@ packages=""
 for p in $PACKAGES; do
     packages="$packages --package $p"
 done
+sharded=""
+if [ -n "$shard" ]; then
+    sharded="--shard $shard"
+fi
 
 out=target/mutants
 mkdir -p "$out"
@@ -84,7 +107,7 @@ case "$mode" in
         ;;
     full)
         # shellcheck disable=SC2086
-        exec cargo mutants $packages --jobs "$jobs" --output "$out"
+        exec cargo mutants $packages $sharded --jobs "$jobs" --output "$out"
         ;;
 esac
 
@@ -97,5 +120,18 @@ if [ ! -s "$diff" ]; then
     echo "test-mutants: nothing under crates/ changed since $base"
     exit 0
 fi
+if [ -n "$most" ]; then
+    # shellcheck disable=SC2086
+    count=$(cargo mutants --list $packages --in-diff "$diff" | wc -l | tr -d ' ')
+    if [ "$count" -gt "$most" ]; then
+        why="the changed lines have $count mutants, more than the $most this run checks; the full run (--full) that closes a group of tasks checks them"
+        echo "test-mutants: $why"
+        # Shown on the pull request, so that a skip is never silent.
+        if [ -n "${GITHUB_ACTIONS:-}" ]; then
+            echo "::warning title=Mutants not run::$why"
+        fi
+        exit 0
+    fi
+fi
 # shellcheck disable=SC2086
-exec cargo mutants $packages --jobs "$jobs" --in-diff "$diff" --output "$out"
+exec cargo mutants $packages $sharded --jobs "$jobs" --in-diff "$diff" --output "$out"

@@ -16,6 +16,13 @@
 #                                      fault in any order and two faults
 #                                      with three departures; the file set
 #                                      over more operations, and wide)
+#   ... --part rest|cache|mutants      only one part: every exploration but
+#                                      the cache's, the cache's, or only the
+#                                      deliberate bugs (with --mutants)
+#   ... --shard K/N                    with --part cache or mutants: share
+#                                      K (from 0, as cargo-mutants counts)
+#                                      of N of its tests or its bugs, so
+#                                      that CI runs them side by side
 #
 # In release, and under --cfg longshore_explore, in target/explore: an
 # exploration replays its scenario from the start for every state it
@@ -28,18 +35,48 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+usage() {
+    echo "usage: $0 [--mutants] [--full] [--part rest|cache|mutants] [--shard K/N]" >&2
+    exit 2
+}
 mutants=0
 full=0
-for arg in "$@"; do
-    case "$arg" in
+part=all
+shard=0/1
+while [ $# -gt 0 ]; do
+    case "$1" in
         --mutants) mutants=1 ;;
         --full) full=1 ;;
-        *)
-            echo "usage: $0 [--mutants] [--full]" >&2
-            exit 2
+        --part)
+            [ $# -ge 2 ] || usage
+            part=$2
+            shift
             ;;
+        --shard)
+            [ $# -ge 2 ] || usage
+            shard=$2
+            shift
+            ;;
+        *) usage ;;
     esac
+    shift
 done
+case "$part" in all | rest | cache | mutants) ;; *) usage ;; esac
+[ "$part" = mutants ] && mutants=1
+shard_k=${shard%/*}
+shard_n=${shard#*/}
+case "$shard_k$shard_n" in *[!0-9]* | '') usage ;; esac
+if [ "$shard_k" -ge "$shard_n" ]; then usage; fi
+if [ "$shard" != 0/1 ] && [ "$part" != cache ] && [ "$part" != mutants ]; then
+    echo "$0: --shard needs --part cache or --part mutants" >&2
+    exit 2
+fi
+
+# Whether the I-th item (from 1) of a list falls in this shard: share K
+# of N takes items K+1, K+1+N, K+1+2N, ...
+mine() {
+    [ $((($1 - 1) % shard_n)) -eq "$shard_k" ]
+}
 
 explore_flags="${RUSTFLAGS:-} --cfg longshore_explore"
 
@@ -55,51 +92,100 @@ explore() { # package, test binary, then test arguments
         --target-dir target/explore --test "$binary" -- --nocapture "$@"
 }
 
-explore longshore_common sim_explore
-explore longshore_http_client http_explore
-explore longshore_mailbox mailbox_reference
-explore longshore_mailbox mailbox_explore
-explore longshore_mailbox mailbox_seq
-explore longshore_mailbox mailbox_seq_slots
-explore longshore_file file_model explored::
-# With the seeded handshake, for its explorations over TLS.
-FEATURES=seeded-tls
-explore longshore_tcp tcp_model explored::
-FEATURES=
-explore longshore_s3 store_s3_explore
-explore longshore_s3_cache cache_explore
-# The TLS stream pair needs the seeded handshake.
-FEATURES=seeded-tls,sim
-explore longshore_stream stream_tls_explore scenario::
-FEATURES=
-# Not an exploration: one seed gives the same handshake bytes, which every
-# exploration over TLS relies on.
-cargo test -p longshore_tls --features seeded-tls --test tls_seeded
-
-if [ "$full" -eq 1 ]; then
-    explore longshore_http_client http_explore --ignored --exact \
-        one_fault_of_any_kind_in_any_order_reaches_its_cases
-    explore longshore_http_client http_explore --ignored --exact \
-        two_faults_of_any_kind_up_to_three_departures_reach_every_case
-    for long in a_power_loss_with_durable_work_in_flight_over_five_operations \
-        durability_over_five_operations durability_with_every_size_and_option \
-        every_operation_over_four_steps_on_a_clean_disk; do
-        explore longshore_file file_model --ignored --exact "explored::tests::$long"
-    done
-    explore longshore_s3 store_s3_explore --ignored --exact \
-        scenario::tests::three_operations_over_five_calls
-    for long in parts_in_either_order_and_the_upload_keeps_its_promises \
-        two_faults_and_three_bad_answers_and_the_upload_keeps_its_promises; do
-        explore longshore_s3 store_s3_explore --ignored --exact "multipart::tests::$long"
-    done
-    FEATURES=seeded-tls,sim
-    explore longshore_stream stream_tls_explore --ignored --exact \
-        scenario::tests::three_faults_and_a_departure_deliver_what_was_sent_or_fail
+# Every exploration but the cache's, and the long runs with --full.
+rest() {
+    explore longshore_common sim_explore
+    explore longshore_http_client http_explore
+    explore longshore_mailbox mailbox_reference
+    explore longshore_mailbox mailbox_explore
+    explore longshore_mailbox mailbox_seq
+    explore longshore_mailbox mailbox_seq_slots
+    explore longshore_file file_model explored::
+    # With the seeded handshake, for its explorations over TLS.
+    FEATURES=seeded-tls
+    explore longshore_tcp tcp_model explored::
     FEATURES=
-fi
+    explore longshore_s3 store_s3_explore
+    # The TLS stream pair needs the seeded handshake.
+    FEATURES=seeded-tls,sim
+    explore longshore_stream stream_tls_explore scenario::
+    FEATURES=
+    # Not an exploration: one seed gives the same handshake bytes, which every
+    # exploration over TLS relies on.
+    cargo test -p longshore_tls --features seeded-tls --test tls_seeded
+
+    if [ "$full" -eq 1 ]; then
+        explore longshore_http_client http_explore --ignored --exact \
+            one_fault_of_any_kind_in_any_order_reaches_its_cases
+        explore longshore_http_client http_explore --ignored --exact \
+            two_faults_of_any_kind_up_to_three_departures_reach_every_case
+        for long in a_power_loss_with_durable_work_in_flight_over_five_operations \
+            durability_over_five_operations durability_with_every_size_and_option \
+            every_operation_over_four_steps_on_a_clean_disk; do
+            explore longshore_file file_model --ignored --exact "explored::tests::$long"
+        done
+        explore longshore_s3 store_s3_explore --ignored --exact \
+            scenario::tests::three_operations_over_five_calls
+        for long in parts_in_either_order_and_the_upload_keeps_its_promises \
+            two_faults_and_three_bad_answers_and_the_upload_keeps_its_promises; do
+            explore longshore_s3 store_s3_explore --ignored --exact "multipart::tests::$long"
+        done
+        FEATURES=seeded-tls,sim
+        explore longshore_stream stream_tls_explore --ignored --exact \
+            scenario::tests::three_faults_and_a_departure_deliver_what_was_sent_or_fail
+        FEATURES=
+    fi
+
+}
+
+# The cache's explorations, or this shard's share of them. The shares are
+# even by the times in scripts/explore-cache-times.txt: the slowest test
+# first, each to the share with the least so far; a test not listed there
+# weighs 1, so every test runs in exactly one share whatever the times say.
+cache() {
+    if [ "$shard" = 0/1 ]; then
+        explore longshore_s3_cache cache_explore
+        return
+    fi
+    picked=$(RUSTFLAGS="$explore_flags" cargo test -q -p longshore_s3_cache --release \
+        --target-dir target/explore --test cache_explore -- --list |
+        sed -n 's/: test$//p' |
+        awk -v k="$shard_k" -v shares="$shard_n" '
+            FNR == NR { if ($0 !~ /^#/ && NF == 2) w[$2] = $1; next }
+            { name[++n] = $0; wt[n] = ($0 in w) ? w[$0] : 1; at[n] = n }
+            END {
+                for (i = 2; i <= n; i++)
+                    for (j = i; j > 1; j--) {
+                        a = at[j - 1]; b = at[j]
+                        if (wt[a] > wt[b] || (wt[a] == wt[b] && name[a] < name[b])) break
+                        at[j - 1] = b; at[j] = a
+                    }
+                for (i = 1; i <= n; i++) {
+                    least = 0
+                    for (s = 1; s < shares; s++) if (load[s] < load[least]) least = s
+                    load[least] += wt[at[i]]
+                    if (least == k) print name[at[i]]
+                }
+            }' scripts/explore-cache-times.txt -)
+    echo "== cache explorations, share $shard:" $picked
+    # $picked is a list of words, test names with no spaces.
+    # shellcheck disable=SC2086
+    [ -z "$picked" ] || explore longshore_s3_cache cache_explore --exact $picked
+}
+
+case "$part" in
+    all) rest && cache ;;
+    rest) rest ;;
+    cache) cache ;;
+    mutants) ;;
+esac
 
 if [ "$mutants" -eq 1 ]; then
+    # Each bug is a build of its own, so a shard takes every N-th of them.
+    nth=0
     mutant() { # name, package, test binary, test that must find it
+        nth=$((nth + 1))
+        mine "$nth" || return 0
         echo "== mutant $1"
         RUSTFLAGS="$explore_flags --cfg longshore_mutant=\"$1\"" \
             cargo test -p "$2" --release --target-dir "target/mutant/$1" \
