@@ -34,7 +34,7 @@ jobs:
     # the jobs below: each runs on a runner of its own, so none waits on
     # another.
     runs-on: arc-runner-set
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/toolchain
@@ -124,12 +124,16 @@ jobs:
             lint: true
           - part: cache 0/4
             args: --part cache --shard 0/4
+            scale: "2"
           - part: cache 1/4
             args: --part cache --shard 1/4
+            scale: "2"
           - part: cache 2/4
             args: --part cache --shard 2/4
+            scale: "2"
           - part: cache 3/4
             args: --part cache --shard 3/4
+            scale: "2"
           - part: bugs 0/4
             args: --part mutants --shard 0/4
           - part: bugs 1/4
@@ -155,11 +159,12 @@ jobs:
             --features longshore_common/sim,longshore_http_client/sim,longshore_mailbox/sim,longshore_file/sim,longshore_tcp/sim,longshore_s3/sim,longshore_s3_cache/sim,longshore_stream/sim,longshore_stream/seeded-tls,longshore_tcp/seeded-tls \
             --all-targets --target-dir target/explore -- -D warnings
       - name: Explorations
-        # A runner is slower than the machines the explorations' time limits
-        # were set on: the limits are doubled here (the space each covers is
-        # the same).
+        # A runner is slower than the machines the cache explorations' time
+        # limits were set on: in their shares the limits are doubled (the
+        # space each covers is the same). Elsewhere they are as set, which
+        # the explorer's own test of a time limit relies on.
         env:
-          LONGSHORE_EXPLORE_TIME_SCALE: "2"
+          LONGSHORE_EXPLORE_TIME_SCALE: ${{ matrix.scale || '1' }}
         run: ./scripts/test-explore.sh ${{ matrix.args }}
 
   mutants:
