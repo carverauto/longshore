@@ -1,0 +1,28 @@
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_6008f79c4a7c3a 309
+  s_86dd7e895d1527::t_c9098ff59e19ad 313-316
+  s_86dd7e895d1527::t_e238e730e7f284 319,323
+openspec/notes/s3-cache/s3-cache-model.py
+  s_86dd7e895d1527::t_1f8e8f0116a693 6-8,25,34
+bench/results/cache-dgx-spark-pair-hits.md
+  s_86dd7e895d1527::t_ee14979823c4b9 1,5-6,51-102
+  s_86dd7e895d1527::t_631d61238f82a2 2-4,7-50,103-121
+openspec/notes/s3-cache/s3-cache-draft.md
+  s_86dd7e895d1527::t_c9098ff59e19ad 451-457,461-464,473,479-481,490,495,500-501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f86fced9ce786fbab3ce78d5add89b769604a520",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
