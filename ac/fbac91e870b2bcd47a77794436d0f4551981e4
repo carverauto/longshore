@@ -1,0 +1,52 @@
+scripts/linux-checks.sh
+  s_86dd7e895d1527::t_471bfde0f127e2 54-56
+crates/longshore_s3_cache/tests/sim/checked.rs
+  s_86dd7e895d1527::t_2960bda3997a17 30
+  s_86dd7e895d1527::t_f22859a1c7f039 1-29,31-41,43-46
+  s_86dd7e895d1527::t_b4fd98a42c4649 42
+crates/longshore_s3_cache/src/check/peer.rs
+  s_86dd7e895d1527::t_436b4fbd45efc6 146-149
+  s_86dd7e895d1527::t_875cbec6393f57 1-145,150-174
+crates/longshore_s3_cache/tests/sim/main.rs
+  s_86dd7e895d1527::t_cea394c8114cd7 15-16
+scripts/test-linux.sh
+  s_86dd7e895d1527::t_471bfde0f127e2 30
+  s_86dd7e895d1527::t_f5e330d9793a95 116-123,125-126,131
+crates/longshore_s3_cache/src/check/cases.rs
+  s_86dd7e895d1527::t_ce262704e21c28 49-51,53-55,101-103,106-107,113-115
+  s_86dd7e895d1527::t_b4fd98a42c4649 70-74
+  s_86dd7e895d1527::t_0e7810cbb255e8 1-48,52,56-69,75-100,104-105,108-112,116-121
+crates/longshore-bench/Cargo.toml
+  s_86dd7e895d1527::t_471bfde0f127e2 23-25
+crates/longshore-bench/src/bin/cache_uring.rs
+  s_86dd7e895d1527::t_a5f6da621b4996 1-121
+crates/longshore_s3_cache/src/check/front.rs
+  s_86dd7e895d1527::t_8124986fc29c62 138-145
+  s_86dd7e895d1527::t_1df0e59e13704f 106
+  s_86dd7e895d1527::t_7ce1071141c914 1-105,107-137,146-193,198-277
+  s_86dd7e895d1527::t_b4fd98a42c4649 194-197
+Cargo.toml
+  s_86dd7e895d1527::t_471bfde0f127e2 41-43
+crates/longshore_s3_cache/src/lib.rs
+  s_86dd7e895d1527::t_14b6fab81a3163 86
+crates/longshore_s3_cache/src/check.rs
+  s_86dd7e895d1527::t_496c102af3d09c 1-108
+Cargo.lock
+  s_86dd7e895d1527::t_e8773bb957f7bc 867
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "acfbac91e870b2bcd47a77794436d0f4551981e4",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
