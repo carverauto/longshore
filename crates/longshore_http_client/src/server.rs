@@ -76,6 +76,7 @@ mod describing;
 mod digest;
 mod errors;
 mod events;
+mod get_part;
 mod identity;
 mod listing;
 mod multipart;
