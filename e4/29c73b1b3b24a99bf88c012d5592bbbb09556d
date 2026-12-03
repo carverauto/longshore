@@ -1,0 +1,26 @@
+crates/longshore_s3_cache/tests/transparent/multipart.rs
+  s_86dd7e895d1527::t_7e0ff06e25e181 92-105,114,167-190,192
+  s_86dd7e895d1527::t_851c0c60bd2f7c 191
+  s_86dd7e895d1527::t_59f9a6c76da0c1 193
+openspec/changes/add-get-part/tasks.md
+  s_86dd7e895d1527::t_f90c8dbcf21563 2-5,8-9,12-14,21
+  s_86dd7e895d1527::t_70d50c8788ac99 22
+docs/client.md
+  s_86dd7e895d1527::t_d6606cbc464152 127-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e429c73b1b3b24a99bf88c012d5592bbbb09556d",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
