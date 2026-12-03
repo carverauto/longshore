@@ -156,6 +156,13 @@ fn submit<IO: Io>(
             let limit = limit();
             s3.get(io, token, key, range, &r.expect, buf, limit)
         }
+        Kind::GetPart { range } => match &r.upload {
+            Some(upload) => {
+                let limit = limit();
+                s3.get_part(io, token, key, upload, r.number, range, buf, limit)
+            }
+            None => Err(crate::s3::SubmitError::BadPart),
+        },
         Kind::Stat { head } => s3.stat(io, token, key, head.then_some(buf)),
         Kind::List {
             delimiter,
