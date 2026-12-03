@@ -864,6 +864,7 @@ dependencies = [
  "crc64fast-nvme",
  "criterion",
  "longshore",
+ "longshore_s3_cache",
  "rcgen",
  "ring",
  "rustls",

@@ -83,6 +83,7 @@ mod body;
 mod bounds;
 mod cache;
 mod carry;
+pub mod check;
 mod cluster_calls;
 mod conditions;
 mod config;

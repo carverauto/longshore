@@ -38,6 +38,9 @@ longshore_file = { path = "crates/longshore_file", version = "=0.2.0", default-f
 longshore_http_client = { path = "crates/longshore_http_client", version = "=0.2.0", default-features = false }
 longshore_mailbox = { path = "crates/longshore_mailbox", version = "=0.2.0", default-features = false }
 longshore_s3 = { path = "crates/longshore_s3", version = "=0.2.0", default-features = false }
+# Not published while it is built (`add-s3-cache`): a dependency of the
+# check programs only.
+longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = false }
 longshore_stream = { path = "crates/longshore_stream", version = "=0.2.0", default-features = false }
 longshore_tcp = { path = "crates/longshore_tcp", version = "=0.2.0", default-features = false }
 longshore_tls = { path = "crates/longshore_tls", version = "=0.2.0", default-features = false }
