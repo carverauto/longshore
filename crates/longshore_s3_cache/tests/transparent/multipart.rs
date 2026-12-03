@@ -89,6 +89,20 @@ fn completion(parts: &[(String, Vec<u8>)]) -> String {
     format!("<CompleteMultipartUpload>{listed}</CompleteMultipartUpload>")
 }
 
+/// Complete the upload `id` of `k` from `parts`, both ways.
+fn complete(t: &mut Twin, k: &str, id: &str, parts: &[(String, Vec<u8>)]) {
+    let doc = completion(parts);
+    let whole: Vec<u8> = parts.iter().flat_map(|(_, b)| b.clone()).collect();
+    let headers = format!(
+        "x-amz-checksum-crc64nvme: {}\r\nx-amz-checksum-type: FULL_OBJECT\r\n\
+         x-amz-request-payer: requester\r\nIf-None-Match: *\r\n",
+        crc64(&whole)
+    );
+    let target = format!("{k}?uploadId={id}");
+    let pair = t.both(&Ask::of("POST", &target, &headers, doc.as_bytes()));
+    same_relay(&format!("complete {target}"), &pair);
+}
+
 /// A whole upload of `k` under each mode, the create's query `query`,
 /// then the object read back.
 fn upload(query: &str) {
@@ -97,16 +111,7 @@ fn upload(query: &str) {
         let k = key(prefix, "k");
         let id = create(&mut t, &k, query);
         let parts = parts(&mut t, &k, &id);
-        let doc = completion(&parts);
-        let whole: Vec<u8> = parts.iter().flat_map(|(_, b)| b.clone()).collect();
-        let headers = format!(
-            "x-amz-checksum-crc64nvme: {}\r\nx-amz-checksum-type: FULL_OBJECT\r\n\
-             x-amz-request-payer: requester\r\nIf-None-Match: *\r\n",
-            crc64(&whole)
-        );
-        let target = format!("{k}?uploadId={id}");
-        let pair = t.both(&Ask::of("POST", &target, &headers, doc.as_bytes()));
-        same_relay(&format!("complete {target}"), &pair);
+        complete(&mut t, &k, &id, &parts);
         rounds(&mut t, &k, "", via(prefix));
         rounds(&mut t, &k, "x-amz-checksum-mode: ENABLED\r\n", via(prefix));
     }
@@ -156,6 +161,33 @@ fn list_parts_is_relayed() {
         let target = format!("{k}?uploadId={id}&max-parts=10&part-number-marker=0");
         let pair = t.both(&Ask::get(&target, "x-amz-request-payer: requester\r\n"));
         same_relay(&format!("ListParts {target}"), &pair);
+    }
+}
+
+#[test]
+fn get_part_is_relayed_whole_and_never_served_from_the_cache() {
+    let mut t = in_memory();
+    for prefix in PREFIXES {
+        let k = key(prefix, "k");
+        let id = create(&mut t, &k, "?uploads=");
+        let parts = parts(&mut t, &k, &id);
+        // In progress, in both forms of the query: S3's and SigV4's.
+        for (n, part) in ["part&", "part=&"].into_iter().enumerate() {
+            let target = format!("{k}?{part}partNumber={}&uploadId={id}", n + 1);
+            let pair = t.both(&Ask::get(&target, "x-amz-checksum-mode: ENABLED\r\n"));
+            same_relay(&format!("GetPart {target}"), &pair);
+            assert_eq!(pair.direct.status, 200, "{target}: {:?}", pair.direct);
+        }
+        // Completed, and the object read through the cache first, so that
+        // a cache that served a part from what it holds would show.
+        complete(&mut t, &k, &id, &parts);
+        rounds(&mut t, &k, "", via(prefix));
+        for (n, headers, status) in [(1, "", 200), (2, "Range: bytes=1-3\r\n", 206), (3, "", 404)] {
+            let target = format!("{k}?part&partNumber={n}&uploadId={id}");
+            let pair = t.both(&Ask::get(&target, headers));
+            same_relay(&format!("GetPart {target} completed"), &pair);
+            assert_eq!(pair.direct.status, status, "{target}: {:?}", pair.direct);
+        }
     }
 }
 
