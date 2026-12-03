@@ -80,6 +80,8 @@ pub struct Builder {
     threads: u32,
     pin: Option<(usize, usize)>,
     portable: bool,
+    /// `TCP_NODELAY` on the store's connections; on unless set off.
+    no_delay: bool,
     connections: u32,
     buffers: u32,
     buffer_size: u32,
@@ -121,6 +123,7 @@ impl Builder {
             threads: 1,
             pin: None,
             portable: false,
+            no_delay: true,
             connections: 64,
             buffers: 64,
             buffer_size: 8 << 20,

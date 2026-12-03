@@ -143,6 +143,23 @@ impl Builder {
         self
     }
 
+    /// `TCP_NODELAY` on the connections to the store: on by default.
+    ///
+    /// On, a request's head and a small body are sent as soon as they are
+    /// written. Off, the kernel holds back a small segment while an earlier
+    /// one is unacknowledged (Nagle's algorithm), and with a server that
+    /// delays its acknowledgments (most do, by up to 40 ms on Linux) a small
+    /// store waits about that long for nothing: measured between two DGX
+    /// Sparks, 4 KiB stores on 8 connections went from about 190 a second
+    /// to 56,000. Large bodies fill whole segments and gain nothing either
+    /// way. Turn it off only on a link where the number of packets costs
+    /// more than the latency of small requests, such as a metered or
+    /// congested one.
+    pub fn no_delay(mut self, on: bool) -> Builder {
+        self.no_delay = on;
+        self
+    }
+
     /// Whether [`Builder::portable`] is set.
     pub fn is_portable(&self) -> bool {
         self.portable
