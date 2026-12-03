@@ -181,6 +181,7 @@ impl Server {
             o.target[..c.target_len].copy_from_slice(&c.target[..c.target_len]);
             o.target_len = c.target_len;
             (o.len, o.checksum, o.tag, o.used) = (len, checksum, tag, true);
+            o.data_digest.set(None);
             (o.describing, o.describing_len) = (describing, describing_len);
             (o.tags, o.tags_len, o.tags_count) = (tags, tags_len, tags_count);
             o.kept = Default::default();

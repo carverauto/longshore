@@ -108,6 +108,7 @@ impl Digest for super::object::Object {
             tags,
             tags_len,
             tags_count,
+            data_digest,
         } = self;
         d.add(&used);
         if !*used {
@@ -115,7 +116,26 @@ impl Digest for super::object::Object {
         }
         d.add(&target[..*target_len]);
         d.add(&len);
-        d.add(&data[..*len as usize]);
+        // The bytes as their own digest, kept until they are written again.
+        let of_data = || {
+            let mut f = Digester::new();
+            f.add(&data[..*len as usize]);
+            f.digest()
+        };
+        let bytes = match data_digest.get() {
+            Some(held) => {
+                if checking() {
+                    assert_eq!(held, of_data(), "an object's kept digest is stale");
+                }
+                held
+            }
+            None => {
+                let fresh = of_data();
+                data_digest.set(Some(fresh));
+                fresh
+            }
+        };
+        d.add(&bytes);
         d.add(&checksum);
         d.add(&tag);
         d.add(&describing[..*describing_len]);
@@ -123,4 +143,11 @@ impl Digest for super::object::Object {
         d.add(&tags[..*tags_len]);
         d.add(&tags_count);
     }
+}
+
+/// Whether every kept object digest is checked against a fresh one
+/// (`LONGSHORE_DIGEST_CHECK`).
+fn checking() -> bool {
+    static CHECKING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CHECKING.get_or_init(|| std::env::var_os("LONGSHORE_DIGEST_CHECK").is_some())
 }

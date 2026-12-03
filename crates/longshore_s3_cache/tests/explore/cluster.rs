@@ -392,7 +392,7 @@ impl Scenario for Cluster {
             n.digest(d);
             for (buf, from, to) in n.live_spans() {
                 d.add(&(buf, from, to));
-                d.add(&run.io.peek(buf)[from as usize..to as usize]);
+                d.add_contents(&run.io.peek(buf)[from as usize..to as usize]);
             }
         }
         run.server.digest(d);

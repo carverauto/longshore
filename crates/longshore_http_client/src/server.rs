@@ -241,6 +241,7 @@ impl Server {
         o.target[..target.len()].copy_from_slice(target.as_bytes());
         (o.target_len, o.len, o.used) = (target.len(), bytes.len() as u32, true);
         (o.tag, o.kept, o.checksum, o.describing_len) = (multipart::tag(bytes), kept, checksum, 0);
+        o.data_digest.set(None);
         Some(&self.objects[slot].tag[..])
     }
 

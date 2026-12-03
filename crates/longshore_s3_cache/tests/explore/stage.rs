@@ -325,7 +325,7 @@ impl Stage {
         self.store.digest(d);
         for (buf, from, to) in self.store.live_spans() {
             d.add(&(buf, from, to));
-            d.add(&self.io.peek(buf)[from as usize..to as usize]);
+            d.add_contents(&self.io.peek(buf)[from as usize..to as usize]);
         }
         d.add(&self.x);
         d.add(&self.truth);

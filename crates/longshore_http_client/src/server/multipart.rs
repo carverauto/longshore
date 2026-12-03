@@ -275,6 +275,7 @@ impl Server {
         o.target_len = path.len();
         o.len = total as u32;
         o.tag = tag(&o.data[..total]);
+        o.data_digest.set(None);
         o.used = true;
         o.describing_len = 0;
         o.kept = Default::default();

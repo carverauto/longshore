@@ -327,7 +327,7 @@ impl World {
         let spans = self.store.live_spans().chain(self.fills.live_spans(BLOCK));
         for (buf, from, to) in spans {
             d.add(&(buf, from, to));
-            d.add(&self.io.peek(buf)[from as usize..to as usize]);
+            d.add_contents(&self.io.peek(buf)[from as usize..to as usize]);
         }
         d.add(&self.x);
         self.s3[0].digest(d);
