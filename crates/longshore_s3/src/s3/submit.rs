@@ -208,10 +208,12 @@ impl S3 {
         max_keys: u16,
         into: BufId,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
+        self.slots[i].to = to;
         self.slots[i].candidate = false;
         self.slots[i].comparing = false;
         let from = start_after.map_or(ListFrom::Start, ListFrom::After);
@@ -300,6 +302,8 @@ impl S3 {
         s.kind = Kind::List;
         s.body = None;
         s.response_buf = Some(into);
+        (s.cancelled, s.sent, s.stream) = (false, false, None);
+        s.attempts_max = self.cfg.attempts_max;
         (s.attempts, s.delays, s.address_waits, s.crc) = (0, 0, 0, None);
         (s.sha256, s.exact) = (None, None);
         self.attempt(io, i);

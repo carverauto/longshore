@@ -222,6 +222,28 @@ impl S3 {
         len: u32,
         into: BufId,
     ) -> Result<(), SubmitError> {
+        self.erase_many_with(io, token, manifest, len, into, &consts::NO_OPTIONS)
+    }
+
+    /// [`S3::erase_many`], also sending `headers`, every one signed.
+    ///
+    /// When `headers` carries a payload integrity header (`content-md5` or an
+    /// `x-amz-checksum-*` value header), that header is sent instead of the
+    /// computed CRC-64/NVME checksum. Otherwise, the store's required
+    /// CRC-64/NVME integrity header is computed and sent.
+    ///
+    /// Google Cloud Storage has no such request: [`SubmitError::Unsupported`].
+    pub fn erase_many_with<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        manifest: BufId,
+        len: u32,
+        into: BufId,
+        headers: &Options,
+    ) -> Result<(), SubmitError> {
+        // An aim is for this submission, taken or not.
+        let to = self.aimed.take();
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
         }
@@ -230,11 +252,15 @@ impl S3 {
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
         // The store requires an integrity header on this request.
-        let crc = longshore_crc::crc64_nvme(&io.buf(manifest)[..len as usize]);
+        let crc = (!headers.carries_checksum())
+            .then(|| longshore_crc::crc64_nvme(&io.buf(manifest)[..len as usize]));
         let target = b"/?delete=";
         let at = self.root.len();
         self.options[i].clear();
         let s = &mut self.slots[i];
+        (s.to, s.cancelled, s.sent) = (to, false, false);
+        s.attempts_max = self.cfg.attempts_max;
+        s.stream = None;
         s.path[..at].copy_from_slice(self.root.as_bytes());
         s.path[at..at + target.len()].copy_from_slice(target);
         s.path_len = at + target.len();
@@ -244,8 +270,9 @@ impl S3 {
         s.body = Some((manifest, len));
         s.response_buf = Some(into);
         (s.candidate, s.comparing) = (false, false);
-        (s.attempts, s.delays, s.address_waits, s.crc) = (0, 0, 0, Some(crc));
+        (s.attempts, s.delays, s.address_waits, s.crc) = (0, 0, 0, crc);
         (s.sha256, s.exact) = (None, None);
+        self.give_options(i, headers);
         self.attempt(io, i);
         Ok(())
     }
@@ -274,10 +301,12 @@ impl S3 {
         delimiter: Option<&str>,
         into: BufId,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
+        self.slots[i].to = to;
         self.slots[i].candidate = false;
         self.slots[i].comparing = false;
         let from = start_after.map_or(submit::ListFrom::Start, submit::ListFrom::After);
@@ -305,6 +334,7 @@ impl S3 {
         delimiter: Option<&str>,
         into: BufId,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if continuation.is_empty() {
             return Err(SubmitError::BadKey);
         }
@@ -312,6 +342,7 @@ impl S3 {
             .iter()
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
+        self.slots[i].to = to;
         self.slots[i].candidate = false;
         self.slots[i].comparing = false;
         let from = submit::ListFrom::Token(continuation);

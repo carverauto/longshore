@@ -54,7 +54,9 @@ impl S3 {
         };
         // Prove the new credentials work before any request depends on them.
         let slot = self.cfg.requests_max as usize;
+        self.slots[slot].to = None;
         self.slots[slot].candidate = true;
+        self.slots[slot].comparing = false;
         let from = submit::ListFrom::Start;
         match self.list_in_slot(io, slot, 0, prefix.as_str(), from, 1, None, f.buf) {
             Ok(()) => self.provider = Provider::Validating,

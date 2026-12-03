@@ -10,8 +10,8 @@ use crate::multipart::UPLOAD_ID_MAX;
 use crate::options::{Options, OPTIONS_BYTES, OPTIONS_MAX, PREFIX_MAX};
 use crate::report::VERSION_ID_MAX;
 
-/// Longest key once percent-encoded, with the slash before it.
-pub const KEY_ENCODED_MAX: usize = 512;
+/// Longest key once percent-encoded, with the slash before it (1024 encoded key bytes).
+pub const KEY_ENCODED_MAX: usize = 1025;
 /// A bucket name's longest length.
 pub const BUCKET_MAX: usize = 63;
 /// A request path: the bucket when it is addressed there, then the key.

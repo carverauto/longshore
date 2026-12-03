@@ -383,3 +383,41 @@ fn a_batch_erase_whose_checksum_is_refused_is_sent_again() {
     );
     assert!(matches!(w.stat(13, "b", None), Outcome::Stat(_)));
 }
+
+/// A batch erase or listing submitted as the very first operation on a fresh
+/// slot uses the store's configured retry budget, and `Options::once` limits
+/// a batch erase to one attempt.
+#[test]
+fn a_fresh_slot_retries_batch_erase_and_listing() {
+    let mut w = world_with(10, Faults::default(), 3, true);
+    let len = write_manifest(w.io.buf(TX), &["missing"]).unwrap() as u32;
+    w.server.script(Behavior::Status(503));
+    w.s3.erase_many(&mut w.io, 1, TX, len, RX).unwrap();
+    let d = w.last();
+    assert!(matches!(d.outcome(), Outcome::ErasedMany { .. }), "{d:?}");
+    assert_eq!(d.attempts(), 2);
+
+    // `Options::once` caps retries to a single attempt.
+    let once = Options::new().once();
+    w.server.script(Behavior::Status(503));
+    w.s3.erase_many_with(&mut w.io, 2, TX, len, RX, &once)
+        .unwrap();
+    assert_eq!(
+        w.last(),
+        Done::new(2, Outcome::Fatal(Fatal::RetriesExhausted), 1)
+    );
+
+    // A fresh store's first listing also uses the configured retry budget.
+    let mut list_world = world(11, Faults::default(), 3);
+    list_world.server.script(Behavior::Status(503));
+    list_world
+        .s3
+        .list_with(&mut list_world.io, 3, "", None, 10, None, RX)
+        .unwrap();
+    let listed = list_world.last();
+    assert!(
+        matches!(listed.outcome(), Outcome::Listed { .. }),
+        "{listed:?}"
+    );
+    assert_eq!(listed.attempts(), 2);
+}

@@ -409,3 +409,49 @@ fn the_most_headers_options_hold_are_all_signed() {
     assert!(signed_names(&head).join(";").starts_with(kept));
     assert!(!kept.ends_with(';'));
 }
+
+/// A batch erase with `Content-MD5` signs and sends the caller's headers
+/// without adding a second `x-amz-checksum-crc64nvme` header.
+#[test]
+fn erase_many_with_content_md5_replaces_computed_crc() {
+    let mut w = relay_world(8, false);
+    let len = longshore_s3::erase::write_manifest(w.io.buf(TX), &["gone"]).unwrap() as u32;
+    let sent = [
+        ("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg=="),
+        ("x-amz-bypass-governance-retention", "true"),
+    ];
+    let headers = options(&sent);
+    sealed(|| w.s3.erase_many_with(&mut w.io, 1, TX, len, RX, &headers)).unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::ErasedMany { .. }));
+    let head = last_head();
+    arrived_signed(&head, &sent);
+    assert!(
+        values(&head, "x-amz-checksum-crc64nvme").is_empty(),
+        "{head}"
+    );
+}
+
+/// A write carrying only `Content-MD5` omits the store's computed CRC header.
+#[test]
+fn put_with_content_md5_alone_replaces_computed_crc() {
+    let mut w = relay_world(9, false);
+    w.fill_tx(LEN, 9);
+    let sent = [("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg==")];
+    let headers = options(&sent);
+    let put = Put::default().with_checksum(Checksum::Compute);
+    sealed(|| {
+        w.s3.put_with(&mut w.io, 1, "md5-only", TX, LEN, &put, &headers, ONCE)
+    })
+    .unwrap();
+    let report = report(&mut w);
+    let End::Answered(answer) = report.end() else {
+        panic!("{report:?}")
+    };
+    assert_eq!(answer.status(), 200);
+    let head = last_head();
+    arrived_signed(&head, &sent);
+    assert!(
+        values(&head, "x-amz-checksum-crc64nvme").is_empty(),
+        "{head}"
+    );
+}
