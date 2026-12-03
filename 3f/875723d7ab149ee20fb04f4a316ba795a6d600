@@ -1,0 +1,26 @@
+crates/longshore_s3_cache/src/bin/longshore-cached/program_tests.rs
+  s_86dd7e895d1527::t_3e41f77e27272c 33-58
+  s_86dd7e895d1527::t_4cb15402d6ec27 32
+crates/longshore_s3_cache/src/bin/longshore-cached/start.rs
+  s_86dd7e895d1527::t_3e41f77e27272c 55-56,59
+crates/longshore_s3_cache/src/bin/longshore-cached/program.rs
+  s_86dd7e895d1527::t_3e41f77e27272c 287,295-303
+bench/results/cache-dgx-spark-pair-hits.md
+  s_86dd7e895d1527::t_d3d52bbc261654 119-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f875723d7ab149ee20fb04f4a316ba795a6d600",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
