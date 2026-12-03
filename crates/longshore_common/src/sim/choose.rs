@@ -86,7 +86,7 @@ impl Decision {
 /// to be used.
 #[derive(Clone, Debug)]
 pub struct Script {
-    answers: Box<[u16]>,
+    answers: Vec<u16>,
     at: usize,
     asked: Vec<Decision>,
     next: Option<Decision>,
@@ -96,6 +96,7 @@ pub struct Script {
     past: u64,
     orders: Option<u32>,
     usual: u8,
+    branch: Option<fn(Decision, &Script) -> u16>,
 }
 
 impl Script {
@@ -103,7 +104,7 @@ impl Script {
     /// faults fire. Allocates here, once.
     pub fn new(answers: &[u16], budget: u32) -> Script {
         Script {
-            answers: answers.into(),
+            answers: answers.to_vec(),
             at: 0,
             asked: Vec::with_capacity(answers.len()),
             next: None,
@@ -113,6 +114,7 @@ impl Script {
             past: 0,
             orders: None,
             usual: 0,
+            branch: None,
         }
     }
 
@@ -151,6 +153,20 @@ impl Script {
     #[must_use]
     pub fn beyond(mut self, seed: u64) -> Script {
         self.beyond = Some(Prng::new(seed));
+        self
+    }
+
+    /// Past the end of the list, answer each decision with what `branch`
+    /// returns, instead of stopping: for an explorer that walks the tree of
+    /// runs on the live world, and at each decision tries every answer in a
+    /// copy of it; `branch` is told the script too, for the faults and
+    /// departures it still allows. Each such decision and its answer are
+    /// recorded as a listed one's are ([`asked`](Self::asked),
+    /// [`given`](Self::given)), since a scenario may read what was asked
+    /// and answered; the run is not overrun.
+    #[must_use]
+    pub fn branching(mut self, branch: fn(Decision, &Script) -> u16) -> Script {
+        self.branch = Some(branch);
         self
     }
 
@@ -210,6 +226,13 @@ impl Script {
             return 0;
         }
         let Some(&answer) = self.answers.get(self.at) else {
+            if let Some(branch) = self.branch {
+                let answer = branch(decision, self);
+                self.answers.push(answer);
+                self.at += 1;
+                self.asked.push(decision);
+                return answer;
+            }
             if let Some(rng) = self.beyond.as_mut() {
                 self.past += 1;
                 return rng.below(u64::from(decision.answers)) as u16;
