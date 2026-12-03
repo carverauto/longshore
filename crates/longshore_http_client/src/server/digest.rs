@@ -109,6 +109,9 @@ impl Digest for super::object::Object {
             tags_len,
             tags_count,
             data_digest,
+            upload,
+            part_lens,
+            parts,
         } = self;
         d.add(&used);
         if !*used {
@@ -142,6 +145,11 @@ impl Digest for super::object::Object {
         d.add(&kept);
         d.add(&tags[..*tags_len]);
         d.add(&tags_count);
+        // What a `GetPart` of the upload it was completed from reads.
+        d.add(&upload);
+        if *upload != 0 {
+            d.add(&part_lens[..usize::from(*parts)]);
+        }
     }
 }
 

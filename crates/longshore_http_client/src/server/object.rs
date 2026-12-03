@@ -7,7 +7,7 @@
 
 use super::consts::{DESCRIBING_MAX, TARGET_MAX};
 use super::identity;
-use super::multipart::TAG_LEN;
+use super::multipart::{PARTS_MAX, TAG_LEN};
 
 /// An object slot in the store's table, with room for one buffer of data.
 pub(super) struct Object {
@@ -34,6 +34,12 @@ pub(super) struct Object {
     /// write of them sets `tag` too, and clears this beside it. Read only
     /// by the digest of a model checker.
     pub(super) data_digest: core::cell::Cell<Option<u128>>,
+    /// The multipart upload it was completed from, `0` for none, and its
+    /// parts' lengths in order, for a `GetPart` of the completed upload.
+    /// Every write of the object clears `upload`.
+    pub(super) upload: u32,
+    pub(super) part_lens: [u32; PARTS_MAX],
+    pub(super) parts: u8,
 }
 
 /// The longest `Tagging` document an object keeps.
@@ -57,6 +63,9 @@ impl Object {
             tags_len: 0,
             tags_count: 0,
             data_digest: core::cell::Cell::new(None),
+            upload: 0,
+            part_lens: [0; PARTS_MAX],
+            parts: 0,
         }
     }
 

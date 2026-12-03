@@ -8,6 +8,7 @@
 
 use super::lane::{Finished, Kind};
 use super::{error_of, least_busy, Buffer, Client, Error, Pending};
+use crate::multipart::UploadId;
 use crate::report::{Expect, Limit, Put, Report};
 use crate::s3::Outcome;
 use longshore_common::io::Io;
@@ -152,6 +153,37 @@ impl Client {
         let (lane, buf, alive) = into.into_parts();
         let kind = Kind::Get { range };
         Pending::new((lane, alive), key, kind, Some(buf), 0, None, report_of).within(budget, expect)
+    }
+
+    /// Read part `number` of the multipart upload `upload` of `key`, or
+    /// bytes `first..=last` of that part, into `into`, within `budget`, as
+    /// [`S3::get_part`](crate::s3::S3::get_part) does; the result is as
+    /// for [`Client::get`]. The answer carries the upload's state, and an
+    /// answer without one was not answered as a `GetPart`: its bytes are
+    /// not the part. A client that reads through a cache sends this to the
+    /// origin, as it does the parts of an upload: a part of an upload in
+    /// progress can change, and the cache keeps none.
+    ///
+    /// A refusal's error document is in the buffer, `body_len` bytes of
+    /// it: `NoSuchPart` for a part not stored (yet), `NoSuchUpload` for an
+    /// upload aborted or never begun. A writer hands a reader the upload id
+    /// ([`Client::upload_begin`], or [`super::Upload::upload_id`] once a
+    /// stream has begun), and the reader asks for part 1, 2, … in turn; the
+    /// store's `get_part` says what each refusal tells it.
+    pub fn get_part(
+        &self,
+        key: &str,
+        upload: &UploadId,
+        number: u32,
+        range: Option<(u64, u64)>,
+        into: Buffer,
+        budget: Budget,
+    ) -> Pending<(Result<Report, Error>, Buffer)> {
+        let (lane, buf, alive) = into.into_parts();
+        let kind = Kind::GetPart { range };
+        Pending::new((lane, alive), key, kind, Some(buf), 0, None, report_of)
+            .of_upload(upload, number)
+            .within(budget, &Expect::default())
     }
 }
 

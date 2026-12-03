@@ -83,6 +83,7 @@ mod exact;
 mod exact_with;
 mod fatal;
 mod forward;
+mod get_part;
 mod head;
 mod kind;
 mod multipart_ops;

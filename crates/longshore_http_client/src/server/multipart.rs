@@ -18,7 +18,7 @@ pub(super) const UPLOADS_MAX: usize = 8;
 /// A part's tag: sixteen hex digits in quotes.
 pub(super) const TAG_LEN: usize = 18;
 /// Parts one completion may list.
-const PARTS_MAX: usize = 32;
+pub(super) const PARTS_MAX: usize = 32;
 const ID_PREFIX: &[u8] = b"sim-upload-";
 
 /// The tag of a part with these bytes: its length and a hash of its content.
@@ -34,13 +34,13 @@ pub(super) fn tag(part: &[u8]) -> [u8; TAG_LEN] {
 }
 
 /// The decimal number at the start of `text`.
-fn number(text: &[u8]) -> Option<u32> {
+pub(super) fn number(text: &[u8]) -> Option<u32> {
     let digits = text.iter().take_while(|b| b.is_ascii_digit()).count();
     core::str::from_utf8(&text[..digits]).ok()?.parse().ok()
 }
 
 /// What follows `name` in `text`, if it occurs.
-fn after<'a>(text: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+pub(super) fn after<'a>(text: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
     let at = text.windows(name.len()).position(|w| w == name)?;
     Some(&text[at + name.len()..])
 }
@@ -69,12 +69,8 @@ impl Server {
     /// Handle the request if it is a multipart one other than storing a
     /// part, which the ordinary PUT path does once the upload is known.
     /// Returns whether the request was answered.
-    pub(super) fn multipart<IO: Io>(
-        &mut self,
-        io: &mut IO,
-        i: usize,
-        apply_then_close: bool,
-    ) -> bool {
+    pub(super) fn multipart<IO: Io>(&mut self, io: &mut IO, i: usize, behavior: Behavior) -> bool {
+        let apply_then_close = behavior == Behavior::ApplyThenClose;
         let c = self.conns[i];
         let target = &c.target[..c.target_len];
         let method = &c.method[..c.method_len];
@@ -94,6 +90,18 @@ impl Server {
             .and_then(|hex| core::str::from_utf8(hex).ok())
             .and_then(|hex| u32::from_str_radix(hex, 16).ok())
             .filter(|id| *id != 0);
+        // `part` has no value: `part&` as S3's examples write it, `part=&`
+        // as SigV4 signs it.
+        if method == b"GET" && (query.starts_with(b"part=&") || query.starts_with(b"part&")) {
+            let part = get_part::Asked {
+                path,
+                query,
+                id_text,
+                id,
+            };
+            self.get_part(io, i, &c, &part, behavior);
+            return true;
+        }
         let entry = id.and_then(|id| self.uploads.iter().position(|u| *u == id));
         let Some(entry) = entry else {
             self.error_document(io, i, 404, "NoSuchUpload");
@@ -187,7 +195,8 @@ impl Server {
             Err(code) => return self.error_document(io, i, 400, code),
         };
         let mut assembly = core::mem::take(&mut self.assembly);
-        let assembled = self.assemble(&mut assembly, upload, &listed[..count]);
+        let mut lens = [0u32; PARTS_MAX];
+        let assembled = self.assemble(&mut assembly, upload, &listed[..count], &mut lens);
         self.assembly = assembly;
         let total = match assembled {
             Ok(total) => total,
@@ -201,8 +210,14 @@ impl Server {
                 return self.error_document(io, i, 400, "BadDigest");
             }
         }
+        let id = self.uploads[upload.entry];
         self.end_upload(upload);
         let tag = self.store_assembled(upload.path, total);
+        // Kept for a `GetPart` of the completed upload.
+        if let Some(slot) = self.find(upload.path) {
+            let o = &mut self.objects[slot];
+            (o.upload, o.part_lens, o.parts) = (id, lens, count as u8);
+        }
         if apply_then_close {
             return self.close(io, i);
         }
@@ -230,9 +245,10 @@ impl Server {
         out: &mut [u8],
         upload: &Upload<'_>,
         listed: &[Listed],
+        lens: &mut [u32; PARTS_MAX],
     ) -> Result<usize, &'static str> {
         let mut total = 0usize;
-        for (n, claimed_tag, claimed_sum) in listed {
+        for (k, (n, claimed_tag, claimed_sum)) in listed.iter().enumerate() {
             let part = self.objects.iter().find(|o| {
                 upload.has_part(o)
                     && after(&o.target[..o.target_len], b"?partNumber=").and_then(number)
@@ -254,6 +270,7 @@ impl Server {
                 return Err("EntityTooLarge");
             }
             out[total..total + len].copy_from_slice(&part.data[..len]);
+            lens[k] = len as u32;
             total += len;
         }
         Ok(total)

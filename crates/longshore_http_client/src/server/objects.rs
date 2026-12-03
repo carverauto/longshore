@@ -49,7 +49,7 @@ impl Server {
         if method == b"GET" && is_listing {
             return self.list(io, i);
         }
-        if self.multipart(io, i, apply_then_close) {
+        if self.multipart(io, i, behavior) {
             return;
         }
         let found = self.find(target);
@@ -133,6 +133,7 @@ impl Server {
         o.len = len as u32;
         o.tag = multipart::tag(&o.data[..len]);
         o.data_digest.set(None);
+        o.upload = 0;
         o.used = true;
         o.describing = c.describing;
         o.describing_len = c.describing_len;

@@ -6,7 +6,7 @@
 //! `put`, `head` and `get` with a caller's own headers: what a relay sends
 //! on for its client, every header signed.
 
-use super::exact::Exact;
+use super::exact::{version_query, Exact};
 use super::*;
 use crate::report::{Expect, Limit, Put};
 
@@ -42,7 +42,17 @@ impl S3 {
         let body = Some((body, len));
         let checksum = options.checksum;
         self.submit_exact(
-            io, token, key, kind, body, None, checksum, None, asked, limit, headers,
+            io,
+            token,
+            key,
+            kind,
+            body,
+            None,
+            checksum,
+            &[],
+            asked,
+            limit,
+            headers,
         )
     }
 
@@ -60,7 +70,8 @@ impl S3 {
         limit: Limit,
     ) -> Result<(), SubmitError> {
         let asked = Exact::asking(expect.etag.as_ref(), None);
-        let (none, version) = (Checksum::None, expect.version.as_ref());
+        let mut query = [0u8; QUERY_MAX];
+        let n = version_query(expect.version.as_ref(), &mut query);
         self.submit_exact(
             io,
             token,
@@ -68,8 +79,8 @@ impl S3 {
             Kind::Stat,
             None,
             None,
-            none,
-            version,
+            Checksum::None,
+            &query[..n],
             asked,
             limit,
             headers,
@@ -96,7 +107,8 @@ impl S3 {
             return Err(SubmitError::BadRange);
         }
         let asked = Exact::asking(expect.etag.as_ref(), None);
-        let (none, version) = (Checksum::None, expect.version.as_ref());
+        let mut query = [0u8; QUERY_MAX];
+        let n = version_query(expect.version.as_ref(), &mut query);
         self.submit_exact(
             io,
             token,
@@ -104,8 +116,8 @@ impl S3 {
             Kind::Fetch { range },
             None,
             Some(into),
-            none,
-            version,
+            Checksum::None,
+            &query[..n],
             asked,
             limit,
             headers,
