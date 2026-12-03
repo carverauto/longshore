@@ -173,29 +173,29 @@ dependencies = [
 
 [[package]]
 name = "longshore_common"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "longshore_crc"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "longshore_dns"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
 ]
 
 [[package]]
 name = "longshore_file"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
 ]
 
 [[package]]
 name = "longshore_http_client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
  "longshore_stream",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_mailbox"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
  "loom",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_s3"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
  "longshore_crc",
@@ -225,7 +225,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_s3_cache"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
  "longshore_crc",
@@ -240,14 +240,14 @@ dependencies = [
 
 [[package]]
 name = "longshore_stream"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
 ]
 
 [[package]]
 name = "longshore_tcp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "longshore_common",
  "longshore_stream",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_tls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aws-lc-sys",
  "longshore_common",
