@@ -66,6 +66,10 @@ fn main() {
         .build()
         .unwrap_or_else(|e| die(&e.to_string()));
     let mut io = PosixIo::new(limits).unwrap_or_else(|e| die(&e.to_string()));
+    // Answers go out as they are written, as a store's do: without this a
+    // small answer's body waited for the client's delayed acknowledgment
+    // of its head, about 40 ms.
+    io.no_delay(true);
     let mut server = Server::new(config);
     let at = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port as u16);
     let bound = server

@@ -71,6 +71,72 @@ struct Load<'a> {
     crc: bool,
     size: u32,
     conns: u32,
+    /// The targets the requests go to in turn, and the next one.
+    paths: &'a [String],
+    next: core::cell::Cell<usize>,
+}
+
+/// Request times, in buckets of 1/32 of a power of two of nanoseconds:
+/// within 3%, in a fixed array, so recording allocates nothing.
+struct Times {
+    counts: Vec<u64>,
+}
+
+const SUB: u32 = 32;
+
+impl Times {
+    fn new() -> Times {
+        Times {
+            counts: vec![0; (64 * SUB) as usize],
+        }
+    }
+
+    fn bucket(ns: u64) -> usize {
+        let v = ns.max(1);
+        let e = 63 - v.leading_zeros();
+        let shift = e.saturating_sub(5);
+        let sub = (v >> shift) as u32 & (SUB - 1);
+        (e * SUB + sub) as usize
+    }
+
+    /// The smallest time bucket `b` holds.
+    fn floor(b: usize) -> u64 {
+        let (e, sub) = (b as u32 / SUB, u64::from(b as u32 % SUB));
+        if e < 5 {
+            return sub;
+        }
+        // The top six bits of the time: a leading one, then `sub`.
+        (u64::from(SUB) + sub) << (e - 5)
+    }
+
+    fn record(&mut self, ns: u64) {
+        self.counts[Self::bucket(ns)] += 1;
+    }
+
+    /// The percentiles as JSON fields.
+    fn json(&self) -> String {
+        format!(
+            "\"p50_us\":{:.1},\"p90_us\":{:.1},\"p99_us\":{:.1},\"p999_us\":{:.1}",
+            self.at(0.50),
+            self.at(0.90),
+            self.at(0.99),
+            self.at(0.999)
+        )
+    }
+
+    /// The time at quantile `q` (0 to 1), in microseconds.
+    fn at(&self, q: f64) -> f64 {
+        let total: u64 = self.counts.iter().sum();
+        let want = ((total as f64) * q).ceil().max(1.0);
+        let mut seen = 0;
+        for (b, n) in self.counts.iter().enumerate() {
+            seen += n;
+            if seen as f64 >= want {
+                return Self::floor(b) as f64 / 1e3;
+            }
+        }
+        0.0
+    }
 }
 
 impl Load<'_> {
@@ -93,12 +159,15 @@ impl Load<'_> {
         } else {
             &[]
         };
+        let k = self.next.get();
+        self.next.set((k + 1) % self.paths.len());
+        let path = self.paths[k].as_str();
         let req = if put {
-            Request::new("PUT", "/bench/object", host, host_id, addr)
+            Request::new("PUT", path, host, host_id, addr)
                 .with_headers(headers)
                 .with_body(Some((body, size)))
         } else {
-            Request::new("GET", "/bench/object", host, host_id, addr)
+            Request::new("GET", path, host, host_id, addr)
                 .with_headers(headers)
                 .with_response_buf(Some(body))
         };
@@ -125,7 +194,7 @@ fn measure(
     out: &mut Completions,
     load: &Load,
     deadline: u64,
-    waiting: &mut [bool],
+    (waiting, started, times): (&mut [bool], &mut [u64], &mut Times),
 ) -> (u64, u64) {
     let (put, size, n) = (load.put, load.size, load.conns);
     sealed(|| {
@@ -148,21 +217,51 @@ fn measure(
                                 u64::from(r.body_len())
                             };
                             requests += 1;
+                            let i = d.token() as usize;
+                            let now = io.now_ns();
+                            times.record(now - started[i]);
+                            started[i] = now;
                             load.restart(client, io, d.token() as u32, waiting);
                         }
-                        // Formatting would allocate; report by exit code.
-                        _ => std::process::exit(3),
+                        // What ended the run, said outside the seal.
+                        other => longshore::io::alloc_guard::allow_alloc(|| {
+                            match other {
+                                Ok(r) => eprintln!("http_uring: answered {}", r.status()),
+                                Err(e) => eprintln!("http_uring: failed: {e:?}"),
+                            }
+                            std::process::exit(3)
+                        }),
                     }
                 }
             }
             for i in 0..n {
                 if waiting[i as usize] {
                     load.restart(client, io, i, waiting);
+                    started[i as usize] = io.now_ns();
                 }
             }
         }
         (bytes, requests)
     })
+}
+
+/// The request targets: `--path`, or with `--keys N` that and `0` to
+/// `N - 1` after it.
+fn paths(a: &Args) -> Vec<String> {
+    if a.keys > 1 {
+        (0..a.keys).map(|k| format!("{}{k}", a.path)).collect()
+    } else {
+        vec![a.path.clone()]
+    }
+}
+
+/// The Host header: `--host`, or the name the sink's certificate has.
+fn host(a: &Args) -> &str {
+    match (&a.host, &a.trust_file) {
+        (Some(h), _) => h,
+        (None, Some(_)) => "bench.test",
+        (None, None) => "bench",
+    }
 }
 
 pub(super) fn bench(a: &Args, put: bool) {
@@ -180,18 +279,17 @@ pub(super) fn bench(a: &Args, put: bool) {
         .with_small_buffer_size(4096)
         .with_ops_max(n * 3 + 1);
     let mut io = UringIo::new(limits).unwrap_or_else(|e| die(e));
+    // A request's head and a small body go out as they are written.
+    io.no_delay(true);
     let cfg = client_cfg(n, limits.buffer_size(), 0, limits.small(0).get())
         .tls_batch(a.batch)
         .build()
         .or_die("the client configuration");
-    let host = if a.trust_file.is_some() {
-        "bench.test"
-    } else {
-        "bench"
-    };
     let mut client = client(a, cfg);
     let mut out = Completions::new(64);
     let size = a.size;
+    let paths = paths(a);
+    let host = host(a);
     let load = Load {
         addrs: &addrs,
         host,
@@ -199,6 +297,8 @@ pub(super) fn bench(a: &Args, put: bool) {
         crc,
         size,
         conns: n,
+        paths: &paths,
+        next: core::cell::Cell::new(0),
     };
     for i in 0..n {
         load.start(&mut client, &mut io, i)
@@ -207,6 +307,10 @@ pub(super) fn bench(a: &Args, put: bool) {
     // A peer that closes after a response leaves its slot Closing until the
     // close completes, so a restart can see Busy; retry it after the next tick.
     let mut waiting = vec![false; n as usize];
+    // Every request so far started at the start of the window: the first
+    // ones' times include their connects.
+    let mut started = vec![io.now_ns(); n as usize];
+    let mut times = Times::new();
     io.submit(Token::new(HEARTBEAT), Op::Timeout { nanos: 100 * MS })
         .or_die("submit");
 
@@ -223,15 +327,18 @@ pub(super) fn bench(a: &Args, put: bool) {
         &mut out,
         &load,
         deadline,
-        &mut waiting,
+        (&mut waiting, &mut started, &mut times),
     );
     let wall = (io.now_ns() - t0) as f64 / 1e9;
     let cpu = thread_cpu_secs() - cpu0;
     let core = core_util(a.cpu, core0);
     let gb = bytes as f64 / 1e9;
     println!(
-        "{{\"cmd\":\"{}\",\"crc\":{crc},\"links\":{},\"tls\":{},\"batch\":{},\"arch\":\"{}\",\"conns\":{},\"size\":{},\"secs\":{:.2},\"requests\":{},\"gb_per_s\":{:.2},\"thread_cpu\":{:.2},\"core_util\":{:.2},\"gb_per_cpu_s\":{:.2},\"enters_per_request\":{:.1},\"connects\":{}}}",
-        a.cmd, addrs.len(), a.trust_file.is_some(), a.batch, std::env::consts::ARCH, n, size, wall, requests, gb / wall, cpu / wall, core, gb / cpu, (io.enters() - enters0) as f64 / requests.max(1) as f64, client.connects()
+        "{{\"cmd\":\"{}\",\"crc\":{crc},\"links\":{},\"tls\":{},\"batch\":{},\"arch\":\"{}\",\"conns\":{},\"size\":{},\"secs\":{:.2},\"requests\":{},\"gb_per_s\":{:.2},\"thread_cpu\":{:.2},\"core_util\":{:.2},\"gb_per_cpu_s\":{:.2},\"enters_per_request\":{:.1},\"connects\":{},\"requests_per_s\":{:.0},{},\"keys\":{}}}",
+        a.cmd, addrs.len(), a.trust_file.is_some(), a.batch, std::env::consts::ARCH, n, size, wall, requests, gb / wall, cpu / wall, core, gb / cpu, (io.enters() - enters0) as f64 / requests.max(1) as f64, client.connects(),
+        requests as f64 / wall,
+        times.json(),
+        paths.len()
     );
     std::process::exit(0);
 }
