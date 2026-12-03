@@ -16,11 +16,15 @@
 //! Included by tests with `#[path]`; stateright is a development
 //! dependency only.
 
+#[cfg(unix)]
+pub mod arena;
 mod audit;
 mod model;
 mod replay;
 mod run;
 mod scenario;
+#[cfg(unix)]
+mod snap;
 
 pub use model::{FINISHED, NO_CYCLE, SETTLED};
 pub use run::{check, explore, replay_broken, Failure, Limit};

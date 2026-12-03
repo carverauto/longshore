@@ -25,10 +25,13 @@
 #                                      that CI runs them side by side
 #
 # In release, and under --cfg longshore_explore, in target/explore: an
-# exploration replays its scenario from the start for every state it
-# visits, so state kept only for diagnostics (counters, the simulator's
-# trace hash and packet log) is compiled out rather than rebuilt on every
-# replay (longshore_common::diag). Each mutant is a build of its own, in
+# exploration runs its scenario's steps again and again (each step after a
+# decision once for each answer, and lists replayed for the merge audit and
+# for the shortest failing list), so state kept only for diagnostics
+# (counters, the simulator's trace hash and packet log) is compiled out
+# rather than kept up on every step (longshore_common::diag). An
+# exploration walks its tree on one thread, so a binary's explorations run
+# side by side, one to a core. Each mutant is a build of its own, in
 # target/mutant. The simulator's own tests (sim_choose, sim_digest), which
 # read those diagnostics, run with the workspace tests instead. Runs
 # anywhere the simulator does, macOS included.
@@ -168,11 +171,9 @@ cache() {
                 }
             }' scripts/explore-cache-times.txt -)
     echo "== cache explorations, share $shard:" $picked
-    # One at a time: each exploration runs its own checker threads, and a
-    # share run on a small runner all at once slows every one of them past
-    # its time limit. $picked is a list of words, test names with no spaces.
+    # $picked is a list of words, test names with no spaces.
     # shellcheck disable=SC2086
-    [ -z "$picked" ] || explore longshore_s3_cache cache_explore --test-threads 1 --exact $picked
+    [ -z "$picked" ] || explore longshore_s3_cache cache_explore --exact $picked
 }
 
 case "$part" in

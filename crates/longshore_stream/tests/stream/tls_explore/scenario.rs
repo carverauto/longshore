@@ -72,6 +72,11 @@ impl Scenario for Pairs {
         w.io.chooser()
     }
 
+    /// Every handshake holds AWS-LC's own memory: replayed, not walked.
+    fn in_arena(&self) -> bool {
+        false
+    }
+
     fn step(&self, w: &mut World) -> Stepped {
         let outcome = if w.over() { w.judge() } else { w.tick() };
         match outcome {

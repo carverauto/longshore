@@ -115,10 +115,16 @@ either redesigned or left out.
 - Exhaustive explorations via `scripts/test-explore.sh` (stateright from the
   fork `marvin-hansen/stateright`, a development dependency only): the
   simulator asks every random decision of a `Chooser`, seeded or scripted,
-  and the explorer (`longshore_common/tests/explore`) replays the real code
+  and the explorer (`longshore_common/tests/explore`) runs the real code
   for every list of answers within stated bounds on faults, departures from
   the first order of completions and steps, merging states by a digest that
-  leaves out what only records history, and auditing each first merge. The
+  leaves out what only records history, and auditing each first merge. It
+  walks the tree on one thread and one world kept in an arena that the
+  binary's global allocator gives it, going back by putting a copy of the
+  world in place (copied only where a decision has answers left), so the
+  explorations of a binary run side by side, one to a core; a world that
+  holds memory C code allocates (AWS-LC's, in a TLS handshake) is replayed
+  from the start for each state instead. The
   HTTP pool, the mailbox's reference model and the real mailbox on one
   thread, `Files` (with power losses and placed disk faults), `Net` over
   plain and TLS connections in each receive mode, the S3 store (operations,
