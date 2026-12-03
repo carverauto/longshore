@@ -150,6 +150,16 @@ pub trait Scenario: Clone + Send + Sync + 'static {
 
     /// How far to look.
     fn bounds(&self) -> Bounds;
+
+    /// Whether all of a run's world lives in memory the Rust allocator
+    /// gives, so that the explorer can keep it in an arena and go back by
+    /// putting a copy of the arena in place. Not so for a world that holds
+    /// memory C code allocates for itself, such as AWS-LC's key exchanges
+    /// in a TLS handshake: a copy put back would leave that memory out of
+    /// step, and such a world is replayed from the start instead.
+    fn in_arena(&self) -> bool {
+        true
+    }
 }
 
 /// How far an exploration looks, and how hard it checks its merges.

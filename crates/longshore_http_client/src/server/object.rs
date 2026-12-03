@@ -30,6 +30,10 @@ pub(super) struct Object {
     pub(super) tags_len: usize,
     /// How many tags the document holds.
     pub(super) tags_count: u16,
+    /// The digest of its bytes, kept until they are written again: every
+    /// write of them sets `tag` too, and clears this beside it. Read only
+    /// by the digest of a model checker.
+    pub(super) data_digest: core::cell::Cell<Option<u128>>,
 }
 
 /// The longest `Tagging` document an object keeps.
@@ -52,6 +56,7 @@ impl Object {
             tags: [0; TAGS_MAX],
             tags_len: 0,
             tags_count: 0,
+            data_digest: core::cell::Cell::new(None),
         }
     }
 

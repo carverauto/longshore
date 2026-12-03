@@ -223,7 +223,7 @@ impl Scenario for Serving {
         // Of the cache's buffers, only the bytes it will read again.
         for (buf, from, to) in run.rig.cache.live_spans() {
             d.add(&(buf, from, to));
-            d.add(&run.rig.io.peek(buf)[from as usize..to as usize]);
+            d.add_contents(&run.rig.io.peek(buf)[from as usize..to as usize]);
         }
         d.add(&run.rig.peers);
         d.add(&run.rig.unowned);

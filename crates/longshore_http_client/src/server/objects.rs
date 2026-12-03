@@ -132,6 +132,7 @@ impl Server {
         o.target_len = c.target_len;
         o.len = len as u32;
         o.tag = multipart::tag(&o.data[..len]);
+        o.data_digest.set(None);
         o.used = true;
         o.describing = c.describing;
         o.describing_len = c.describing_len;

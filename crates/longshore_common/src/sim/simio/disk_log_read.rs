@@ -18,6 +18,7 @@ impl SimDisk {
     }
 
     fn set_poisoned_mask(&mut self, di: usize, start: usize, end: usize, val: bool) {
+        self.stale(di);
         if end <= start {
             return;
         }
@@ -34,6 +35,7 @@ impl SimDisk {
     }
 
     fn set_poisoned_zero(&mut self, di: usize, start: usize, end: usize) {
+        self.stale(di);
         if end <= start {
             return;
         }
@@ -47,6 +49,7 @@ impl SimDisk {
     }
 
     pub(super) fn clear_poisoned_inode(&mut self, di: usize) {
+        self.stale(di);
         if self.mask_stride > 0 {
             let base = di * self.mask_stride;
             self.poisoned_mask[base..base + self.mask_stride].fill(0);
@@ -57,6 +60,7 @@ impl SimDisk {
     }
 
     pub(super) fn fold_entry_to_poisoned(&mut self, di: usize, ii: usize, kind: LogKind) {
+        self.stale(di);
         let cur_sz = self.poisoned_eof[di].unwrap_or(self.inodes[ii].durable_size);
         match kind {
             LogKind::Write {
@@ -182,6 +186,7 @@ impl SimDisk {
         }
         let mask = 1u8 << bit;
         let di = self.inodes[ii].data_idx as usize;
+        self.stale(di);
         let mut flipped = false;
         if file_off < self.inodes[ii].durable_size {
             let d_idx = di * self.max_bytes_per_file + file_off as usize;
@@ -268,5 +273,6 @@ impl SimDisk {
         self.log_arena_tail = 0;
         self.poisoned_mask.fill(0);
         self.poisoned_eof.fill(None);
+        self.stale_all();
     }
 }

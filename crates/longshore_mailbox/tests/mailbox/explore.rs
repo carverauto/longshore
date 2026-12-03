@@ -18,6 +18,12 @@
     reason = "the explorer is shared by every exploration; this one uses part of it"
 )]
 mod explore;
+
+/// The snapshot explorer keeps a world in an arena this allocator gives it;
+/// everything else goes to the system's.
+#[cfg(all(test, unix))]
+#[global_allocator]
+static ALLOC: explore::arena::Arena<std::alloc::System> = explore::arena::Arena(std::alloc::System);
 #[cfg(test)]
 #[path = "reference.rs"]
 #[expect(

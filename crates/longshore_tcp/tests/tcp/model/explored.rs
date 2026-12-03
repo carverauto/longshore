@@ -218,6 +218,11 @@ impl Scenario for Nets {
         e.run.w.backend().chooser()
     }
 
+    /// A TLS connection's handshake holds AWS-LC's own memory.
+    fn in_arena(&self) -> bool {
+        !self.tls
+    }
+
     fn step(&self, e: &mut Explored) -> Stepped {
         let (ops, palette, sends_max) = (self.ops, self.palette, self.sends_max);
         let r = &mut e.run;

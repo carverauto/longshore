@@ -342,7 +342,7 @@ impl World {
         // Of the cache's buffers, only the bytes it will read again.
         for (buf, from, to) in self.cache.live_spans() {
             d.add(&(buf, from, to));
-            d.add(&self.io.sim.peek(buf)[from as usize..to as usize]);
+            d.add_contents(&self.io.sim.peek(buf)[from as usize..to as usize]);
         }
         self.server.digest(d);
         self.io.digest(d);
