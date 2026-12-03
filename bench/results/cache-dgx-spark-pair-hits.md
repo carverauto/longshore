@@ -116,6 +116,11 @@ objects of 4 KiB, 2,000 of 64 KiB, 200 of 1 MiB), all hits from memory.
   The table above is with memory above what is in flight.
 - **An origin given by an address as its host.** With
   `cached.origin.0.host = 10.100.33.1` and no `cached.origin.0.address`,
-  the program resolved the literal through DNS, which never answered:
-  requests waited past the answer's bound of 20 s and connections their
-  clients had closed stayed open until the stop. To look into.
+  the program asked DNS for the literal, which systemd-resolved never
+  answered with an address: every miss waited for one until the origin's
+  store gave up, 125 s in a reproduction, then a 503. A host that is an
+  address is now used as the address (and a `resolv.conf` with three
+  nameservers, which glibc allows, no longer stops every core: the
+  resolver takes two). A client that hung up while its request waited
+  was not noticed until the answer was due, so its connection stayed in
+  CLOSE-WAIT until then.

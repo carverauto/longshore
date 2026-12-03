@@ -284,7 +284,7 @@ struct Partial {
 impl Partial {
     fn whole(self, n: usize) -> Result<OriginPlan, ProgramError> {
         let need = |what: &str| whole(&format!("`cached.origin.{n}.{what}` missing"));
-        Ok(OriginPlan {
+        let mut plan = OriginPlan {
             bucket: self.bucket.ok_or_else(|| need("bucket"))?,
             host: self.host.ok_or_else(|| need("host"))?,
             region: self.region.ok_or_else(|| need("region"))?,
@@ -292,7 +292,15 @@ impl Partial {
             tls: self.tls.unwrap_or(true),
             path_style: self.path_style,
             address: self.address,
-        })
+        };
+        // A host that is an address is not a name to resolve: asked of a
+        // nameserver, it may never come back as one.
+        if plan.address.is_none() {
+            if let Ok(ip) = plan.host.parse::<IpAddr>() {
+                plan.address = Some(SocketAddr::new(ip, plan.port()));
+            }
+        }
+        Ok(plan)
     }
 }
 

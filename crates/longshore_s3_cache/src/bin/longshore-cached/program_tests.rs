@@ -30,6 +30,33 @@ store.memory_chunks = 64
 ";
 
 #[test]
+fn an_origin_whose_host_is_an_address_is_not_resolved() {
+    let file = "cached.origin.0.bucket = data
+cached.origin.0.host = 10.100.33.1
+cached.origin.0.region = us-east-1
+cached.origin.0.tls = false
+cached.origin.0.path_style = true
+cached.origin.0.port = 9080
+cached.origin.1.bucket = data
+cached.origin.1.host = 2001:db8::7
+cached.origin.1.region = us-east-1
+cached.origin.2.bucket = data
+cached.origin.2.host = s3.test
+cached.origin.2.region = us-east-1
+";
+    let (p, _) = Program::read(file.as_bytes()).unwrap();
+    let addresses: Vec<Option<SocketAddr>> = p.origins.iter().map(|o| o.address).collect();
+    assert_eq!(
+        addresses,
+        [
+            Some("10.100.33.1:9080".parse().unwrap()),
+            Some("[2001:db8::7]:443".parse().unwrap()),
+            None,
+        ]
+    );
+}
+
+#[test]
 fn a_file_is_the_program_s_lines_and_the_cache_s_settings() {
     let (p, rest) = Program::read(FILE.as_bytes()).unwrap();
     assert_eq!((p.name.as_str(), p.cores, p.pin), ("cache-0", 4, Some(2)));
