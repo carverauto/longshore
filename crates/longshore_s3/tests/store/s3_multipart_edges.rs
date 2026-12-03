@@ -210,3 +210,34 @@ fn a_completion_whose_answer_cannot_be_read_is_a_bad_response() {
         .unwrap();
     assert_eq!(w.last(), bad_response(20));
 }
+
+/// What an answer said beyond its outcome is told after its operation is
+/// collected: the ETag a completion's result gives the object, which is
+/// the object's own, and the code of a refusal's error document.
+#[test]
+fn what_an_answer_said_is_told_after_its_operation() {
+    let mut w = world_with(9, Faults::default(), 4, true);
+    let upload = w.begin(1, "k", true);
+    let (len, object) = w.three_parts("k", &upload);
+    let crc = longshore_crc::crc64_nvme(&object);
+    w.s3.multipart_complete(&mut w.io, 20, "k", &upload, TX, len, Some(crc))
+        .unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Stored);
+    let said = w.s3.said();
+    let etag = said.etag().expect("the completion's ETag");
+    assert_eq!(said.code(), None);
+    w.s3.stat(&mut w.io, 21, "k", None).unwrap();
+    let Outcome::Stat(stat) = w.last().outcome() else {
+        panic!("the object is there");
+    };
+    assert_eq!(
+        Some(etag.as_bytes()),
+        stat.tag().as_ref().map(|t| t.as_bytes())
+    );
+    w.server
+        .script(Behavior::ErrorDocument(403, "AccessDenied"));
+    w.s3.erase(&mut w.io, 22, "k").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::Status(403)));
+    let code = w.s3.said().code().expect("the document's code");
+    assert_eq!(code.as_bytes(), b"AccessDenied");
+}

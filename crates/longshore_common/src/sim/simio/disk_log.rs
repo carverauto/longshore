@@ -176,6 +176,7 @@ impl SimDisk {
 
     fn write_bytes_to_durable(&mut self, ii: usize, file_off: u64, bytes: &[u8]) {
         let di = self.inodes[ii].data_idx as usize;
+        self.stale(di);
         let d_base = di * self.max_bytes_per_file;
         let old_sz = self.inodes[ii].durable_size;
         if !bytes.is_empty() && file_off > old_sz {
@@ -197,6 +198,7 @@ impl SimDisk {
 
     pub(super) fn apply_kind_to_durable(&mut self, ii: usize, kind: LogKind) {
         let di = self.inodes[ii].data_idx as usize;
+        self.stale(di);
         let d_base = di * self.max_bytes_per_file;
         match kind {
             LogKind::Write {
@@ -283,6 +285,7 @@ impl SimDisk {
 
     pub(super) fn poison_file(&mut self, ii: usize) {
         let di = self.inodes[ii].data_idx as usize;
+        self.stale(di);
         let mut i = 0;
         while i < self.log_len {
             let entry = self.log_entries[i];

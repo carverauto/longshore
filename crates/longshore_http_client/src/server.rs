@@ -66,23 +66,30 @@ pub struct Server {
 
 mod behavior;
 mod build;
+mod conditions;
 mod conn;
 mod consts;
+mod dates;
+mod deletes;
 mod describing;
 #[cfg(feature = "sim")]
 mod digest;
+mod errors;
 mod events;
 mod identity;
 mod listing;
 mod multipart;
 mod object;
 mod objects;
+mod query;
+mod reads;
 mod request;
 mod scripted;
 mod server_config;
 mod server_config_builder;
 mod server_config_error;
 mod state;
+mod tagging;
 mod transport;
 mod xml;
 
@@ -211,8 +218,31 @@ impl Server {
     pub fn object_len(&self, target: &str) -> Option<u32> {
         self.objects
             .iter()
-            .find(|o| o.used && &o.target[..o.target_len] == target.as_bytes())
+            .find(|o| o.live() && &o.target[..o.target_len] == target.as_bytes())
             .map(|o| o.len)
+    }
+
+    /// Store `bytes` as the object `target` names, as a PUT would, but
+    /// at once and without a request: an object changed underneath a
+    /// client by someone else. Its `ETag`, as answers about it carry it.
+    /// `None`, and nothing stored, if the bytes do not fit one buffer,
+    /// the target is too long, or every object slot holds another.
+    pub fn store_object(&mut self, target: &str, bytes: &[u8]) -> Option<&[u8]> {
+        let fits = bytes.len() <= self.cfg.buffer_size() as usize && target.len() <= TARGET_MAX;
+        let found = self.find(target.as_bytes());
+        let slot = found.or_else(|| self.objects.iter().position(|o| !o.used))?;
+        if !fits {
+            return None;
+        }
+        let kept = self.keep(&identity::Asked::NOTHING);
+        let checksum = self.cfg.checksum().map(|sum| sum(bytes));
+        let o = &mut self.objects[slot];
+        o.data[..bytes.len()].copy_from_slice(bytes);
+        o.target[..target.len()].copy_from_slice(target.as_bytes());
+        (o.target_len, o.len, o.used) = (target.len(), bytes.len() as u32, true);
+        (o.tag, o.kept, o.checksum, o.describing_len) = (multipart::tag(bytes), kept, checksum, 0);
+        o.data_digest.set(None);
+        Some(&self.objects[slot].tag[..])
     }
 
     /// Make a batch erase refuse every key that starts with `prefix`.
@@ -224,7 +254,7 @@ impl Server {
     pub fn object(&self, target: &str) -> Option<&[u8]> {
         self.objects
             .iter()
-            .find(|o| o.used && &o.target[..o.target_len] == target.as_bytes())
+            .find(|o| o.live() && &o.target[..o.target_len] == target.as_bytes())
             .map(|o| &o.data[..o.len as usize])
     }
 

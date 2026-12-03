@@ -63,6 +63,14 @@ impl Digester {
         value.hash(self);
     }
 
+    /// Add `bytes`, the contents of a buffer, as `sparse` adds a pool's:
+    /// in pieces, each digest kept beside a copy of its bytes and used again
+    /// while they are the same. For bytes that are mostly the same from one
+    /// quiet point to the next, such as the chunks a cache serves from.
+    pub fn add_contents(&mut self, bytes: &[u8]) {
+        self.sparse(bytes, 0, bytes.len());
+    }
+
     /// The 128 bits of everything added so far.
     pub fn digest(&self) -> u128 {
         (u128::from(self.a) << 64) | u128::from(self.b)
@@ -76,24 +84,70 @@ impl Digester {
     /// `bytes[from..to]` as its nonzero words, each with its offset, then
     /// an end that no offset can be.
     pub(crate) fn sparse(&mut self, bytes: &[u8], from: usize, to: usize) {
-        let (words, rest) = bytes[from..to].as_chunks::<8>();
-        for (i, w) in words.iter().enumerate() {
-            let w = u64::from_le_bytes(*w);
-            if w != 0 {
-                self.word((from + 8 * i) as u64);
-                self.word(w);
+        // In pieces of `PIECE` bytes, each as its offset and its own digest,
+        // a piece of zeros as its offset alone. A piece's digest is kept
+        // beside a copy of the bytes it was taken of, and used again while
+        // the bytes are the same: most of a pool does not change from one
+        // quiet point to the next, and comparing is several times cheaper
+        // than hashing. Nothing has to say a piece changed, so nothing can
+        // forget to.
+        let mut at = from;
+        while at < to {
+            let end = (at + PIECE).min(to);
+            let piece = &bytes[at..end];
+            if *piece == ZEROS[..piece.len()] {
+                self.word(at as u64);
+            } else {
+                self.word(at as u64);
+                let kept = piece_digest(piece);
+                self.word(kept as u64);
+                self.word((kept >> 64) as u64);
             }
-        }
-        let tail = from + 8 * words.len();
-        for (i, &b) in rest.iter().enumerate() {
-            if b != 0 {
-                self.word((tail + i) as u64);
-                self.word(u64::from(b));
-            }
+            at = end;
         }
         self.word(u64::MAX);
         self.word(to as u64);
     }
+}
+
+/// The bytes `sparse` digests at a time.
+const PIECE: usize = 4096;
+
+/// A piece of zeros, to compare a piece with in one `memcmp`.
+static ZEROS: [u8; PIECE] = [0; PIECE];
+
+/// Each piece's digest, with a copy of the bytes it was taken of, by where
+/// the piece is and how long it is.
+type Pieces = std::collections::HashMap<(usize, usize), (Box<[u8]>, u128)>;
+
+thread_local! {
+    static PIECES: core::cell::RefCell<Pieces> = core::cell::RefCell::new(Pieces::new());
+}
+
+/// The digest of `piece`: the one kept for its place while its bytes are
+/// those it was taken of, or a new one.
+fn piece_digest(piece: &[u8]) -> u128 {
+    let key = (piece.as_ptr() as usize, piece.len());
+    let kept = PIECES.with(|p| {
+        p.borrow()
+            .get(&key)
+            .filter(|(copy, _)| **copy == *piece)
+            .map(|(_, d)| *d)
+    });
+    if let Some(d) = kept {
+        return d;
+    }
+    let mut f = Digester::new();
+    f.write(piece);
+    let d = f.digest();
+    // The cache is the digest's own, not the world's: what it keeps is
+    // allowed outside the guard against allocation.
+    crate::io::alloc_guard::allow_alloc(|| {
+        PIECES.with(|p| {
+            let _: Option<(Box<[u8]>, u128)> = p.borrow_mut().insert(key, (piece.into(), d));
+        });
+    });
+    d
 }
 
 /// The splitmix64 finalizer.

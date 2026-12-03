@@ -13,6 +13,12 @@
 #[path = "../explore/mod.rs"]
 mod explore;
 
+/// The snapshot explorer keeps a world in an arena this allocator gives it;
+/// everything else goes to the system's.
+#[cfg(unix)]
+#[global_allocator]
+static ALLOC: explore::arena::Arena<std::alloc::System> = explore::arena::Arena(std::alloc::System);
+
 use explore::{
     check, explore, replay_broken, Bounds, Failure, Limit, Scenario, Seen, Stepped, FINISHED,
     NO_CYCLE, SETTLED,

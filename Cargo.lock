@@ -600,14 +600,12 @@ dependencies = [
 
 [[package]]
 name = "generator"
-version = "0.8.12"
+version = "0.8.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea6c6a73cd1aa4f4f00c02b109fa55d3a9d6ecc2fc4f53177b74ed6ee23b0c53"
+checksum = "66831419d9074e766421508dff218bf79d99616bc5e56e34599d3b433714a4a4"
 dependencies = [
- "cc",
  "libc",
  "log",
- "rustversion",
  "windows-core",
  "windows-sys 0.61.2",
 ]
@@ -693,9 +691,9 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hegeltest"
-version = "0.54.2"
+version = "0.54.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "acee0de6dcbbd721a0b4a351370aa9d16b2bfadd2b3423b6a839d3c7af5a9cde"
+checksum = "b57f84ef31994e38062c17c56aadc7385c1ec578f1d50e96e55d905c6b5edb4d"
 dependencies = [
  "hegeltest-c",
  "hegeltest-macros",
@@ -704,9 +702,9 @@ dependencies = [
 
 [[package]]
 name = "hegeltest-c"
-version = "0.53.2"
+version = "0.53.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2507f682e2d497b9d9a375374ee6f541cb8178a45e39c38b3f991bfd4dcbcd3"
+checksum = "52c23bad5c185038d68771fb7c14f31a6e4eeccaf2a4c319b3cb7570f94c98c3"
 dependencies = [
  "dashu-int",
  "hashbrown 0.17.2",
@@ -722,9 +720,9 @@ dependencies = [
 
 [[package]]
 name = "hegeltest-macros"
-version = "0.54.2"
+version = "0.54.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2da53a47c5682be01710f27e1e1fdc3fe0cc12ea3711bffb8fc763c7245f8e45"
+checksum = "14529f5a2186e22b0a8704e3fff7dd62974167757d1ae6239860c8885d8480e0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -950,6 +948,26 @@ dependencies = [
  "ring",
  "stateright",
  "tokio",
+]
+
+[[package]]
+name = "longshore_s3_cache"
+version = "0.2.0"
+dependencies = [
+ "hegeltest",
+ "longshore_common",
+ "longshore_crc",
+ "longshore_dns",
+ "longshore_file",
+ "longshore_http_client",
+ "longshore_mailbox",
+ "longshore_s3",
+ "longshore_s3_cache",
+ "longshore_stream",
+ "longshore_tls",
+ "loom",
+ "rcgen",
+ "stateright",
 ]
 
 [[package]]

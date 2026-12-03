@@ -150,6 +150,16 @@ pub trait Scenario: Clone + Send + Sync + 'static {
 
     /// How far to look.
     fn bounds(&self) -> Bounds;
+
+    /// Whether all of a run's world lives in memory the Rust allocator
+    /// gives, so that the explorer can keep it in an arena and go back by
+    /// putting a copy of the arena in place. Not so for a world that holds
+    /// memory C code allocates for itself, such as AWS-LC's key exchanges
+    /// in a TLS handshake: a copy put back would leave that memory out of
+    /// step, and such a world is replayed from the start instead.
+    fn in_arena(&self) -> bool {
+        true
+    }
 }
 
 /// How far an exploration looks, and how hard it checks its merges.
@@ -301,8 +311,18 @@ impl Bounds {
         self.steps
     }
 
+    /// The time the exploration may take: its bound, times the whole
+    /// number in `LONGSHORE_EXPLORE_TIME_SCALE` if that is set, for a
+    /// machine slower than the ones the bounds were set on (CI's runners).
+    /// The limit keeps an exploration whose bounds blow up from running
+    /// on; it says nothing about the space, which is covered or not.
     pub fn time_limit(&self) -> Duration {
-        self.timeout
+        let scale = std::env::var("LONGSHORE_EXPLORE_TIME_SCALE")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .filter(|n| *n >= 1)
+            .unwrap_or(1);
+        self.timeout * scale
     }
 
     pub fn states_max(&self) -> usize {

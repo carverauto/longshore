@@ -27,6 +27,9 @@ pub(super) struct Conn {
     pub(super) started_at: u64,
     pub(super) head_len: u32,
     pub(super) body: Option<(BufId, u32)>,
+    /// A body that arrives in pieces: what of it is left, and the pieces
+    /// fed and not yet sent.
+    pub(super) fed: Option<super::Fed>,
     pub(super) response_buf: Option<BufId>,
     pub(super) is_head: bool,
     pub(super) timed_out: bool,
@@ -60,6 +63,7 @@ impl Conn {
             started_at: 0,
             head_len: 0,
             body: None,
+            fed: None,
             response_buf: None,
             is_head: false,
             timed_out: false,

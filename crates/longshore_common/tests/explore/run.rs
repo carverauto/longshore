@@ -130,6 +130,13 @@ pub fn explore<S: Scenario>(scenario: &S) -> Report {
 /// bounds say so.
 pub fn check<S: Scenario>(scenario: &S) -> Result<Report, Failure> {
     let bounds = scenario.bounds();
+    // Where the binary allocates through the explorer's arena, the tree is
+    // walked on one world, copied and put back; elsewhere, and for a
+    // sampled exploration, each state is replayed from the start.
+    #[cfg(unix)]
+    if !bounds.is_sampling() && scenario.in_arena() && super::arena::installed() {
+        return super::snap::check(scenario);
+    }
     let builder = Explorer::new(scenario.clone())
         .checker()
         .threads(bounds.thread_count())
@@ -204,7 +211,7 @@ fn judge<S: Scenario, C: Checker<Explorer<S>>>(
 
 /// The shortest list of answers that breaks `property`: one thread visits
 /// states in order of depth, and stops at the first that breaks it.
-fn shortest<S: Scenario>(scenario: &S, property: &'static str) -> Vec<u16> {
+pub(super) fn shortest<S: Scenario>(scenario: &S, property: &'static str) -> Vec<u16> {
     let bounds = scenario.bounds();
     let checker = Explorer::new(scenario.clone())
         .checker()

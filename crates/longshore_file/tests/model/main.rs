@@ -19,7 +19,13 @@
 /// Every call of the set and of the backend after the set is built runs
 /// sealed under this: an allocation there aborts the run (F9).
 #[global_allocator]
+#[cfg(not(all(test, unix)))]
 static ALLOC: longshore_common::io::alloc_guard::Guard = longshore_common::io::alloc_guard::Guard;
+/// The same, around the arena the snapshot explorer keeps a world in.
+#[cfg(all(test, unix))]
+#[global_allocator]
+static ALLOC: explore::arena::Arena<longshore_common::io::alloc_guard::Guard> =
+    explore::arena::Arena(longshore_common::io::alloc_guard::Guard);
 
 #[cfg(test)]
 mod baseline;

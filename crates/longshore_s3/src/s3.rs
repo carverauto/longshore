@@ -14,9 +14,9 @@
 //! Bodies are never hashed: PUT declares `UNSIGNED-PAYLOAD`, so signing cost
 //! does not depend on object size.
 
-use crate::creds::{Credentials, TOKEN_MAX};
+use crate::creds::Credentials;
 use crate::multipart::{self, PartTag, UploadId, PART_NUMBER_MAX};
-use crate::options::{Options, NAME_MAX, OPTIONS_MAX};
+use crate::options::{Options, OPTIONS_BYTES, OPTIONS_MAX, PREFIX_MAX};
 use crate::report::Report;
 use crate::retry::{classify, Class, STATUS_PRECONDITION_FAILED};
 use crate::sigv4::{self, authorization, uri_encode, EMPTY_SHA256, UNSIGNED_PAYLOAD};
@@ -37,6 +37,11 @@ pub struct S3 {
     client: Client,
     /// `requests_max` slots for callers, plus one for credential validation.
     slots: Box<[Slot]>,
+    /// The caller's headers for the operation in each slot. Kept beside
+    /// the slots, which are copied whole as an attempt is made.
+    options: Box<[Options]>,
+    /// The head of each slot's last answer, and the polled operation's.
+    captures: capture::Captures,
     /// The credentials in use are `creds[active]`; the other entry holds a
     /// candidate while it is being validated.
     creds: [Credentials; 2],
@@ -50,6 +55,11 @@ pub struct S3 {
     small_segment_retired: Count,
     /// The resolver's cycle count when its answer was last acted on.
     resolver_cycles: u64,
+    /// What the last answer to the operation `poll` last returned said.
+    said: Said,
+    /// Where the next operation submitted goes, if not to the endpoint
+    /// ([`S3::aim`]).
+    aimed: Option<(SocketAddr, u16)>,
 }
 
 impl S3 {
@@ -61,6 +71,8 @@ impl S3 {
 }
 
 mod attempt;
+mod cancel;
+mod capture;
 mod checksum;
 mod config;
 mod consts;
@@ -68,7 +80,9 @@ mod consts;
 #[path = "s3/digest.rs"]
 mod digest;
 mod exact;
+mod exact_with;
 mod fatal;
+mod forward;
 mod head;
 mod kind;
 mod multipart_ops;
@@ -76,15 +90,18 @@ mod object_ops;
 mod outcome;
 mod provider;
 mod rotation;
+mod said_head;
 mod slot;
 mod state;
 mod submit;
 mod types;
+pub use forward::{Forward, Method};
+pub use said_head::{SaidBody, SaidHead, SaidHeaders};
 pub use types::*;
 
 pub(crate) use config::{ATTEMPTS_MAX_DEFAULT, BACKOFF_MAX_NS_DEFAULT, BACKOFF_NS_DEFAULT};
+use consts::{AUTH_MAX, CHECKSUM_HEADER, NO_OPTIONS, PATH_MAX, QUERY_MAX};
 pub use consts::{BUCKET_MAX, CREDENTIALS_FILE_MAX, KEY_ENCODED_MAX, LIST_TOKEN_ENCODED_MAX};
-use consts::{CHECKSUM_HEADER, PATH_MAX, QUERY_MAX, TARGET_MAX};
 use kind::Kind;
 pub(crate) use object_ops::ip_literal_authority;
 use provider::Provider;
@@ -124,32 +141,15 @@ impl S3 {
         );
         #[cfg(not(feature = "tls-core"))]
         let (secure, client) = (false, Client::new(cfg.http));
-        let slot = Slot {
-            state: State::Free,
-            outcome: Outcome::Erased,
-            token: 0,
-            kind: Kind::Erase,
-            path: [0; TARGET_MAX],
-            path_len: 0,
-            query: [0; QUERY_MAX],
-            query_len: 0,
-            options: Options::new(),
-            body: None,
-            response_buf: None,
-            attempts: 0,
-            delays: 0,
-            address_waits: 0,
-            candidate: false,
-            comparing: false,
-            crc: None,
-            sha256: None,
-            exact: None,
-        };
         let creds = [cfg.credentials; 2];
+        let slots = cfg.requests_max as usize + 1;
+        let capture = cfg.head_capture.unwrap_or(cfg.http.head_max()) as usize;
         S3 {
             root,
             client,
-            slots: vec![slot; cfg.requests_max as usize + 1].into_boxed_slice(),
+            slots: vec![Slot::FREE; slots].into_boxed_slice(),
+            options: vec![Options::new(); slots].into_boxed_slice(),
+            captures: capture::Captures::new(slots, capture),
             creds,
             secure,
             active: 0,
@@ -159,8 +159,19 @@ impl S3 {
             store_comparisons: Count::ZERO,
             small_segment_retired: Count::ZERO,
             resolver_cycles: 0,
+            said: Said::NONE,
+            aimed: None,
             cfg,
         }
+    }
+
+    /// Send the next operation submitted to `to`'s address rather than the
+    /// endpoint, its connections kept apart from others' as host `to.1`
+    /// (0 is the endpoint's): a shard of a cache, among many one store
+    /// reaches. `None` for the endpoint. For that one submission, whether
+    /// or not it is taken; every attempt of the operation goes there.
+    pub fn aim(&mut self, to: Option<(SocketAddr, u16)>) {
+        self.aimed = to;
     }
 
     /// Start background work (name resolution). Call once.
@@ -244,6 +255,15 @@ impl S3 {
         self.client.connects()
     }
 
+    /// The longest response body an operation receives into the buffer
+    /// its caller names: the HTTP client's buffer size. A longer body ends
+    /// the operation, and nothing is written past this many bytes; the
+    /// store is told no other length of the buffer, so one handed to
+    /// [`S3::get`] or [`S3::fetch`] holds at least this many.
+    pub fn buffer_size(&self) -> u32 {
+        self.cfg.http.buffer_size()
+    }
+
     /// Operations not yet collected.
     pub fn in_progress(&self) -> usize {
         self.slots[..self.cfg.requests_max as usize]
@@ -254,15 +274,38 @@ impl S3 {
 
     /// Collect one finished operation, if any.
     pub fn poll(&mut self) -> Option<Done> {
-        let s = self.slots[..self.cfg.requests_max as usize]
-            .iter_mut()
-            .find(|s| s.state == State::Finished)?;
+        let i = self.slots[..self.cfg.requests_max as usize]
+            .iter()
+            .position(|s| s.state == State::Finished)?;
+        self.captures.polled(i);
+        let s = &mut self.slots[i];
         s.state = State::Free;
+        self.said = core::mem::replace(&mut s.said, Said::NONE);
         Some(Done {
             token: s.token,
             outcome: s.outcome,
             attempts: s.attempts,
+            sent: s.sent,
         })
+    }
+
+    /// What the last answer to the operation [`S3::poll`] last returned
+    /// said beyond its outcome: the code of an error document, and the
+    /// ETag of a completion's or a copy's result. Ask before polling
+    /// again.
+    #[must_use]
+    pub const fn said(&self) -> Said {
+        self.said
+    }
+
+    /// The head of the last answer to the operation [`S3::poll`] last
+    /// returned, every header line as received and in order, and its body
+    /// where it was kept: for a caller that passes a store's answer on
+    /// whole. Kept when each attempt ends, in room allocated with the
+    /// store ([`Config::with_head_capture`]). Ask before polling again.
+    #[must_use]
+    pub fn said_head(&self) -> SaidHead<'_> {
+        self.captures.said()
     }
 
     fn wait<IO: Io>(&mut self, io: &mut IO, i: usize, ns: u64) {

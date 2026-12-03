@@ -155,7 +155,7 @@ fn idle_connections_past_max_age_are_closed_without_a_request() {
         Faults::default(),
         client_builder().max_age_ns(500 * MS).build().unwrap(),
     );
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     w.settle(100);
     assert_eq!(
         (w.server.accepted(), w.server.closed()),
@@ -168,7 +168,7 @@ fn idle_connections_past_max_age_are_closed_without_a_request() {
         (1, 1),
         "the aged idle connection was closed by tick"
     );
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(
         w.client.connects(),
         2,
@@ -240,7 +240,7 @@ fn a_connection_closed_while_idle_is_replaced_before_it_is_used() {
     w.server.script(Behavior::Raw(REPLY));
     ok(200, 2)(w.request("GET", "/k", None));
     w.settle(20);
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!(
         (
             w.client.idle_closed(),
@@ -286,7 +286,7 @@ fn a_replacement_for_a_dead_idle_connection_uses_the_requests_address() {
         Request::new("GET", "/missing", "objects.test", 0, SECOND).with_response_buf(Some(RX));
     w.client.start(&mut w.io, 500, &req).unwrap();
     w.run_until_done(2);
-    ok(404, 0)(w.done[1].result());
+    ok(404, no_such_key_len("missing"))(w.done[1].result());
     assert_eq!((w.client.idle_closed(), w.client.connects()), (1, 2));
     assert_eq!(
         w.io.route_connects(SECOND),
@@ -300,17 +300,17 @@ fn a_connection_measured_below_the_floor_is_replaced_not_reused() {
     let mut w = world(12, Faults::default());
     // Connections to the server's address report a small segment size.
     w.io.route(ADDR, ADDR, 1432);
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(w.client.take_connected(), Some((ADDR, seg(1432))));
     assert_eq!(w.client.retire_below(0, 1000), 0, "above the floor");
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(w.client.connects(), 1, "still reused");
 
     assert_eq!(w.client.retire_below(0, 4000), 1);
     assert_eq!(w.client.retire_below(0, 4000), 0, "retired once");
     // The path now gives large segments.
     w.io.route(ADDR, ADDR, 8228);
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(
         w.client.connects(),
         2,
@@ -318,17 +318,17 @@ fn a_connection_measured_below_the_floor_is_replaced_not_reused() {
     );
     assert_eq!(w.client.take_connected(), Some((ADDR, seg(8228))));
     assert_eq!(w.client.retire_below(0, 4000), 0);
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(w.client.connects(), 2, "and its replacement is reused");
 }
 
 #[test]
 fn connections_that_were_not_measured_are_never_retired() {
     let mut w = world(13, Faults::default());
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(w.client.connected(), None);
     assert_eq!(w.client.retire_below(0, u32::MAX), 0);
-    ok(404, 0)(w.request("GET", "/k", None));
+    ok(404, no_such_key_len("k"))(w.request("GET", "/k", None));
     assert_eq!(w.client.connects(), 1);
 }
 

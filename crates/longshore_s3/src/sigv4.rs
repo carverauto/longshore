@@ -13,9 +13,11 @@
 use crate::crypto::{hex, hmac_sha256, Sha256};
 
 mod parts;
+pub mod verify;
 
-/// Headers one request may sign.
-pub const HEADERS_MAX: usize = 16;
+/// Headers one request may sign: what the client sets itself, and the
+/// [`OPTIONS_MAX`](crate::options::OPTIONS_MAX) a caller may add.
+pub const HEADERS_MAX: usize = 96;
 /// Query parameters one request may sign.
 pub const QUERY_MAX: usize = 16;
 /// Value of `x-amz-content-sha256` when the body is not signed.

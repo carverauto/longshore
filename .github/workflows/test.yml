@@ -37,7 +37,7 @@ jobs:
     name: Test (${{ matrix.build }})
     # Our own runners: the build is mostly compiling AWS-LC from C.
     runs-on: arc-runner-set
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       # One build failing says nothing about the others; let them finish.
       fail-fast: false

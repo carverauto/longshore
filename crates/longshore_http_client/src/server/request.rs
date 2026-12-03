@@ -7,6 +7,9 @@
 
 use super::*;
 
+/// The account that owns the bucket, as `x-amz-expected-bucket-owner` names it.
+const BUCKET_OWNER: &[u8] = b"111122223333";
+
 /// Judges a request by its method, its target exactly as sent, the bytes of
 /// its head and the parsed fields. Called while requests run, so it must
 /// not allocate.
@@ -75,20 +78,42 @@ fn in_bucket<'a>(target: &'a [u8], bucket: &[u8]) -> &'a [u8] {
 impl Conn {
     /// Keep the method and target, and what the target and identity headers
     /// ask about the object. Returns whether either is too long to keep.
+    ///
+    /// An object query, `/key?params` with every parameter one S3 serves
+    /// on the object, is kept after the path, and the object table knows
+    /// the path alone.
     fn note_target(&mut self, buf: &[u8], fields: &Fields, method: &[u8], target: &[u8]) -> bool {
+        let object_query = target
+            .iter()
+            .position(|b| *b == b'?')
+            .filter(|at| *at > 1)
+            .and_then(|at| Some((at, query::ObjectQuery::read(method, &target[at + 1..])?)));
+        let (path_len, mut query) =
+            object_query.unwrap_or((target.len(), query::ObjectQuery::NONE));
         let target_max = if method == b"GET" && target.starts_with(b"/?") {
             LIST_TARGET_MAX
         } else {
             TARGET_MAX
         };
-        // A version is named in the query; the object table knows the key alone.
-        let (asked, target_len) = identity::Asked::read(|name| fields.header(buf, name), target);
-        let target = &target[..target_len];
-        let too_long = target.len() > target_max || method.len() > self.method.len();
-        self.asked = asked;
+        // The query is read again only for its `response-*` values. One
+        // without them may be longer than the room, as a version id of a
+        // thousand bytes makes it.
+        let target = if target.len() > LIST_TARGET_MAX && !query.overrides {
+            query.len = 0;
+            &target[..path_len]
+        } else {
+            target
+        };
+        let too_long = path_len > target_max
+            || target.len() > LIST_TARGET_MAX
+            || method.len() > self.method.len();
+        self.asked = identity::Asked::read(|name| fields.header(buf, name));
+        self.asked.version = query.version;
+        self.query = query;
+        self.conditions = conditions::Conditions::read(|name| fields.header(buf, name));
         if !too_long {
             self.target[..target.len()].copy_from_slice(target);
-            self.target_len = target.len();
+            self.target_len = path_len;
             self.method[..method.len()].copy_from_slice(method);
             self.method_len = method.len();
         }
@@ -106,6 +131,9 @@ impl Conn {
         self.reply_tag = None;
         self.reply_object = None;
         self.note_describing(&buf[..fields.head_len()]);
+        self.metadata_replace = fields
+            .header(buf, "x-amz-metadata-directive")
+            .is_some_and(|v| v.eq_ignore_ascii_case(b"REPLACE"));
         let source = fields
             .header(buf, "x-amz-copy-source")
             .or_else(|| fields.header(buf, "x-goog-copy-source"))
@@ -117,11 +145,26 @@ impl Conn {
         self.bearer = fields
             .header(buf, "authorization")
             .is_some_and(|v| v.starts_with(b"Bearer "));
-        self.range = fields.header(buf, "range").and_then(|v| {
+        self.request_payer = fields
+            .header(buf, "x-amz-request-payer")
+            .is_some_and(|v| v.eq_ignore_ascii_case(b"requester"));
+        self.owner_refused = fields
+            .header(buf, "x-amz-expected-bucket-owner")
+            .is_some_and(|v| v != BUCKET_OWNER);
+        self.reply_xml = false;
+        self.reply_overrides = false;
+        self.range_sent = fields.header(buf, "range").is_some();
+        let spec = fields.header(buf, "range").and_then(|v| {
             let v = core::str::from_utf8(v).ok()?.strip_prefix("bytes=")?;
-            let (a, b) = v.split_once('-')?;
-            Some((a.parse().ok()?, b.parse().ok()?))
+            v.split_once('-')
         });
+        // `a-b`, `a-` to the end, and `-n`, the last bytes, as S3 reads them.
+        (self.range, self.suffix) = match spec {
+            Some(("", n)) => (None, n.parse().ok()),
+            Some((a, "")) => (a.parse().ok().map(|a| (a, u32::MAX)), None),
+            Some((a, b)) => (a.parse().ok().zip(b.parse().ok()), None),
+            None => (None, None),
+        };
     }
 }
 

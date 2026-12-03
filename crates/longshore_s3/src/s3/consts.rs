@@ -5,7 +5,9 @@
 
 //! Sizes of a slot's fixed buffers, and the header names the store reads.
 
+use crate::creds::{FIELD_MAX, TOKEN_MAX};
 use crate::multipart::UPLOAD_ID_MAX;
+use crate::options::{Options, OPTIONS_BYTES, OPTIONS_MAX, PREFIX_MAX};
 use crate::report::VERSION_ID_MAX;
 
 /// Longest key once percent-encoded, with the slash before it.
@@ -36,3 +38,22 @@ pub(super) const QUERY_MAX: usize = {
 pub const CREDENTIALS_FILE_MAX: u32 = 8192;
 
 pub(super) const CHECKSUM_HEADER: &str = "x-amz-checksum-crc64nvme";
+
+/// No options: what a comparison sends.
+pub(super) static NO_OPTIONS: Options = Options::new();
+
+/// Room for the names of the headers one request signs, joined by `;`:
+/// the client's own, and every option's with its vendor prefix.
+pub(super) const SIGNED_NAMES_MAX: usize = 512 + OPTIONS_BYTES + (PREFIX_MAX + 1) * OPTIONS_MAX;
+
+/// Room for an Authorization value: a bearer token, or a SigV4 credential
+/// scope with the names of every signed header and the signature.
+pub(super) const AUTH_MAX: usize = {
+    let sigv4 = 256 + FIELD_MAX + 64 + SIGNED_NAMES_MAX;
+    let bearer = 7 + TOKEN_MAX;
+    if sigv4 > bearer {
+        sigv4
+    } else {
+        bearer
+    }
+};

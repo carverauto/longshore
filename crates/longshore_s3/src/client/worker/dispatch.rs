@@ -31,85 +31,149 @@ impl Worker {
             self.answer(r.op, &Finished::Closed);
             return;
         }
+        if self.begin_routed(io, r) {
+            return;
+        }
+        self.begin_origin(io, r);
+    }
+
+    /// Send `r` to the owner of its key, if the lane has a cache and the
+    /// request is one it routes: whether it went.
+    fn begin_routed<IO: Io>(&mut self, io: &mut IO, r: &Request) -> bool {
+        let Some(route) = self.route.as_mut() else {
+            return false;
+        };
+        let Some(to) = route.target(r) else {
+            return false;
+        };
+        let now = io.now_ns();
+        let limit = route.limit(r.budget.limit(io), now);
         let key = core::str::from_utf8(&r.key[..r.key_len as usize]).unwrap_or("");
         let buf = BufId::new(self.layout.first_buffer.get() + r.buf);
-        let token = u64::from(r.op);
-        let sent = match r.kind {
-            Kind::Store {
-                no_clobber: false,
-                checksum,
-            } => self.s3.store(io, token, key, buf, r.len, checksum),
-            Kind::Store {
-                no_clobber: true,
-                checksum,
-            } => self
-                .s3
-                .store_no_clobber(io, token, key, buf, r.len, checksum),
-            Kind::Fetch { range } => self.s3.fetch(io, token, key, range, buf),
-            Kind::Erase => self.s3.erase(io, token, key),
-            Kind::Copy { from_len } => self.submit_copy(io, token, key, from_len),
-            Kind::Begin { checksums } => self.s3.multipart_begin(io, token, key, checksums),
-            Kind::Part { checksum } => match &r.upload {
-                Some(upload) => self
-                    .s3
-                    .multipart_store_part(io, token, key, upload, r.number, buf, r.len, checksum),
-                None => Err(crate::s3::SubmitError::BadPart),
-            },
-            Kind::Complete => match &r.upload {
-                Some(upload) => self
-                    .s3
-                    .multipart_complete(io, token, key, upload, buf, r.len, None),
-                None => Err(crate::s3::SubmitError::BadPart),
-            },
-            Kind::Put { options } => {
-                let limit = r.budget.limit(io);
-                self.s3.put(io, token, key, buf, r.len, &options, limit)
+        route.s3.aim(Some(to));
+        let sent = submit(&mut route.s3, io, r, (key, buf), Some(limit));
+        route.s3.aim(None);
+        if sent.is_err() {
+            return false;
+        }
+        route.sent(r, now);
+        self.running[r.op as usize] = true;
+        true
+    }
+
+    /// The operations of the cache's store that ended: answered, or sent
+    /// to the origin when the owner could not answer them.
+    pub(super) fn report_route<IO: Io>(&mut self, io: &mut IO) {
+        let operations = self.layout.operations;
+        loop {
+            let Some(route) = self.route.as_mut() else {
+                return;
+            };
+            let Some(d) = route.s3.poll() else {
+                return;
+            };
+            let op = d.token as u32;
+            if op >= operations {
+                route.told(op - operations, &d.outcome);
+                continue;
             }
-            Kind::Head => {
-                let limit = r.budget.limit(io);
-                self.s3.head(io, token, key, &r.expect, limit)
+            match route.ended(op, &d.outcome, d.sent) {
+                Some(again) => {
+                    self.running[op as usize] = false;
+                    self.begin_origin(io, &again);
+                }
+                None => {
+                    self.running[op as usize] = false;
+                    self.answer(op, &Finished::Outcome(d.outcome));
+                }
             }
-            Kind::Get { range } => {
-                let limit = r.budget.limit(io);
-                self.s3.get(io, token, key, range, &r.expect, buf, limit)
-            }
-            Kind::Stat { head } => self.s3.stat(io, token, key, head.then_some(buf)),
-            Kind::List {
-                delimiter,
-                max_keys,
-                next,
-            } => super::super::query::submit_list(
-                &mut self.s3,
-                io,
-                token,
-                key,
-                delimiter,
-                max_keys,
-                next.then_some(r.len),
-                buf,
-            ),
-            Kind::Abort => match &r.upload {
-                Some(upload) => self.s3.multipart_abort(io, token, key, upload),
-                None => Err(crate::s3::SubmitError::BadPart),
-            },
-        };
-        match sent {
-            Ok(()) => self.running[r.op as usize] = true,
-            Err(e) => self.answer(r.op, &Finished::Rejected(e)),
         }
     }
 
-    fn submit_copy<IO: Io>(
-        &mut self,
-        io: &mut IO,
-        token: u64,
-        key: &str,
-        from_len: u16,
-    ) -> Result<(), crate::s3::SubmitError> {
-        let split = usize::from(from_len);
-        match (key.get(..split), key.get(split..)) {
-            (Some(from), Some(to)) => self.s3.copy(io, token, from, to),
-            _ => Err(crate::s3::SubmitError::BadKey),
+    /// Send `r` to the origin.
+    pub(super) fn begin_origin<IO: Io>(&mut self, io: &mut IO, r: &Request) {
+        let key = core::str::from_utf8(&r.key[..r.key_len as usize]).unwrap_or("");
+        let buf = BufId::new(self.layout.first_buffer.get() + r.buf);
+        let sent = submit(&mut self.s3, io, r, (key, buf), None);
+        match sent {
+            Ok(()) => self.running[r.op as usize] = true,
+            Err(e) => {
+                if let Some(route) = self.route.as_mut() {
+                    route.origin_ended(r.op, &Finished::Rejected(e));
+                }
+                self.answer(r.op, &Finished::Rejected(e));
+            }
         }
+    }
+}
+
+/// Submit `r` on `s3`, its key `key` and its buffer `buf`; the deadline
+/// of a `put`, `head` or `get` is `limit` if given, the caller's if not.
+fn submit<IO: Io>(
+    s3: &mut crate::s3::S3,
+    io: &mut IO,
+    r: &Request,
+    (key, buf): (&str, BufId),
+    limit: Option<crate::report::Limit>,
+) -> Result<(), crate::s3::SubmitError> {
+    let token = u64::from(r.op);
+    let mut limit = || limit.unwrap_or_else(|| r.budget.limit(io));
+    match r.kind {
+        Kind::Store {
+            no_clobber: false,
+            checksum,
+        } => s3.store(io, token, key, buf, r.len, checksum),
+        Kind::Store {
+            no_clobber: true,
+            checksum,
+        } => s3.store_no_clobber(io, token, key, buf, r.len, checksum),
+        Kind::Fetch { range } => s3.fetch(io, token, key, range, buf),
+        Kind::Erase => s3.erase(io, token, key),
+        Kind::Copy { from_len } => match super::super::lane::copy_keys(key, from_len) {
+            Some((from, to)) => s3.copy(io, token, from, to),
+            None => Err(crate::s3::SubmitError::BadKey),
+        },
+        Kind::Begin { checksums } => s3.multipart_begin(io, token, key, checksums),
+        Kind::Part { checksum } => match &r.upload {
+            Some(upload) => {
+                s3.multipart_store_part(io, token, key, upload, r.number, buf, r.len, checksum)
+            }
+            None => Err(crate::s3::SubmitError::BadPart),
+        },
+        Kind::Complete => match &r.upload {
+            Some(upload) => s3.multipart_complete(io, token, key, upload, buf, r.len, None),
+            None => Err(crate::s3::SubmitError::BadPart),
+        },
+        Kind::Put { options } => {
+            let limit = limit();
+            s3.put(io, token, key, buf, r.len, &options, limit)
+        }
+        Kind::Head => {
+            let limit = limit();
+            s3.head(io, token, key, &r.expect, limit)
+        }
+        Kind::Get { range } => {
+            let limit = limit();
+            s3.get(io, token, key, range, &r.expect, buf, limit)
+        }
+        Kind::Stat { head } => s3.stat(io, token, key, head.then_some(buf)),
+        Kind::List {
+            delimiter,
+            max_keys,
+            next,
+        } => super::super::query::submit_list(
+            s3,
+            io,
+            token,
+            key,
+            delimiter,
+            max_keys,
+            next.then_some(r.len),
+            buf,
+        ),
+        Kind::Abort => match &r.upload {
+            Some(upload) => s3.multipart_abort(io, token, key, upload),
+            None => Err(crate::s3::SubmitError::BadPart),
+        },
     }
 }

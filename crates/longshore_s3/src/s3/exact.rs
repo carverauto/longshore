@@ -5,12 +5,14 @@
 
 //! `put`, `head` and `get`: operations that report what the store answered
 //! instead of deciding what it means, within a limit of attempts and time.
+//! Their forms that also send a caller's headers are in `exact_with`.
 
+use super::consts::NO_OPTIONS;
 use super::*;
 use crate::multipart::Fixed;
 use crate::report::{
     base64_decode, Answer, ContentRange, ETag, End, Expect, Limit, Put, ServerEncryption, Signed,
-    VersionId,
+    VersionId, SIGNED_HEADERS_MAX,
 };
 pub(super) use crate::report::{Cause, Encryption};
 
@@ -34,21 +36,33 @@ pub(super) struct Exact {
     answer: Option<Answer>,
 }
 
-/// The evidence of a request as it was signed.
+/// The evidence of a request as it was signed. Names that do not fit in
+/// the report are left off whole, and it says so.
 #[expect(
     clippy::expect_used,
     reason = "called only for a request that was just signed, so it is within every signing limit"
 )]
 pub(super) fn describe(method: &'static str, date: &[u8; 16], req: &sigv4::Request) -> Signed {
-    let mut names = [0u8; crate::report::SIGNED_HEADERS_MAX];
+    let mut names = [0u8; super::consts::SIGNED_NAMES_MAX];
     let n = sigv4::signed_headers(req, &mut names)
-        .expect("the names of sixteen headers this client sets fit");
+        .expect("SIGNED_NAMES_MAX holds the names of every header a request signs");
+    let complete = n <= SIGNED_HEADERS_MAX;
+    let kept = if complete {
+        n
+    } else {
+        names[..=SIGNED_HEADERS_MAX]
+            .iter()
+            .rposition(|b| *b == b';')
+            .unwrap_or(0)
+    };
     Signed {
         method,
         date: *date,
         canonical_request_sha256: sigv4::canonical_request_sha256(req)
             .expect("the request was signed, so it is within the limits"),
-        signed_headers: Fixed::new(&names[..n]).expect("a request signs its host at least"),
+        signed_headers: Fixed::new(&names[..kept])
+            .expect("a request signs its host at least, and a name is shorter than the room"),
+        signed_headers_complete: complete,
     }
 }
 
@@ -59,6 +73,7 @@ impl S3 {
     /// Nothing is decided here: a refusal because the object exists is a
     /// report whose answer has status 412, and the comparison that
     /// [`S3::store_no_clobber`] makes after a refused retry is not made.
+    /// [`S3::put_with`] also sends a caller's headers.
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"
@@ -73,26 +88,7 @@ impl S3 {
         options: &Put,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let kind = Kind::Store {
-            no_clobber: options.no_clobber,
-        };
-        let asked = Exact {
-            encryption: options.encryption,
-            ..Exact::default()
-        };
-        let body = Some((body, len));
-        self.submit_exact(
-            io,
-            token,
-            key,
-            kind,
-            body,
-            None,
-            options.checksum,
-            None,
-            asked,
-            limit,
-        )
+        self.put_with(io, token, key, body, len, options, &NO_OPTIONS, limit)
     }
 
     /// Ask the store about `key` without fetching it, within `limit`. The
@@ -107,23 +103,7 @@ impl S3 {
         expect: &Expect,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let asked = Exact {
-            if_match: expect.etag,
-            ..Exact::default()
-        };
-        let none = Checksum::None;
-        self.submit_exact(
-            io,
-            token,
-            key,
-            Kind::Stat,
-            None,
-            None,
-            none,
-            expect.version.as_ref(),
-            asked,
-            limit,
-        )
+        self.head_with(io, token, key, expect, &NO_OPTIONS, limit)
     }
 
     /// Fetch the object `expect` names, or the inclusive byte `range` of
@@ -145,33 +125,14 @@ impl S3 {
         into: BufId,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        if range.is_some_and(|(first, last)| first > last) {
-            return Err(SubmitError::BadRange);
-        }
-        let asked = Exact {
-            if_match: expect.etag,
-            ..Exact::default()
-        };
-        let none = Checksum::None;
-        self.submit_exact(
-            io,
-            token,
-            key,
-            Kind::Fetch { range },
-            None,
-            Some(into),
-            none,
-            expect.version.as_ref(),
-            asked,
-            limit,
-        )
+        self.get_with(io, token, key, range, expect, into, &NO_OPTIONS, limit)
     }
 
     #[expect(
         clippy::too_many_arguments,
         reason = "the one path behind `put`, `head` and `get`, which pass their request's parts through to it unchanged"
     )]
-    fn submit_exact<IO: Io>(
+    pub(super) fn submit_exact<IO: Io>(
         &mut self,
         io: &mut IO,
         token: u64,
@@ -183,10 +144,12 @@ impl S3 {
         version: Option<&VersionId>,
         mut asked: Exact,
         limit: Limit,
+        options: &Options,
     ) -> Result<(), SubmitError> {
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
         }
+        self.check_headers(options)?;
         // A header value is visible ASCII; anything else could not be sent
         // as it was given.
         let visible = |tag: &ETag| tag.as_bytes().iter().all(|b| (b' '..=b'~').contains(b));
@@ -208,8 +171,8 @@ impl S3 {
         }
         let query = &query[..query_len];
         let i = self.prepare(io, token, key, kind, body, response_buf, checksum, query)?;
-        asked.attempts_max = limit.attempts.clamp(1, self.cfg.attempts_max);
-        asked.deadline = limit.deadline_ns;
+        self.give_options(i, options);
+        asked.set_limit(limit, self.slots[i].attempts_max);
         self.slots[i].exact = Some(asked);
         self.attempt(io, i);
         Ok(())
@@ -424,6 +387,22 @@ fn present<'a>(value: Option<&'a [u8]>, malformed: &mut bool) -> Option<&'a [u8]
 }
 
 impl Exact {
+    /// An operation that asks for the object `if_match` names, if any,
+    /// and for `encryption`, if any.
+    pub(super) fn asking(if_match: Option<&ETag>, encryption: Option<Encryption>) -> Exact {
+        Exact {
+            if_match: if_match.copied(),
+            encryption,
+            ..Exact::default()
+        }
+    }
+
+    /// Within `limit`, of at most `most` attempts.
+    pub(super) fn set_limit(&mut self, limit: Limit, most: u32) {
+        self.attempts_max = limit.attempts.clamp(1, most);
+        self.deadline = limit.deadline_ns;
+    }
+
     /// How the operation ended. The last request sent decides: its answer
     /// if it got one, otherwise `cause`, which is also why nothing was sent
     /// if nothing was.

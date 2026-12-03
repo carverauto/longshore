@@ -75,6 +75,7 @@ impl SimDisk {
         self.data_used[di] = true;
         let d_off = di * self.max_bytes_per_file;
         self.durable_data[d_off..d_off + self.max_bytes_per_file].fill(0);
+        self.stale(di);
         self.clear_poisoned_inode(di);
         let ino = self.next_ino;
         self.next_ino += 1;

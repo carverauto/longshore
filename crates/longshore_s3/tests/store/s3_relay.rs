@@ -1,0 +1,411 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! A relay's headers: every header a client sends with a write, a copy, a
+//! part, a completion or a read goes to the store as given and signed, and
+//! one the store would send itself for the same thing gives way to it. The
+//! server checks every signature against the bytes that arrived, and each
+//! request head is kept here as it arrived to be read back. Submitting and
+//! running are done with allocation forbidden.
+
+#[cfg(test)]
+mod common;
+use common::*;
+use core::cell::RefCell;
+use longshore_s3::options::Options;
+use longshore_s3::report::{End, Limit, Put, Report};
+
+const ONCE: Limit = Limit::new(1, None);
+const LEN: u32 = 1000;
+const HEAD_KEPT: usize = 16 * 1024;
+
+thread_local! {
+    /// The head of the last request the server received.
+    static LAST: RefCell<([u8; HEAD_KEPT], usize)> = const { RefCell::new(([0; HEAD_KEPT], 0)) };
+}
+
+#[cfg(test)]
+/// Keep the request's head, then check its signature as a store does.
+fn keep_and_verify(
+    method: &[u8],
+    target: &[u8],
+    head: &[u8],
+    fields: &longshore_http_client::head::Fields,
+) -> bool {
+    LAST.with(|last| {
+        let mut last = last.borrow_mut();
+        let n = head.len().min(HEAD_KEPT);
+        last.0[..n].copy_from_slice(&head[..n]);
+        last.1 = n;
+    });
+    signing::verify_sigv4(method, target, head, fields)
+}
+
+#[cfg(test)]
+/// The last request head the server received.
+fn last_head() -> String {
+    LAST.with(|last| {
+        let last = last.borrow();
+        String::from_utf8(last.0[..last.1].to_vec()).unwrap()
+    })
+}
+
+#[cfg(test)]
+/// A store whose server keeps every request head here, and checks every
+/// signature; `enforce`: and checks CRC-64/NVME checksums.
+fn relay_world(seed: u64, enforce: bool) -> World {
+    let mut w = world_with(seed, Faults::default(), 1, enforce);
+    w.server.verify_requests(keep_and_verify);
+    w
+}
+
+#[cfg(test)]
+/// `pairs` as options, each by name.
+fn options(pairs: &[(&str, &str)]) -> Options {
+    pairs.iter().fold(Options::new(), |o, (name, value)| {
+        o.header(name, value)
+            .unwrap_or_else(|| panic!("{name} refused"))
+    })
+}
+
+#[cfg(test)]
+/// The values of the lines of header `name` in a request head.
+fn values<'a>(head: &'a str, name: &str) -> Vec<&'a str> {
+    head.split("\r\n")
+        .skip(1)
+        .filter_map(|line| line.split_once(": "))
+        .filter(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v)
+        .collect()
+}
+
+#[cfg(test)]
+/// The names the Authorization header says are signed.
+fn signed_names(head: &str) -> Vec<String> {
+    let auth = values(head, "authorization")[0];
+    let names = auth.split("SignedHeaders=").nth(1).unwrap();
+    let names = names.split(',').next().unwrap();
+    names.split(';').map(str::to_owned).collect()
+}
+
+#[cfg(test)]
+/// Each of `pairs` arrived once, as given, and is signed.
+fn arrived_signed(head: &str, pairs: &[(&str, &str)]) {
+    let signed = signed_names(head);
+    for (name, value) in pairs {
+        assert_eq!(values(head, name), [*value], "{name} in {head}");
+        assert!(
+            signed.contains(&name.to_ascii_lowercase()),
+            "{name} unsigned"
+        );
+    }
+}
+
+#[cfg(test)]
+fn report(w: &mut World) -> Report {
+    let done = w.last();
+    let Outcome::Report(report) = done.outcome() else {
+        panic!("not a report: {done:?}")
+    };
+    report
+}
+
+/// Every header a client may write an object with.
+const WRITE: &[(&str, &str)] = &[
+    ("content-type", "text/plain; charset=utf-8"),
+    ("content-encoding", "gzip"),
+    ("content-language", "en-GB"),
+    ("content-disposition", "attachment; filename=\"a b.txt\""),
+    ("cache-control", "max-age=60"),
+    ("expires", "Thu, 01 Dec 2033 16:00:00 GMT"),
+    ("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg=="),
+    ("x-amz-meta-owner", "team a"),
+    ("x-amz-meta-note", "caf\u{e9} cr\u{e8}me"),
+    ("x-amz-tagging", "a=1&b=2"),
+    ("x-amz-storage-class", "STANDARD_IA"),
+    ("x-amz-acl", "private"),
+    ("x-amz-grant-read", "id=\"abc\""),
+    ("x-amz-grant-full-control", "id=\"def\""),
+    ("x-amz-server-side-encryption", "aws:kms"),
+    (
+        "x-amz-server-side-encryption-aws-kms-key-id",
+        "arn:aws:kms:k",
+    ),
+    ("x-amz-server-side-encryption-context", "e30="),
+    ("x-amz-server-side-encryption-bucket-key-enabled", "true"),
+    ("x-amz-server-side-encryption-customer-algorithm", "AES256"),
+    (
+        "x-amz-server-side-encryption-customer-key",
+        "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+    ),
+    (
+        "x-amz-server-side-encryption-customer-key-md5",
+        "zZ5FnqcIqUjVwvWmyog4zw==",
+    ),
+    ("x-amz-sdk-checksum-algorithm", "CRC32"),
+    ("x-amz-checksum-crc32", "AAAAAA=="),
+    ("x-amz-website-redirect-location", "/elsewhere"),
+    ("x-amz-object-lock-mode", "GOVERNANCE"),
+    (
+        "x-amz-object-lock-retain-until-date",
+        "2033-01-01T00:00:00Z",
+    ),
+    ("x-amz-object-lock-legal-hold", "OFF"),
+    ("x-amz-request-payer", "requester"),
+    ("x-amz-expected-bucket-owner", "111122223333"),
+    ("if-none-match", "*"),
+];
+
+#[test]
+fn every_header_of_a_write_is_sent_as_given_and_signed() {
+    let mut w = relay_world(1, false);
+    w.fill_tx(LEN, 1);
+    let headers = options(WRITE);
+    // Asked to encrypt and checksum itself: the client's headers say otherwise.
+    let put = Put::default()
+        .with_encryption(Some(longshore_s3::report::Encryption::Aes256))
+        .with_checksum(Checksum::Compute);
+    sealed(|| {
+        w.s3.put_with(&mut w.io, 1, "relay/a", TX, LEN, &put, &headers, ONCE)
+    })
+    .unwrap();
+    let report = report(&mut w);
+    let End::Answered(answer) = report.end() else {
+        panic!("{report:?}")
+    };
+    assert_eq!(answer.status(), 200, "the signature was accepted");
+    let head = last_head();
+    arrived_signed(&head, WRITE);
+    // The client's checksum and encryption, and nothing of the store's own.
+    assert!(
+        values(&head, "x-amz-checksum-crc64nvme").is_empty(),
+        "{head}"
+    );
+    assert_eq!(values(&head, "x-amz-server-side-encryption"), ["aws:kms"]);
+    let signed = report.request().unwrap();
+    assert!(signed.signed_headers_complete());
+    assert_eq!(
+        core::str::from_utf8(signed.signed_headers().as_bytes()).unwrap(),
+        signed_names(&head).join(";")
+    );
+    assert_eq!(
+        w.server.object("/relay/a"),
+        Some(&w.io.buf(TX)[..LEN as usize])
+    );
+}
+
+/// A client's CRC-64/NVME is the one the store checks: the right one is
+/// accepted, and a wrong one refused, which a computed one sent beside it
+/// or instead of it would not be.
+#[test]
+fn a_client_checksum_replaces_the_computed_one() {
+    let mut w = relay_world(2, true);
+    w.fill_tx(LEN, 2);
+    let crc = longshore_crc::crc64_nvme(&w.io.buf(TX)[..LEN as usize]);
+    let right = longshore_crc::crc64_header_value(crc);
+    let right = core::str::from_utf8(&right).unwrap().to_owned();
+    let put = Put::default();
+    for (key, value, status) in [("ok", right.as_str(), 200), ("bad", "AAAAAAAAAAA=", 400)] {
+        let headers = options(&[("x-amz-checksum-crc64nvme", value)]);
+        sealed(|| {
+            w.s3.put_with(&mut w.io, 1, key, TX, LEN, &put, &headers, ONCE)
+        })
+        .unwrap();
+        let report = report(&mut w);
+        let End::Answered(answer) = report.end() else {
+            panic!("{report:?}")
+        };
+        assert_eq!(answer.status(), status, "{key}");
+        let head = last_head();
+        assert_eq!(values(&head, "x-amz-checksum-crc64nvme"), [value], "{head}");
+    }
+    assert!(w.server.object("/ok").is_some() && w.server.object("/bad").is_none());
+}
+
+#[test]
+fn a_write_may_be_conditional_on_the_object_it_replaces() {
+    let mut w = relay_world(3, false);
+    w.fill_tx(LEN, 3);
+    let pairs = [("if-match", "\"some-tag\""), ("x-amz-meta-v", "2")];
+    let headers = options(&pairs);
+    sealed(|| {
+        w.s3.put_with(&mut w.io, 1, "c", TX, LEN, &Put::default(), &headers, ONCE)
+    })
+    .unwrap();
+    let _: Report = report(&mut w);
+    arrived_signed(&last_head(), &pairs);
+}
+
+/// A read carries a customer's key and its own conditions; an `If-Match`
+/// among them replaces the one the expected object would send.
+#[test]
+fn a_read_carries_the_clients_key_and_conditions() {
+    let mut w = relay_world(4, false);
+    w.fill_tx(LEN, 4);
+    w.s3.put(&mut w.io, 1, "r", TX, LEN, &Put::default(), ONCE)
+        .unwrap();
+    let _: Report = report(&mut w);
+    let pairs = [
+        ("x-amz-server-side-encryption-customer-algorithm", "AES256"),
+        ("if-match", "\"client\""),
+        ("if-modified-since", "Wed, 21 Oct 2015 07:28:00 GMT"),
+        ("x-amz-checksum-mode", "ENABLED"),
+    ];
+    let headers = options(&pairs);
+    let tag = longshore_s3::report::ETag::new(b"\"expected\"");
+    let expect = longshore_s3::report::Expect::default().with_etag(tag);
+    sealed(|| w.s3.head_with(&mut w.io, 2, "r", &expect, &headers, ONCE)).unwrap();
+    let _: Report = report(&mut w);
+    arrived_signed(&last_head(), &pairs);
+    sealed(|| {
+        w.s3.get_with(&mut w.io, 3, "r", None, &expect, RX, &headers, ONCE)
+    })
+    .unwrap();
+    let _: Report = report(&mut w);
+    arrived_signed(&last_head(), &pairs);
+}
+
+#[test]
+fn a_copy_carries_its_directives_and_conditions() {
+    let mut w = relay_world(5, false);
+    w.fill_tx(LEN, 5);
+    w.s3.put(&mut w.io, 1, "from", TX, LEN, &Put::default(), ONCE)
+        .unwrap();
+    let _: Report = report(&mut w);
+    let pairs = [
+        ("x-amz-metadata-directive", "REPLACE"),
+        ("x-amz-tagging-directive", "COPY"),
+        ("x-amz-copy-source-if-none-match", "\"other\""),
+        (
+            "x-amz-copy-source-if-modified-since",
+            "Wed, 21 Oct 2015 07:28:00 GMT",
+        ),
+        (
+            "x-amz-copy-source-if-unmodified-since",
+            "Wed, 21 Oct 2033 07:28:00 GMT",
+        ),
+        (
+            "x-amz-copy-source-server-side-encryption-customer-algorithm",
+            "AES256",
+        ),
+        ("content-type", "c/d"),
+        ("x-amz-meta-copied", "yes"),
+    ];
+    let headers = options(&pairs);
+    sealed(|| w.s3.copy_with(&mut w.io, 2, "from", "to", &headers)).unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Copied);
+    let head = last_head();
+    arrived_signed(&head, &pairs);
+    assert_eq!(values(&head, "x-amz-copy-source"), ["/bucket/from"]);
+}
+
+/// An upload's beginning, parts and completion each carry the client's
+/// headers. Its checksum choice replaces the store's own pair; a part's
+/// own checksum replaces the computed one, and the part reports none.
+#[test]
+fn an_upload_carries_the_clients_headers_at_every_step() {
+    let mut w = relay_world(6, false);
+    let begin = [("x-amz-checksum-algorithm", "CRC32"), ("x-amz-meta-m", "1")];
+    let begin_headers = options(&begin);
+    sealed(|| {
+        w.s3.multipart_begin_with(&mut w.io, 1, "up", true, &begin_headers)
+    })
+    .unwrap();
+    let Outcome::Begun { upload } = w.last().outcome() else {
+        panic!("not begun")
+    };
+    let begun = last_head();
+    arrived_signed(&begun, &begin);
+    assert!(values(&begun, "x-amz-checksum-type").is_empty(), "{begun}");
+
+    let part = [
+        ("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg=="),
+        ("x-amz-checksum-crc32", "AAAAAA=="),
+        // An SSE-C header alone S3 refuses: one it takes alone instead.
+        ("x-amz-request-payer", "requester"),
+    ];
+    let part_headers = options(&part);
+    w.fill_tx(LEN, 6);
+    sealed(|| {
+        w.s3.multipart_store_part_with(
+            &mut w.io,
+            2,
+            "up",
+            &upload,
+            1,
+            TX,
+            LEN,
+            Checksum::Compute,
+            &part_headers,
+        )
+    })
+    .unwrap();
+    let Outcome::PartStored { tag, checksum } = w.last().outcome() else {
+        panic!("no part")
+    };
+    assert_eq!(checksum, None, "the client's checksum, not ours");
+    let stored = last_head();
+    arrived_signed(&stored, &part);
+    assert!(
+        values(&stored, "x-amz-checksum-crc64nvme").is_empty(),
+        "{stored}"
+    );
+
+    let parts = [longshore_s3::multipart::Part::new(1, tag, None)];
+    let len = longshore_s3::multipart::write_manifest(w.io.buf(TX), &parts).unwrap() as u32;
+    let complete = [
+        ("if-none-match", "*"),
+        ("x-amz-request-payer", "requester"),
+        ("x-amz-expected-bucket-owner", "111122223333"),
+    ];
+    let complete_headers = options(&complete);
+    sealed(|| {
+        let headers = &complete_headers;
+        w.s3.multipart_complete_with(&mut w.io, 3, "up", &upload, TX, len, None, headers)
+    })
+    .unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Stored);
+    arrived_signed(&last_head(), &complete);
+}
+
+/// As many headers as options hold, each signed; the report keeps as many
+/// of their names as it has room for and says it did not keep them all.
+#[test]
+fn the_most_headers_options_hold_are_all_signed() {
+    let mut w = relay_world(7, false);
+    w.fill_tx(LEN, 7);
+    let names: Vec<String> = (0..longshore_s3::options::OPTIONS_MAX)
+        .map(|k| format!("x-amz-a-rather-long-name-for-a-header-{k:02}"))
+        .collect();
+    let pairs: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "v")).collect();
+    let headers = options(&pairs);
+    assert!(headers.header("x-amz-meta-one-more", "v").is_none());
+    sealed(|| {
+        w.s3.put_with(
+            &mut w.io,
+            1,
+            "many",
+            TX,
+            LEN,
+            &Put::default(),
+            &headers,
+            ONCE,
+        )
+    })
+    .unwrap();
+    let report = report(&mut w);
+    let End::Answered(answer) = report.end() else {
+        panic!("{report:?}")
+    };
+    assert_eq!(answer.status(), 200);
+    let head = last_head();
+    arrived_signed(&head, &pairs);
+    let signed = report.request().unwrap();
+    assert!(!signed.signed_headers_complete());
+    let listed = signed.signed_headers();
+    let kept = core::str::from_utf8(listed.as_bytes()).unwrap();
+    assert!(signed_names(&head).join(";").starts_with(kept));
+    assert!(!kept.ends_with(';'));
+}

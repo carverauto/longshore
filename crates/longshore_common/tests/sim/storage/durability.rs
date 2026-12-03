@@ -305,3 +305,36 @@ fn unlink(sim: &mut SimIo, out: &mut Completions, tok: u64, path: &str) -> i32 {
         },
     )
 }
+
+#[test]
+fn a_process_exit_keeps_what_was_written_and_closes_what_was_open() {
+    // Nothing synced, neither the file's bytes nor its name: a power loss
+    // may lose both, and a process that ends loses neither.
+    for seed in 0..16u64 {
+        let (mut sim, mut out, mut tok) = make_storage(seed, 512);
+        let slot = FileSlot::new(0);
+        assert_eq!(
+            open_file(&mut sim, &mut out, tok, slot, "/d/f", rw_create()),
+            0
+        );
+        tok += 1;
+        assert_eq!(
+            write_bytes(&mut sim, &mut out, tok, slot, 0, b"unsynced"),
+            8
+        );
+        tok += 1;
+        sim.process_exit();
+        // The slot is free again, and the bytes are there.
+        assert_eq!(
+            read_all(&mut sim, &mut out, tok, "/d/f"),
+            Ok(b"unsynced".to_vec()),
+            "seed {seed}"
+        );
+        tok += 30;
+        assert_eq!(
+            open_file(&mut sim, &mut out, tok, slot, "/d/f", rw_create()),
+            0,
+            "seed {seed}: the slot was closed"
+        );
+    }
+}

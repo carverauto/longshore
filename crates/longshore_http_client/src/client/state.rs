@@ -25,6 +25,9 @@ pub(super) enum State {
     SendBody {
         off: u32,
     },
+    /// The head and every piece of the body fed so far are sent: the
+    /// request waits for the next ([`Client::feed`](super::Client::feed)).
+    SendWait,
     RecvHead {
         have: u32,
     },

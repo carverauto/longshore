@@ -31,7 +31,7 @@ fn put_then_get_round_trips_the_bytes() {
         "HEAD reports the size without a body"
     );
     ok(204, 0)(w.request("DELETE", "/bucket/a", None));
-    ok(404, 0)(w.request("GET", "/bucket/a", None));
+    ok(404, no_such_key_len("bucket/a"))(w.request("GET", "/bucket/a", None));
     ok(200, 0)(w.request("PUT", "/bucket/empty", Some(0)));
     ok(200, 0)(w.request("GET", "/bucket/empty", None));
 }
@@ -88,12 +88,12 @@ fn request_size_limits_are_exact() {
     assert_eq!((w.client.in_flight(), w.client.connects()), (0, 0));
     assert_eq!(start(&mut w, 1, &fits), Ok(()));
     w.run_until_done(1);
-    ok(404, 0)(w.done[0].result());
+    ok(404, no_such_key_len("missing"))(w.done[0].result());
     // On a reused connection a full head leaves the idle check no room, so
     // the request goes out unchecked, and still succeeds.
     assert_eq!(start(&mut w, 2, &fits), Ok(()));
     w.run_until_done(2);
-    ok(404, 0)(w.done[1].result());
+    ok(404, no_such_key_len("missing"))(w.done[1].result());
     assert_eq!(start(&mut w, 3, &over), Err(Error::BadRequest));
     assert_eq!((w.client.connects(), w.client.in_flight()), (1, 0));
 
@@ -106,7 +106,7 @@ fn request_size_limits_are_exact() {
     assert_eq!(w.client.in_flight(), 0, "nothing was started");
     assert_eq!(start_host(&mut w, &host(253)), Ok(()));
     w.run_until_done(3);
-    ok(404, 0)(w.done[2].result());
+    ok(404, no_such_key_len("k"))(w.done[2].result());
 }
 
 #[test]

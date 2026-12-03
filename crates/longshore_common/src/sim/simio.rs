@@ -131,6 +131,8 @@ pub struct Virtual {
     pub(super) disk_counters: DiskFaultCounters,
     /// Extra addresses of listeners.
     pub(super) routes: Vec<Route>,
+    /// Partitions: the sockets of each range reach nothing at its address.
+    pub(super) cuts: Vec<(core::ops::Range<u32>, SocketAddr)>,
     /// The path limit connects to routed addresses report with their size.
     pub(super) path_limit: u32,
     pub(super) ring_base: u32,
@@ -193,6 +195,7 @@ impl Virtual {
             file_op_seq: 0,
             disk_counters: DiskFaultCounters::default(),
             routes: Vec::new(),
+            cuts: Vec::new(),
             path_limit: 0,
             ring_base: limits.ring_base(),
             ring_free: (0..limits.ring_buffers as u16).rev().collect(),
@@ -211,6 +214,22 @@ impl Virtual {
     }
 
     pub(super) fn power_loss(&mut self) {
+        self.drop_process();
+        if let Some(disk) = self.disk.as_mut() {
+            disk.power_loss(&mut self.rng);
+        }
+    }
+
+    pub(super) fn process_exit(&mut self) {
+        self.drop_process();
+        if let Some(disk) = self.disk.as_mut() {
+            disk.process_exit();
+        }
+    }
+
+    /// What a process takes with it when it ends: its sockets, and the
+    /// buffers and pages the backend lent it.
+    fn drop_process(&mut self) {
         for s in self.socks.iter_mut() {
             s.state = SockState::Free;
             s.addr = None;
@@ -231,9 +250,6 @@ impl Virtual {
         self.ring_in_free.fill(true);
         self.area.reset();
         self.packets.reset();
-        if let Some(disk) = self.disk.as_mut() {
-            disk.power_loss(&mut self.rng);
-        }
     }
 }
 
@@ -345,6 +361,17 @@ impl SimIo {
         self.world_mut().power_loss();
     }
 
+    /// Simulate the process being killed and started again on the same
+    /// machine: drop all in-flight socket and file ops with no completions,
+    /// free all sockets and file slots, clear timers and the waker flag.
+    /// The disk keeps everything that was written, synced or not, and
+    /// every name: the kernel holds what a process wrote when it dies. An
+    /// operation that was in flight had no effect.
+    pub fn process_exit(&mut self) {
+        self.reset_for_power_loss();
+        self.world_mut().process_exit();
+    }
+
     /// Set or remove the contents of a registered file, as an operator
     /// replacing a credentials file would. Test setup, so it may allocate.
     pub fn set_file(&mut self, file: FileId, contents: Option<&[u8]>) {
@@ -362,6 +389,28 @@ impl SimIo {
             segment: segment_size,
             connects: 0,
         });
+    }
+
+    /// Cut the sockets `socks` off from `addr`, as a partition between a
+    /// party that owns those sockets and a node there: a connect across
+    /// it is never answered, as a lost SYN, and a connection across it is
+    /// reset at once. Test setup, so it may allocate.
+    pub fn cut(&mut self, socks: core::ops::Range<u32>, addr: SocketAddr) {
+        let w = self.world_mut();
+        for s in socks.clone() {
+            let sock = &w.socks[s as usize];
+            if sock.state == SockState::Open && sock.addr == Some(SimAddr::Ip(addr)) {
+                let peer = sock.peer as usize;
+                w.socks[s as usize].reset = true;
+                w.socks[peer].reset = true;
+            }
+        }
+        w.cuts.push((socks, addr));
+    }
+
+    /// Mend every cut: what connects from here reaches its address again.
+    pub fn heal(&mut self) {
+        self.world_mut().cuts.clear();
     }
 
     /// The largest segment the simulated path could carry, which connects

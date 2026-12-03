@@ -29,6 +29,7 @@ impl Client {
         c.started_at = now;
         c.head_len = head_len;
         c.body = req.body();
+        c.fed = req.body_stream().map(super::Fed::new);
         c.response_buf = req.response_buf();
         c.is_head = req.method() == "HEAD";
         c.timed_out = false;
@@ -79,7 +80,10 @@ impl Client {
         let buf = &mut io.buf(self.head_buf(pick))[..self.cfg.head_max() as usize];
         let mut w = HeadWriter::request(buf, req.method(), req.target());
         let _: &mut HeadWriter<'_> = w.header("Host", req.host().as_bytes());
-        if req.body().is_some() || matches!(req.method(), "PUT" | "POST") {
+        if let Some(len) = req.body_stream() {
+            let _: &mut HeadWriter<'_> = w.header_u64("Content-Length", len);
+            let _: &mut HeadWriter<'_> = w.header("Expect", b"100-continue");
+        } else if req.body().is_some() || matches!(req.method(), "PUT" | "POST") {
             let _: &mut HeadWriter<'_> =
                 w.header_u64("Content-Length", req.body().map_or(0, |b| u64::from(b.1)));
         }

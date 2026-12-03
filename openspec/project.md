@@ -6,7 +6,7 @@ with a portable POSIX readiness backend (`kqueue` on macOS, `epoll` on Linux
 hosts without `io_uring`). It moves large amounts of data with little CPU. It
 talks to Amazon S3, S3-compatible stores and Google Cloud Storage, and carries
 protocols that run straight over TCP, and does file I/O for programs that
-keep their own data on disk. It is ten small crates, and an eleventh,
+keep their own data on disk. It is eleven small crates, and a twelfth,
 `longshore`, that gathers them under one name.
 
 ## Tech Stack
@@ -64,15 +64,18 @@ either redesigned or left out.
 - Every source file carries the Apache 2.0 header (`scripts/license-headers.py`)
 
 ### Architecture Patterns
-- Eleven workspace crates: `longshore_common` (`io`, `sim`), `longshore_crc`
+- Twelve workspace crates: `longshore_common` (`io`, `sim`), `longshore_crc`
   (`checksum`), `longshore_dns` (`dns`), `longshore_stream` (`stream`),
   `longshore_http_client` (`http`), `longshore_tls` (`tls`, behind the
   default-on `tls` Cargo feature), `longshore_mailbox` (`mailbox`),
   `longshore_s3` (`store`, `crypto`, `client`), `longshore_tcp` (`tcp`:
   `Net`, `KernelTransport`, the shared `check` suites), `longshore_file`
   (`file`: `Files`, a planned set of files and operations with whole
-  transfers, ordered sequences and one `FileError`), and the `longshore`
-  facade crate that re-exports them (plus `longshore-bench` for benchmarks
+  transfers, ordered sequences and one `FileError`), `longshore_s3_cache`
+  (`Cache`, a cache for S3 planned and driven like `Net` and `Files`, and
+  its program `longshore-cached` as a binary of the crate; being built by
+  `add-s3-cache`, so neither re-exported nor published, `publish = false`),
+  and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across
   `Virtual` (`SimIo`) and `Posix` (`PosixIo` via `kqueue` on macOS and
@@ -97,28 +100,36 @@ either redesigned or left out.
   for every protocol path
 - Simulated disk fault and crash-recovery tests (`DiskFaults`, placed faults by
   submission number, `corrupt_medium_bit`, durable vs. unsynced writes and
-  directories, whole-machine `power_loss` with sector-aligned torn writes, and
+  directories, whole-machine `power_loss` with sector-aligned torn writes,
+  `process_exit` for a process killed with what it wrote kept, and
   zero-allocation WAL recovery under `alloc_guard`)
 - Shared generic `IO: Io` contract, file, chain, and server-networking tests
   across `SimIo`, `PosixIo` (`kqueue`/`epoll`), and `UringIo` (`contract_uring`,
   `file_uring`, `files_uring`, `server_uring`, `tcp_uring`), plus `fault-injection` stale-readiness and
   ring-failure checks (`client_faults`, `uring_faults`)
 - Concurrency model checks via `scripts/test-model.sh` (`--cfg longshore_model`
-  with `loom` for `longshore_mailbox` `mailbox_model` and `longshore_s3`
-  `client_model`); each test records every call and its result, and its
+  with `loom` for `longshore_mailbox` `mailbox_model`, `longshore_s3`
+  `client_model` and `longshore_s3_cache` `cache_model`); each test records every call and its result, and its
   history must be one a sequential spec can give, judged by stateright's
   linearizability tester (`tests/explore/history.rs`)
 - Exhaustive explorations via `scripts/test-explore.sh` (stateright from the
   fork `marvin-hansen/stateright`, a development dependency only): the
   simulator asks every random decision of a `Chooser`, seeded or scripted,
-  and the explorer (`longshore_common/tests/explore`) replays the real code
+  and the explorer (`longshore_common/tests/explore`) runs the real code
   for every list of answers within stated bounds on faults, departures from
   the first order of completions and steps, merging states by a digest that
-  leaves out what only records history, and auditing each first merge. The
+  leaves out what only records history, and auditing each first merge. It
+  walks the tree on one thread and one world kept in an arena that the
+  binary's global allocator gives it, going back by putting a copy of the
+  world in place (copied only where a decision has answers left), so the
+  explorations of a binary run side by side, one to a core; a world that
+  holds memory C code allocates (AWS-LC's, in a TLS handshake) is replayed
+  from the start for each state instead. The
   HTTP pool, the mailbox's reference model and the real mailbox on one
   thread, `Files` (with power losses and placed disk faults), `Net` over
   plain and TLS connections in each receive mode, the S3 store (operations,
-  credential rotation, multipart) and a TLS `Stream` pair are explored; a
+  credential rotation, multipart), a TLS `Stream` pair, and the cache
+  (serving, eviction against a send in flight, clients hanging up and refusals, its store's tiers and log across kills, planned stops across kills and power losses, its fills against an origin that stalls and resets while an object changes, and each consistency mode with writes through and around it) are explored; a
   deliberate bug for each (`--cfg longshore_mutant`, `--mutants`) must be
   found, and a failing list of answers replays as an ordinary test.
   Explored builds (`--cfg longshore_explore`) compile out diagnostic state
@@ -129,6 +140,17 @@ either redesigned or left out.
   feature `seeded-tls`, AWS-LC only: randoms and the X25519 key drawn from
   a sequence per thread); no facade feature forwards it, and CI fails if
   any build of the facade turns it on
+- Mutation testing of the cache via `scripts/test-mutants.sh`
+  (`cargo-mutants`, a tool installed where it runs and no dependency,
+  configured in `.cargo/mutants.toml`): each mutant of `longshore_s3_cache`
+  is run against the crate's tests on the simulator; a mutant no test
+  catches, or whose tests hang, fails the run unless listed there with a
+  reason. The lines a pull request changes on every pull request, in four
+  shares side by side, when they have at most sixty mutants (more is
+  skipped with a warning on the pull request); every mutant before a group
+  of `add-s3-cache`'s tasks is closed. CI runs the explorations in parts
+  side by side too (`--part`, `--shard`): all but the cache's, the cache's
+  in four shares even by measured time, and the deliberate bugs in four
 - Non-TLS verification (`--no-default-features` clippy/tests and `cargo tree`
   ensuring `longshore_tls` and `aws-lc-sys` are excluded) and opaque-box
   E2E tests (`crates/longshore/tests/e2e.rs`)

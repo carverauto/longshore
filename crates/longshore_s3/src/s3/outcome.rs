@@ -17,7 +17,13 @@ impl S3 {
         result: Result<client::Response, Error>,
         sent: bool,
     ) {
+        self.slots[i].sent |= sent;
         let s = self.slots[i];
+        if s.cancelled {
+            return self.finish(i, &Outcome::Fatal(Fatal::Transport(Error::Timeout)));
+        }
+        self.capture(io, i, &s, result);
+        self.slots[i].said = self.said_by(io, &s, result);
         if s.exact.is_some() {
             return self.on_exact_done(io, i, result, sent);
         }
@@ -40,6 +46,56 @@ impl S3 {
         self.conclude(io, i, &s, result, check);
     }
 
+    /// What the answer in `result` to the operation in slot `s` said
+    /// beyond its status: the code of an error document, read only from
+    /// an answer that may carry one, and the ETag of a completion's or a
+    /// copy's result.
+    fn said_by<IO: Io>(
+        &self,
+        io: &mut IO,
+        s: &Slot,
+        result: Result<client::Response, Error>,
+    ) -> Said {
+        let Ok(r) = result else {
+            return Said::NONE;
+        };
+        let documented = matches!(s.kind, Kind::Complete | Kind::Copy);
+        if r.status() < 300 && !documented {
+            return Said::NONE;
+        }
+        let doc: &[u8] = match s.response_buf {
+            Some(buf) => {
+                let body = io.buf(buf);
+                let len = (r.body_len() as usize).min(body.len());
+                &body[..len]
+            }
+            None => self.client.discarded_body(io, r.conn()),
+        };
+        // Amazon S3's answer to a copy is read whole, so that markup in a
+        // comment or another element is not taken for its code or ETag.
+        if s.kind == Kind::Copy && self.cfg.vendor == Vendor::S3 {
+            let mut field = [0; multipart::FIELD_MAX];
+            return match multipart::copy_answer(doc, &mut field) {
+                multipart::CopyAnswer::Copied(etag) if r.status() == 200 => Said {
+                    code: None,
+                    etag: crate::report::ETag::new(etag),
+                },
+                multipart::CopyAnswer::Error(code) => Said {
+                    code: ErrorCode::new(code),
+                    etag: None,
+                },
+                multipart::CopyAnswer::Copied(_) | multipart::CopyAnswer::Invalid => Said::NONE,
+            };
+        }
+        let code = multipart::error_code_in(doc).and_then(ErrorCode::new);
+        let etag = if r.status() == 200 && documented && code.is_none() {
+            document_etag(doc)
+        } else {
+            None
+        };
+        Said { code, etag }
+    }
+
     /// The answer to the comparison after a completion's response was lost.
     fn on_completion_compared<IO: Io>(
         &mut self,
@@ -55,7 +111,7 @@ impl S3 {
         let ours = self.checksum_value(s.crc.expect("only completions with a checksum compare"));
         let class = classify(&result);
         if matches!(class, Class::Retry | Class::RetryDelayed) {
-            if s.attempts < self.cfg.attempts_max {
+            if s.attempts < s.attempts_max {
                 return self.attempt(io, i);
             }
             // The comparison could not be made, so whether the upload
@@ -97,7 +153,7 @@ impl S3 {
             // The upload is gone after an earlier attempt was sent: that
             // attempt may have completed it.
             (Kind::Complete, 404)
-                if s.attempts > 1 && s.crc.is_some() && s.attempts < self.cfg.attempts_max =>
+                if s.attempts > 1 && s.crc.is_some() && s.attempts < s.attempts_max =>
             {
                 self.slots[i].comparing = true;
                 self.store_comparisons += 1;
@@ -129,7 +185,7 @@ impl S3 {
                 if self.cfg.vendor != Vendor::S3
                     || multipart::copy_answer(
                         self.client.discarded_body(io, r.conn()),
-                        &mut [0; multipart::CODE_MAX],
+                        &mut [0; multipart::FIELD_MAX],
                     ) == multipart::CopyAnswer::Error(b"NoSuchKey") =>
             {
                 Outcome::NotFound
@@ -184,7 +240,7 @@ impl S3 {
                 }
             }
             // The object went away between the refusal and the comparison: store it again.
-            (Kind::Store { .. }, 404) if s.comparing && s.attempts < self.cfg.attempts_max => {
+            (Kind::Store { .. }, 404) if s.comparing && s.attempts < s.attempts_max => {
                 self.slots[i].comparing = false;
                 self.attempt(io, i);
                 return ControlFlow::Break(());
@@ -192,7 +248,7 @@ impl S3 {
             // A refusal on the first attempt is someone else's object. After a
             // retry it may be ours, written by an attempt whose response was lost.
             (Kind::Store { no_clobber: true }, STATUS_PRECONDITION_FAILED) => {
-                if s.attempts > 1 && s.crc.is_some() && s.attempts < self.cfg.attempts_max {
+                if s.attempts > 1 && s.crc.is_some() && s.attempts < s.attempts_max {
                     self.slots[i].comparing = true;
                     self.store_comparisons += 1;
                     self.attempt(io, i);
@@ -260,8 +316,7 @@ impl S3 {
         // plain failure would lose that: a caller who tried again would be told
         // the object is someone else's.
         if s.comparing
-            && (class == Class::Fatal
-                || (class != Class::Success && s.attempts >= self.cfg.attempts_max))
+            && (class == Class::Fatal || (class != Class::Success && s.attempts >= s.attempts_max))
         {
             return self.finish(i, &Outcome::AlreadyExists { after_retry: true });
         }
@@ -277,8 +332,7 @@ impl S3 {
             // A deliberate bug the explorations must find: one attempt more
             // than allowed.
             _ if s.attempts
-                >= self.cfg.attempts_max
-                    + u32::from(cfg!(longshore_mutant = "s3_retry_past_limit")) =>
+                >= s.attempts_max + u32::from(cfg!(longshore_mutant = "s3_retry_past_limit")) =>
             {
                 self.finish(
                     i,
@@ -321,5 +375,17 @@ fn succeeded(s: &Slot, result: Result<client::Response, Error>, verified: bool) 
         Kind::List => Outcome::Listed {
             len: result.map_or(0, |r| r.body_len()),
         },
+        // It ends with a report, as `put`, `head` and `get` do.
+        Kind::Forward { .. } => Outcome::Fatal(Fatal::BadResponse),
     }
+}
+
+/// The ETag a result document gives the object, its character references
+/// decoded.
+fn document_etag(doc: &[u8]) -> Option<crate::report::ETag> {
+    let open = doc.windows(6).position(|w| w == b"<ETag>")? + 6;
+    let len = doc[open..].windows(7).position(|w| w == b"</ETag>")?;
+    let mut out = [0u8; crate::report::ETAG_MAX];
+    let n = crate::list::unescape(&doc[open..open + len], &mut out)?;
+    crate::report::ETag::new(&out[..n])
 }

@@ -13,3 +13,6 @@ ctx/
 
 # Hegel's database of failing examples, left by property tests
 .hegel/
+
+# cargo-mutants, when run by hand outside scripts/test-mutants.sh
+mutants.out*/

@@ -26,6 +26,9 @@ pub(super) struct Head<'a> {
     pub(super) copy_source: Option<&'a str>,
     /// "bytes=a-b", or empty.
     pub(super) range: &'a str,
+    /// The caller's headers this attempt sends: none for a comparison,
+    /// which asks about the object rather than repeating the request.
+    pub(super) given: &'a Options,
     pub(super) options: Named<'a>,
 }
 
@@ -37,7 +40,7 @@ pub(super) struct Text {
 
 /// Stack space for header values one attempt writes.
 pub(super) struct Bufs {
-    auth: [u8; 7 + TOKEN_MAX],
+    auth: [u8; AUTH_MAX],
     goog_hash: [u8; 15],
     crc: [u8; 12],
     sha: [u8; 44],
@@ -45,7 +48,7 @@ pub(super) struct Bufs {
 
 /// Optional headers under the names this vendor gives them.
 pub(super) struct Named<'a> {
-    names: [u8; OPTIONS_MAX * NAME_MAX],
+    names: [u8; OPTIONS_BYTES + PREFIX_MAX * OPTIONS_MAX],
     ends: [usize; OPTIONS_MAX],
     values: [&'a str; OPTIONS_MAX],
     count: usize,
@@ -63,7 +66,7 @@ impl Text {
 impl Bufs {
     pub(super) const fn new() -> Bufs {
         Bufs {
-            auth: [0; 7 + TOKEN_MAX],
+            auth: [0; AUTH_MAX],
             goog_hash: [0; 15],
             crc: [0; 12],
             sha: [0; 44],
@@ -73,7 +76,12 @@ impl Bufs {
 
 impl<'a> Head<'a> {
     /// The parts of slot `s`'s request, with text written into `text`.
-    pub(super) fn of(s: &'a Slot, vendor: Vendor, text: &'a mut Text) -> Head<'a> {
+    pub(super) fn of(
+        s: &'a Slot,
+        options: &'a Options,
+        vendor: Vendor,
+        text: &'a mut Text,
+    ) -> Head<'a> {
         let path = written(&s.path[..s.path_len]);
         // A multipart request's target is the key and its query.
         let multipart_query = core::str::from_utf8(&s.query[..s.query_len])
@@ -83,6 +91,7 @@ impl<'a> Head<'a> {
             .ok()
             .filter(|_| s.kind == Kind::Copy);
         let (method, payload) = method_and_payload(s);
+        let given = if s.comparing { &NO_OPTIONS } else { options };
         let Text { target, range } = text;
         Head {
             s,
@@ -93,34 +102,33 @@ impl<'a> Head<'a> {
             multipart_query,
             copy_source,
             range: write_range(range, s.kind),
-            options: Named::of(s, vendor),
+            given,
+            options: Named::of(given, vendor),
         }
     }
 }
 
 impl<'a> Named<'a> {
-    fn of(s: &'a Slot, vendor: Vendor) -> Named<'a> {
+    fn of(options: &'a Options, vendor: Vendor) -> Named<'a> {
         let vendor_prefix = match vendor {
             Vendor::S3 => "x-amz-",
             Vendor::Gcs => "x-goog-",
         };
         let mut named = Named {
-            names: [0; OPTIONS_MAX * NAME_MAX],
+            names: [0; OPTIONS_BYTES + PREFIX_MAX * OPTIONS_MAX],
             ends: [0; OPTIONS_MAX],
             values: [""; OPTIONS_MAX],
             count: 0,
         };
-        if matches!(s.kind, Kind::Store { .. } | Kind::Begin { .. }) && !s.comparing {
-            let mut at = 0;
-            for (prefix, name, value) in s.options.headers(vendor_prefix) {
-                for part in [prefix, name] {
-                    named.names[at..at + part.len()].copy_from_slice(part.as_bytes());
-                    at += part.len();
-                }
-                named.ends[named.count] = at;
-                named.values[named.count] = value;
-                named.count += 1;
+        let mut at = 0;
+        for (prefix, name, value) in options.headers(vendor_prefix) {
+            for part in [prefix, name] {
+                named.names[at..at + part.len()].copy_from_slice(part.as_bytes());
+                at += part.len();
             }
+            named.ends[named.count] = at;
+            named.values[named.count] = value;
+            named.count += 1;
         }
         named
     }
@@ -147,6 +155,10 @@ fn method_and_payload(s: &Slot) -> (&'static str, &'static str) {
         Kind::Stat => ("HEAD", EMPTY_SHA256),
         Kind::Copy => ("PUT", EMPTY_SHA256),
         Kind::EraseMany => ("POST", UNSIGNED_PAYLOAD),
+        Kind::Forward { method } if s.body.is_some() || s.stream.is_some() => {
+            (method.as_str(), UNSIGNED_PAYLOAD)
+        }
+        Kind::Forward { method } => (method.as_str(), EMPTY_SHA256),
     }
 }
 
@@ -271,10 +283,17 @@ pub(super) fn s3_headers<'h>(
     );
     // A listing's target carries a query; it is signed as sorted pairs.
     let (uri, query) = match head.path.split_once('?') {
-        Some((uri, query)) if matches!(head.s.kind, Kind::List | Kind::EraseMany) => (uri, query),
+        Some((uri, query))
+            if matches!(
+                head.s.kind,
+                Kind::List | Kind::EraseMany | Kind::Forward { .. }
+            ) =>
+        {
+            (uri, query)
+        }
         _ => (head.path, head.multipart_query.unwrap_or("")),
     };
-    let mut pairs = [("", ""); 5];
+    let mut pairs = [("", ""); sigv4::QUERY_MAX];
     let mut pair_count = 0;
     for kv in query.split('&').filter(|kv| !kv.is_empty()) {
         pairs[pair_count] = kv.split_once('=').unwrap_or((kv, ""));
@@ -289,10 +308,10 @@ pub(super) fn s3_headers<'h>(
     );
     #[expect(
         clippy::expect_used,
-        reason = "sixteen headers at most are signed, and the Authorization buffer fits them all"
+        reason = "at most sigv4::HEADERS_MAX headers are signed, and AUTH_MAX holds all their names"
     )]
     let auth_len = authorization(&sreq, &scope, auth)
-        .expect("at most sixteen headers, and the Authorization buffer always fits");
+        .expect("within sigv4::HEADERS_MAX headers, and the Authorization buffer always fits");
     if let Some(exact) = exact {
         exact.signing = Some(exact::describe(head.method, date, &sreq));
     }
@@ -323,7 +342,7 @@ fn sha_text(sha256: Option<[u8; 32]>, buf: &mut [u8; 44]) -> Option<&str> {
 }
 
 /// Fill `signed` with the optional headers S3 signs, after host, content
-/// hash and date; returns how many.
+/// hash and date; returns how many. Every option is among them.
 fn s3_signed<'h>(
     head: &'h Head<'h>,
     creds: &'h Credentials,
@@ -343,27 +362,33 @@ fn s3_signed<'h>(
     } else if let (Kind::Store { .. }, Some(v), false) = (s.kind, checksum.sha, s.comparing) {
         add(("x-amz-checksum-sha256", v));
     }
+    // A header the caller gave replaces the one the store would send itself.
+    let given = |name| head.given.plain(name).is_some();
     let asked = s.exact.as_ref();
-    if let Some(tag) = asked.and_then(|e| e.if_match.as_ref()) {
+    if let (Some(tag), false) = (asked.and_then(|e| e.if_match.as_ref()), given("if-match")) {
         add(("if-match", written(tag.as_bytes())));
     }
-    if asked.and_then(|e| e.encryption) == Some(Encryption::Aes256) {
+    let aes = asked.and_then(|e| e.encryption) == Some(Encryption::Aes256);
+    if aes && !given("x-amz-server-side-encryption") {
         add(("x-amz-server-side-encryption", "AES256"));
     }
     // Whole-object checksums have to be asked for when the upload begins.
-    if s.kind == (Kind::Begin { checksums: true }) {
+    let chosen = given("x-amz-checksum-algorithm") || given("x-amz-checksum-type");
+    if s.kind == (Kind::Begin { checksums: true }) && !chosen {
         add(("x-amz-checksum-algorithm", "CRC64NVME"));
         add(("x-amz-checksum-type", "FULL_OBJECT"));
     }
     // Ask the store to return the object's checksum with a whole-object
     // fetch, and when comparing a stored object with ours.
-    if matches!(s.kind, Kind::Fetch { range: None } | Kind::Stat) || s.comparing {
+    let wanted = matches!(s.kind, Kind::Fetch { range: None } | Kind::Stat) || s.comparing;
+    if wanted && !given("x-amz-checksum-mode") {
         add(("x-amz-checksum-mode", "ENABLED"));
     }
     if !head.range.is_empty() {
         add(("range", head.range));
     }
-    if s.kind == (Kind::Store { no_clobber: true }) && !s.comparing {
+    let only_new = s.kind == (Kind::Store { no_clobber: true }) && !s.comparing;
+    if only_new && !given("if-none-match") {
         add(("if-none-match", "*"));
     }
     if let Some(source) = head.copy_source {

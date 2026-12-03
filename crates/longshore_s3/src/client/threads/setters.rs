@@ -16,6 +16,16 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 impl Builder {
+    /// Read and write through the cache `setup` describes: each request
+    /// goes to the shard that owns its key, and to the origin when the
+    /// shard cannot answer it (see [`super::super::Route`]). Each I/O
+    /// thread keeps a second store, for the cache, with as many
+    /// connections as its first; one more thread learns the cache's map.
+    pub fn cache(mut self, setup: crate::client::CacheSetup) -> Builder {
+        self.cache = Some(setup);
+        self
+    }
+
     /// Host header and DNS name of the store: `bucket.endpoint`, or the
     /// endpoint's own name with [`Builder::bucket_in_path`]. An IPv4 or
     /// IPv6 literal (with or without brackets for IPv6) connects straight
@@ -235,7 +245,9 @@ impl Builder {
     /// to end against an unresponsive store or an unresolvable name: an
     /// operation ends within about
     /// `2 × attempts_max × (2 × request_timeout + backoff_max)`, not
-    /// counting time it waits for a free connection.
+    /// counting time it waits for a free connection. With a
+    /// [`Builder::cache`], one sent to the cache first and then to the
+    /// origin may also wait the cache's deadline before it goes there.
     pub fn attempts_max(mut self, attempts: u32) -> Builder {
         self.attempts_max = attempts;
         self

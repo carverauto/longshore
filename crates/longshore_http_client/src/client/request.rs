@@ -21,6 +21,7 @@ pub struct Request<'a> {
     addr: SocketAddr,
     headers: &'a [(&'a str, &'a [u8])],
     body: Option<(BufId, u32)>,
+    body_stream: Option<u64>,
     response_buf: Option<BufId>,
 }
 
@@ -43,6 +44,7 @@ impl<'a> Request<'a> {
             addr,
             headers: &[],
             body: None,
+            body_stream: None,
             response_buf: None,
         }
     }
@@ -59,6 +61,17 @@ impl<'a> Request<'a> {
     #[inline]
     pub const fn with_body(mut self, body: Option<(BufId, u32)>) -> Self {
         self.body = body;
+        self
+    }
+
+    /// A body of `len` bytes that arrives in pieces, instead of one
+    /// buffer: `Content-Length: len` is sent with the head, and each piece
+    /// the caller gives with [`Client::feed`](super::Client::feed) once it
+    /// is in a buffer is sent in turn. The request waits for the next
+    /// piece while it has none, its timeout counted from the last.
+    #[inline]
+    pub const fn with_body_stream(mut self, len: u64) -> Self {
+        self.body_stream = Some(len);
         self
     }
 
@@ -117,6 +130,14 @@ impl<'a> Request<'a> {
     #[must_use]
     pub const fn body(&self) -> Option<(BufId, u32)> {
         self.body
+    }
+
+    /// The length of a body that arrives in pieces
+    /// ([`Request::with_body_stream`]).
+    #[inline]
+    #[must_use]
+    pub const fn body_stream(&self) -> Option<u64> {
+        self.body_stream
     }
 
     /// Where to receive the response body.

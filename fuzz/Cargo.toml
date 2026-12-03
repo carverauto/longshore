@@ -35,6 +35,17 @@ longshore_tls = { path = "../crates/longshore_tls", features = ["aws-lc", "ring"
 # compiled into `tcp_model_steps`.
 longshore_tcp = { path = "../crates/longshore_tcp", default-features = false }
 longshore_common = { path = "../crates/longshore_common", features = ["sim"] }
+# Request heads, which the cache's request, range and condition readers
+# take parsed; without TLS. Those readers are compiled from their source
+# files into `cache_request` and `cache_range`, as the cache crate brings
+# the store, the disk tier and the origin's client with it.
+longshore_http_client = { path = "../crates/longshore_http_client", default-features = false }
+# The whole cache, without TLS, for `cache_client` and `cache_equiv`: a
+# cache on the simulator in front of the in-tree origin, which its
+# origin's store asks. `cache_equiv` compiles the cache's own equivalence
+# harness (`tests/common/equiv`) from its source files.
+longshore_s3_cache = { path = "../crates/longshore_s3_cache", default-features = false }
+longshore_s3 = { path = "../crates/longshore_s3", default-features = false }
 # rustls's key type, to key its record layer from fuzzer-chosen bytes.
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
 
@@ -83,6 +94,34 @@ bench = false
 [[bin]]
 name = "tcp_model_steps"
 path = "fuzz_targets/tcp_model_steps.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cache_request"
+path = "fuzz_targets/cache_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cache_range"
+path = "fuzz_targets/cache_range.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cache_client"
+path = "fuzz_targets/cache_client.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cache_equiv"
+path = "fuzz_targets/cache_equiv.rs"
 test = false
 doc = false
 bench = false

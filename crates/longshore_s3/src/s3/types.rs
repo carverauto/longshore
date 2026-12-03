@@ -60,6 +60,9 @@ pub struct Config {
     pub(crate) backoff_ns: u64,
     pub(crate) backoff_max_ns: u64,
     pub(crate) require_checksums: bool,
+    /// Bytes kept of each answer's head and body; `None` for the HTTP
+    /// client's head size.
+    pub(crate) head_capture: Option<u32>,
     pub(crate) http: client::ClientConfig,
     #[cfg(feature = "tls-core")]
     pub(crate) tls: Option<(longshore_tls::handshake::ClientSetup, u32)>,
@@ -238,6 +241,51 @@ pub struct Done {
     pub(crate) token: u64,
     pub(crate) outcome: Outcome,
     pub(crate) attempts: u32,
+    pub(crate) sent: bool,
+}
+
+/// The longest error code kept from a store's error document.
+pub const CODE_MAX: usize = 64;
+// The copy answer's reader is written apart from the store, for a fuzz
+// target to include: it must read codes and ETags to the store's sizes.
+const _: () = assert!(crate::multipart::CODE_MAX == CODE_MAX);
+const _: () = assert!(crate::multipart::FIELD_MAX == crate::report::ETAG_MAX);
+
+/// An error code as a store's error document gives it, such as
+/// `NoSuchUpload`.
+pub type ErrorCode = crate::multipart::Fixed<CODE_MAX>;
+
+/// What the last answer to an operation said beyond its outcome: read
+/// with [`S3::said`](crate::s3::S3::said) after [`S3::poll`](crate::s3::S3::poll).
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+pub struct Said {
+    pub(crate) code: Option<ErrorCode>,
+    pub(crate) etag: Option<crate::report::ETag>,
+}
+
+impl Said {
+    /// Nothing said: no answer, or one with no document.
+    pub const NONE: Said = Said {
+        code: None,
+        etag: None,
+    };
+
+    /// The code of the error document the answer carried, if it carried
+    /// one: with an error status, or with 200 from a completion or a
+    /// copy that failed after the store had begun to answer.
+    #[inline]
+    #[must_use]
+    pub const fn code(&self) -> Option<ErrorCode> {
+        self.code
+    }
+
+    /// The ETag a completion's or a copy's result document gave the
+    /// object, quotes and all, its character references decoded.
+    #[inline]
+    #[must_use]
+    pub const fn etag(&self) -> Option<crate::report::ETag> {
+        self.etag
+    }
 }
 
 /// Why an operation was not started. Nothing was sent.
@@ -254,6 +302,9 @@ pub enum SubmitError {
     BadPart,
     /// This store has no such operation.
     Unsupported,
+    /// The request does not fit what one request carries: a query of more
+    /// parameters than are signed, or a target longer than a slot holds.
+    TooLarge,
 }
 
 /// The bucket named by a host of the form `bucket.endpoint`: what is left
@@ -344,7 +395,15 @@ impl Done {
             token,
             outcome,
             attempts,
+            sent: attempts > 0,
         }
+    }
+
+    /// Whether any of its requests was handed to the kernel for sending:
+    /// one that was not cannot have reached the store.
+    #[inline]
+    pub const fn sent(self) -> bool {
+        self.sent
     }
 
     /// The operation's token, as submitted.

@@ -7,7 +7,7 @@
 
 use super::consts::{DESCRIBING_MAX, LIST_TARGET_MAX, TARGET_MAX};
 use super::state::State;
-use super::{identity, multipart};
+use super::{conditions, identity, multipart, query};
 
 /// A connection slot: its state and what the request on it asked for.
 #[derive(Clone, Copy, Hash)]
@@ -23,8 +23,10 @@ pub(super) struct Conn {
     pub(super) close_after: bool,
     /// `If-None-Match: *` was sent: store only if the object does not exist.
     pub(super) if_none_match: bool,
-    /// `Range: bytes=a-b`, inclusive.
+    /// `Range: bytes=a-b`, inclusive; `a-` to the end is `(a, u32::MAX)`.
     pub(super) range: Option<(u32, u32)>,
+    /// `Range: bytes=-n`: the last `n` bytes.
+    pub(super) suffix: Option<u32>,
     /// Checksum header value sent with the request.
     pub(super) claimed: Option<[u8; 12]>,
     /// Checksum header value to send with the response.
@@ -40,6 +42,11 @@ pub(super) struct Conn {
     /// The request's content type and metadata headers, as raw lines.
     pub(super) describing: [u8; DESCRIBING_MAX],
     pub(super) describing_len: usize,
+    /// Some of those headers did not fit in `describing`.
+    pub(super) describing_overflow: bool,
+    /// A copy asked with `x-amz-metadata-directive: REPLACE` to describe
+    /// the new object by its own headers.
+    pub(super) metadata_replace: bool,
     /// The request's copy source, `/bucket/key`, if it is a copy.
     pub(super) copy_source: [u8; TARGET_MAX],
     pub(super) copy_source_len: usize,
@@ -47,6 +54,23 @@ pub(super) struct Conn {
     pub(super) reply_object: Option<u32>,
     /// What the request asked about the object's identity.
     pub(super) asked: identity::Asked,
+    /// What an object query asked for. Its bytes follow the path in
+    /// `target`, after the `?`.
+    pub(super) query: query::ObjectQuery,
+    /// The preconditions the request put on the object.
+    pub(super) conditions: conditions::Conditions,
+    /// The request carried a `Range` header, valid or not.
+    pub(super) range_sent: bool,
+    /// The request carried `x-amz-request-payer: requester`.
+    pub(super) request_payer: bool,
+    /// The request carried an `x-amz-expected-bucket-owner` that is not
+    /// the bucket's owner.
+    pub(super) owner_refused: bool,
+    /// The response's body is an XML document: say so.
+    pub(super) reply_xml: bool,
+    /// The response serves the object: the query's `response-*` values
+    /// replace its lines.
+    pub(super) reply_overrides: bool,
 }
 
 impl Conn {
@@ -63,6 +87,7 @@ impl Conn {
         close_after: false,
         if_none_match: false,
         range: None,
+        suffix: None,
         claimed: None,
         reply_checksum: None,
         checksum_mode: false,
@@ -71,9 +96,24 @@ impl Conn {
         reply_tag: None,
         describing: [0; DESCRIBING_MAX],
         describing_len: 0,
+        describing_overflow: false,
+        metadata_replace: false,
         copy_source: [0; TARGET_MAX],
         copy_source_len: 0,
         reply_object: None,
         asked: identity::Asked::NOTHING,
+        query: query::ObjectQuery::NONE,
+        conditions: conditions::Conditions::NONE,
+        range_sent: false,
+        request_payer: false,
+        owner_refused: false,
+        reply_xml: false,
+        reply_overrides: false,
     };
+
+    /// The query that followed the path, if it was an object query.
+    pub(super) fn query_bytes(&self) -> &[u8] {
+        let at = self.target_len + 1;
+        self.target.get(at..at + self.query.len).unwrap_or(&[])
+    }
 }

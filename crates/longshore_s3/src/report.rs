@@ -28,8 +28,10 @@ pub const ETAG_MAX: usize = 258;
 pub const VERSION_ID_MAX: usize = 1024;
 /// Longest request id kept.
 pub const REQUEST_ID_MAX: usize = 128;
-/// Room for the names of the headers one request signs.
-pub const SIGNED_HEADERS_MAX: usize = 256;
+/// Room kept in a report for the names of the headers one request signs.
+/// A request that signs more is reported with the names that fit, and
+/// says so: see [`Signed::signed_headers_complete`].
+pub const SIGNED_HEADERS_MAX: usize = 1024;
 
 /// An object's `ETag` as the store sent it, quotes included.
 pub type ETag = Fixed<ETAG_MAX>;
@@ -189,6 +191,7 @@ pub struct Signed {
     pub(crate) date: [u8; 16],
     pub(crate) canonical_request_sha256: [u8; 32],
     pub(crate) signed_headers: Fixed<SIGNED_HEADERS_MAX>,
+    pub(crate) signed_headers_complete: bool,
 }
 
 /// Decode base64 with padding into exactly `N` bytes. `None` for any

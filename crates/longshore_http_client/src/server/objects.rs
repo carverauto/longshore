@@ -4,8 +4,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Carrying out one request against the object table. Scripted misbehaviour
-//! is in `scripted`.
+//! is in `scripted`, reads in `reads`, deletes in `deletes` and tags in
+//! `tagging`.
 
+use super::errors::{invalid_argument, ACCESS_DENIED, PRECONDITION_FAILED};
 use super::*;
 
 impl Server {
@@ -20,6 +22,16 @@ impl Server {
         if !c.authorized {
             let doc = b"<?xml version=\"1.0\"?><Error><Code>InvalidAccessKeyId</Code></Error>";
             return self.document(io, i, 403, "Forbidden", doc);
+        }
+        if c.owner_refused {
+            return self.s3_error(io, i, &ACCESS_DENIED);
+        }
+        if c.query.bad {
+            return self.s3_error(
+                io,
+                i,
+                &invalid_argument("Header value cannot be represented using ISO-8859-1."),
+            );
         }
         let target = &c.target[..c.target_len];
         let method = &c.method[..c.method_len];
@@ -41,6 +53,9 @@ impl Server {
             return;
         }
         let found = self.find(target);
+        if c.query.tagging {
+            return self.tagging(io, i, &c, found, apply_then_close);
+        }
         match method {
             b"PUT" => self.put(io, i, &c, found, apply_then_close),
             b"GET" | b"HEAD" => self.get(io, i, &c, found, behavior),
@@ -49,11 +64,17 @@ impl Server {
         }
     }
 
-    /// The slot of the stored object `target` names.
+    /// The slot `target` names: an object, or the delete marker that is
+    /// its key's current version.
     pub(super) fn find(&self, target: &[u8]) -> Option<usize> {
         self.objects
             .iter()
             .position(|o| o.used && &o.target[..o.target_len] == target)
+    }
+
+    /// The slot of the stored object `target` names; not a delete marker.
+    pub(super) fn find_live(&self, target: &[u8]) -> Option<usize> {
+        self.find(target).filter(|slot| self.objects[*slot].live())
     }
 
     /// Respond with `status` and the document `doc` as the body.
@@ -70,7 +91,8 @@ impl Server {
         );
     }
 
-    /// Store the request body as the object `c` names, at `found` if it exists.
+    /// Store the request body as the object `c` names, at `found` if it
+    /// exists or a delete marker stands for it.
     fn put<IO: Io>(
         &mut self,
         io: &mut IO,
@@ -79,8 +101,16 @@ impl Server {
         found: Option<usize>,
         apply_then_close: bool,
     ) {
-        if found.is_some() && c.if_none_match {
-            return self.status(io, i, 412, "Precondition Failed", 0, 0, false);
+        let exists = found.is_some_and(|slot| self.objects[slot].live());
+        if exists && c.if_none_match {
+            return self.s3_error(io, i, &PRECONDITION_FAILED);
+        }
+        // Headers that describe it and do not fit are refused, not dropped.
+        if c.describing_overflow {
+            return self.error_document(io, i, 400, "MetadataTooLarge");
+        }
+        if c.asked.customer_unusable() {
+            return self.s3_error(io, i, &invalid_argument("Requests specifying Server Side Encryption with Customer provided keys must provide a valid encryption algorithm, an appropriate secret key and its MD5."));
         }
         let Some(slot) = found.or_else(|| self.objects.iter().position(|o| !o.used)) else {
             return self.status(io, i, 507, "Insufficient Storage", 0, 0, false);
@@ -102,9 +132,11 @@ impl Server {
         o.target_len = c.target_len;
         o.len = len as u32;
         o.tag = multipart::tag(&o.data[..len]);
+        o.data_digest.set(None);
         o.used = true;
         o.describing = c.describing;
         o.describing_len = c.describing_len;
+        o.untag();
         if apply_then_close {
             return self.close(io, i);
         }
@@ -136,97 +168,5 @@ impl Server {
         };
         self.document(io, i, 400, "Bad Request", doc);
         true
-    }
-
-    /// Serve the object at `found`, whole or the range asked for; HEAD
-    /// sends no body, `TruncateBody` sends half of it, and `FlipBit`
-    /// damages one byte of it.
-    fn get<IO: Io>(
-        &mut self,
-        io: &mut IO,
-        i: usize,
-        c: &Conn,
-        found: Option<usize>,
-        behavior: Behavior,
-    ) {
-        let truncate = behavior == Behavior::TruncateBody;
-        let Some(slot) = found else {
-            return self.status(io, i, 404, "Not Found", 0, 0, false);
-        };
-        if let Some((status, reason)) = self.refused(&c.asked, slot) {
-            return self.status(io, i, status, reason, 0, 0, false);
-        }
-        let is_get = &c.method[..c.method_len] == b"GET";
-        self.conns[i].reply_object = Some(slot as u32);
-        self.conns[i].asked.set_reply(slot as u32);
-        let o = &self.objects[slot];
-        let room = self.cfg.buffer_size() as usize;
-        // A satisfiable range is served as 206 with just those bytes.
-        if let Some((a, b)) = c.range.filter(|(a, b)| a <= b && *a < o.len && is_get) {
-            let b = b.min(o.len - 1);
-            let n = (b - a + 1) as usize;
-            if n > room {
-                return self.status(io, i, 500, "Internal Server Error", 0, 0, false);
-            }
-            self.conns[i].asked.set_reply_range(a, b);
-            io.buf(self.body_buf(i))[..n].copy_from_slice(&o.data[a as usize..a as usize + n]);
-            flip(io.buf(self.body_buf(i)), n, behavior);
-            return self.status(io, i, 206, "Partial Content", n as u64, n as u32, false);
-        }
-        // An object assembled from parts may be larger than one buffer.
-        if is_get && o.len as usize > room {
-            return self.status(io, i, 500, "Internal Server Error", 0, 0, false);
-        }
-        if is_get {
-            io.buf(self.body_buf(i))[..o.len as usize].copy_from_slice(&o.data[..o.len as usize]);
-            flip(io.buf(self.body_buf(i)), o.len as usize, behavior);
-        }
-        // S3 returns a checksum only when asked; Google Cloud Storage always does.
-        self.conns[i].reply_checksum = o
-            .checksum
-            .filter(|sum| c.checksum_mode || sum[8..] == [0; 4]);
-        let len = o.len;
-        let send = if !is_get {
-            0
-        } else if truncate {
-            len / 2
-        } else {
-            len
-        };
-        self.status(io, i, 200, "OK", u64::from(len), send, truncate);
-    }
-
-    /// Delete the object at `found`.
-    fn delete<IO: Io>(
-        &mut self,
-        io: &mut IO,
-        i: usize,
-        c: &Conn,
-        found: Option<usize>,
-        apply_then_close: bool,
-    ) {
-        match found {
-            Some(slot) => self.objects[slot].used = false,
-            // Google Cloud Storage refuses to delete what is not there; S3 does not.
-            None if c.bearer => {
-                let doc = b"<?xml version='1.0' encoding='UTF-8'?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>";
-                return self.document(io, i, 404, "Not Found", doc);
-            }
-            None => {}
-        }
-        if apply_then_close {
-            return self.close(io, i);
-        }
-        self.status(io, i, 204, "No Content", 0, 0, false);
-    }
-}
-
-/// Flip the lowest bit of byte `at` of the first `len` bytes of `body`, if
-/// `behavior` asks for it and the body reaches that far.
-fn flip(body: &mut [u8], len: usize, behavior: Behavior) {
-    if let Behavior::FlipBit(at) = behavior {
-        if let Some(b) = body[..len].get_mut(at as usize) {
-            *b ^= 1;
-        }
     }
 }

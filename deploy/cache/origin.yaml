@@ -1,0 +1,53 @@
+# Copyright 2026 Carver Automation Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License").
+# SPDX-License-Identifier: Apache-2.0
+
+# The origin of the example: one RustFS, its keys those of the Secret
+# `origin-keys`. The bucket `data` is made by load.yaml's seeding job.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: origin-keys
+stringData:
+  access: longshore-example
+  secret: longshore-example-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: origin
+spec:
+  selector:
+    app: origin
+  ports:
+    - port: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: origin
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: origin
+  template:
+    metadata:
+      labels:
+        app: origin
+    spec:
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.0.6
+          env:
+            - { name: RUSTFS_ADDRESS, value: ":9000" }
+            - { name: RUSTFS_REGION, value: us-east-1 }
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: origin-keys, key: access }
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: origin-keys, key: secret }
+          ports:
+            - containerPort: 9000

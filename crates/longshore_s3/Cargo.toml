@@ -79,6 +79,10 @@ name = "client_driven"
 path = "tests/client/driven.rs"
 
 [[test]]
+name = "client_routed"
+path = "tests/client/routed.rs"
+
+[[test]]
 name = "client_query"
 path = "tests/client/query.rs"
 
@@ -195,6 +199,14 @@ name = "store_s3_exact"
 path = "tests/store/s3_exact.rs"
 
 [[test]]
+name = "store_s3_relay"
+path = "tests/store/s3_relay.rs"
+
+[[test]]
+name = "store_s3_said_head"
+path = "tests/store/s3_said_head.rs"
+
+[[test]]
 name = "store_s3_listing"
 path = "tests/store/s3_listing.rs"
 
@@ -233,6 +245,10 @@ path = "tests/store/sigv4_suite.rs"
 [[test]]
 name = "store_sigv4_props"
 path = "tests/store/sigv4_props.rs"
+
+[[test]]
+name = "store_sigv4_verify_props"
+path = "tests/store/sigv4_verify_props.rs"
 
 [package.metadata.docs.rs]
 # io_uring is Linux only.

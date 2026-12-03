@@ -135,7 +135,7 @@ drive it.
 
 ## Crates
 
-longshore is eleven crates. `longshore` gathers the other ten under one
+longshore is twelve crates. `longshore` gathers ten of the others under one
 name, and most programs depend on it alone. The crates are released
 together: depend on all of them at the same version.
 
@@ -153,8 +153,11 @@ together: depend on all of them at the same version.
 | [`longshore_dns`][c-dns] | `dns` | DNS for a fixed set of names, read from a cache |
 | [`longshore_crc`][c-crc] | `checksum` | CRC-64/NVME and CRC-32C |
 
-`longshore-bench`, in the same workspace and not published, holds the
-benchmarks and the real-kernel checks.
+`longshore_s3_cache`, a transparent cache for S3 with its program
+`longshore-cached`, is being built (`openspec/changes/add-s3-cache`). Until
+it is done it is not in `longshore` and not published. `longshore-bench`,
+in the same workspace and not published either, holds the benchmarks and
+the real-kernel checks.
 
 ## The I/O layer
 

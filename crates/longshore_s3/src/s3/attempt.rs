@@ -15,13 +15,17 @@ impl S3 {
         if self.past_deadline(io, i) {
             return self.end_unanswered(i, Cause::Deadline);
         }
-        let Some(addr) = self.address() else {
+        let to = match self.slots[i].to {
+            Some(to) => Some(to),
+            None => self.address().map(|addr| (addr, 0)),
+        };
+        let Some((addr, host_id)) = to else {
             return self.wait_for_address(io, i);
         };
         let s = self.slots[i];
         let date = amz_date(io.unix_secs());
         let mut text = Text::new();
-        let head = Head::of(&s, self.cfg.vendor, &mut text);
+        let head = Head::of(&s, &self.options[i], self.cfg.vendor, &mut text);
         // Sent with the credentials in use now. A request already sent keeps
         // what it carries; only later attempts see a rotation.
         let creds = &self.creds[if s.candidate {
@@ -45,9 +49,14 @@ impl S3 {
                 &mut headers,
             )
         };
-        let req = Request::new(head.method, head.target, &self.cfg.host, 0, addr)
+        let req = Request::new(head.method, head.target, &self.cfg.host, host_id, addr)
             .with_headers(&headers[..n])
-            .with_body(s.body.filter(|_| !s.comparing))
+            .with_body(s.body.filter(|_| !s.comparing));
+        let req = match s.stream {
+            Some(len) => req.with_body_stream(len),
+            None => req,
+        };
+        let req = req
             // A stat's buffer is for a copy of the head, not for a body.
             .with_response_buf(s.response_buf.filter(|_| s.kind != Kind::Stat));
 

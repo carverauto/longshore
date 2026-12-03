@@ -10,8 +10,9 @@
 //! the bytes were split across reads. Headers are recorded as offsets into
 //! the caller's buffer; nothing is copied.
 
-/// Header fields a head may hold.
-pub const HEADERS_MAX: usize = 32;
+/// Header fields a head may hold: room for an object's every header, its
+/// user metadata among them, as a store sends them.
+pub const HEADERS_MAX: usize = 128;
 
 /// Why a head was not accepted, or could not be written.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]

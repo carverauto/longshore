@@ -24,6 +24,7 @@ pub enum ListError {
 pub struct Entry<'a> {
     pub(crate) key_raw: &'a [u8],
     pub(crate) size: u64,
+    pub(crate) etag_raw: Option<&'a [u8]>,
 }
 
 /// A listing document, read as it is asked about.
@@ -218,7 +219,14 @@ impl<'a> Iterator for Entries<'a> {
                     n.checked_mul(10)?.checked_add(u64::from(d - b'0'))
                 })
                 .ok_or(ListError::Malformed)?;
-            Ok(Entry { key_raw, size })
+            let etag_raw = element(contents, "ETag")?
+                .map(|v| v.0)
+                .filter(|v| !v.is_empty());
+            Ok(Entry {
+                key_raw,
+                size,
+                etag_raw,
+            })
         });
         self.failed = entry.is_err();
         Some(entry)
@@ -280,5 +288,13 @@ impl<'a> Entry<'a> {
     #[inline]
     pub const fn size(self) -> u64 {
         self.size
+    }
+
+    /// The object's ETag as it appears in the XML, quotes and all as
+    /// character references (`&quot;`); `None` if the store listed none.
+    /// Use [`unescape`] to decode it.
+    #[inline]
+    pub const fn etag_raw(self) -> Option<&'a [u8]> {
+        self.etag_raw
     }
 }

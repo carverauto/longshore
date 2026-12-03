@@ -43,7 +43,7 @@ fn a_connection_the_server_said_it_will_close_is_not_reused() {
                 0,
                 "the client closed its end ({behavior:?})"
             );
-            ok(404, 0)(w.request("GET", "/missing", None));
+            ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
             assert_eq!(
                 (
                     w.client.connects(),
@@ -127,7 +127,7 @@ fn retired_connections_finish_their_request_and_are_not_reused() {
         "only the one not yet retired"
     );
     assert_eq!(w.client.retire_some(0, 5), 0);
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!(
         w.client.connects(),
         u64::from(CONNS) + 1,
@@ -136,19 +136,19 @@ fn retired_connections_finish_their_request_and_are_not_reused() {
 
     // Retiring while a request is in flight does not disturb that request.
     let mut in_flight = world(43, Faults::default());
-    ok(404, 0)(in_flight.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(in_flight.request("GET", "/missing", None));
     in_flight.start(300, "GET", "/missing", None).unwrap();
     assert_eq!(in_flight.client.retire_some(0, 1), 1);
     in_flight.run_until_done(2);
-    ok(404, 0)(in_flight.done[1].result());
+    ok(404, no_such_key_len("missing"))(in_flight.done[1].result());
     assert_eq!(in_flight.client.connects(), 1);
-    ok(404, 0)(in_flight.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(in_flight.request("GET", "/missing", None));
     assert_eq!(in_flight.client.connects(), 2);
 
     // Unmeasured connections: this one was opened to an address that
     // reports no segment size.
     let mut unmeasured = world(43, Faults::default());
-    ok(404, 0)(unmeasured.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(unmeasured.request("GET", "/missing", None));
     assert_eq!(unmeasured.client.retire_unmeasured(1), 0);
     assert_eq!(unmeasured.client.retire_unmeasured(0), 1);
     assert_eq!(unmeasured.client.retire_unmeasured(0), 0, "already retired");
@@ -183,7 +183,7 @@ fn a_close_reports_whether_the_connection_had_been_used() {
             if matches!(behavior, Behavior::TruncateBody) {
                 1000
             } else {
-                0
+                no_such_key_len("k")
             },
         )(w.request("GET", "/k", None));
         w.server.script(behavior);

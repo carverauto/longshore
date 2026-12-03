@@ -42,7 +42,9 @@ fn refuses_what_would_break_a_request() {
     assert!(o.header("", "x").is_none());
     assert!(o.metadata("a:b", "x").is_none());
     assert!(o.content_type("text/plain\r\nx-evil: 1").is_none());
-    assert!(o.metadata("k", "caf\u{e9}").is_none());
+    assert!(o.metadata("k", "a\u{1}b").is_none());
+    // Text past ASCII is text: a store keeps it.
+    assert!(o.metadata("k", "caf\u{e9}").is_some());
     // The same header twice.
     let once = o.content_type("a/b").unwrap();
     assert!(once.content_type("c/d").is_none());
@@ -107,20 +109,91 @@ fn a_header_given_by_name_may_not_repeat_one_given_by_its_method() {
     );
 }
 
-/// The checksum headers the store adds when an upload begins or a fetch is
-/// verified are its own, like the checksum value itself.
+/// The headers the store would add itself for a request (a checksum, the
+/// checksum asked for when an upload begins or an object is read, a
+/// condition) are a client's to give: one given replaces the store's own.
 #[test]
-fn the_checksum_headers_the_store_sets_are_refused() {
-    for added_by_the_store in [
-        "x-amz-checksum-algorithm",
-        "x-amz-checksum-type",
-        "X-Amz-Checksum-Mode",
+fn the_headers_a_store_would_set_itself_may_be_given() {
+    let mut o = Options::new();
+    for (name, value) in [
+        ("x-amz-checksum-algorithm", "SHA256"),
+        ("x-amz-checksum-type", "COMPOSITE"),
+        ("X-Amz-Checksum-Mode", "ENABLED"),
+        ("If-None-Match", "*"),
+        ("if-match", "\"e\""),
+        ("x-amz-server-side-encryption", "aws:kms"),
     ] {
-        assert!(
-            Options::new().header(added_by_the_store, "x").is_none(),
-            "{added_by_the_store}"
-        );
+        o = o.header(name, value).expect(name);
     }
+    assert_eq!(o.plain("if-none-match"), Some("*"));
+    assert_eq!(o.plain("x-amz-checksum-mode"), Some("ENABLED"));
+    assert!(!o.carries_checksum(), "asking about checksums carries none");
+    for value in [
+        "x-amz-checksum-crc32",
+        "x-amz-checksum-crc64nvme",
+        "x-amz-checksum-sha1",
+    ] {
+        let with = Options::new().header(value, "AAAAAA==").unwrap();
+        assert!(with.carries_checksum(), "{value}");
+    }
+    // A name given through a method is not found by its full name.
+    let meta = Options::new().metadata("a", "b").unwrap();
+    assert_eq!(meta.plain("x-amz-meta-a"), None);
+}
+
+/// What a relay must leave out: the headers of one connection, and the
+/// ones the client signs and frames every request with itself.
+#[test]
+fn hop_by_hop_and_signing_headers_are_reserved() {
+    for name in [
+        "Connection",
+        "Keep-Alive",
+        "TE",
+        "Trailer",
+        "Transfer-Encoding",
+        "Upgrade",
+        "Proxy-Authorization",
+        "Expect",
+        "X-Amz-Date",
+        "X-Amz-Content-Sha256",
+        "x-amz-security-token",
+        "Authorization",
+    ] {
+        assert!(is_reserved(name), "{name}");
+        assert!(Options::new().header(name, "x").is_none(), "{name}");
+    }
+    for name in [
+        "content-md5",
+        "x-amz-copy-source-if-match",
+        "x-amz-acl",
+        "expires",
+    ] {
+        assert!(!is_reserved(name), "{name}");
+    }
+}
+
+/// Values are equal and hash alike by what they hold, not by the bytes
+/// left behind; copying one copies what it holds.
+#[test]
+fn a_value_is_what_it_holds() {
+    let a = Options::new().content_type("a/b").unwrap();
+    let mut b = Options::new()
+        .header("x-amz-meta-long", &"v".repeat(500))
+        .unwrap();
+    b.clear();
+    assert!(b.is_empty());
+    b.assign(&a);
+    assert_eq!(a, b);
+    let hash = |o: &Options| {
+        use core::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        o.hash(&mut h);
+        h.finish()
+    };
+    assert_eq!(hash(&a), hash(&b));
+    assert_ne!(a, Options::new());
+    assert_eq!(format!("{a:?}"), r#"[("", "content-type", "a/b")]"#);
+    assert_eq!((a.len(), Options::new().len()), (1, 0));
 }
 
 #[test]
@@ -159,11 +232,11 @@ fn names_and_values_at_their_limits() {
         .metadata("k", &"v".repeat(OPTIONS_BYTES - 5))
         .is_none());
     // An empty value is a value; a tab is allowed inside one, a control
-    // character or a byte past ASCII is not.
+    // character is not.
     let o = Options::new().header("x-empty", "").unwrap();
     assert_eq!(wire(&o, "x-amz-"), ["x-empty: "]);
     assert!(Options::new().header("x-tab", "a\tb").is_some());
-    for bad in ["a\nb", "a\rb", "a\0b", "a\u{7f}b", "a\u{80}b"] {
+    for bad in ["a\nb", "a\rb", "a\0b", "a\u{7f}b", "a\u{1b}b"] {
         assert!(Options::new().header("x-bad", bad).is_none(), "{bad:?}");
     }
     // A refusal leaves the value it was asked of as it was.

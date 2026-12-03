@@ -81,6 +81,33 @@ pub fn parse_http_date(text: &[u8]) -> Option<u64> {
         + 1;
     let (day, year) = (number(5, 2)?, number(12, 4)?);
     let (hour, minute, second) = (number(17, 2)?, number(20, 2)?, number(23, 2)?);
+    unix(year, month, day, (hour, minute, second))
+}
+
+/// The Unix time of a `YYYYMMDDTHHMMSSZ` timestamp, the form
+/// [`amz_date`] writes and SigV4's `x-amz-date` carries. `None` for
+/// anything else, a day that does not exist included.
+pub fn parse_amz_date(text: &[u8]) -> Option<u64> {
+    if text.len() != 16 || text[8] != b'T' || text[15] != b'Z' {
+        return None;
+    }
+    let number = |at: usize, width: usize| -> Option<u64> {
+        text[at..at + width].iter().try_fold(0u64, |n, d| {
+            d.is_ascii_digit().then(|| n * 10 + u64::from(d - b'0'))
+        })
+    };
+    let (year, month, day) = (number(0, 4)?, number(4, 2)?, number(6, 2)?);
+    let (hour, minute, second) = (number(9, 2)?, number(11, 2)?, number(13, 2)?);
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    unix(year, month, day, (hour, minute, second))
+}
+
+/// The Unix time of a date and a time of day, a leap second read as the
+/// second before it. `None` before 1970 and for a day or a time that does
+/// not exist.
+fn unix(year: u64, month: u64, day: u64, (hour, minute, second): (u64, u64, u64)) -> Option<u64> {
     if year < 1970 || day == 0 || hour > 23 || minute > 59 || second > 60 {
         return None;
     }

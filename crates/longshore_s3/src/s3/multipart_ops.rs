@@ -23,7 +23,11 @@ impl S3 {
         clippy::expect_used,
         reason = "QUERY_MAX is sized for UPLOAD_ID_MAX bytes encoded, the most an UploadId holds"
     )]
-    fn upload_query(prefix: &[u8], upload: &UploadId, out: &mut [u8; QUERY_MAX]) -> usize {
+    pub(super) fn upload_query(
+        prefix: &[u8],
+        upload: &UploadId,
+        out: &mut [u8; QUERY_MAX],
+    ) -> usize {
         let mut n = prefix.len();
         out[..n].copy_from_slice(prefix);
         out[n..n + 9].copy_from_slice(b"uploadId=");
@@ -79,6 +83,31 @@ impl S3 {
         len: u32,
         checksum: Checksum,
     ) -> Result<(), SubmitError> {
+        let none = &consts::NO_OPTIONS;
+        self.multipart_store_part_with(io, token, key, upload, number, body, len, checksum, none)
+    }
+
+    /// [`S3::multipart_store_part`], also sending `headers`, every one
+    /// signed: `Content-MD5`, a customer's encryption key, the payer, and
+    /// the like. A checksum among them (any `x-amz-checksum-` value)
+    /// replaces `checksum`: none is computed or sent besides it, and the
+    /// outcome's checksum is `None`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"
+    )]
+    pub fn multipart_store_part_with<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        key: &str,
+        upload: &UploadId,
+        number: u32,
+        body: BufId,
+        len: u32,
+        checksum: Checksum,
+        headers: &Options,
+    ) -> Result<(), SubmitError> {
         if number == 0 || number > PART_NUMBER_MAX {
             return Err(SubmitError::BadPart);
         }
@@ -95,15 +124,16 @@ impl S3 {
         prefix.copy_within(at..17, 11);
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(&prefix[..11 + digits + 1], upload, &mut query);
-        self.submit(
+        let body = Some((body, len));
+        self.submit_with(
             io,
             token,
             key,
             Kind::Part,
-            Some((body, len)),
-            None,
+            body,
             checksum,
             &query[..n],
+            headers,
         )
     }
 
@@ -128,18 +158,36 @@ impl S3 {
         len: u32,
         object_checksum: Option<u64>,
     ) -> Result<(), SubmitError> {
+        let none = &consts::NO_OPTIONS;
+        self.multipart_complete_with(io, token, key, upload, manifest, len, object_checksum, none)
+    }
+
+    /// [`S3::multipart_complete`], also sending `headers`, every one
+    /// signed: `If-None-Match` or `If-Match`, a customer's encryption key,
+    /// the payer, and the like. A whole-object checksum among them (any
+    /// `x-amz-checksum-` value) replaces `object_checksum`; a completion
+    /// whose answer was lost is then not confirmed by comparing checksums.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"
+    )]
+    pub fn multipart_complete_with<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        key: &str,
+        upload: &UploadId,
+        manifest: BufId,
+        len: u32,
+        object_checksum: Option<u64>,
+        headers: &Options,
+    ) -> Result<(), SubmitError> {
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
-        self.submit(
-            io,
-            token,
-            key,
-            Kind::Complete,
-            Some((manifest, len)),
-            None,
-            object_checksum.map_or(Checksum::None, Checksum::Provided),
-            &query[..n],
-        )
+        let body = Some((manifest, len));
+        let checksum = object_checksum.map_or(Checksum::None, Checksum::Provided);
+        let kind = Kind::Complete;
+        self.submit_with(io, token, key, kind, body, checksum, &query[..n], headers)
     }
 
     /// Abort an upload and discard its parts. The outcome is
@@ -204,10 +252,10 @@ impl S3 {
                 if doc.is_empty() && r.body_len() > 0 {
                     return Some(Ok(Outcome::Fatal(Fatal::BadResponse)));
                 }
-                let mut code_buf = [0; multipart::CODE_MAX];
+                let mut code_buf = [0; multipart::FIELD_MAX];
                 let code = if kind == Kind::Copy && self.cfg.vendor == Vendor::S3 {
                     match multipart::copy_answer(doc, &mut code_buf) {
-                        CopyAnswer::Copied => return None,
+                        CopyAnswer::Copied(_) => return None,
                         CopyAnswer::Error(b"NoSuchKey") => return Some(Ok(Outcome::NotFound)),
                         CopyAnswer::Error(code) => code,
                         CopyAnswer::Invalid => {
@@ -235,7 +283,8 @@ impl S3 {
             | Kind::List
             | Kind::Abort
             | Kind::Stat
-            | Kind::EraseMany => None,
+            | Kind::EraseMany
+            | Kind::Forward { .. } => None,
         }
     }
 }

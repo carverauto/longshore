@@ -112,6 +112,10 @@ pub(super) struct SimOpenFile {
     pub(super) flags: OpenFlags,
 }
 
+/// A data slot's digest and the length it covered, kept until the slot
+/// changes.
+pub(super) type KeptDigest = core::cell::Cell<Option<(u64, u128)>>;
+
 pub(in crate::sim::simio) struct SimDisk {
     pub(super) max_bytes_per_file: usize,
     pub(super) mask_stride: usize,
@@ -124,6 +128,10 @@ pub(in crate::sim::simio) struct SimDisk {
     pub(super) poisoned_data: Box<[u8]>,
     pub(super) poisoned_mask: Box<[u8]>,
     pub(super) poisoned_eof: Box<[Option<u64>]>,
+    /// Each data slot's digest, with the length it covered, kept until the
+    /// slot's durable bytes or its poisoned overlay change: the digest of a
+    /// world rehashes only the files that changed since it last ran.
+    pub(super) file_digest: Box<[KeptDigest]>,
     pub(super) names: Box<[SimName]>,
     pub(super) name_bytes: Box<[u8]>,
     pub(super) durable_names: Box<[SimName]>,
@@ -166,6 +174,7 @@ impl SimDisk {
             poisoned_data: vec![0u8; max_files * cfg.max_bytes_per_file].into_boxed_slice(),
             poisoned_mask: vec![0u8; max_files * mask_stride].into_boxed_slice(),
             poisoned_eof: vec![None; max_files].into_boxed_slice(),
+            file_digest: vec![core::cell::Cell::new(None); max_files].into_boxed_slice(),
             names: vec![SimName::EMPTY; total_inodes].into_boxed_slice(),
             name_bytes: vec![0u8; total_inodes * cfg.max_name_len].into_boxed_slice(),
             durable_names: vec![SimName::EMPTY; total_inodes].into_boxed_slice(),
@@ -212,6 +221,19 @@ impl SimDisk {
             disk.next_ino = 2;
         }
         disk
+    }
+
+    /// The process ended: every file it had open is closed, and a file
+    /// that was unlinked while open is gone. Everything written stays as
+    /// it is, synced or not: the kernel holds it.
+    pub(in crate::sim::simio) fn process_exit(&mut self) {
+        self.open_slots.fill(None);
+        for ino in self.inodes.iter_mut() {
+            ino.opens = 0;
+        }
+        for ii in 0..self.inodes.len() {
+            self.free_inode_if_dead(ii);
+        }
     }
 
     pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Chooser) {

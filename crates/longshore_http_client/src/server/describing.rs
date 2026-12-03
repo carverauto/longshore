@@ -20,35 +20,103 @@ pub(super) fn lines(block: &[u8]) -> impl Iterator<Item = (&str, &[u8])> {
     })
 }
 
+/// Headers an object keeps from the request that stored it and is served
+/// with, as S3 serves them: its content headers, its user metadata, its
+/// storage class, its redirect and its object lock.
+const KEPT: [&[u8]; 11] = [
+    b"cache-control",
+    b"content-disposition",
+    b"content-encoding",
+    b"content-language",
+    b"content-type",
+    b"expires",
+    b"x-amz-object-lock-legal-hold",
+    b"x-amz-object-lock-mode",
+    b"x-amz-object-lock-retain-until-date",
+    b"x-amz-storage-class",
+    b"x-amz-website-redirect-location",
+];
+
+/// Whether an object keeps a header of this name.
+fn describes(name: &[u8]) -> bool {
+    let starts = |prefix: &[u8]| {
+        name.len() >= prefix.len() && name[..prefix.len()].eq_ignore_ascii_case(prefix)
+    };
+    starts(b"x-amz-meta-")
+        || starts(b"x-goog-meta-")
+        || name.eq_ignore_ascii_case(b"x-goog-storage-class")
+        || KEPT.iter().any(|k| name.eq_ignore_ascii_case(k))
+}
+
 impl Conn {
-    /// Keep the headers of a request head that describe the object it stores.
+    /// Keep the headers of a request head that describe the object it
+    /// stores, in the order they came. Ones that do not all fit are not
+    /// kept in part: the request is marked, and a store refuses it.
     pub(super) fn note_describing(&mut self, head: &[u8]) {
-        self.describing_len = 0;
+        (self.describing_len, self.describing_overflow) = (0, false);
         for line in head.split(|b| *b == b'\n').skip(1) {
             let line = line.strip_suffix(b"\r").unwrap_or(line);
             let Some(colon) = line.iter().position(|b| *b == b':') else {
                 continue;
             };
-            let name = &line[..colon];
-            let starts = |prefix: &[u8]| {
-                name.len() >= prefix.len() && name[..prefix.len()].eq_ignore_ascii_case(prefix)
-            };
-            let kept = name.eq_ignore_ascii_case(b"content-type")
-                || starts(b"x-amz-meta-")
-                || starts(b"x-goog-meta-")
-                || name.eq_ignore_ascii_case(b"x-amz-storage-class")
-                || name.eq_ignore_ascii_case(b"x-goog-storage-class");
-            let end = self.describing_len + line.len() + 1;
-            if kept && end <= DESCRIBING_MAX {
-                self.describing[self.describing_len..end - 1].copy_from_slice(line);
-                self.describing[end - 1] = b'\n';
-                self.describing_len = end;
+            if !describes(&line[..colon]) {
+                continue;
             }
+            let end = self.describing_len + line.len() + 1;
+            if end > DESCRIBING_MAX {
+                self.describing_overflow = true;
+                continue;
+            }
+            self.describing[self.describing_len..end - 1].copy_from_slice(line);
+            self.describing[end - 1] = b'\n';
+            self.describing_len = end;
         }
     }
 }
 
 impl Server {
+    /// Write the lines that describe object `slot` on a response that
+    /// serves it: its tag, date and describing lines, with the request's
+    /// `response-*` values in place of the lines they name if `overrides`,
+    /// and how many tags it has.
+    pub(super) fn describe(&self, w: &mut HeadWriter, i: usize, slot: usize, overrides: bool) {
+        let o = &self.objects[slot];
+        let _: &mut HeadWriter<'_> = w.header("ETag", &o.tag);
+        let _: &mut HeadWriter<'_> = w.header("Last-Modified", LAST_MODIFIED);
+        let mut values = [0u8; LIST_TARGET_MAX];
+        let asked = if overrides {
+            query::overrides(self.conns[i].query_bytes(), &mut values)
+        } else {
+            [None; query::OVERRIDES.len()]
+        };
+        let mut written = [false; query::OVERRIDES.len()];
+        for (name, value) in lines(&o.describing[..o.describing_len]) {
+            let replaced = query::OVERRIDES
+                .iter()
+                .position(|(_, header)| header.eq_ignore_ascii_case(name))
+                .and_then(|k| Some((k, asked[k]?)));
+            match replaced {
+                Some((k, (at, len))) => {
+                    written[k] = true;
+                    let header = query::OVERRIDES[k].1;
+                    let _: &mut HeadWriter<'_> = w.header(header, &values[at..at + len]);
+                }
+                None => {
+                    let _: &mut HeadWriter<'_> = w.header(name, value);
+                }
+            }
+        }
+        for (k, value) in asked.iter().enumerate() {
+            if let Some((at, len)) = value.filter(|_| !written[k]) {
+                let header = query::OVERRIDES[k].1;
+                let _: &mut HeadWriter<'_> = w.header(header, &values[at..at + len]);
+            }
+        }
+        if o.tags_count > 0 {
+            let _: &mut HeadWriter<'_> = w.header_u64("x-amz-tagging-count", o.tags_count.into());
+        }
+    }
+
     /// Copy the object named by the request's copy source to its target.
     pub(super) fn copy<IO: Io>(&mut self, io: &mut IO, i: usize, apply_then_close: bool) {
         let c = self.conns[i];
@@ -62,7 +130,7 @@ impl Server {
         let from = self
             .objects
             .iter()
-            .position(|o| o.used && o.target[..o.target_len] == source[key_at..]);
+            .position(|o| o.live() && o.target[..o.target_len] == source[key_at..]);
         let Some(from) = from else {
             return self.error_document(io, i, 404, "NoSuchKey");
         };
@@ -74,15 +142,34 @@ impl Server {
         let Some(to) = to else {
             return self.status(io, i, 507, "Insufficient Storage", 0, 0, false);
         };
+        // With `REPLACE`, the copy is described by the request, not by its source.
+        let replace = c.metadata_replace;
+        if replace && c.describing_overflow {
+            return self.error_document(io, i, 400, "MetadataTooLarge");
+        }
+        if to == from && replace {
+            let o = &mut self.objects[to];
+            (o.describing, o.describing_len) = (c.describing, c.describing_len);
+        }
         if to != from {
             let (len, checksum, tag) = (
                 self.objects[from].len,
                 self.objects[from].checksum,
                 self.objects[from].tag,
             );
-            let (describing, describing_len) = (
-                self.objects[from].describing,
-                self.objects[from].describing_len,
+            let (describing, describing_len) = if replace {
+                (c.describing, c.describing_len)
+            } else {
+                (
+                    self.objects[from].describing,
+                    self.objects[from].describing_len,
+                )
+            };
+            // A copy keeps the source's tags, as S3's does by default.
+            let (tags, tags_len, tags_count) = (
+                self.objects[from].tags,
+                self.objects[from].tags_len,
+                self.objects[from].tags_count,
             );
             // Through the connection's body buffer: two objects cannot be
             // borrowed at once.
@@ -94,7 +181,9 @@ impl Server {
             o.target[..c.target_len].copy_from_slice(&c.target[..c.target_len]);
             o.target_len = c.target_len;
             (o.len, o.checksum, o.tag, o.used) = (len, checksum, tag, true);
+            o.data_digest.set(None);
             (o.describing, o.describing_len) = (describing, describing_len);
+            (o.tags, o.tags_len, o.tags_count) = (tags, tags_len, tags_count);
             o.kept = Default::default();
         }
         if apply_then_close {
@@ -139,7 +228,7 @@ impl Server {
                         refused_count += 1;
                     }
                 } else {
-                    for o in self.objects.iter_mut().filter(|o| o.used) {
+                    for o in self.objects.iter_mut().filter(|o| o.live()) {
                         let mut decoded = [0u8; TARGET_MAX];
                         let n = percent_decode(&o.target[1..o.target_len], &mut decoded);
                         if &decoded[..n] == key {

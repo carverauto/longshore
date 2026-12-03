@@ -129,10 +129,13 @@ impl Server {
             return self.close(io, i);
         }
         let id = format_hex(self.uploads_begun as usize);
+        let (key, key_len) = key_text(&self.conns[i]);
         let body = io.buf(self.body_buf(i));
         let mut n = 0;
         for piece in [
-            &b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<InitiateMultipartUploadResult><Bucket>bucket</Bucket><UploadId>"[..],
+            &b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<InitiateMultipartUploadResult><Bucket>bucket</Bucket><Key>"[..],
+            &key[..key_len],
+            b"</Key><UploadId>",
             ID_PREFIX,
             &id.0[16 - id.1..],
             b"</UploadId></InitiateMultipartUploadResult>",
@@ -199,13 +202,25 @@ impl Server {
             }
         }
         self.end_upload(upload);
-        self.store_assembled(upload.path, total);
+        let tag = self.store_assembled(upload.path, total);
         if apply_then_close {
             return self.close(io, i);
         }
-        let doc = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CompleteMultipartUploadResult><Key>key</Key><ETag>&quot;assembled-1&quot;</ETag></CompleteMultipartUploadResult>";
-        io.buf(self.body_buf(i))[..doc.len()].copy_from_slice(doc);
-        self.status(io, i, 200, "OK", doc.len() as u64, doc.len() as u32, false);
+        // The object's tag, as S3 gives it: its quotes as references.
+        let (key, key_len) = key_text(&self.conns[i]);
+        let body = io.buf(self.body_buf(i));
+        let mut n = 0;
+        for piece in [
+            &b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CompleteMultipartUploadResult><Bucket>bucket</Bucket><Key>"[..],
+            &key[..key_len],
+            b"</Key><ETag>&quot;",
+            &tag[1..TAG_LEN - 1],
+            b"&quot;</ETag></CompleteMultipartUploadResult>",
+        ] {
+            body[n..n + piece.len()].copy_from_slice(piece);
+            n += piece.len();
+        }
+        self.status(io, i, 200, "OK", n as u64, n as u32, false);
     }
 
     /// Copy the `listed` parts, in order, into `out`. Returns their total
@@ -244,8 +259,8 @@ impl Server {
         Ok(total)
     }
 
-    /// Store the `total` assembled bytes as the object `path`.
-    fn store_assembled(&mut self, path: &[u8], total: usize) {
+    /// Store the `total` assembled bytes as the object `path`: its tag.
+    fn store_assembled(&mut self, path: &[u8], total: usize) -> [u8; TAG_LEN] {
         #[expect(
             clippy::expect_used,
             reason = "the object's parts were just freed, so a slot is free"
@@ -260,12 +275,15 @@ impl Server {
         o.target_len = path.len();
         o.len = total as u32;
         o.tag = tag(&o.data[..total]);
+        o.data_digest.set(None);
         o.used = true;
         o.describing_len = 0;
         o.kept = Default::default();
+        o.untag();
         // A store that keeps checksums has one for the assembled object
         // whether or not the request claimed it.
         o.checksum = self.cfg.checksum().map(|sum| sum(&o.data[..total]));
+        o.tag
     }
 }
 
@@ -317,3 +335,41 @@ fn listed_parts(body: &[u8]) -> Result<([Listed; PARTS_MAX], usize), &'static st
     }
     Ok((listed, count))
 }
+
+/// The key the request of `c` names, decoded and escaped as XML text,
+/// as S3 names it in a document: at most `KEY_TEXT_MAX` bytes of it.
+fn key_text(c: &Conn) -> ([u8; KEY_TEXT_MAX], usize) {
+    let target = &c.target[..c.target_len];
+    let path = target.split(|b| *b == b'?').next().unwrap_or_default();
+    let raw = path.strip_prefix(b"/").unwrap_or(path);
+    let (mut out, mut n) = ([0u8; KEY_TEXT_MAX], 0);
+    let mut put = |bytes: &[u8]| {
+        if n + bytes.len() <= KEY_TEXT_MAX {
+            out[n..n + bytes.len()].copy_from_slice(bytes);
+            n += bytes.len();
+        }
+    };
+    let hex = |b: u8| (b as char).to_digit(16);
+    let mut at = 0;
+    while at < raw.len() {
+        let (byte, used) = match (raw[at], raw.get(at + 1), raw.get(at + 2)) {
+            (b'%', Some(&h), Some(&l)) if hex(h).is_some() && hex(l).is_some() => {
+                (((hex(h).unwrap_or(0) << 4) | hex(l).unwrap_or(0)) as u8, 3)
+            }
+            (b, _, _) => (b, 1),
+        };
+        at += used;
+        match byte {
+            b'&' => put(b"&amp;"),
+            b'<' => put(b"&lt;"),
+            b'>' => put(b"&gt;"),
+            b'"' => put(b"&quot;"),
+            b'\'' => put(b"&apos;"),
+            other => put(&[other]),
+        }
+    }
+    (out, n)
+}
+
+/// The most bytes of a key a document names.
+const KEY_TEXT_MAX: usize = 1024;

@@ -209,7 +209,8 @@ fn a_damaged_entry_is_an_error_once_and_ends_the_listing() {
         [
             Ok(Entry {
                 key_raw: b"a",
-                size: 1
+                size: 1,
+                etag_raw: None,
             }),
             Err(ListError::Malformed)
         ]
@@ -259,4 +260,15 @@ fn references_at_their_limits() {
     // The decoded character must fit: three bytes of output for this one.
     assert_eq!(unescape("&#x20AC;".as_bytes(), &mut [0u8; 3]), Some(3));
     assert_eq!(unescape("&#x20AC;".as_bytes(), &mut [0u8; 2]), None);
+}
+
+#[test]
+fn an_entry_gives_its_etag_as_the_xml_has_it_or_none() {
+    let xml = b"<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>a</Key><ETag>&quot;9b2c&quot;</ETag><Size>1</Size></Contents><Contents><Key>b</Key><Size>2</Size></Contents></ListBucketResult>";
+    let listing = Listing::parse(xml).unwrap();
+    let tags: Vec<_> = listing.entries().map(|e| e.unwrap().etag_raw()).collect();
+    assert_eq!(tags, [Some(&b"&quot;9b2c&quot;"[..]), None]);
+    let mut out = [0u8; 16];
+    let n = unescape(tags[0].unwrap(), &mut out).unwrap();
+    assert_eq!(&out[..n], b"\"9b2c\"");
 }

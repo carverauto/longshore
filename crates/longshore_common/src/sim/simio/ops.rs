@@ -59,6 +59,14 @@ impl Virtual {
         }
     }
 
+    /// Whether `sock` is a Unix-domain socket: connected to a path, or
+    /// accepted from a socket that was.
+    fn is_unix(&self, sock: Sock) -> bool {
+        let s = &self.socks[sock.0 as usize];
+        let unix = |a: Option<SimAddr>| matches!(a, Some(SimAddr::Unix(..)));
+        unix(s.addr) || (s.state == SockState::Open && unix(self.socks[s.peer as usize].addr))
+    }
+
     /// Try to make progress on one operation. `None` means not ready yet.
     pub(super) fn attempt_op(
         &mut self,
@@ -84,6 +92,8 @@ impl Virtual {
             } => self.sim_read_file(file, pool, limits.range(buf, off, len), len),
             Op::ConnectUdp { sock, addr } => self.sim_connect_udp(sock, addr),
             Op::Accept { listener, sock } => self.sim_accept(listener, sock),
+            // Linux sends in place from TCP and UDP sockets only.
+            Op::SendZc { sock, .. } if self.is_unix(sock) => Some(-crate::io::EOPNOTSUPP),
             Op::Send {
                 sock,
                 buf,

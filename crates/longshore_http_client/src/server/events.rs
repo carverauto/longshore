@@ -30,6 +30,18 @@ impl Server {
             return self.status(io, i, 400, "Bad Request", 0, 0, true);
         }
         self.conns[i].request_len = body_len as u32;
+        if u64::from(extra) < body_len {
+            if let Some(status) = self.refuse_on_head() {
+                return self.status(io, i, status, "Refused", 0, 0, true);
+            }
+            let expects = head
+                .fields()
+                .header(io.buf(self.head_buf(i)), "expect")
+                .is_some_and(|v| v.trim_ascii().eq_ignore_ascii_case(b"100-continue"));
+            if expects && self.say_continue(io, i, (head_len, extra, have)) {
+                return;
+            }
+        }
         self.move_early_body(io, i, head_len, extra);
         if u64::from(extra) < body_len {
             self.conns[i].state = State::RecvBody { have: extra };
@@ -129,9 +141,74 @@ impl Server {
             (K_RECV, State::RecvBody { have }) => self.on_body_bytes(io, i, have, c.result()),
             (K_RECV, State::Stalled) => self.close(io, i),
             (K_SEND, State::SendHead { off }) => self.on_head_sent(io, i, off, c.result()),
+            (
+                K_SEND,
+                State::SendContinue {
+                    off,
+                    at,
+                    head_len,
+                    extra,
+                },
+            ) => {
+                self.on_continue_sent(io, i, (off, at, head_len, extra), c.result());
+            }
             (K_SEND, State::SendBody { off }) => self.on_body_sent(io, i, off, c.result()),
             _ => {}
         }
+    }
+
+    /// Say `100 Continue` to the request on `i`, whose head of `head_len`
+    /// bytes and `extra` of its body are the first `have` bytes of the head
+    /// buffer: behind them, if there is room. Whether it is said.
+    fn say_continue<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        i: usize,
+        (head_len, extra, have): (u32, u32, u32),
+    ) -> bool {
+        const CONTINUE: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
+        let at = have as usize;
+        let Some(room) = io.buf(self.head_buf(i)).get_mut(at..at + CONTINUE.len()) else {
+            return false;
+        };
+        room.copy_from_slice(CONTINUE);
+        self.conns[i].state = State::SendContinue {
+            off: 0,
+            at: have,
+            head_len,
+            extra,
+        };
+        self.send_from(io, i, self.head_buf(i), have, CONTINUE.len() as u32);
+        true
+    }
+
+    /// A send of `100 Continue` from `off` returned `result`: once it is
+    /// sent, receive the body.
+    fn on_continue_sent<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        i: usize,
+        (off, at, head_len, extra): (u32, u32, u32, u32),
+        result: i32,
+    ) {
+        const LEN: u32 = 25;
+        if result <= 0 {
+            return self.close(io, i);
+        }
+        let off = off + result.unsigned_abs();
+        if off < LEN {
+            self.conns[i].state = State::SendContinue {
+                off,
+                at,
+                head_len,
+                extra,
+            };
+            return self.send_from(io, i, self.head_buf(i), at + off, LEN - off);
+        }
+        self.move_early_body(io, i, head_len, extra);
+        let body_len = self.conns[i].request_len;
+        self.conns[i].state = State::RecvBody { have: extra };
+        self.recv_into(io, i, self.body_buf(i), extra, body_len - extra);
     }
 
     /// Body bytes that arrived with the head move to the body buffer.

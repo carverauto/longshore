@@ -193,6 +193,40 @@ fn a_copy_answered_with_an_error_document_is_not_a_copy() {
     );
 }
 
+/// What a copy's answer said is read from the document whole: the ETag
+/// of its result and the code of its error, never markup a comment holds.
+#[test]
+fn what_a_copy_answer_said_is_read_from_its_document_whole() {
+    let mut w = world(4, Faults::default(), 3);
+    w.put(1, "src", 1);
+    w.s3.copy(&mut w.io, 2, "src", "dst").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Copied);
+    // The in-tree server gives every copy this ETag.
+    let etag = w.s3.said().etag().expect("the copy's ETag");
+    assert_eq!(etag.as_bytes(), b"\"copied\"");
+    const ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 89\r\n\r\n\
+<CopyObjectResult><!-- <ETag>fake</ETag> --><ETag>&quot;b&quot;</ETag></CopyObjectResult>";
+    w.server.script(Behavior::Raw(ANSWER));
+    w.s3.copy(&mut w.io, 4, "src", "dst").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Copied);
+    let said = w.s3.said();
+    assert_eq!(
+        said.etag().map(|e| e.as_bytes().to_vec()),
+        Some(b"\"b\"".to_vec())
+    );
+    assert_eq!(said.code(), None);
+    w.server
+        .script(Behavior::ErrorDocument(200, "AccessDenied"));
+    w.s3.copy(&mut w.io, 5, "src", "dst").unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Fatal(Fatal::ErrorDocument));
+    let denied = w.s3.said();
+    assert_eq!(
+        denied.code().map(|c| c.as_bytes().to_vec()),
+        Some(b"AccessDenied".to_vec())
+    );
+    assert_eq!(denied.etag(), None);
+}
+
 #[test]
 fn a_batch_erase_reports_the_keys_it_could_not_erase() {
     let mut w = world_with(5, Faults::default(), 3, true);

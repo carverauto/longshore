@@ -59,6 +59,7 @@ mod digest;
 mod done;
 mod error;
 mod events;
+mod fed;
 mod handled;
 mod plain;
 mod receive;
@@ -76,11 +77,13 @@ pub use client_config_builder::{
 pub use client_config_error::ClientConfigError;
 use conn::Conn;
 pub use consts::TLS_RECORDS_MAX;
-use consts::{DRAIN_MAX, K_CANCEL, K_CLOSE, K_CONNECT, K_RECV, K_SEND};
+use consts::{DRAIN_MAX, K_CANCEL, K_CLOSE, K_CONNECT, K_RECV, K_SEND, K_WAIT};
 #[cfg(feature = "sim")]
 pub use digest::Phase;
 pub use done::Done;
 pub use error::Error;
+use fed::Fed;
+pub use fed::FEED_MOST;
 pub use handled::Handled;
 pub use request::Request;
 pub use response::Response;
@@ -293,6 +296,18 @@ impl Client {
         let fields = self.conns[conn as usize].fields;
         let buf: &'a [u8] = io.buf(self.head_buf(conn as usize));
         fields.into_iter().flat_map(move |f| f.headers(buf, name))
+    }
+
+    /// The head of the last response served by `conn` as it was received:
+    /// the status line and every header line in order, through the blank
+    /// line that ends it. Empty if `conn` has served none. Valid until that
+    /// connection starts another request.
+    pub fn response_head<'a, IO: Io>(&self, io: &'a mut IO, conn: u32) -> &'a [u8] {
+        let c = &self.conns[conn as usize];
+        if c.fields.is_none() {
+            return &[];
+        }
+        &io.buf(self.head_buf(conn as usize))[..c.head_len as usize]
     }
 
     /// The `Content-Length` of the last response served by `conn`. For a

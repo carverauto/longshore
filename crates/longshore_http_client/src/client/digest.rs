@@ -65,7 +65,7 @@ impl Client {
                 #[cfg(feature = "tls-core")]
                 State::TlsHandshake => Phase::Handshake,
                 State::SendHead { .. } => Phase::SendHead,
-                State::SendBody { .. } => Phase::SendBody,
+                State::SendBody { .. } | State::SendWait => Phase::SendBody,
                 State::RecvHead { .. } => Phase::RecvHead,
                 State::RecvBody { .. } => Phase::RecvBody,
                 State::Drain { .. } => Phase::Drain,
@@ -131,6 +131,8 @@ fn digest_conn<H: Hasher>(c: &Conn, h: &mut H) {
         started_at: _,
         head_len: _,
         body: _,
+        // The pieces of a body that arrives in pieces are the caller's.
+        fed: _,
         response_buf: _,
         is_head: _,
         timed_out: _,

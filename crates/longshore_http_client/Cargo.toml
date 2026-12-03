@@ -104,6 +104,26 @@ path = "tests/http/adversarial.rs"
 name = "http_client_config"
 path = "tests/http/client_config.rs"
 
+[[test]]
+name = "http_ranges"
+path = "tests/http/ranges.rs"
+
+[[test]]
+name = "http_stored"
+path = "tests/http/stored.rs"
+
+[[test]]
+name = "http_described"
+path = "tests/http/described.rs"
+
+[[test]]
+name = "http_s3_semantics"
+path = "tests/http/s3_semantics.rs"
+
+[[test]]
+name = "http_fed"
+path = "tests/http/fed.rs"
+
 [lints]
 workspace = true
 

@@ -232,6 +232,15 @@ fn ok(status: u16, body_len: u32) -> impl Fn(Result<Response, Error>) {
     }
 }
 
+/// The length of the `NoSuchKey` document the server answers a GET of the
+/// missing `key` with, as S3 does: its key is named in it.
+#[cfg(test)]
+const fn no_such_key_len(key: &str) -> u32 {
+    let around = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchKey</Code>\
+        <Message>The specified key does not exist.</Message><Key></Key></Error>";
+    (around.len() + key.len()) as u32
+}
+
 #[test]
 fn put_then_get_round_trips_over_tls_on_one_connection() {
     let mut w = world(1, Faults::default());
@@ -259,7 +268,7 @@ fn put_then_get_round_trips_over_tls_on_one_connection() {
         );
     }
     ok(200, 0)(w.request("HEAD", "/k", None));
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!(
         (w.client.connects(), w.server.accepted()),
         (1, 1),
@@ -532,7 +541,7 @@ fn bytes_past_the_declared_body_are_rejected_over_tls() {
         ))
     );
     // The next request gets its own answer on a new connection.
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
 }
 
 /// A Host value may carry a port; the name the certificate is checked
@@ -558,7 +567,7 @@ fn the_server_name_is_the_host_without_its_port() {
 #[test]
 fn a_fatal_alert_is_reported_as_a_tls_error() {
     let mut w = world(42, Faults::default());
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     // 116 is certificate_required, what a server demanding a client certificate sends.
     w.server.script(Behavior::TlsAlert(116));
     assert_eq!(
@@ -566,7 +575,7 @@ fn a_fatal_alert_is_reported_as_a_tls_error() {
         Err(Error::Tls(TlsError::Alert(116)))
     );
     // The connection is gone; the next request handshakes again and works.
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!(w.client.connects(), 2);
 }
 
@@ -586,7 +595,7 @@ fn a_record_after_a_complete_response_is_not_taken_for_the_next_response() {
     let mut w = world(43, Faults::default());
     w.server.script(Behavior::Raw(reply));
     ok(200, body_len as u32)(w.request("GET", "/k", None));
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!((w.client.idle_dirty(), w.client.connects()), (1, 2));
 }
 
@@ -599,7 +608,7 @@ fn a_tls_connection_closed_while_idle_is_replaced_before_it_is_used() {
     w.server.script(Behavior::Raw(REPLY));
     ok(200, 2)(w.request("GET", "/k", None));
     w.settle(20);
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!(
         (
             w.client.idle_closed(),
@@ -616,13 +625,13 @@ fn a_tls_connection_closed_while_idle_is_replaced_before_it_is_used() {
 #[test]
 fn close_notify_in_place_of_a_response_is_a_close_not_a_tls_error() {
     let mut w = world(46, Faults::default());
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     w.server.script(Behavior::TlsAlert(0));
     assert_eq!(
         w.request("GET", "/missing", None),
         Err(Error::Closed { reused: true })
     );
-    ok(404, 0)(w.request("GET", "/missing", None));
+    ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     assert_eq!((w.client.connects(), w.client.idle_closed()), (2, 0));
 }
 
@@ -632,7 +641,7 @@ fn close_notify_in_place_of_a_response_is_a_close_not_a_tls_error() {
 fn an_idle_tls_connection_with_only_tickets_waiting_is_reused() {
     let mut w = world(44, Faults::default());
     for _ in 0..4 {
-        ok(404, 0)(w.request("GET", "/missing", None));
+        ok(404, no_such_key_len("missing"))(w.request("GET", "/missing", None));
     }
     assert_eq!(
         (

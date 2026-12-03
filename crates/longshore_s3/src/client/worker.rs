@@ -17,6 +17,9 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 mod dispatch;
+mod route;
+
+pub use route::{Route, NOTICES, WRITTEN_MOST};
 
 const DEFAULT_WAITERS: usize = 256;
 
@@ -45,6 +48,8 @@ pub struct Worker {
     /// stream's table and record, from the request.
     streamed: Box<[Option<(usize, u32)>]>,
     stopping: bool,
+    /// The cache the lane reads and writes through, if any.
+    route: Option<Route>,
 }
 
 impl Worker {
@@ -112,13 +117,32 @@ impl Worker {
             running: vec![false; layout.operations as usize].into_boxed_slice(),
             streamed: vec![None; layout.operations as usize].into_boxed_slice(),
             stopping: false,
+            route: None,
         };
         Ok((worker, lane))
+    }
+
+    /// Read and write through the cache `route` reaches: give it before
+    /// [`Worker::start`]. Its store's tokens, and its HTTP client's, must
+    /// be apart from the origin store's.
+    #[must_use]
+    pub fn with_route(mut self, route: Route) -> Worker {
+        self.route = Some(route.sized(self.layout.operations));
+        self
+    }
+
+    /// The route through a cache, if the lane has one.
+    pub fn route(&self) -> Option<&Route> {
+        self.route.as_ref()
     }
 
     /// Start the store and the worker's own timer and wake-up. Call once.
     pub fn start<IO: Io>(&mut self, io: &mut IO) {
         self.s3.start(io);
+        if let Some(route) = self.route.as_mut() {
+            route.s3.start(io);
+            route.look();
+        }
         #[expect(
             clippy::expect_used,
             reason = "the worker keeps two operations in flight, which Limits::ops_max must leave it"
@@ -159,10 +183,22 @@ impl Worker {
         }
         if c.token() == Token::new(self.layout.token_base + 1) {
             self.s3.tick(io);
+            if let Some(route) = self.route.as_mut() {
+                route.s3.tick(io);
+                route.look();
+                route.expire(io, io.now_ns());
+                if !self.stopping {
+                    route.tell(io, self.layout.operations);
+                }
+            }
             self.arm_timer(io);
             return true;
         }
         self.s3.on_completion(io, c)
+            || self
+                .route
+                .as_mut()
+                .is_some_and(|route| route.s3.on_completion(io, c))
     }
 
     /// Take what callers have asked for and report what has ended. Never
@@ -181,6 +217,7 @@ impl Worker {
             }
         }
         self.report();
+        self.report_route(io);
     }
 
     fn answer(&mut self, op: u32, finished: &Finished) {
@@ -206,14 +243,22 @@ impl Worker {
         }
         while let Some(d) = self.s3.poll() {
             self.running[d.token as usize] = false;
-            self.answer(d.token as u32, &Finished::Outcome(d.outcome));
+            let finished = Finished::Outcome(d.outcome);
+            if let Some(route) = self.route.as_mut() {
+                route.origin_ended(d.token as u32, &finished);
+            }
+            self.answer(d.token as u32, &finished);
         }
     }
 
     /// True once a shutdown was asked for and nothing is in progress. The
     /// owner then stops driving the worker and calls [`Worker::close`].
     pub fn finished(&self) -> bool {
-        self.stopping && self.s3.in_progress() == 0 && self.lane.owed.load(Ordering::Acquire) == 0
+        let routed = self.route.as_ref().map_or(0, |r| r.s3.in_progress());
+        self.stopping
+            && self.s3.in_progress() == 0
+            && routed == 0
+            && self.lane.owed.load(Ordering::Acquire) == 0
     }
 
     /// Mark the lane closed and end every request still queued.
@@ -262,7 +307,12 @@ impl Worker {
             if core::mem::take(&mut self.running[op]) {
                 // An operation that reports what was sent says so here too:
                 // its request may have reached the store.
-                let finished = match self.s3.abandoned(op as u64) {
+                let at_cache = self.route.as_ref().is_some_and(|r| r.at_cache(op));
+                let store = match self.route.as_ref() {
+                    Some(route) if at_cache => &route.s3,
+                    _ => &self.s3,
+                };
+                let finished = match store.abandoned(op as u64) {
                     Some(report) => Finished::Outcome(crate::s3::Outcome::Report(report)),
                     None => Finished::Closed,
                 };

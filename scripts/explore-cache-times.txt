@@ -1,0 +1,51 @@
+# Seconds each cache exploration took run alone on one thread, as the
+# snapshot explorer walks it, in the rust:1-bookworm container on an Apple
+# M-series machine (2026-12-03), for scripts/test-explore.sh to share them
+# out evenly; a share runs its tests side by side, one to a core. A test
+# not listed weighs 1. Stale times only unbalance the shares; every test
+# still runs in exactly one.
+0.0 a_block_said_to_the_log_before_it_is_written_is_found
+0.0 a_cluster_run_that_breaks_nothing_replays_clean
+0.0 a_list_of_answers_that_breaks_nothing_of_a_stop_replays_clean
+0.0 a_list_of_answers_that_breaks_nothing_of_the_tiers_replays_clean
+0.0 a_list_of_answers_that_breaks_nothing_replays_clean
+0.0 a_mark_left_to_stand_while_chunks_are_written_again_is_found
+0.0 a_relay_that_forgets_its_mark_is_found
+0.3 a_stop_and_the_start_after_it_in_either_boot_keep_the_invariants
+21.1 a_stop_with_power_lost_twice_anywhere_keeps_the_invariants
+9.5 a_stop_with_the_process_ended_anywhere_either_way_reaches_its_cases
+0.0 a_write_believed_after_its_block_was_dropped_is_found
+0.0 an_answer_sent_again_from_its_start_after_a_short_send_is_found
+0.0 fills::a_fill_without_if_match_is_found
+0.0 fills::a_list_of_answers_that_breaks_nothing_of_the_fills_replays_clean
+0.1 fills::a_stalled_fill_raced_reaches_its_cases
+71.2 fills::an_object_changed_under_its_fills_up_to_two_departures_reaches_its_cases
+9.6 fills::an_object_changed_under_its_fills_with_a_reset_anywhere_keeps_the_invariants
+3.7 modes::tests::a_delete_through_against_a_read_reaches_its_cases
+2.0 modes::tests::a_first_sight_in_flight_when_a_write_lands_reaches_its_cases
+0.0 modes::tests::a_list_of_answers_that_breaks_nothing_of_the_modes_replays_clean
+0.0 modes::tests::a_path_not_forgotten_before_a_write_is_answered_is_found
+0.0 modes::tests::a_run_answering_zeros_of_each_mode_settles_clean
+4.2 modes::tests::a_write_through_against_a_read_reaches_its_cases
+78.9 modes::tests::ttl_against_a_write_around_reaches_its_cases
+10.5 modes::tests::validate_against_a_write_around_reaches_its_cases
+71.7 one_fault_of_any_kind_up_to_three_departures_reaches_its_cases
+2.4 serving_close::tests::a_client_hanging_up_anywhere_in_its_answer_reaches_its_cases
+0.0 serving_close::tests::a_list_of_answers_that_breaks_nothing_of_a_hang_up_replays_clean
+0.0 serving_close::tests::a_run_answering_zeros_settles_both_clients_in_under_forty_steps
+0.0 serving_evict::tests::a_chunk_let_go_at_a_sends_first_completion_is_found
+0.0 serving_evict::tests::a_list_of_answers_that_breaks_nothing_of_eviction_replays_clean
+0.0 serving_evict::tests::a_run_answering_zeros_settles_both_clients_in_under_forty_steps
+19.3 serving_evict::tests::eviction_against_a_send_in_flight_reaches_its_cases
+0.0 serving_refuse::tests::a_list_of_answers_that_breaks_nothing_of_the_refusals_replays_clean
+0.0 serving_refuse::tests::a_run_answering_zeros_settles_every_client_in_under_forty_steps
+85.3 serving_refuse::tests::refusals_reveal_nothing_in_any_order_with_a_cut_anywhere_and_reach_their_cases
+0.2 the_tiers_up_to_four_departures_from_the_first_order_keep_the_invariants
+9.7 the_tiers_with_a_kill_and_an_operation_held_back_keep_the_invariants
+3.8 the_tiers_with_a_kill_anywhere_up_to_two_departures_reach_their_cases
+42.1 the_tiers_with_their_log_rewritten_and_a_kill_anywhere_reach_their_cases
+20.0 the_tiers_with_two_kills_anywhere_keep_the_invariants
+39.6 two_faults_of_any_kind_up_to_a_departure_keep_the_invariants
+28.0 two_nodes_whose_maps_change_relay_once_up_to_two_departures_and_reach_their_cases
+5.4 two_nodes_with_a_reset_or_a_refused_connect_keep_the_invariants
+6.4 without_faults_up_to_four_departures_from_the_first_order_keep_the_invariants
