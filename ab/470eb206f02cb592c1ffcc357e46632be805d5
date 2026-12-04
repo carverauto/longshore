@@ -1,0 +1,23 @@
+crates/longshore_s3_cache/src/pass.rs
+  s_888eb91182bfb4::t_a6556023274b50 283
+crates/longshore_s3_cache/src/pass/span.rs
+  s_888eb91182bfb4::t_d3095f1811266e 14-25,30-31,33
+crates/longshore_s3_cache/tests/transparent/multipart.rs
+  s_888eb91182bfb4::t_de48f93546e9d4 250-253,265-347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab470eb206f02cb592c1ffcc357e46632be805d5",
+  "prompts": {},
+  "sessions": {
+    "s_888eb91182bfb4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00bdd36e-ed87-42dd-a66b-157b179c66c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
