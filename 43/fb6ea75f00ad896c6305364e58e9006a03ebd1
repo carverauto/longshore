@@ -1,0 +1,37 @@
+crates/longshore_wal/tests/units/rig.rs
+  s_4b4ec7b27d9124::t_cf4026f9778be8 71-76,85
+  s_4b4ec7b27d9124::t_76b9b6b251cbb1 44-46,55,77-83,86
+crates/longshore_wal/tests/model/model.rs
+  s_4b4ec7b27d9124::t_cf4026f9778be8 1-153
+crates/longshore_wal/Cargo.toml
+  s_4b4ec7b27d9124::t_cf4026f9778be8 40-43
+crates/longshore_wal/tests/model/main.rs
+  s_4b4ec7b27d9124::t_cf4026f9778be8 1-14,16-22
+  s_4b4ec7b27d9124::t_7e427610cb1246 15
+crates/longshore_wal/tests/model/run.rs
+  s_4b4ec7b27d9124::t_75d4aa5c11baae 211-216,236-241,274-277,326-329
+  s_4b4ec7b27d9124::t_76b9b6b251cbb1 62,258-261,263-266,271-273,278-280
+  s_4b4ec7b27d9124::t_d499e3385d65a7 16-22,63,121-122
+  s_4b4ec7b27d9124::t_cf4026f9778be8 1-9,11-13,15,23-61,64-101,104,107,109-120,123-127,129-143,145-148,196-197,200-210,217-235,242,248-257,262,267-270,281-325,330-407
+  s_4b4ec7b27d9124::t_7e427610cb1246 128
+  s_4b4ec7b27d9124::t_e763ba14160af3 10,14,102-103,105-106,108,144,149-195,198,243-247
+  s_4b4ec7b27d9124::t_446b6b63712cc4 199
+openspec/changes/add-wal/tasks.md
+  s_4b4ec7b27d9124::t_a3e9d934041c67 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43fb6ea75f00ad896c6305364e58e9006a03ebd1",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
