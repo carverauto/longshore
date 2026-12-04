@@ -350,6 +350,12 @@ works; the setup chooses.
   is the faster one with TLS.
 - `shutdown_write` sends a close alert. An end of stream without one is
   reported as `Reset`.
+- Mutual TLS is configured with `ClientSetup::with_roots_and_identity` and
+  `ServerSetup::with_client_roots`, or with custom `rustls` configs built over
+  `longshore::tls::handshake::crypto_provider` and wrapped with
+  `ClientSetup::from_config` / `ServerSetup::from_config`. Call `Net::set_tls`
+  to rotate certificates or trust roots for future handshakes without
+  disrupting open connections.
 
 ## Sizing
 

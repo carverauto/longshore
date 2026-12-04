@@ -393,3 +393,12 @@ impl<T: Transport> Net<T> {
         matches!(st, St::Dying | St::Closing | St::Free | St::Backoff)
     }
 }
+
+#[cfg(feature = "tls-core")]
+impl<IO: crate::Io> Net<crate::KernelTransport<IO>> {
+    /// Replace the TLS setup used for future handshakes. Connections already
+    /// handshaking or established keep the setup they started with.
+    pub fn set_tls(&mut self, tls: crate::Tls) {
+        self.t.set_tls(tls);
+    }
+}

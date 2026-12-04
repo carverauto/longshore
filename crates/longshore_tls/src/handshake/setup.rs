@@ -66,6 +66,62 @@ fn restrict(mut p: CryptoProvider, aes128_only: bool) -> Arc<CryptoProvider> {
     Arc::new(p)
 }
 
+/// TLS 1.3 AES-GCM-only crypto provider for `provider`, for callers building
+/// custom [`ClientConfig`] or [`ServerConfig`] values passed to
+/// [`ClientSetup::from_config_using`] or [`ServerSetup::from_config_using`].
+/// Fails when `provider` is not compiled in.
+pub fn crypto_provider(provider: Provider) -> Result<Arc<CryptoProvider>, TlsError> {
+    crypto(provider, false)
+}
+
+/// Ensure `provider` is compiled in and `crypto` allows only the two TLS 1.3
+/// AES-GCM cipher suites that the record layer implements.
+fn validate_aes_gcm_tls13(provider: Provider, crypto: &CryptoProvider) -> Result<(), TlsError> {
+    if !provider.compiled() || crypto.cipher_suites.is_empty() {
+        return Err(TlsError::Setup);
+    }
+    let ok = crypto.cipher_suites.iter().all(|s| {
+        matches!(
+            s.suite(),
+            rustls::CipherSuite::TLS13_AES_128_GCM_SHA256
+                | rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
+        )
+    });
+    if ok {
+        Ok(())
+    } else {
+        Err(TlsError::Setup)
+    }
+}
+
+fn parse_roots(der: &[&[u8]]) -> Result<RootCertStore, TlsError> {
+    if der.is_empty() {
+        return Err(TlsError::Setup);
+    }
+    let mut roots = RootCertStore::empty();
+    for cert in der {
+        roots
+            .add(CertificateDer::from(cert.to_vec()))
+            .map_err(|_| TlsError::Setup)?;
+    }
+    Ok(roots)
+}
+
+fn parse_chain_and_key(
+    chain: &[&[u8]],
+    key: &[u8],
+) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TlsError> {
+    if chain.is_empty() {
+        return Err(TlsError::Setup);
+    }
+    let chain = chain
+        .iter()
+        .map(|c| CertificateDer::from(c.to_vec()))
+        .collect();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec()));
+    Ok((chain, key))
+}
+
 fn public_roots() -> RootCertStore {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -115,6 +171,60 @@ impl ClientSetup {
                 .map_err(|_| TlsError::Setup)?;
         }
         Self::build(provider, roots, false)
+    }
+
+    /// Trust `roots` and present `chain` / `key` (PKCS#8 DER) for mutual TLS,
+    /// with the preferred provider.
+    pub fn with_roots_and_identity(
+        roots: &[&[u8]],
+        chain: &[&[u8]],
+        key: &[u8],
+    ) -> Result<ClientSetup, TlsError> {
+        Self::with_roots_and_identity_using(Provider::preferred(), roots, chain, key)
+    }
+
+    /// As [`ClientSetup::with_roots_and_identity`], with `provider`. Fails
+    /// when any root, certificate, or key is unusable, or `provider` is not
+    /// compiled in.
+    pub fn with_roots_and_identity_using(
+        provider: Provider,
+        roots: &[&[u8]],
+        chain: &[&[u8]],
+        key: &[u8],
+    ) -> Result<ClientSetup, TlsError> {
+        let roots = parse_roots(roots)?;
+        let (chain, key) = parse_chain_and_key(chain, key)?;
+        let crypto = crypto(provider, false)?;
+        let mut config = ClientConfig::builder_with_provider(crypto)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(|_| TlsError::Setup)?
+            .with_root_certificates(roots)
+            .with_client_auth_cert(chain, key)
+            .map_err(|_| TlsError::Setup)?;
+        config.enable_secret_extraction = true;
+        config.resumption = rustls::client::Resumption::disabled();
+        Ok(ClientSetup(Arc::new(config), provider))
+    }
+
+    /// Wrap a caller-built `rustls::ClientConfig` (for custom verifiers,
+    /// mutual TLS, or non-PKCS#8 keys) with the preferred provider.
+    ///
+    /// Build the config with [`crypto_provider`]: only TLS 1.3 AES-GCM cipher
+    /// suites are accepted. Secret extraction is enabled and session
+    /// resumption is disabled.
+    pub fn from_config(config: ClientConfig) -> Result<ClientSetup, TlsError> {
+        Self::from_config_using(Provider::preferred(), config)
+    }
+
+    /// As [`ClientSetup::from_config`], with `provider`.
+    pub fn from_config_using(
+        provider: Provider,
+        mut config: ClientConfig,
+    ) -> Result<ClientSetup, TlsError> {
+        validate_aes_gcm_tls13(provider, config.crypto_provider())?;
+        config.enable_secret_extraction = true;
+        config.resumption = rustls::client::Resumption::disabled();
+        Ok(ClientSetup(Arc::new(config), provider))
     }
 
     /// The provider whose handshake and records this configuration uses.
@@ -193,12 +303,65 @@ impl ServerSetup {
         chain: &[&[u8]],
         key: &[u8],
     ) -> Result<ServerSetup, TlsError> {
-        let chain: Vec<CertificateDer<'static>> = chain
-            .iter()
-            .map(|c| CertificateDer::from(c.to_vec()))
-            .collect();
-        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec()));
+        let (chain, key) = parse_chain_and_key(chain, key)?;
         let config = Self::config_from(crypto(provider, false)?, chain, key)?;
+        Ok(ServerSetup(Arc::new(config), provider))
+    }
+
+    /// Present `chain` / `key` (PKCS#8 DER) and require client certificates
+    /// signed by `client_roots` (DER), with the preferred provider.
+    pub fn with_client_roots(
+        chain: &[&[u8]],
+        key: &[u8],
+        client_roots: &[&[u8]],
+    ) -> Result<ServerSetup, TlsError> {
+        Self::with_client_roots_using(Provider::preferred(), chain, key, client_roots)
+    }
+
+    /// As [`ServerSetup::with_client_roots`], with `provider`. Fails when any
+    /// certificate, key, or client root is unusable, or `provider` is not
+    /// compiled in.
+    pub fn with_client_roots_using(
+        provider: Provider,
+        chain: &[&[u8]],
+        key: &[u8],
+        client_roots: &[&[u8]],
+    ) -> Result<ServerSetup, TlsError> {
+        let (chain, key) = parse_chain_and_key(chain, key)?;
+        let roots = parse_roots(client_roots)?;
+        let crypto = crypto(provider, false)?;
+        let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+            Arc::new(roots),
+            crypto.clone(),
+        )
+        .build()
+        .map_err(|_| TlsError::Setup)?;
+        let mut config = ServerConfig::builder_with_provider(crypto)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(|_| TlsError::Setup)?
+            .with_client_cert_verifier(verifier)
+            .with_single_cert(chain, key)
+            .map_err(|_| TlsError::Setup)?;
+        config.enable_secret_extraction = true;
+        Ok(ServerSetup(Arc::new(config), provider))
+    }
+
+    /// Wrap a caller-built `rustls::ServerConfig` (for mutual TLS, custom
+    /// verifiers, or non-PKCS#8 keys) with the preferred provider.
+    ///
+    /// Build the config with [`crypto_provider`]: only TLS 1.3 AES-GCM cipher
+    /// suites are accepted. Secret extraction is enabled.
+    pub fn from_config(config: ServerConfig) -> Result<ServerSetup, TlsError> {
+        Self::from_config_using(Provider::preferred(), config)
+    }
+
+    /// As [`ServerSetup::from_config`], with `provider`.
+    pub fn from_config_using(
+        provider: Provider,
+        mut config: ServerConfig,
+    ) -> Result<ServerSetup, TlsError> {
+        validate_aes_gcm_tls13(provider, config.crypto_provider())?;
+        config.enable_secret_extraction = true;
         Ok(ServerSetup(Arc::new(config), provider))
     }
 

@@ -356,3 +356,104 @@ fn tls_is_refused_where_it_was_not_sized_or_set_up() {
     let unnamed = sized.connect_tls(sized_io, sim_addr(), "", prefix());
     assert_eq!(unnamed, Err(NetError::NoTls));
 }
+
+#[cfg(test)]
+fn mtls_pki(ca_name: &str) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    use rcgen::{
+        BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer,
+        KeyPair, KeyUsagePurpose,
+    };
+    let ca_key = KeyPair::generate().unwrap();
+    let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca_params
+        .distinguished_name
+        .push(DnType::CommonName, ca_name);
+    ca_params.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
+    let ca = ca_params.self_signed(&ca_key).unwrap();
+    let issuer = Issuer::new(ca_params, ca_key);
+    let leaf_key = KeyPair::generate().unwrap();
+    let mut leaf = CertificateParams::new(vec![NAME.to_string()]).unwrap();
+    leaf.extended_key_usages = vec![
+        ExtendedKeyUsagePurpose::ServerAuth,
+        ExtendedKeyUsagePurpose::ClientAuth,
+    ];
+    let cert = leaf.signed_by(&leaf_key, &issuer).unwrap();
+    (
+        ca.der().to_vec(),
+        cert.der().to_vec(),
+        leaf_key.serialize_der(),
+    )
+}
+
+#[test]
+fn set_tls_rotates_mtls_without_disrupting_open_connections() {
+    use longshore_tcp::Tls;
+
+    let (ca1, cert1, key1) = mtls_pki("ca-1");
+    let (ca2, cert2, key2) = mtls_pki("ca-2");
+    let c1 = ClientSetup::with_roots_and_identity(&[&ca1], &[&cert1], &key1).unwrap();
+    let s1 = ServerSetup::with_client_roots(&[&cert1], &key1, &[&ca1]).unwrap();
+    let certs1 = Certs::new(c1.clone(), s1, NAME);
+    let mut w = world(&certs1, 4);
+    let (open_c, open_s) = w.pair(Addr::Ip(sim_addr()), prefix());
+
+    // Rotate server to CA 2: the existing connection keeps working, while an
+    // old-CA client is rejected on a new connection.
+    let s2 = ServerSetup::with_client_roots(&[&cert2], &key2, &[&ca2]).unwrap();
+    w.server().0.set_tls(Tls::new().with_server(s2));
+    let keep = check::prefixed(64, 9);
+    assert!(w.send(open_c, &keep));
+    let (client, io) = w.client();
+    let stale = client.connect_tls(io, sim_addr(), NAME, prefix()).unwrap();
+    let mut closed = None;
+    let mut received = Vec::new();
+    for _ in 0..400 {
+        w.turn();
+        while let Some(ev) = w.client().0.next_event() {
+            if let Event::Closed { conn, why } = ev {
+                if conn == stale {
+                    closed = Some(why);
+                }
+            }
+        }
+        while let Some(ev) = w.server().0.next_event() {
+            if ev == Event::Readable(open_s) {
+                received.extend(w.pull_all(open_s).into_iter().map(|(_, b)| b));
+            }
+        }
+        if closed.is_some() && !received.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(closed, Some(Why::Tls));
+    assert_eq!(received, [keep]);
+
+    // Rotate client to CA 2: a fresh connection succeeds once the closed slot finishes freeing.
+    let c2 = ClientSetup::with_roots_and_identity(&[&ca2], &[&cert2], &key2).unwrap();
+    w.client().0.set_tls(Tls::new().with_client(c2));
+    for _ in 0..8 {
+        w.turn();
+    }
+    let (rotated_client, rotated_io) = w.client();
+    let fresh = rotated_client
+        .connect_tls(rotated_io, sim_addr(), NAME, prefix())
+        .unwrap();
+    let mut up = false;
+    for _ in 0..400 {
+        w.turn();
+        while let Some(ev) = w.client().0.next_event() {
+            if ev == Event::Up(fresh) {
+                up = true;
+            }
+        }
+        if up {
+            break;
+        }
+    }
+    assert!(up, "rotated client should connect to rotated server");
+    drop(c1);
+}

@@ -309,3 +309,150 @@ fn a_handshake_record_larger_than_one_read_is_fed_completely() {
         );
     }
 }
+
+/// Build a test CA and one leaf certificate signed by it for `name`.
+#[cfg(test)]
+fn signed_pki(ca_name: &str, name: &str) -> (Vec<u8>, Identity) {
+    use rcgen::{
+        BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer,
+        KeyPair, KeyUsagePurpose,
+    };
+    let ca_key = KeyPair::generate().unwrap();
+    let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca_params
+        .distinguished_name
+        .push(DnType::CommonName, ca_name);
+    ca_params.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
+    let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+    let issuer = Issuer::new(ca_params, ca_key);
+    let leaf_key = KeyPair::generate().unwrap();
+    let mut leaf = CertificateParams::new(vec![name.to_string()]).unwrap();
+    leaf.extended_key_usages = vec![
+        ExtendedKeyUsagePurpose::ServerAuth,
+        ExtendedKeyUsagePurpose::ClientAuth,
+    ];
+    let leaf_cert = leaf.signed_by(&leaf_key, &issuer).unwrap();
+    (
+        ca_cert.der().to_vec(),
+        Identity {
+            cert: leaf_cert.der().to_vec(),
+            key: leaf_key.serialize_der(),
+        },
+    )
+}
+
+#[test]
+fn mutual_tls_accepts_trusted_client_and_refuses_untrusted_or_missing() {
+    let (ca, server_id) = signed_pki("ca-a", NAME);
+    let (_other_ca, untrusted_client) = signed_pki("ca-b", "client.other");
+    let server =
+        ServerSetup::with_client_roots(&[&server_id.cert], &server_id.key, &[&ca]).unwrap();
+
+    // Valid client cert signed by the trusted CA succeeds.
+    let trusted =
+        ClientSetup::with_roots_and_identity(&[&ca], &[&server_id.cert], &server_id.key).unwrap();
+    let (mut ok_c, mut ok_s) = (
+        Handshake::client(&trusted, NAME).unwrap(),
+        Handshake::server(&server).unwrap(),
+    );
+    let _: Vec<u8> = run(&mut ok_c, &mut ok_s, 256).unwrap();
+    let (mut ctx, mut crx, mut stx, mut srx) = (
+        Direction::new(),
+        Direction::new(),
+        Direction::new(),
+        Direction::new(),
+    );
+    ok_c.finish(&mut ctx, &mut crx).unwrap();
+    ok_s.finish(&mut stx, &mut srx).unwrap();
+
+    // Client without a certificate fails.
+    let anon = ClientSetup::with_roots(&[&ca]).unwrap();
+    let (mut anon_c, mut anon_s) = (
+        Handshake::client(&anon, NAME).unwrap(),
+        Handshake::server(&server).unwrap(),
+    );
+    assert_eq!(
+        run(&mut anon_c, &mut anon_s, 256),
+        Err(TlsError::BadCertificate)
+    );
+
+    // Client signed by another CA fails.
+    let wrong = ClientSetup::with_roots_and_identity(
+        &[&ca],
+        &[&untrusted_client.cert],
+        &untrusted_client.key,
+    )
+    .unwrap();
+    let (mut bad_c, mut bad_s) = (
+        Handshake::client(&wrong, NAME).unwrap(),
+        Handshake::server(&server).unwrap(),
+    );
+    assert_eq!(
+        run(&mut bad_c, &mut bad_s, 256),
+        Err(TlsError::BadCertificate)
+    );
+}
+
+#[test]
+fn from_config_accepts_tls13_aes_gcm_and_refuses_other_suites() {
+    use longshore_tls::handshake::crypto_provider;
+    use longshore_tls::provider::Provider;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use rustls::{ClientConfig, RootCertStore, ServerConfig};
+
+    let (ca, id) = signed_pki("cfg-ca", NAME);
+    let provider = crypto_provider(Provider::preferred()).unwrap();
+    let mut roots = RootCertStore::empty();
+    roots.add(CertificateDer::from(ca)).unwrap();
+    let client_cfg = ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let server_cfg = ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(id.cert.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(id.key.clone())),
+        )
+        .unwrap();
+    let cs = ClientSetup::from_config(client_cfg).unwrap();
+    let ss = ServerSetup::from_config(server_cfg).unwrap();
+    let (mut c, mut s) = (
+        Handshake::client(&cs, NAME).unwrap(),
+        Handshake::server(&ss).unwrap(),
+    );
+    let _: Vec<u8> = run(&mut c, &mut s, 512).unwrap();
+    let (mut ctx, mut crx, mut stx, mut srx) = (
+        Direction::new(),
+        Direction::new(),
+        Direction::new(),
+        Direction::new(),
+    );
+    c.finish(&mut ctx, &mut crx).unwrap();
+    s.finish(&mut stx, &mut srx).unwrap();
+
+    // A config whose provider offers ChaCha20-Poly1305 is refused.
+    #[cfg(feature = "aws-lc")]
+    let mut wide = rustls::crypto::aws_lc_rs::default_provider();
+    #[cfg(not(feature = "aws-lc"))]
+    let mut wide = rustls::crypto::ring::default_provider();
+    wide.cipher_suites
+        .retain(|suite| suite.suite() == rustls::CipherSuite::TLS13_CHACHA20_POLY1305_SHA256);
+    assert!(!wide.cipher_suites.is_empty());
+    let chacha_cfg = ClientConfig::builder_with_provider(std::sync::Arc::new(wide))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(RootCertStore::empty())
+        .with_no_client_auth();
+    assert_eq!(
+        ClientSetup::from_config(chacha_cfg).err(),
+        Some(TlsError::Setup)
+    );
+}

@@ -103,6 +103,13 @@ impl<IO: Io> KernelTransport<IO> {
         self
     }
 
+    /// Replace the TLS setup used for future handshakes. Connections already
+    /// handshaking or established keep the setup they started with.
+    #[cfg(feature = "tls-core")]
+    pub fn set_tls(&mut self, tls: Tls) {
+        self.secure.set(tls);
+    }
+
     fn conn_sock(&self, slot: u32) -> Sock {
         Sock::new(self.sock_base + self.listeners + slot)
     }
