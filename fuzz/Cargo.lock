@@ -163,6 +163,7 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "longshore_common",
+ "longshore_file",
  "longshore_http_client",
  "longshore_s3",
  "longshore_s3_cache",

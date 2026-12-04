@@ -48,7 +48,9 @@ longshore_s3_cache = { path = "../crates/longshore_s3_cache", default-features =
 longshore_s3 = { path = "../crates/longshore_s3", default-features = false }
 # The write-ahead log's parsers of what it reads from its pool, through
 # the crate's hidden `raw` surface, for `wal_blocks`.
-longshore_wal = { path = "../crates/longshore_wal" }
+longshore_wal = { path = "../crates/longshore_wal", features = ["sim"] }
+# The file set `wal_open` edits a pool's blocks through, on the simulator.
+longshore_file = { path = "../crates/longshore_file", features = ["sim"] }
 # rustls's key type, to key its record layer from fuzzer-chosen bytes.
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
 
@@ -132,6 +134,13 @@ bench = false
 [[bin]]
 name = "wal_blocks"
 path = "fuzz_targets/wal_blocks.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wal_open"
+path = "fuzz_targets/wal_open.rs"
 test = false
 doc = false
 bench = false
