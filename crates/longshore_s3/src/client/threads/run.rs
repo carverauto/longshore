@@ -146,6 +146,7 @@ fn setup<B: Backend>(b: &Builder) -> std::io::Result<(B, Worker, Arc<Lane>)> {
     let pool = limits(b);
     let limits = pool.limits;
     let mut io = B::build(limits)?;
+    io.no_delay(b.no_delay);
     io.measure_segment_sizes(b.prefer_large_segments.is_some());
     let credentials_file = credentials_file(b, &mut io, limits)?;
     let endpoint = endpoint(b, limits)?;

@@ -12,6 +12,8 @@ mod asking;
 #[cfg(test)]
 mod bounds;
 #[cfg(test)]
+mod checked;
+#[cfg(test)]
 mod cluster;
 #[cfg(test)]
 mod cluster_world;

@@ -105,7 +105,8 @@ of it, so it comes first.
   caller's `Extents` on each call as `Files` does. It does no I/O, so its
   tests need no backend; the cache will hold one and drive it.
   - **Keys lie in the slots.** Each path slot has `key_max` bytes for its
-    key (1,024 unless set; a longer key is not cached) and 96 for its
+    key (1,024 unless set; a request whose key is longer is answered
+    400) and 96 for its
     ETag: no arena to fragment, and the cost, paths times `key_max`, is
     plain. A hash of the key in place of the key was refused: a collision
     would serve one object's bytes as another's.
@@ -1143,8 +1144,8 @@ of it, so it comes first.
     unknown name, a malformed or out-of-range value, a setting given twice
     or settings that contradict each other are refused, naming the setting
     and its source. `Settings::sizes()` gives the plan; `describe()` prints
-    a settings file that reads back the same. The table is in the crate's
-    README.
+    a settings file that reads back the same. The table is in
+    `crates/longshore_s3_cache/docs/cache.md`.
 
 ### Consistency
 - **A mode a prefix, stated.** `immutable`: a path once known is never
@@ -1152,7 +1153,8 @@ of it, so it comes first.
   writes through the cache, since a write and the reads of its key meet at
   one owner, which forgets the path before it answers the write. `ttl(d)`:
   a hit on a path last confirmed more than `d` ago first asks the origin
-  (a HEAD with `If-None-Match`); 304 confirms, anything else forgets.
+  (a HEAD; its ETag and size the same as those held confirm, anything
+  else forgets; as built below, the HEAD carries no `If-None-Match`).
   Under `through`, a shard that restarts with its disk tier kept confirms
   each kept path once the same way before its first hit, since a client
   may have written directly while it was down.
@@ -1285,8 +1287,9 @@ of it, so it comes first.
   once a poll and copies the map under a lock only when it changed: no
   lock on a request's path. A name that does not resolve keeps the last
   map. `GET /?x-longshore-membership` tells the whole map, with each
-  node's address, so that a client routes; both calls are authorized as
-  any request is.
+  node's address, so that a client routes. The membership call is
+  signed and authorized as any request is; `GET /?x-longshore-shards`
+  needs no signature (`cluster_calls`).
 - **As built (task 5.2): the relay.** A request for a key another shard
   owns is relayed, after it was authorized: its head copied to the
   connection's answer buffer with one more line, `x-longshore-hop: 1`,

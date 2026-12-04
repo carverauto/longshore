@@ -448,14 +448,20 @@ explicit; it is not why one builds this.
 - **Hit, AWS same AZ:** 70% memory (p50 0.15 ms, p99 0.5 ms: VPC round trip
   and jitter dominate), 30% NVMe (p50 0.3 ms, p99 1.5 ms). A 1 MiB hit adds
   1.7 ms for one 5 Gbit/s flow.
-- **Hit, bare-metal fabric (200 GbE, as the DGX pair):** memory p50 0.04 ms,
-  p99 0.1 ms (milestone 30: 20 and 26 µs request/response), NVMe p50
-  0.15 ms, p99 0.8 ms. A 1 MiB hit adds 0.08 ms.
+- **Hit, bare-metal fabric (200 GbE, as the DGX pair), measured:** memory
+  p50 0.164 ms, p99 0.385 ms; NVMe p50 0.311 ms, p99 0.754 ms: 4 KiB hits
+  served by one core with 16 requests in flight
+  (`bench/results/cache-dgx-spark-pair-hits.md`, 2026-12-03; the first
+  assumption, from milestone 30's 20-26 µs request/response, left out the
+  cache's own work). A 1 MiB hit adds 0.19 ms: one receiving thread took
+  5.5 GB/s.
 - Warm keep-alive connections, plain HTTP inside the cluster.
 
 Monte Carlo over 2 million requests: `s3-cache-model.py`
-(`uv run --with numpy python openspec/notes/s3-cache/s3-cache-model.py`). Its inputs are to be
-replaced by measured distributions as section 6's measurements come in.
+(`uv run --with numpy python openspec/notes/s3-cache/s3-cache-model.py`). The fabric's hits
+are measured (task 6.4, 2026-12-03); S3's distributions and the AWS hits
+are still assumptions until an AWS pair measures them (task 6.3,
+deferred).
 
 ### Small GET (<= 64 KiB), ms
 
@@ -464,15 +470,15 @@ replaced by measured distributions as section 6's measurements come in.
 | S3 direct | 25 | 54 | 105 | 931 |
 | miss through the cache (hedged) | 25 | 54 | 83 | 107 |
 | hit only, AWS same AZ | 0.18 | 0.44 | 1.1 | 1.9 |
-| hit only, bare-metal fabric | 0.05 | 0.20 | 0.56 | 1.0 |
+| hit only, bare-metal fabric (measured) | 0.19 | 0.38 | 0.63 | 0.87 |
 | 80% hits, AWS | 0.22 | 25 | 66 | 89 |
 | 90% hits, AWS | 0.19 | 2.8 | 54 | 83 |
 | 95% hits, AWS | 0.18 | 0.59 | 41 | 76 |
 | 99% hits, AWS | 0.18 | 0.46 | 5.5 | 53 |
 | 99.9% hits, AWS | 0.18 | 0.44 | 1.1 | 3.9 |
-| 95% hits, fabric | 0.05 | 0.29 | 41 | 76 |
-| 99% hits, fabric | 0.05 | 0.22 | 5.2 | 54 |
-| 99.9% hits, fabric | 0.05 | 0.21 | 0.58 | 7.4 |
+| 95% hits, fabric | 0.20 | 0.45 | 41 | 76 |
+| 99% hits, fabric | 0.19 | 0.39 | 5.2 | 54 |
+| 99.9% hits, fabric | 0.19 | 0.38 | 0.64 | 7.4 |
 
 ### 1 MiB GET, ms
 
@@ -481,17 +487,18 @@ replaced by measured distributions as section 6's measurements come in.
 | S3 direct | 50 | 108 | 210 | 987 |
 | miss through the cache (hedged) | 50 | 108 | 165 | 214 |
 | hit only, AWS (one 5 Gbit/s flow) | 1.9 | 2.1 | 2.8 | 3.7 |
-| hit only, fabric | 0.13 | 0.29 | 0.64 | 1.1 |
+| hit only, fabric (measured) | 0.38 | 0.57 | 0.82 | 1.1 |
 | 90% hits, AWS | 1.9 | 4.6 | 108 | 165 |
 | 95% hits, AWS | 1.9 | 2.3 | 83 | 151 |
 | 99% hits, AWS | 1.9 | 2.2 | 4.9 | 110 |
 | 99.9% hits, AWS | 1.9 | 2.1 | 2.8 | 8.4 |
-| 99% hits, fabric | 0.13 | 0.30 | 2.3 | 108 |
+| 99% hits, fabric | 0.38 | 0.58 | 1.5 | 108 |
 
 ### Reading it
 
 - **p50:** with more than about 60% hits, the median is a hit: 25 ms becomes
-  0.18 ms on AWS (about 140x) and 0.05 ms on fabric (about 500x). For 1 MiB
+  0.18 ms on AWS (about 140x) and 0.19 ms on fabric (about 130x,
+  measured). For 1 MiB
   on AWS the flow cap holds it to about 25x unless the hit is spread over
   connections or the flow is faster.
 - **p90:** becomes a hit once more than about 90% of reads hit: 54 ms to

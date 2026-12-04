@@ -19,7 +19,19 @@
 //! cached.origin.0.host = s3.us-east-1.amazonaws.com
 //! cached.origin.0.region = us-east-1
 //! cached.drives = /mnt/nvme0, /mnt/nvme1
+//! cached.no_delay = true           # TCP_NODELAY, on by default
 //! ```
+//!
+//! `cached.no_delay` sets `TCP_NODELAY` on every connection a core
+//! accepts or opens to an origin. On, an answer's head and a small body
+//! leave as soon as they are written. Off, Nagle's algorithm holds a small
+//! segment back until the one before it is acknowledged, and a client that
+//! delays its acknowledgments (Linux does, by up to 40 ms) waits that long
+//! for every small answer: on 8 connections, 4 KiB hits from memory ran at
+//! about 125 a second with it off and 23,000 with it on, one core between
+//! two DGX Sparks.
+//! Large bodies are not affected. Turn it off only where the number of
+//! packets costs more than the latency of small answers.
 //!
 //! Blank lines and what follows a `#` are skipped. An unknown `cached.`
 //! name, a value out of form or a name given twice is refused, naming the
@@ -110,6 +122,8 @@ pub struct Program {
     pub unix_dir: Option<String>,
     /// `epoll` on Linux rather than `io_uring`.
     pub portable: bool,
+    /// `TCP_NODELAY` on every connection.
+    pub no_delay: bool,
     /// How long a stop may take, the memory tier's save among it.
     pub stop_ns: u64,
     /// How long a node told to stop stays, announced as leaving, before
@@ -151,6 +165,7 @@ impl Default for Program {
             bind: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             unix_dir: None,
             portable: false,
+            no_delay: true,
             stop_ns: 20 * SEC,
             leave_ns: 0,
             members: Members::Alone,
@@ -269,7 +284,7 @@ struct Partial {
 impl Partial {
     fn whole(self, n: usize) -> Result<OriginPlan, ProgramError> {
         let need = |what: &str| whole(&format!("`cached.origin.{n}.{what}` missing"));
-        Ok(OriginPlan {
+        let mut plan = OriginPlan {
             bucket: self.bucket.ok_or_else(|| need("bucket"))?,
             host: self.host.ok_or_else(|| need("host"))?,
             region: self.region.ok_or_else(|| need("region"))?,
@@ -277,7 +292,15 @@ impl Partial {
             tls: self.tls.unwrap_or(true),
             path_style: self.path_style,
             address: self.address,
-        })
+        };
+        // A host that is an address is not a name to resolve: asked of a
+        // nameserver, it may never come back as one.
+        if plan.address.is_none() {
+            if let Ok(ip) = plan.host.parse::<IpAddr>() {
+                plan.address = Some(SocketAddr::new(ip, plan.port()));
+            }
+        }
+        Ok(plan)
     }
 }
 
@@ -321,6 +344,7 @@ impl Reading {
             "bind" => p.bind = value.parse().map_err(|_| some("an address"))?,
             "unix_dir" => p.unix_dir = Some(text()?),
             "portable" => p.portable = flag(value).ok_or(some("a flag"))?,
+            "no_delay" => p.no_delay = flag(value).ok_or(some("a flag"))?,
             "stop_timeout" => p.stop_ns = time()?,
             "leave_wait" => self.leave = Some(time()?),
             "nodes" => {

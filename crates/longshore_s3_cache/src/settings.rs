@@ -114,7 +114,7 @@
 //! settings.limits(base)                   the Limits to plan over: the TLS buffers' size
 //! settings.keys_sizes()                   the key table's KeysSizes
 //! settings.modes_sizes()                  the mode table's ModesSizes
-//! settings.describe()                     every setting as a settings file (--print-settings)
+//! settings.describe()                     every setting as a settings file
 //! ```
 
 mod check;

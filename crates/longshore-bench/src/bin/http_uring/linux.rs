@@ -73,6 +73,12 @@ struct Args {
     batch: u32,
     /// Checksum every PUT body with CRC-64/NVME.
     crc: bool,
+    /// The request target, and how many keys: with more than one, the
+    /// requests go to `path0`, `path1`, ... in turn.
+    path: String,
+    keys: u32,
+    /// The Host header, if not the default.
+    host: Option<String>,
 }
 
 pub fn main() {
@@ -88,6 +94,9 @@ pub fn main() {
         provider: longshore::tls::provider::Provider::preferred(),
         batch: 1 << 20,
         crc: false,
+        path: "/bench/object".into(),
+        keys: 1,
+        host: None,
     };
     let mut it = std::env::args().skip(1);
     if std::env::args().nth(1).as_deref() == Some("https") {
@@ -97,7 +106,7 @@ pub fn main() {
         }
         return https(&v[0], &v[1], v.get(2).map_or("/", |p| p.as_str()));
     }
-    a.cmd = it.next().unwrap_or_else(|| die("usage: http_uring selftest | sink --port P [--size N] | put|get --addr H:P[,H:P...] [--conns N] [--size N] [--secs S] [--cpu N] [--crc 1]"));
+    a.cmd = it.next().unwrap_or_else(|| die("usage: http_uring selftest | sink --port P [--size N] | put|get --addr H:P[,H:P...] [--conns N] [--size N] [--secs S] [--cpu N] [--crc 1] [--path P] [--keys N] [--host H]"));
     while let Some(k) = it.next() {
         let v = it
             .next()
@@ -127,6 +136,9 @@ pub fn main() {
             "--secs" => a.secs = num(),
             "--cpu" => a.cpu = Some(num() as usize),
             "--crc" => a.crc = num() != 0,
+            "--path" => a.path = v,
+            "--keys" => a.keys = (num() as u32).max(1),
+            "--host" => a.host = Some(v),
             _ => die(format_args!("unknown flag {k}")),
         }
     }

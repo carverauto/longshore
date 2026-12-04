@@ -22,6 +22,11 @@
 //!       sealed before each send (default 1 MiB). --crc 1 checksums every PUT
 //!       body with CRC-64/NVME and sends it as `x-amz-checksum-crc64nvme`
 //!       (the sink ignores it; this measures the client's cost).
+//!       --path P (default /bench/object) is the request target; with
+//!       --keys N the requests go to P0 ... P{N-1} in turn. --host H sets the
+//!       Host header. Each request's time, from its start to its whole
+//!       answer, goes into a histogram: the JSON gives its 50th, 90th, 99th
+//!       and 99.9th percentiles in microseconds (within 3%).
 //!
 //! With --tls-cert the sink generates a certificate for the name `bench.test`,
 //! writes it to FILE (DER) and serves TLS 1.3; the client trusts the
