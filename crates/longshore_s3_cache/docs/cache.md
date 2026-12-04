@@ -12,8 +12,9 @@ limits are in [`limits.md`](limits.md) and what is built and measured is in
 [`status.md`](status.md).
 
 The design and its reasons are in
-[`openspec/changes/add-s3-cache/design.md`](../../../openspec/changes/add-s3-cache/design.md);
-the requirements are that change's specs.
+[`openspec/changes/archive/2026-12-04-add-s3-cache/design.md`](../../../openspec/changes/archive/2026-12-04-add-s3-cache/design.md);
+the requirements are the `cache-*` specs in
+[`openspec/specs/`](../../../openspec/specs/).
 
 ## What it is
 

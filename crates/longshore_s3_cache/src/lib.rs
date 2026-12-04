@@ -15,8 +15,8 @@
 //! It does no I/O but through `Io`, and never waits.
 //!
 //! The crate is built in the order of
-//! `openspec/changes/add-s3-cache/tasks.md`; its requirements are in the
-//! change's specs. A cache serves GET and HEAD of objects of its
+//! `openspec/changes/archive/2026-12-04-add-s3-cache/tasks.md`; its requirements are in
+//! the `cache-*` specs of `openspec/specs/`. A cache serves GET and HEAD of objects of its
 //! origins, whole or a range, with their conditions, from its memory
 //! tier with zero-copy sends straight from the chunks, from its disk
 //! tier through one read into a chunk, and from the origin by one fetch

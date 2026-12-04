@@ -154,8 +154,9 @@ together: depend on all of them at the same version.
 | [`longshore_crc`][c-crc] | `checksum` | CRC-64/NVME and CRC-32C |
 
 `longshore_s3_cache`, a transparent cache for S3 with its program
-`longshore-cached`, is being built (`openspec/changes/add-s3-cache`). Until
-it is done it is not in `longshore` and not published. `longshore-bench`,
+`longshore-cached`, is built (`openspec/changes/archive/2026-12-04-add-s3-cache`) and still to be measured against
+Amazon S3 (`openspec/changes/verify-s3-cache`). Until then it is not in
+`longshore` and not published. `longshore-bench`,
 in the same workspace and not published either, holds the benchmarks and
 the real-kernel checks.
 

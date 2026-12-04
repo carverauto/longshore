@@ -58,9 +58,9 @@ fail and tears clients down with work in flight. It is built with the
 ## The cache's four checks
 
 `longshore_s3_cache` is built under four checks, each in place before the code
-it checks (`openspec/changes/add-s3-cache`, the `cache-verification`
-specification). A group of that change's tasks is closed only when all four
-pass for what the group added.
+it checks (`openspec/changes/archive/2026-12-04-add-s3-cache`, the `cache-verification`
+specification). A group of that change's tasks was closed only when all four
+passed for what the group added.
 
 ```sh
 cargo test -p longshore_s3_cache                 # simulation, units, the allocation guard

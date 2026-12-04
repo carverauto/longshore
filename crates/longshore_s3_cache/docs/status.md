@@ -1,7 +1,7 @@
 # Status of the S3 cache
 
 `longshore_s3_cache` is built by the OpenSpec change
-[`add-s3-cache`](../../../openspec/changes/add-s3-cache/), whose
+[`add-s3-cache`](../../../openspec/changes/archive/2026-12-04-add-s3-cache/), whose
 `tasks.md` records each group as it closed. This page says what is built
 and tested, what was measured and where, and what is still open. How the
 cache works is in [`cache.md`](cache.md), and its limits in
