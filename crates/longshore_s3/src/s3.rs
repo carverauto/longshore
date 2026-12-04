@@ -171,8 +171,10 @@ impl S3 {
     /// Send the next operation submitted to `to`'s address rather than the
     /// endpoint, its connections kept apart from others' as host `to.1`
     /// (0 is the endpoint's): a shard of a cache, among many one store
-    /// reaches. `None` for the endpoint. For that one submission, whether
-    /// or not it is taken; every attempt of the operation goes there.
+    /// reaches. `None` selects the endpoint. A rejected submission still
+    /// consumes the aim. Every attempt of an accepted operation uses that
+    /// target. Background credential validation uses the endpoint and
+    /// leaves the aim pending.
     pub fn aim(&mut self, to: Option<(SocketAddr, u16)>) {
         self.aimed = to;
     }

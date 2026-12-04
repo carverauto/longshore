@@ -171,6 +171,7 @@ impl S3 {
     /// the payer, and the like. A whole-object checksum among them (any
     /// `x-amz-checksum-` value) replaces `object_checksum`; a completion
     /// whose answer was lost is then not confirmed by comparing checksums.
+    /// `Content-MD5` covers the manifest and leaves `object_checksum` in use.
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"

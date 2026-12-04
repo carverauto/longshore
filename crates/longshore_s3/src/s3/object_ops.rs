@@ -241,6 +241,7 @@ impl S3 {
     /// [`crate::erase::write_manifest`]: up to 1000 in one request.
     /// The outcome is [`Outcome::ErasedMany`] with the store's report in
     /// `into`. A key that was not there counts as erased.
+    /// Use [`S3::erase_many_with`] to supply request headers.
     ///
     /// Google Cloud Storage has no such request: [`SubmitError::Unsupported`].
     pub fn erase_many<IO: Io>(
@@ -255,6 +256,8 @@ impl S3 {
     }
 
     /// [`S3::erase_many`], also sending `headers`, every one signed.
+    /// Supply `Content-MD5` for an endpoint that requires it, or
+    /// `x-amz-bypass-governance-retention` when bypassing governance retention.
     ///
     /// When `headers` carries a payload integrity header (`content-md5` or an
     /// `x-amz-checksum-*` value header), that header is sent instead of the

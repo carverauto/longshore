@@ -77,7 +77,8 @@ S3_ACCESS_KEY=... S3_SECRET_KEY=... S3_TLS=1 \
 - Store, conditional store, fetch, ranged fetch, erase, `stat`, listing
   and multipart upload on the client, with upload and download streams
   for objects of any size and copying forms for the caller's own slices.
-  The store adds batch erase and presigned URLs, and `options` carries
+  The store adds [batch erase with signed request options](src/s3/object_ops.rs)
+  and presigned URLs, and `options` carries
   headers such as content type, metadata, storage class and server-side
   encryption.
 - `put`, `head` and `get`, which take a budget of attempts and a deadline
