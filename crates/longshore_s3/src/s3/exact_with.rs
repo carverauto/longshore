@@ -20,6 +20,8 @@ impl S3 {
     /// store send for the same thing: a checksum of the body (any
     /// `x-amz-checksum-` value; no checksum is then computed or sent
     /// besides it), `x-amz-server-side-encryption`, and `If-None-Match`.
+    /// `Content-MD5` replaces nothing: it is sent beside the computed
+    /// checksum, which still confirms a write whose answer was lost.
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"
@@ -35,6 +37,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let kind = Kind::Store {
             no_clobber: options.no_clobber,
         };
@@ -53,6 +56,7 @@ impl S3 {
             asked,
             limit,
             headers,
+            to,
         )
     }
 
@@ -69,6 +73,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let asked = Exact::asking(expect.etag.as_ref(), None);
         let mut query = [0u8; QUERY_MAX];
         let n = version_query(expect.version.as_ref(), &mut query);
@@ -84,6 +89,7 @@ impl S3 {
             asked,
             limit,
             headers,
+            to,
         )
     }
 
@@ -103,6 +109,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if range.is_some_and(|(first, last)| first > last) {
             return Err(SubmitError::BadRange);
         }
@@ -121,6 +128,7 @@ impl S3 {
             asked,
             limit,
             headers,
+            to,
         )
     }
 }

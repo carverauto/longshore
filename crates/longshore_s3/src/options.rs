@@ -322,11 +322,9 @@ impl Options {
             .map(|e| crate::text::written(self.slice(e.value)))
     }
 
-    /// Whether a checksum of the body is among the headers: a name that
-    /// starts `x-amz-checksum-` and is not one of the three that ask about
-    /// checksums rather than carry one. Such a header replaces the checksum
-    /// the store would compute and send itself.
-    pub(crate) fn carries_checksum(&self) -> bool {
+    /// Whether these options carry an `x-amz-checksum-*` value header (not one
+    /// of the three that ask about checksums rather than carry one).
+    pub(crate) fn carries_amz_checksum(&self) -> bool {
         self.entries[..self.len()].iter().any(|e| {
             let name = self.slice(e.name);
             e.naming == Naming::Plain
@@ -336,6 +334,12 @@ impl Options {
                     b"algorithm" | b"mode" | b"type"
                 )
         })
+    }
+
+    /// Whether these options carry a payload integrity header (`content-md5`
+    /// or an `x-amz-checksum-*` value header).
+    pub(crate) fn carries_checksum(&self) -> bool {
+        self.plain("content-md5").is_some() || self.carries_amz_checksum()
     }
 
     /// Each header as it goes on the wire: the vendor's prefix for names

@@ -101,7 +101,10 @@ pub use said_head::{SaidBody, SaidHead, SaidHeaders};
 pub use types::*;
 
 pub(crate) use config::{ATTEMPTS_MAX_DEFAULT, BACKOFF_MAX_NS_DEFAULT, BACKOFF_NS_DEFAULT};
-use consts::{AUTH_MAX, CHECKSUM_HEADER, NO_OPTIONS, PATH_MAX, QUERY_MAX};
+use consts::{
+    AUTH_MAX, CHECKSUM_HEADER, LIST_DELIMITER_ENCODED_MAX, LIST_VALUE_ENCODED_MAX, NO_OPTIONS,
+    PATH_MAX, QUERY_MAX,
+};
 pub use consts::{BUCKET_MAX, CREDENTIALS_FILE_MAX, KEY_ENCODED_MAX, LIST_TOKEN_ENCODED_MAX};
 use kind::Kind;
 pub(crate) use object_ops::ip_literal_authority;
@@ -169,8 +172,10 @@ impl S3 {
     /// Send the next operation submitted to `to`'s address rather than the
     /// endpoint, its connections kept apart from others' as host `to.1`
     /// (0 is the endpoint's): a shard of a cache, among many one store
-    /// reaches. `None` for the endpoint. For that one submission, whether
-    /// or not it is taken; every attempt of the operation goes there.
+    /// reaches. `None` selects the endpoint. A rejected submission still
+    /// consumes the aim. Every attempt of an accepted operation uses that
+    /// target. Background credential validation uses the endpoint and
+    /// leaves the aim pending.
     pub fn aim(&mut self, to: Option<(SocketAddr, u16)>) {
         self.aimed = to;
     }

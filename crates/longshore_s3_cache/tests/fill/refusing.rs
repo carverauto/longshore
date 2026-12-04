@@ -10,7 +10,7 @@
 use super::drive::{parts, Drive, WHOLE};
 use super::origin::{self, body, BLOCK, REQUESTS, STEPS};
 use super::origins;
-use longshore_s3::s3::{SubmitError, KEY_ENCODED_MAX, S3};
+use longshore_s3::s3::{SubmitError, S3};
 use longshore_s3_cache::fill::{Failure, FillError, FillSizes, Outcome};
 use longshore_s3_cache::store::{Path, KEY_MOST};
 
@@ -284,8 +284,10 @@ fn what_the_origin_s_store_cannot_send_is_refused_by_it() {
     let mut d = drive();
     let unsent = FillError::Refused(SubmitError::BadKey);
     // A key the fills keep, and longer than the origin's store sends
-    // one: the store's longest has the slash before it counted.
-    let (most, over) = ("k".repeat(KEY_ENCODED_MAX - 1), "k".repeat(KEY_ENCODED_MAX));
+    // once percent-encoded: each space takes three encoded bytes.
+    const ENCODED_KEY_MAX: usize = 1024;
+    let spaces = ENCODED_KEY_MAX / 3;
+    let (most, over) = (" ".repeat(spaces), " ".repeat(spaces + 1));
     assert!(over.len() < KEY_MOST as usize, "a key the fills keep");
     // An ETag the store knows the object by that is no header's value.
     let path = Path::new(0, b"a");
