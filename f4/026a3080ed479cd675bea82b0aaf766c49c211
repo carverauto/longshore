@@ -1,0 +1,29 @@
+bench/results/get-part-amazon-s3-us-east-1.md
+  s_888eb91182bfb4::t_0f58f8e8ca6dcb 1-56
+docs/client.md
+  s_888eb91182bfb4::t_1b5b2e663bf12f 152-154,156,159,183-185
+openspec/changes/add-get-part/design.md
+  s_888eb91182bfb4::t_0ddfaaa1a5f467 27-34,51,93-95,122-125,136-137,139-144,150-171,176-181,188-191,197-200
+openspec/changes/add-get-part/proposal.md
+  s_888eb91182bfb4::t_aa46a42ad5fefe 26-29,33-34,36-37,44-45
+openspec/changes/add-get-part/specs/cache-serving/spec.md
+  s_888eb91182bfb4::t_5df998490a9644 1-19
+openspec/changes/add-get-part/tasks.md
+  s_888eb91182bfb4::t_70e1124db6ead8 14,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4026a3080ed479cd675bea82b0aaf766c49c211",
+  "prompts": {},
+  "sessions": {
+    "s_888eb91182bfb4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00bdd36e-ed87-42dd-a66b-157b179c66c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
