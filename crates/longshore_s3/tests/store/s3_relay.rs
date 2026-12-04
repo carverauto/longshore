@@ -499,15 +499,17 @@ fn erase_many_with_content_md5_replaces_computed_crc() {
     );
 }
 
-/// A write carrying only `Content-MD5` omits the store's computed CRC header.
+/// A write carrying `Content-MD5` sends it beside the computed CRC.
 #[test]
-fn put_with_content_md5_alone_replaces_computed_crc() {
+fn put_with_content_md5_keeps_the_computed_crc() {
     let mut w = relay_world(9, false);
     w.fill_tx(LEN, 9);
-    let md5 = content_md5(&w.io.buf(TX)[..LEN as usize]);
+    let body = w.io.buf(TX)[..LEN as usize].to_vec();
+    let md5 = content_md5(&body);
     assert_ne!(md5, "1B2M2Y8AsgTpgAmY7PhCfg==");
-    let sent = [("content-md5", md5.as_str())];
-    let headers = options(&sent);
+    let crc = longshore_crc::crc64_header_value(longshore_crc::crc64_nvme(&body));
+    let crc = core::str::from_utf8(&crc).unwrap();
+    let headers = options(&[("content-md5", md5.as_str())]);
     let put = Put::default().with_checksum(Checksum::Compute);
     sealed(|| {
         w.s3.put_with(&mut w.io, 1, "md5-only", TX, LEN, &put, &headers, ONCE)
@@ -518,8 +520,92 @@ fn put_with_content_md5_alone_replaces_computed_crc() {
         panic!("{report:?}")
     };
     assert_eq!(answer.status(), 200);
+    arrived_signed(
+        &last_head(),
+        &[
+            ("content-md5", md5.as_str()),
+            ("x-amz-checksum-crc64nvme", crc),
+        ],
+    );
+}
+
+/// A store that may not replace an object, sent with `Content-MD5`, whose
+/// answer is lost: the store's copy is compared by its CRC, and is ours.
+#[test]
+fn a_no_clobber_store_with_content_md5_whose_answer_is_lost_is_confirmed() {
+    let mut w = world_with(11, Faults::default(), 3, true);
+    w.server.verify_requests(keep_and_verify);
+    w.fill_tx(LEN, 11);
+    let md5 = content_md5(&w.io.buf(TX)[..LEN as usize]);
+    let headers = options(&[("content-md5", md5.as_str())]);
+    w.server.script(Behavior::ApplyThenClose);
+    sealed(|| {
+        w.s3.store_no_clobber_with(
+            &mut w.io,
+            1,
+            "md5-lost",
+            TX,
+            LEN,
+            Checksum::Compute,
+            &headers,
+        )
+    })
+    .unwrap();
+    let d = w.last();
+    assert_eq!(d.outcome(), Outcome::Stored, "{d:?}");
+    assert_eq!(w.s3.store_comparisons(), 1);
+}
+
+/// A part sent with `Content-MD5` still reports the checksum computed for
+/// it, which its upload's manifest needs.
+#[test]
+fn a_part_with_content_md5_reports_its_computed_checksum() {
+    let mut w = relay_world(12, false);
+    w.s3.multipart_begin(&mut w.io, 1, "up-md5", true).unwrap();
+    let Outcome::Begun { upload } = w.last().outcome() else {
+        panic!("not begun")
+    };
+    w.fill_tx(LEN, 12);
+    let body = w.io.buf(TX)[..LEN as usize].to_vec();
+    let md5 = content_md5(&body);
+    let headers = options(&[("content-md5", md5.as_str())]);
+    sealed(|| {
+        w.s3.multipart_store_part_with(
+            &mut w.io,
+            2,
+            "up-md5",
+            &upload,
+            1,
+            TX,
+            LEN,
+            Checksum::Compute,
+            &headers,
+        )
+    })
+    .unwrap();
+    let d = w.last();
+    let Outcome::PartStored { checksum, .. } = d.outcome() else {
+        panic!("no part: {d:?}")
+    };
+    assert_eq!(checksum, Some(longshore_crc::crc64_nvme(&body)));
+}
+
+/// A batch erase sent with `Content-MD5` that the store refuses as damaged
+/// on the way is sent again, as one without it is; still without a CRC
+/// header of its own.
+#[test]
+fn a_batch_erase_with_content_md5_refused_as_damaged_is_sent_again() {
+    let mut w = world_with(13, Faults::default(), 3, false);
+    w.server.verify_requests(keep_and_verify);
+    let len = longshore_s3::erase::write_manifest(w.io.buf(TX), &["gone"]).unwrap() as u32;
+    let md5 = content_md5(&w.io.buf(TX)[..len as usize]);
+    let headers = options(&[("content-md5", md5.as_str())]);
+    w.server.script(Behavior::ErrorDocument(400, "BadDigest"));
+    sealed(|| w.s3.erase_many_with(&mut w.io, 1, TX, len, RX, &headers)).unwrap();
+    let d = w.last();
+    assert!(matches!(d.outcome(), Outcome::ErasedMany { .. }), "{d:?}");
+    assert_eq!(d.attempts(), 2);
     let head = last_head();
-    arrived_signed(&head, &sent);
     assert!(
         values(&head, "x-amz-checksum-crc64nvme").is_empty(),
         "{head}"

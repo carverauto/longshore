@@ -20,6 +20,8 @@ impl S3 {
     /// store send for the same thing: a checksum of the body (any
     /// `x-amz-checksum-` value; no checksum is then computed or sent
     /// besides it), `x-amz-server-side-encryption`, and `If-None-Match`.
+    /// `Content-MD5` replaces nothing: it is sent beside the computed
+    /// checksum, which still confirms a write whose answer was lost.
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"

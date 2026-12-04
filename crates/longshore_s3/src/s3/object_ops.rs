@@ -262,7 +262,10 @@ impl S3 {
     /// When `headers` carries a payload integrity header (`content-md5` or an
     /// `x-amz-checksum-*` value header), that header is sent instead of the
     /// computed CRC-64/NVME checksum. Otherwise, the store's required
-    /// CRC-64/NVME integrity header is computed and sent.
+    /// CRC-64/NVME integrity header is computed and sent. With `Content-MD5`
+    /// the CRC is still computed, unsent, so a manifest the store refuses
+    /// as damaged (`BadDigest`) is sent again; with an `x-amz-checksum-*`
+    /// value it is not.
     ///
     /// Google Cloud Storage has no such request: [`SubmitError::Unsupported`].
     pub fn erase_many_with<IO: Io>(
@@ -284,8 +287,9 @@ impl S3 {
             .iter()
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
-        // The store requires an integrity header on this request.
-        let crc = (!headers.carries_checksum())
+        // The store requires an integrity header on this request. `Content-MD5`
+        // stands in for it on the wire, but the CRC is kept for retries.
+        let crc = (!headers.carries_amz_checksum())
             .then(|| longshore_crc::crc64_nvme(&io.buf(manifest)[..len as usize]));
         let target = b"/?delete=";
         let at = self.root.len();

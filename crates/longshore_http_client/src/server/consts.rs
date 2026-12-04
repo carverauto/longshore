@@ -7,11 +7,11 @@
 
 /// Room for an object's request target.
 pub(super) const TARGET_MAX: usize = 256;
-/// A listing's request target: a prefix of up to `TARGET_MAX` bytes with
-/// every byte percent-encoded, and a continuation token for a cursor of up
-/// to `TARGET_MAX` bytes.
-pub(super) const LIST_TARGET_MAX: usize =
-    4 * TARGET_MAX + b"continuation-token=t&".len() + 2 * TARGET_MAX;
+/// A listing's request target: what a client sends for a bucket in the
+/// path, a delimiter, and a prefix and a continuation token or start key
+/// that each carry a key of S3's longest (1024 bytes) with every byte
+/// percent-encoded.
+pub(super) const LIST_TARGET_MAX: usize = 8 * 1024;
 /// Room for the headers that describe an object: its content headers and
 /// metadata, a little more than the 2 KiB of user metadata S3 allows.
 pub(super) const DESCRIBING_MAX: usize = 3072;

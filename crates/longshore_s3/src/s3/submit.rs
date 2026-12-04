@@ -117,29 +117,18 @@ impl S3 {
         Ok(())
     }
 
-    /// Send `options` with the operation in slot `i`. A checksum among them
-    /// replaces the one the slot would send: it sends none of its own, and
-    /// so has none to compare a stored object's with.
+    /// Send `options` with the operation in slot `i`. An `x-amz-checksum-*`
+    /// value among them replaces the one the slot would send: it sends none
+    /// of its own, and so has none to compare a stored object's with.
+    /// `Content-MD5` replaces nothing: the slot keeps its CRC for retries
+    /// and comparisons (a batch erase only leaves its header off, in
+    /// `s3_signed`).
     pub(super) fn give_options(&mut self, i: usize, options: &Options) {
         self.options[i].assign(options);
         if options.is_once() {
             self.slots[i].attempts_max = 1;
         }
-        let replaces_checksum = match self.slots[i].kind {
-            Kind::Complete => options.carries_amz_checksum(),
-            Kind::Store { .. }
-            | Kind::Fetch { .. }
-            | Kind::Erase
-            | Kind::List
-            | Kind::Begin { .. }
-            | Kind::Part
-            | Kind::Abort
-            | Kind::Stat
-            | Kind::Copy
-            | Kind::EraseMany
-            | Kind::Forward { .. } => options.carries_checksum(),
-        };
-        if replaces_checksum {
+        if options.carries_amz_checksum() {
             (self.slots[i].crc, self.slots[i].sha256) = (None, None);
         }
     }

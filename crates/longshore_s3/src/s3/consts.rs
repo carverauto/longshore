@@ -18,14 +18,17 @@ pub const BUCKET_MAX: usize = 63;
 /// A request path: the bucket when it is addressed there, then the key.
 pub(super) const PATH_MAX: usize = 1 + BUCKET_MAX + KEY_ENCODED_MAX;
 /// The longest continuation token a listing can be resumed with, once
-/// percent-encoded.
-pub const LIST_TOKEN_ENCODED_MAX: usize = 1024;
+/// percent-encoded: room for a token that carries a key of the longest
+/// length with every byte encoded.
+pub const LIST_TOKEN_ENCODED_MAX: usize = 3 * (KEY_ENCODED_MAX - 1);
 /// A listing's delimiter once percent-encoded.
 pub(super) const LIST_DELIMITER_ENCODED_MAX: usize = 64;
 /// A listing's prefix or start key once percent-encoded: a key, or a
-/// [`KeyPrefix`] with every byte encoded.
-pub(super) const LIST_VALUE_ENCODED_MAX: usize = if KEY_ENCODED_MAX > 3 * KeyPrefix::MAX {
-    KEY_ENCODED_MAX
+/// [`KeyPrefix`], with every byte encoded. A query encodes `/`, which a
+/// path keeps, so a key that fits the path takes up to three times its
+/// room there.
+pub(super) const LIST_VALUE_ENCODED_MAX: usize = if KEY_ENCODED_MAX > KeyPrefix::MAX + 1 {
+    3 * (KEY_ENCODED_MAX - 1)
 } else {
     3 * KeyPrefix::MAX
 };

@@ -122,7 +122,8 @@ impl S3 {
     /// signed: `Content-MD5`, a customer's encryption key, the payer, and
     /// the like. A checksum among them (any `x-amz-checksum-` value)
     /// replaces `checksum`: none is computed or sent besides it, and the
-    /// outcome's checksum is `None`.
+    /// outcome's checksum is `None`. `Content-MD5` is sent beside the
+    /// computed checksum, which the outcome still reports.
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"

@@ -357,7 +357,9 @@ fn s3_signed<'h>(
     };
     // A part carries its own checksum; a completion carries the whole object's.
     let checksummed = s.kind.stores_bytes() || matches!(s.kind, Kind::Complete | Kind::EraseMany);
-    if let (true, Some(v), false) = (checksummed, checksum.crc, s.comparing) {
+    // A batch erase needs one integrity header: a caller's `Content-MD5` is it.
+    let covered = s.kind == Kind::EraseMany && head.given.carries_checksum();
+    if let (true, Some(v), false, false) = (checksummed, checksum.crc, s.comparing, covered) {
         add((CHECKSUM_HEADER, v));
     } else if let (Kind::Store { .. }, Some(v), false) = (s.kind, checksum.sha, s.comparing) {
         add(("x-amz-checksum-sha256", v));
