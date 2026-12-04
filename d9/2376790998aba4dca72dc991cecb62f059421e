@@ -1,0 +1,41 @@
+openspec/changes/add-wal/tasks.md
+  s_4b4ec7b27d9124::t_0910487b5dd8ad 50
+bench/results/wal-macos-apple-silicon.jsonl
+  s_4b4ec7b27d9124::t_0aafbc10e712e8 1
+  s_4b4ec7b27d9124::t_60968b1d496360 2-8
+crates/longshore-bench/Cargo.toml
+  s_4b4ec7b27d9124::t_aaf9b9ae5ae100 14-16
+bench/results/wal-linux-container-uring.jsonl
+  s_4b4ec7b27d9124::t_e6342678f47a81 1
+  s_4b4ec7b27d9124::t_9d67a274dfa056 8
+  s_4b4ec7b27d9124::t_f62ffe23edc49e 2-7
+crates/longshore-bench/src/bin/wal_bench/run.rs
+  s_4b4ec7b27d9124::t_0910487b5dd8ad 37-54,82,158,164,200,212,235,249-251,257-259,318-320,342
+  s_4b4ec7b27d9124::t_fb8b83c0e5767b 29,101,132,145,215,217-218,244-245,252,265-311,328-341,355-356,361
+  s_4b4ec7b27d9124::t_aaf9b9ae5ae100 189
+  s_4b4ec7b27d9124::t_a424d6f9eaf539 196-198
+  s_4b4ec7b27d9124::t_44c3acd95e6236 144,204-207,234,345,359
+  s_4b4ec7b27d9124::t_0f03bce487a704 1-28,30-36,55-81,83-100,102-131,133-143,146-157,159-163,165-188,190-195,199,201-203,208-211,213-214,216,219-233,236-243,246-248,253-256,260-264,312-317,321-327,343-344,346-354,357-358,360
+bench/results/wal-first-measurements.md
+  s_4b4ec7b27d9124::t_0910487b5dd8ad 1-71
+crates/longshore-bench/src/bin/wal_bench.rs
+  s_4b4ec7b27d9124::t_5505bd15130919 1-54
+crates/longshore_wal/src/logs.rs
+  s_4b4ec7b27d9124::t_74087d469e4820 67,71-76,281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d92376790998aba4dca72dc991cecb62f059421e",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
