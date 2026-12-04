@@ -106,9 +106,11 @@ impl Client {
     /// pool buffers, for sealed records going out and coming in, starting at
     /// `first_tls_buf`: `first_tls_buf..first_tls_buf + 2 * connections_max`.
     /// Each TLS buffer must be at least [`ClientConfig::tls_buffer_size`]
-    /// bytes (which defaults to [`ClientConfig::buffer_size`], or may be set
-    /// smaller when TLS buffers live in a separate pool class such as
-    /// `Limits::aligned_buffers`).
+    /// bytes. See [`ClientConfigBuilder::tls_buffer_size`] for configuration.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the configured TLS buffer size is below [`TLS_BUFFER_MIN`].
     #[cfg(feature = "tls-core")]
     pub fn with_tls(cfg: ClientConfig, setup: ClientSetup, first_tls_buf: u32) -> Client {
         Self::build(cfg, Some((setup, first_tls_buf)))

@@ -102,7 +102,8 @@ impl Stream {
     }
 
     /// Give the stream TLS buffers. Until `Stream::start_handshake` it stays plain.
-    /// `cap` is the size of both buffers and must hold at least two records.
+    /// `cap` is the capacity of each buffer and must be at least
+    /// [`crate::TLS_BUFFER_MIN`].
     ///
     /// `batch` bounds how much is sealed before each send. Sealing writes the
     /// send buffer, so a batch that fits in the CPU cache is cheaper than one

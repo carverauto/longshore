@@ -20,8 +20,7 @@ pub const MAX_REQUESTS_DEFAULT: u32 = 100_000;
 pub const REQUEST_TIMEOUT_NS_DEFAULT: u64 = 60_000 * MS;
 /// The default `zero_copy_min`.
 pub const ZERO_COPY_MIN_DEFAULT: u32 = 64 * 1024;
-/// The largest default `tls_batch`; a smaller buffer size is used when it
-/// is smaller.
+/// Upper bound on the default [`ClientConfigBuilder::tls_batch`].
 pub const TLS_BATCH_DEFAULT_MAX: u32 = 3 << 20;
 
 /// A [`ClientConfig`] being put together. Made by [`ClientConfig::builder`].
@@ -114,8 +113,9 @@ impl ClientConfigBuilder {
         self
     }
 
-    /// With TLS, the size of each connection's send and receive record
-    /// staging buffers: at least [`TLS_BUFFER_MIN`]. Default: `buffer_size`.
+    /// Size in bytes of each HTTPS connection's send and receive record
+    /// staging buffers. Defaults to `buffer_size`. [`Self::build`] rejects
+    /// explicit sizes below [`TLS_BUFFER_MIN`].
     ///
     /// Setting this smaller than `buffer_size` lets callers place the
     /// `2 * connections_max` TLS staging buffers in a smaller buffer class
