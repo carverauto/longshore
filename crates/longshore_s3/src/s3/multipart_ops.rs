@@ -51,6 +51,7 @@ impl S3 {
         key: &str,
         checksums: bool,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         // Google Cloud Storage takes checksums per part without being asked.
         let checksums = checksums && self.cfg.vendor == Vendor::S3;
         self.submit(
@@ -62,6 +63,7 @@ impl S3 {
             None,
             Checksum::None,
             b"uploads=",
+            to,
         )
     }
 
@@ -108,6 +110,7 @@ impl S3 {
         checksum: Checksum,
         headers: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if number == 0 || number > PART_NUMBER_MAX {
             return Err(SubmitError::BadPart);
         }
@@ -134,6 +137,7 @@ impl S3 {
             checksum,
             &query[..n],
             headers,
+            to,
         )
     }
 
@@ -182,12 +186,23 @@ impl S3 {
         object_checksum: Option<u64>,
         headers: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
         let body = Some((manifest, len));
         let checksum = object_checksum.map_or(Checksum::None, Checksum::Provided);
         let kind = Kind::Complete;
-        self.submit_with(io, token, key, kind, body, checksum, &query[..n], headers)
+        self.submit_with(
+            io,
+            token,
+            key,
+            kind,
+            body,
+            checksum,
+            &query[..n],
+            headers,
+            to,
+        )
     }
 
     /// Abort an upload and discard its parts. The outcome is
@@ -199,6 +214,7 @@ impl S3 {
         key: &str,
         upload: &UploadId,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
         self.submit(
@@ -210,6 +226,7 @@ impl S3 {
             None,
             Checksum::None,
             &query[..n],
+            to,
         )
     }
 

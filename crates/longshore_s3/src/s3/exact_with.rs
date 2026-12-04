@@ -35,6 +35,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let kind = Kind::Store {
             no_clobber: options.no_clobber,
         };
@@ -42,7 +43,7 @@ impl S3 {
         let body = Some((body, len));
         let checksum = options.checksum;
         self.submit_exact(
-            io, token, key, kind, body, None, checksum, None, asked, limit, headers,
+            io, token, key, kind, body, None, checksum, None, asked, limit, headers, to,
         )
     }
 
@@ -59,6 +60,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let asked = Exact::asking(expect.etag.as_ref(), None);
         let (none, version) = (Checksum::None, expect.version.as_ref());
         self.submit_exact(
@@ -73,6 +75,7 @@ impl S3 {
             asked,
             limit,
             headers,
+            to,
         )
     }
 
@@ -92,6 +95,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if range.is_some_and(|(first, last)| first > last) {
             return Err(SubmitError::BadRange);
         }
@@ -109,6 +113,7 @@ impl S3 {
             asked,
             limit,
             headers,
+            to,
         )
     }
 }

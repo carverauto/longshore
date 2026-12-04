@@ -100,7 +100,10 @@ pub use said_head::{SaidBody, SaidHead, SaidHeaders};
 pub use types::*;
 
 pub(crate) use config::{ATTEMPTS_MAX_DEFAULT, BACKOFF_MAX_NS_DEFAULT, BACKOFF_NS_DEFAULT};
-use consts::{AUTH_MAX, CHECKSUM_HEADER, NO_OPTIONS, PATH_MAX, QUERY_MAX};
+use consts::{
+    AUTH_MAX, CHECKSUM_HEADER, LIST_DELIMITER_ENCODED_MAX, LIST_VALUE_ENCODED_MAX, NO_OPTIONS,
+    PATH_MAX, QUERY_MAX,
+};
 pub use consts::{BUCKET_MAX, CREDENTIALS_FILE_MAX, KEY_ENCODED_MAX, LIST_TOKEN_ENCODED_MAX};
 use kind::Kind;
 pub(crate) use object_ops::ip_literal_authority;

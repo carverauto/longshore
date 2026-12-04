@@ -254,6 +254,64 @@ fn a_token_at_the_limit_fits_beside_the_longest_prefix() {
     );
 }
 
+#[test]
+fn a_long_prefix_in_a_max_path_bucket_pages_with_max_token_and_start_after() {
+    let bucket = "b".repeat(63);
+    let mut io = SimIo::new(LIMITS, 36, Faults::default());
+    let mut server = Server::new(
+        server::ServerConfig::builder(Sock::new(0), CONNS, 1 + CONNS, 0, BUF, 2 << 40)
+            .head_max(HEAD_MAX)
+            .objects_max(8)
+            .build()
+            .unwrap(),
+    );
+    server.verify_requests(signing::verify_sigv4);
+    let _: SocketAddr = server.start(&mut io, ADDR).unwrap();
+    let cfg = s3_config(1, false)
+        .with_host("objects.test".into())
+        .with_bucket_in_path(Some(bucket));
+    let mut w = finish_world(io, server, cfg);
+
+    let prefix = "a".repeat(1023);
+    let token = "t".repeat(1024);
+    let start_after = "s".repeat(1024);
+    let delimiter = "d".repeat(64);
+
+    assert_eq!(
+        w.s3.list_continue(
+            &mut w.io,
+            906,
+            &prefix,
+            &token,
+            u16::MAX,
+            Some(&delimiter),
+            RX,
+        ),
+        Ok(())
+    );
+    let _: Done = w.last();
+
+    assert_eq!(
+        w.s3.list(&mut w.io, 907, &prefix, Some(&start_after), u16::MAX, RX),
+        Ok(())
+    );
+    let _: Done = w.last();
+
+    assert_eq!(
+        w.s3.list_with(
+            &mut w.io,
+            908,
+            &prefix,
+            Some(&start_after),
+            u16::MAX,
+            Some(&delimiter),
+            RX,
+        ),
+        Ok(())
+    );
+    let _: Done = w.last();
+}
+
 /// A page cannot be asked for with no keys: zero is sent as one.
 #[test]
 fn a_page_of_no_keys_is_asked_for_as_a_page_of_one() {

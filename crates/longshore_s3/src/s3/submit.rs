@@ -7,14 +7,6 @@
 
 use super::*;
 
-/// A listing's prefix or start key once percent-encoded: a key, or a
-/// [`KeyPrefix`] with every byte encoded.
-const LIST_VALUE_ENCODED_MAX: usize = if KEY_ENCODED_MAX > 3 * KeyPrefix::MAX {
-    KEY_ENCODED_MAX
-} else {
-    3 * KeyPrefix::MAX
-};
-
 /// Where a listing starts.
 #[derive(Clone, Copy)]
 pub(super) enum ListFrom<'a> {
@@ -41,9 +33,8 @@ impl S3 {
         response_buf: Option<BufId>,
         checksum: Checksum,
         query: &[u8],
+        to: Option<(SocketAddr, u16)>,
     ) -> Result<usize, SubmitError> {
-        // An aim is for this submission, taken or not.
-        let to = self.aimed.take();
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
@@ -109,8 +100,19 @@ impl S3 {
         response_buf: Option<BufId>,
         checksum: Checksum,
         query: &[u8],
+        to: Option<(SocketAddr, u16)>,
     ) -> Result<(), SubmitError> {
-        let i = self.prepare(io, token, key, kind, body, response_buf, checksum, query)?;
+        let i = self.prepare(
+            io,
+            token,
+            key,
+            kind,
+            body,
+            response_buf,
+            checksum,
+            query,
+            to,
+        )?;
         self.attempt(io, i);
         Ok(())
     }
@@ -123,7 +125,21 @@ impl S3 {
         if options.is_once() {
             self.slots[i].attempts_max = 1;
         }
-        if options.carries_checksum() {
+        let replaces_checksum = match self.slots[i].kind {
+            Kind::Complete => options.carries_amz_checksum(),
+            Kind::Store { .. }
+            | Kind::Fetch { .. }
+            | Kind::Erase
+            | Kind::List
+            | Kind::Begin { .. }
+            | Kind::Part
+            | Kind::Abort
+            | Kind::Stat
+            | Kind::Copy
+            | Kind::EraseMany
+            | Kind::Forward { .. } => options.carries_checksum(),
+        };
+        if replaces_checksum {
             (self.slots[i].crc, self.slots[i].sha256) = (None, None);
         }
     }
@@ -138,6 +154,7 @@ impl S3 {
         len: u32,
         checksum: Checksum,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         self.submit(
             io,
             token,
@@ -147,6 +164,7 @@ impl S3 {
             None,
             checksum,
             b"",
+            to,
         )
     }
 
@@ -160,6 +178,7 @@ impl S3 {
         len: u32,
         checksum: Checksum,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         self.submit(
             io,
             token,
@@ -169,6 +188,7 @@ impl S3 {
             None,
             checksum,
             b"",
+            to,
         )
     }
 
@@ -181,6 +201,7 @@ impl S3 {
         range: Option<(u64, u64)>,
         into: BufId,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if range.is_some_and(|(first, last)| first > last) {
             return Err(SubmitError::BadRange);
         }
@@ -193,6 +214,7 @@ impl S3 {
             Some(into),
             Checksum::None,
             b"",
+            to,
         )
     }
 
@@ -208,16 +230,31 @@ impl S3 {
         max_keys: u16,
         into: BufId,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
+        self.list_with(io, token, prefix, start_after, max_keys, None, into)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "selects a caller slot and builds the listing query shared by the public list methods"
+    )]
+    pub(super) fn submit_list<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        prefix: &str,
+        from: ListFrom<'_>,
+        max_keys: u16,
+        delimiter: Option<&str>,
+        into: BufId,
+        to: Option<(SocketAddr, u16)>,
+    ) -> Result<(), SubmitError> {
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
-        self.slots[i].to = to;
-        self.slots[i].candidate = false;
-        self.slots[i].comparing = false;
-        let from = start_after.map_or(ListFrom::Start, ListFrom::After);
-        self.list_in_slot(io, i, token, prefix, from, max_keys, None, into)
+        self.list_in_slot(
+            io, i, token, prefix, from, max_keys, delimiter, into, to, false,
+        )
     }
 
     #[expect(
@@ -234,6 +271,8 @@ impl S3 {
         max_keys: u16,
         delimiter: Option<&str>,
         into: BufId,
+        to: Option<(SocketAddr, u16)>,
+        candidate: bool,
     ) -> Result<(), SubmitError> {
         // The query is stored already encoded and in the sorted order
         // signing requires: continuation-token, delimiter, list-type,
@@ -267,7 +306,7 @@ impl S3 {
             }
             if let Some(delimiter) = delimiter.filter(|text| !text.is_empty()) {
                 put(&mut s.path, b"delimiter=")?;
-                let mut enc = [0u8; 64];
+                let mut enc = [0u8; LIST_DELIMITER_ENCODED_MAX];
                 let len = uri_encode(delimiter.as_bytes(), true, &mut enc)?;
                 put(&mut s.path, &enc[..len])?;
                 put(&mut s.path, b"&")?;
@@ -296,14 +335,11 @@ impl S3 {
         if built.is_none() {
             return Err(SubmitError::BadKey);
         }
-        s.path_len = n;
-        s.query_len = 0;
-        s.token = token;
-        s.kind = Kind::List;
-        s.body = None;
-        s.response_buf = Some(into);
-        (s.cancelled, s.sent, s.stream) = (false, false, None);
-        s.attempts_max = self.cfg.attempts_max;
+        (s.path_len, s.query_len) = (n, 0);
+        (s.token, s.kind, s.body, s.response_buf) = (token, Kind::List, None, Some(into));
+        (s.to, s.candidate, s.comparing) = (to, candidate, false);
+        (s.cancelled, s.sent, s.stream, s.attempts_max) =
+            (false, false, None, self.cfg.attempts_max);
         (s.attempts, s.delays, s.address_waits, s.crc) = (0, 0, 0, None);
         (s.sha256, s.exact) = (None, None);
         self.attempt(io, i);
@@ -313,6 +349,17 @@ impl S3 {
     /// Erase the object at `key`. Ends with [`Outcome::Erased`], also when
     /// there was no object.
     pub fn erase<IO: Io>(&mut self, io: &mut IO, token: u64, key: &str) -> Result<(), SubmitError> {
-        self.submit(io, token, key, Kind::Erase, None, None, Checksum::None, b"")
+        let to = self.aimed.take();
+        self.submit(
+            io,
+            token,
+            key,
+            Kind::Erase,
+            None,
+            None,
+            Checksum::None,
+            b"",
+            to,
+        )
     }
 }

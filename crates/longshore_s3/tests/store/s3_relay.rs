@@ -410,14 +410,82 @@ fn the_most_headers_options_hold_are_all_signed() {
     assert!(!kept.ends_with(';'));
 }
 
+#[cfg(test)]
+/// Base64-encoded RFC 1321 MD5 digest of `body`, for `Content-MD5` headers.
+fn content_md5(body: &[u8]) -> String {
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
+        9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10,
+        15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+    ];
+    const K: [u32; 64] = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
+        0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193,
+        0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d,
+        0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
+        0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122,
+        0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
+        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244,
+        0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
+        0xeb86d391,
+    ];
+    let mut padded = body.to_vec();
+    padded.push(0x80);
+    while padded.len() % 64 != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&((body.len() as u64) * 8).to_le_bytes());
+    let mut state = [0x6745_2301u32, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
+    for chunk in padded.as_chunks::<64>().0 {
+        let mut m = [0u32; 16];
+        for (slot, word) in m.iter_mut().zip(chunk.as_chunks::<4>().0) {
+            *slot = u32::from_le_bytes(*word);
+        }
+        let [mut a, mut b, mut c, mut d] = state;
+        for i in 0..64 {
+            let (f, g) = match i {
+                0..=15 => ((b & c) | (!b & d), i),
+                16..=31 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+                32..=47 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | !d), (7 * i) % 16),
+            };
+            let next = b.wrapping_add(
+                a.wrapping_add(f)
+                    .wrapping_add(K[i])
+                    .wrapping_add(m[g])
+                    .rotate_left(S[i]),
+            );
+            (a, b, c, d) = (d, next, b, c);
+        }
+        state = [
+            state[0].wrapping_add(a),
+            state[1].wrapping_add(b),
+            state[2].wrapping_add(c),
+            state[3].wrapping_add(d),
+        ];
+    }
+    let mut raw = [0u8; 16];
+    for (dst, word) in raw.as_chunks_mut::<4>().0.iter_mut().zip(state) {
+        *dst = word.to_le_bytes();
+    }
+    let mut b64 = [0u8; 24];
+    let n = longshore_crc::base64(&raw, &mut b64);
+    String::from_utf8(b64[..n].to_vec()).unwrap()
+}
+
 /// A batch erase with `Content-MD5` signs and sends the caller's headers
 /// without adding a second `x-amz-checksum-crc64nvme` header.
 #[test]
 fn erase_many_with_content_md5_replaces_computed_crc() {
+    assert_eq!(content_md5(b""), "1B2M2Y8AsgTpgAmY7PhCfg==");
+    assert_eq!(content_md5(b"abc"), "kAFQmDzST7DWlj99KOF/cg==");
     let mut w = relay_world(8, false);
     let len = longshore_s3::erase::write_manifest(w.io.buf(TX), &["gone"]).unwrap() as u32;
+    let md5 = content_md5(&w.io.buf(TX)[..len as usize]);
+    assert_ne!(md5, "1B2M2Y8AsgTpgAmY7PhCfg==");
     let sent = [
-        ("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg=="),
+        ("content-md5", md5.as_str()),
         ("x-amz-bypass-governance-retention", "true"),
     ];
     let headers = options(&sent);
@@ -436,7 +504,9 @@ fn erase_many_with_content_md5_replaces_computed_crc() {
 fn put_with_content_md5_alone_replaces_computed_crc() {
     let mut w = relay_world(9, false);
     w.fill_tx(LEN, 9);
-    let sent = [("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg==")];
+    let md5 = content_md5(&w.io.buf(TX)[..LEN as usize]);
+    assert_ne!(md5, "1B2M2Y8AsgTpgAmY7PhCfg==");
+    let sent = [("content-md5", md5.as_str())];
     let headers = options(&sent);
     let put = Put::default().with_checksum(Checksum::Compute);
     sealed(|| {
@@ -453,5 +523,121 @@ fn put_with_content_md5_alone_replaces_computed_crc() {
     assert!(
         values(&head, "x-amz-checksum-crc64nvme").is_empty(),
         "{head}"
+    );
+}
+
+#[cfg(test)]
+fn start_multipart_upload(
+    w: &mut World,
+    token: u64,
+    key: &str,
+    pattern: u8,
+) -> (longshore_s3::multipart::UploadId, u32, u64, String) {
+    w.s3.multipart_begin(&mut w.io, token, key, true).unwrap();
+    let Outcome::Begun { upload } = w.last().outcome() else {
+        panic!("not begun")
+    };
+    w.fill_tx(LEN, pattern);
+    let object = w.io.buf(TX)[..LEN as usize].to_vec();
+    let crc = longshore_crc::crc64_nvme(&object);
+    w.s3.multipart_store_part(
+        &mut w.io,
+        token + 1,
+        key,
+        &upload,
+        1,
+        TX,
+        LEN,
+        Checksum::Compute,
+    )
+    .unwrap();
+    let Outcome::PartStored { tag, checksum } = w.last().outcome() else {
+        panic!("no part")
+    };
+    let parts = [longshore_s3::multipart::Part::new(
+        1,
+        tag,
+        checksum.map(longshore_crc::crc64_header_value),
+    )];
+    let len = longshore_s3::multipart::write_manifest(w.io.buf(TX), &parts).unwrap() as u32;
+    let md5 = content_md5(&w.io.buf(TX)[..len as usize]);
+    (upload, len, crc, md5)
+}
+
+/// `Content-MD5` on multipart completion covers the XML manifest, so the
+/// caller's whole-object `object_checksum` is still sent, signed, and used
+/// to confirm a completion whose response was lost.
+#[test]
+fn multipart_complete_with_content_md5_preserves_object_checksum() {
+    let mut w = world_with(10, Faults::default(), 4, true);
+    w.server.verify_requests(keep_and_verify);
+
+    let (upload, len, crc, md5) = start_multipart_upload(&mut w, 1, "mp-md5", 10);
+    let crc_header = longshore_crc::crc64_header_value(crc);
+    let crc_text = core::str::from_utf8(&crc_header).unwrap();
+    let headers = options(&[("content-md5", md5.as_str())]);
+    sealed(|| {
+        w.s3.multipart_complete_with(
+            &mut w.io,
+            3,
+            "mp-md5",
+            &upload,
+            TX,
+            len,
+            Some(crc),
+            &headers,
+        )
+    })
+    .unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Stored);
+    arrived_signed(
+        &last_head(),
+        &[
+            ("content-md5", md5.as_str()),
+            ("x-amz-checksum-crc64nvme", crc_text),
+        ],
+    );
+
+    let (upload2, len2, crc2, md5_2) = start_multipart_upload(&mut w, 10, "mp-lost", 11);
+    let headers2 = options(&[("content-md5", md5_2.as_str())]);
+    w.server.script(Behavior::ApplyThenClose);
+    sealed(|| {
+        w.s3.multipart_complete_with(
+            &mut w.io,
+            12,
+            "mp-lost",
+            &upload2,
+            TX,
+            len2,
+            Some(crc2),
+            &headers2,
+        )
+    })
+    .unwrap();
+    assert_eq!(w.last(), Done::new(12, Outcome::Stored, 3));
+    assert_eq!(w.s3.store_comparisons(), 1);
+
+    // An explicit x-amz-checksum-* header still replaces `object_checksum`.
+    let (upload3, len3, crc3, _) = start_multipart_upload(&mut w, 20, "mp-override", 12);
+    let crc3_header = longshore_crc::crc64_header_value(crc3);
+    let crc3_text = core::str::from_utf8(&crc3_header).unwrap();
+    let override_headers = options(&[("x-amz-checksum-crc64nvme", crc3_text)]);
+    sealed(|| {
+        w.s3.multipart_complete_with(
+            &mut w.io,
+            22,
+            "mp-override",
+            &upload3,
+            TX,
+            len3,
+            Some(crc3 ^ 1),
+            &override_headers,
+        )
+    })
+    .unwrap();
+    assert_eq!(w.last().outcome(), Outcome::Stored);
+    assert_eq!(
+        values(&last_head(), "x-amz-checksum-crc64nvme"),
+        [crc3_text]
     );
 }

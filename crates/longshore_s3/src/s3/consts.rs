@@ -5,6 +5,7 @@
 
 //! Sizes of a slot's fixed buffers, and the header names the store reads.
 
+use super::KeyPrefix;
 use crate::creds::{FIELD_MAX, TOKEN_MAX};
 use crate::multipart::UPLOAD_ID_MAX;
 use crate::options::{Options, OPTIONS_BYTES, OPTIONS_MAX, PREFIX_MAX};
@@ -19,9 +20,35 @@ pub(super) const PATH_MAX: usize = 1 + BUCKET_MAX + KEY_ENCODED_MAX;
 /// The longest continuation token a listing can be resumed with, once
 /// percent-encoded.
 pub const LIST_TOKEN_ENCODED_MAX: usize = 1024;
-/// A slot's request target: a path, or a listing's query with a token.
-pub(super) const TARGET_MAX: usize =
-    PATH_MAX + b"continuation-token=&".len() + LIST_TOKEN_ENCODED_MAX;
+/// A listing's delimiter once percent-encoded.
+pub(super) const LIST_DELIMITER_ENCODED_MAX: usize = 64;
+/// A listing's prefix or start key once percent-encoded: a key, or a
+/// [`KeyPrefix`] with every byte encoded.
+pub(super) const LIST_VALUE_ENCODED_MAX: usize = if KEY_ENCODED_MAX > 3 * KeyPrefix::MAX {
+    KEY_ENCODED_MAX
+} else {
+    3 * KeyPrefix::MAX
+};
+/// A slot's request target: a path, or a listing's full query with bucket,
+/// delimiter, fixed fields, prefix, and continuation token or start-after.
+pub(super) const TARGET_MAX: usize = {
+    let token = b"continuation-token=&".len() + LIST_TOKEN_ENCODED_MAX;
+    let start_after = b"&start-after=".len() + LIST_VALUE_ENCODED_MAX;
+    let cursor = if token > start_after {
+        token
+    } else {
+        start_after
+    };
+    (1 + BUCKET_MAX)
+        + b"/?".len()
+        + b"delimiter=&".len()
+        + LIST_DELIMITER_ENCODED_MAX
+        + b"list-type=2&max-keys=65535".len()
+        + b"&prefix=".len()
+        + LIST_VALUE_ENCODED_MAX
+        + cursor
+};
+const _: () = assert!(TARGET_MAX >= PATH_MAX);
 /// Room for a slot's query: `partNumber=10000&uploadId=` and an upload id,
 /// or `versionId=` and a version id, with every byte percent-encoded.
 pub(super) const QUERY_MAX: usize = {

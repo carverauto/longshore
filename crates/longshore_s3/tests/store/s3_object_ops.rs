@@ -421,3 +421,95 @@ fn a_fresh_slot_retries_batch_erase_and_listing() {
     );
     assert_eq!(listed.attempts(), 2);
 }
+
+#[test]
+fn erase_many_with_refuses_forward_only_headers() {
+    let mut w = world_with(12, Faults::default(), 1, true);
+    let len = write_manifest(w.io.buf(TX), &["a"]).unwrap() as u32;
+    for (name, value) in [("range", "bytes=0-1"), ("x-amz-copy-source", "/bucket/key")] {
+        let headers = Options::new().forwarded(name, value).unwrap();
+        assert_eq!(
+            w.s3.erase_many_with(&mut w.io, 1, TX, len, RX, &headers),
+            Err(SubmitError::BadRange),
+            "{name}"
+        );
+    }
+    assert_eq!(w.s3.in_progress(), 0);
+    assert_eq!(w.server.requests(), 0);
+}
+
+#[test]
+fn a_refused_submission_does_not_leak_its_one_shot_aim() {
+    let mut w = world(13, Faults::default(), 1);
+    let shard = (
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 250)), 80),
+        99,
+    );
+    let len = write_manifest(w.io.buf(TX), &["a"]).unwrap() as u32;
+    let forwarded = Options::new().forwarded("range", "bytes=0-1").unwrap();
+    let upload = longshore_s3::multipart::UploadId::new(b"u1").unwrap();
+    let expect = longshore_s3::report::Expect::default();
+    let once = longshore_s3::report::Limit::new(1, None);
+    let empty = Options::new();
+
+    // An armed aim redirects the immediately following submission away from the endpoint.
+    w.s3.aim(Some(shard));
+    w.s3.erase_many(&mut w.io, 1, TX, len, RX).unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::Fatal(_)));
+    assert_eq!(w.server.requests(), 0);
+
+    // Refused submissions across typed entry points consume the aim so subsequent
+    // batch-delete and listing operations still reach the endpoint.
+    w.s3.aim(Some(shard));
+    assert_eq!(
+        w.s3.fetch(&mut w.io, 2, "k", Some((5, 1)), RX),
+        Err(SubmitError::BadRange)
+    );
+    w.s3.erase_many(&mut w.io, 3, TX, len, RX).unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::ErasedMany { .. }));
+
+    w.s3.aim(Some(shard));
+    assert_eq!(
+        w.s3.store_with(&mut w.io, 4, "k", TX, 0, Checksum::None, &forwarded),
+        Err(SubmitError::BadRange)
+    );
+    w.s3.list(&mut w.io, 5, "", None, 10, RX).unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::Listed { .. }));
+
+    w.s3.aim(Some(shard));
+    assert_eq!(w.s3.copy(&mut w.io, 6, "", "dst"), Err(SubmitError::BadKey));
+    w.s3.list_with(&mut w.io, 7, "", None, 10, Some("/"), RX)
+        .unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::Listed { .. }));
+
+    w.s3.aim(Some(shard));
+    assert_eq!(
+        w.s3.erase_many_with(&mut w.io, 8, TX, len, RX, &forwarded),
+        Err(SubmitError::BadRange)
+    );
+    w.s3.list_continue(&mut w.io, 9, "", "tok", 10, None, RX)
+        .unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::Listed { .. }));
+
+    w.s3.aim(Some(shard));
+    let bad_part =
+        w.s3.multipart_store_part(&mut w.io, 10, "k", &upload, 0, TX, 0, Checksum::None);
+    assert_eq!(bad_part, Err(SubmitError::BadPart));
+    w.s3.erase_many(&mut w.io, 11, TX, len, RX).unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::ErasedMany { .. }));
+
+    w.s3.aim(Some(shard));
+    let bad_get =
+        w.s3.get_with(&mut w.io, 12, "k", Some((5, 1)), &expect, RX, &empty, once);
+    assert_eq!(bad_get, Err(SubmitError::BadRange));
+    w.s3.list(&mut w.io, 13, "", None, 10, RX).unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::Listed { .. }));
+
+    w.s3.aim(Some(shard));
+    assert_eq!(
+        w.s3.list_continue(&mut w.io, 14, "", "", 10, None, RX),
+        Err(SubmitError::BadKey)
+    );
+    w.s3.erase_many(&mut w.io, 15, TX, len, RX).unwrap();
+    assert!(matches!(w.last().outcome(), Outcome::ErasedMany { .. }));
+}

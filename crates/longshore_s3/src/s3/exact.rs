@@ -145,6 +145,7 @@ impl S3 {
         mut asked: Exact,
         limit: Limit,
         options: &Options,
+        to: Option<(SocketAddr, u16)>,
     ) -> Result<(), SubmitError> {
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
@@ -170,7 +171,17 @@ impl S3 {
             query_len = name.len() + encoded;
         }
         let query = &query[..query_len];
-        let i = self.prepare(io, token, key, kind, body, response_buf, checksum, query)?;
+        let i = self.prepare(
+            io,
+            token,
+            key,
+            kind,
+            body,
+            response_buf,
+            checksum,
+            query,
+            to,
+        )?;
         self.give_options(i, options);
         asked.set_limit(limit, self.slots[i].attempts_max);
         self.slots[i].exact = Some(asked);
