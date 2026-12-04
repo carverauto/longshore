@@ -168,6 +168,7 @@ dependencies = [
  "longshore_s3_cache",
  "longshore_tcp",
  "longshore_tls",
+ "longshore_wal",
  "rustls",
 ]
 
@@ -262,6 +263,15 @@ dependencies = [
  "ring",
  "rustls",
  "webpki-roots",
+]
+
+[[package]]
+name = "longshore_wal"
+version = "0.4.0"
+dependencies = [
+ "longshore_common",
+ "longshore_crc",
+ "longshore_file",
 ]
 
 [[package]]
