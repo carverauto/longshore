@@ -11,23 +11,26 @@ use longshore_s3::report::Answer;
 
 /// The status, first and last byte, and the object's size that the
 /// answer to the first request of the read `r`, relayed without caching,
-/// describes: if it is an object's bytes of more than a `block` (one
-/// byte, for a `GetPart`), or none.
-pub(super) fn described(
-    answer: &Answer,
-    r: Read,
-    block: u64,
-) -> Option<(ReadStatus, u64, u64, u64)> {
-    let length = answer.content_length().filter(|n| *n > block);
-    match (r.said_status, length, answer.content_range()) {
+/// describes, if it is an object's bytes (one byte of them, for a
+/// `GetPart`); whether they are more than a block is weighed after.
+pub(super) fn described(answer: &Answer, r: Read) -> Option<(ReadStatus, u64, u64, u64)> {
+    let whole = |size: u64| {
+        size.checked_sub(1)
+            .map(|last| (ReadStatus::Ok, 0, last, size))
+    };
+    match (
+        r.said_status,
+        answer.content_length(),
+        answer.content_range(),
+    ) {
         // A `GetPart`'s first byte: the part has `size` bytes, and is
         // answered whole unless the client asked for a range.
         (206, _, Some(range)) if r.get_part => range
             .size()
-            .filter(|size| (range.first(), range.last()) == (0, 0) && *size > 0)
-            .map(|size| (ReadStatus::Ok, 0, size - 1, size)),
+            .filter(|_| (range.first(), range.last()) == (0, 0))
+            .and_then(whole),
         _ if r.get_part => None,
-        (200, Some(len), None) => Some((ReadStatus::Ok, 0, len - 1, len)),
+        (200, Some(len), None) => whole(len),
         (206, Some(len), Some(range)) => range
             .size()
             .filter(|_| range.last() - range.first() + 1 == len)
