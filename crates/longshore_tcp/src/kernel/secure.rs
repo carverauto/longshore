@@ -96,8 +96,8 @@ impl Secure {
         }
     }
 
-    pub(super) fn set(&mut self, tls: Tls) {
-        self.tls = tls;
+    pub(super) fn set(&mut self, tls: Tls) -> Tls {
+        core::mem::replace(&mut self.tls, tls)
     }
 
     /// Build the streams over the buffers `config` reserves for them.

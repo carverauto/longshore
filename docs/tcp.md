@@ -355,7 +355,8 @@ works; the setup chooses.
   `longshore::tls::handshake::crypto_provider` and wrapped with
   `ClientSetup::from_config` / `ServerSetup::from_config`. Call `Net::set_tls`
   to rotate certificates or trust roots for future handshakes without
-  disrupting open connections.
+  disrupting open connections; it returns the displaced `Tls` so it can be
+  dropped outside a sealed event loop.
 
 ## Sizing
 

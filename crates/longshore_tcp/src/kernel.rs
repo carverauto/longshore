@@ -99,15 +99,18 @@ impl<IO: Io> KernelTransport<IO> {
     #[cfg(feature = "tls-core")]
     #[must_use]
     pub fn with_tls(mut self, tls: Tls) -> KernelTransport<IO> {
-        self.secure.set(tls);
+        let _: Tls = self.secure.set(tls);
         self
     }
 
-    /// Replace the TLS setup used for future handshakes. Connections already
-    /// handshaking or established keep the setup they started with.
+    /// Replace the TLS setup used for future handshakes, returning the
+    /// previous setup so the caller can drop it outside a sealed event loop.
+    /// Connections already handshaking or established keep the setup they
+    /// started with.
     #[cfg(feature = "tls-core")]
-    pub fn set_tls(&mut self, tls: Tls) {
-        self.secure.set(tls);
+    #[must_use]
+    pub fn set_tls(&mut self, tls: Tls) -> Tls {
+        self.secure.set(tls)
     }
 
     fn conn_sock(&self, slot: u32) -> Sock {

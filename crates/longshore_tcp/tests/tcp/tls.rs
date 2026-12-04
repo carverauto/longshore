@@ -389,6 +389,59 @@ fn mtls_pki(ca_name: &str) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     )
 }
 
+#[cfg(test)]
+fn stale_rejected_while_open_receives(
+    w: &mut World<SimIo>,
+    stale: Conn,
+    open_s: Conn,
+) -> (Why, Vec<Vec<u8>>) {
+    let mut closed = None;
+    let mut received = Vec::new();
+    for _ in 0..400 {
+        w.turn();
+        while let Some(ev) = w.client().0.next_event() {
+            match ev {
+                Event::Up(conn) if conn == stale => {}
+                Event::Closed { conn, why } if conn == stale => closed = Some(why),
+                Event::Up(_)
+                | Event::Accepted { .. }
+                | Event::Refused { .. }
+                | Event::Readable(_)
+                | Event::Writable(_)
+                | Event::Down { .. }
+                | Event::Closed { .. }
+                | Event::ListenFailed { .. }
+                | Event::Finished(_)
+                | Event::Drained => panic!("unexpected client event: {ev:?}"),
+            }
+        }
+        while let Some(ev) = w.server().0.next_event() {
+            match ev {
+                Event::Readable(conn) if conn == open_s => {
+                    for (frame, bytes) in w.pull_all(open_s) {
+                        received.push(bytes);
+                        w.server().0.release(frame);
+                    }
+                }
+                Event::Up(_)
+                | Event::Accepted { .. }
+                | Event::Refused { .. }
+                | Event::Readable(_)
+                | Event::Writable(_)
+                | Event::Down { .. }
+                | Event::Closed { .. }
+                | Event::ListenFailed { .. }
+                | Event::Finished(_)
+                | Event::Drained => panic!("unexpected server event: {ev:?}"),
+            }
+        }
+        if closed.is_some() && !received.is_empty() {
+            return (closed.unwrap(), received);
+        }
+    }
+    panic!("stale rejection or open receive did not complete");
+}
+
 #[test]
 fn set_tls_rotates_mtls_without_disrupting_open_connections() {
     use longshore_tcp::Tls;
@@ -397,63 +450,34 @@ fn set_tls_rotates_mtls_without_disrupting_open_connections() {
     let (ca2, cert2, key2) = mtls_pki("ca-2");
     let c1 = ClientSetup::with_roots_and_identity(&[&ca1], &[&cert1], &key1).unwrap();
     let s1 = ServerSetup::with_client_roots(&[&cert1], &key1, &[&ca1]).unwrap();
-    let certs1 = Certs::new(c1.clone(), s1, NAME);
-    let mut w = world(&certs1, 4);
+    let mut w = world(&Certs::new(c1, s1, NAME), 4);
     let (open_c, open_s) = w.pair(Addr::Ip(sim_addr()), prefix());
 
-    // Rotate server to CA 2: the existing connection keeps working, while an
-    // old-CA client is rejected on a new connection.
+    // Rotate server to CA 2 and give the client trust in CA 2 while keeping its CA 1 identity.
     let s2 = ServerSetup::with_client_roots(&[&cert2], &key2, &[&ca2]).unwrap();
-    w.server().0.set_tls(Tls::new().with_server(s2));
+    let c_stale = ClientSetup::with_roots_and_identity(&[&ca2], &[&cert1], &key1).unwrap();
+    let old_server = sealed(|| w.server().0.set_tls(Tls::new().with_server(s2)));
+    let old_client = sealed(|| w.client().0.set_tls(Tls::new().with_client(c_stale)));
+    drop((old_server, old_client));
+
     let keep = check::prefixed(64, 9);
     assert!(w.send(open_c, &keep));
     let (client, io) = w.client();
     let stale = client.connect_tls(io, sim_addr(), NAME, prefix()).unwrap();
-    let mut closed = None;
-    let mut received = Vec::new();
-    for _ in 0..400 {
-        w.turn();
-        while let Some(ev) = w.client().0.next_event() {
-            if let Event::Closed { conn, why } = ev {
-                if conn == stale {
-                    closed = Some(why);
-                }
-            }
-        }
-        while let Some(ev) = w.server().0.next_event() {
-            if ev == Event::Readable(open_s) {
-                received.extend(w.pull_all(open_s).into_iter().map(|(_, b)| b));
-            }
-        }
-        if closed.is_some() && !received.is_empty() {
-            break;
-        }
-    }
-    assert_eq!(closed, Some(Why::Tls));
+    let (why, received) = stale_rejected_while_open_receives(&mut w, stale, open_s);
+    assert!(matches!(why, Why::Reset | Why::Tls), "{why:?}");
     assert_eq!(received, [keep]);
 
-    // Rotate client to CA 2: a fresh connection succeeds once the closed slot finishes freeing.
+    // Rotate client to CA 2 inside a sealed region; fresh pair must be admitted and pass frames.
     let c2 = ClientSetup::with_roots_and_identity(&[&ca2], &[&cert2], &key2).unwrap();
-    w.client().0.set_tls(Tls::new().with_client(c2));
+    let old_stale = sealed(|| w.client().0.set_tls(Tls::new().with_client(c2)));
+    drop(old_stale);
     for _ in 0..8 {
         w.turn();
+        assert_eq!(w.server().0.next_event(), None);
+        assert_eq!(w.client().0.next_event(), None);
     }
-    let (rotated_client, rotated_io) = w.client();
-    let fresh = rotated_client
-        .connect_tls(rotated_io, sim_addr(), NAME, prefix())
-        .unwrap();
-    let mut up = false;
-    for _ in 0..400 {
-        w.turn();
-        while let Some(ev) = w.client().0.next_event() {
-            if ev == Event::Up(fresh) {
-                up = true;
-            }
-        }
-        if up {
-            break;
-        }
-    }
-    assert!(up, "rotated client should connect to rotated server");
-    drop(c1);
+    let (fresh_c, fresh_s) = w.connect(Addr::Ip(sim_addr()), prefix());
+    let fresh_msg = check::prefixed(48, 7);
+    assert_eq!(w.exchange(fresh_c, fresh_s, &[fresh_msg.clone()]), [fresh_msg]);
 }

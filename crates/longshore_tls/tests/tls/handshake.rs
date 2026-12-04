@@ -397,12 +397,53 @@ fn mutual_tls_accepts_trusted_client_and_refuses_untrusted_or_missing() {
     );
 }
 
+#[cfg(test)]
+fn default_rustls_provider() -> rustls::crypto::CryptoProvider {
+    #[cfg(feature = "aws-lc")]
+    {
+        rustls::crypto::aws_lc_rs::default_provider()
+    }
+    #[cfg(not(feature = "aws-lc"))]
+    {
+        rustls::crypto::ring::default_provider()
+    }
+}
+
+#[cfg(test)]
+fn default_ticketer() -> std::sync::Arc<dyn rustls::server::ProducesTickets> {
+    #[cfg(feature = "aws-lc")]
+    {
+        rustls::crypto::aws_lc_rs::Ticketer::new().unwrap()
+    }
+    #[cfg(not(feature = "aws-lc"))]
+    {
+        rustls::crypto::ring::Ticketer::new().unwrap()
+    }
+}
+
+#[cfg(test)]
+fn server_config_with(
+    provider: std::sync::Arc<rustls::crypto::CryptoProvider>,
+    id: &Identity,
+) -> rustls::ServerConfig {
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    rustls::ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(id.cert.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(id.key.clone())),
+        )
+        .unwrap()
+}
+
 #[test]
 fn from_config_accepts_tls13_aes_gcm_and_refuses_other_suites() {
     use longshore_tls::handshake::crypto_provider;
     use longshore_tls::provider::Provider;
-    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-    use rustls::{ClientConfig, RootCertStore, ServerConfig};
+    use rustls::pki_types::CertificateDer;
+    use rustls::{ClientConfig, RootCertStore};
 
     let (ca, id) = signed_pki("cfg-ca", NAME);
     let provider = crypto_provider(Provider::preferred()).unwrap();
@@ -413,22 +454,14 @@ fn from_config_accepts_tls13_aes_gcm_and_refuses_other_suites() {
         .unwrap()
         .with_root_certificates(roots)
         .with_no_client_auth();
-    let server_cfg = ServerConfig::builder_with_provider(provider)
-        .with_protocol_versions(&[&rustls::version::TLS13])
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![CertificateDer::from(id.cert.clone())],
-            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(id.key.clone())),
-        )
-        .unwrap();
     let cs = ClientSetup::from_config(client_cfg).unwrap();
-    let ss = ServerSetup::from_config(server_cfg).unwrap();
+    let ss = ServerSetup::from_config(server_config_with(provider, &id)).unwrap();
     let (mut c, mut s) = (
         Handshake::client(&cs, NAME).unwrap(),
         Handshake::server(&ss).unwrap(),
     );
-    let _: Vec<u8> = run(&mut c, &mut s, 512).unwrap();
+    let leftover = run(&mut c, &mut s, 512).unwrap();
+    assert!(leftover.is_empty());
     let (mut ctx, mut crx, mut stx, mut srx) = (
         Direction::new(),
         Direction::new(),
@@ -438,21 +471,219 @@ fn from_config_accepts_tls13_aes_gcm_and_refuses_other_suites() {
     c.finish(&mut ctx, &mut crx).unwrap();
     s.finish(&mut stx, &mut srx).unwrap();
 
-    // A config whose provider offers ChaCha20-Poly1305 is refused.
-    #[cfg(feature = "aws-lc")]
-    let mut wide = rustls::crypto::aws_lc_rs::default_provider();
-    #[cfg(not(feature = "aws-lc"))]
-    let mut wide = rustls::crypto::ring::default_provider();
-    wide.cipher_suites
-        .retain(|suite| suite.suite() == rustls::CipherSuite::TLS13_CHACHA20_POLY1305_SHA256);
-    assert!(!wide.cipher_suites.is_empty());
-    let chacha_cfg = ClientConfig::builder_with_provider(std::sync::Arc::new(wide))
+    // A mixed provider offering both AES-GCM and ChaCha20-Poly1305 is refused on both sides.
+    let mixed = std::sync::Arc::new(default_rustls_provider());
+    assert!(mixed
+        .cipher_suites
+        .iter()
+        .any(|s| s.suite() == rustls::CipherSuite::TLS13_AES_128_GCM_SHA256));
+    assert!(mixed
+        .cipher_suites
+        .iter()
+        .any(|s| s.suite() == rustls::CipherSuite::TLS13_CHACHA20_POLY1305_SHA256));
+    let mixed_client = ClientConfig::builder_with_provider(mixed.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .with_root_certificates(RootCertStore::empty())
         .with_no_client_auth();
     assert_eq!(
-        ClientSetup::from_config(chacha_cfg).err(),
+        ClientSetup::from_config(mixed_client).err(),
         Some(TlsError::Setup)
     );
+    assert_eq!(
+        ServerSetup::from_config(server_config_with(mixed, &id)).err(),
+        Some(TlsError::Setup)
+    );
+}
+
+#[test]
+fn from_config_rejects_early_data_and_fragment_limits() {
+    use longshore_tls::handshake::crypto_provider;
+    use longshore_tls::provider::Provider;
+    use rustls::{ClientConfig, RootCertStore};
+
+    let (_ca, id) = signed_pki("limits-ca", NAME);
+    let provider = crypto_provider(Provider::preferred()).unwrap();
+
+    let mut early_client = ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(RootCertStore::empty())
+        .with_no_client_auth();
+    early_client.enable_early_data = true;
+    assert_eq!(
+        ClientSetup::from_config(early_client).err(),
+        Some(TlsError::Setup)
+    );
+
+    let mut frag_client = ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(RootCertStore::empty())
+        .with_no_client_auth();
+    frag_client.max_fragment_size = Some(1024);
+    assert_eq!(
+        ClientSetup::from_config(frag_client).err(),
+        Some(TlsError::Setup)
+    );
+
+    let mut early_server = server_config_with(provider.clone(), &id);
+    early_server.max_early_data_size = 1024;
+    assert_eq!(
+        ServerSetup::from_config(early_server).err(),
+        Some(TlsError::Setup)
+    );
+
+    let mut frag_server = server_config_with(provider, &id);
+    frag_server.max_fragment_size = Some(1024);
+    assert_eq!(
+        ServerSetup::from_config(frag_server).err(),
+        Some(TlsError::Setup)
+    );
+}
+
+#[cfg(test)]
+fn mtls_server_config(
+    provider: std::sync::Arc<rustls::crypto::CryptoProvider>,
+    id: &Identity,
+    client_ca: &[u8],
+    storage: std::sync::Arc<dyn rustls::server::StoresServerSessions>,
+    ticketer: Option<std::sync::Arc<dyn rustls::server::ProducesTickets>>,
+) -> rustls::ServerConfig {
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from(client_ca.to_vec())).unwrap();
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        std::sync::Arc::new(roots),
+        provider.clone(),
+    )
+    .build()
+    .unwrap();
+    let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(
+            vec![CertificateDer::from(id.cert.clone())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(id.key.clone())),
+        )
+        .unwrap();
+    cfg.session_storage = storage;
+    if let Some(t) = ticketer {
+        cfg.ticketer = t;
+    }
+    cfg.send_tls13_tickets = 2;
+    cfg
+}
+
+#[cfg(test)]
+fn pump_raw_pair(c: &mut rustls::ClientConnection, s: &mut rustls::ServerConnection) {
+    let mut buf = Vec::new();
+    for _ in 0..100 {
+        buf.clear();
+        while c.wants_write() {
+            let _: usize = c.write_tls(&mut buf).unwrap();
+        }
+        if !buf.is_empty() {
+            let mut slice = buf.as_slice();
+            while !slice.is_empty() {
+                let _: usize = s.read_tls(&mut slice).unwrap();
+                let _: rustls::IoState = s.process_new_packets().unwrap();
+            }
+        }
+        buf.clear();
+        while s.wants_write() {
+            let _: usize = s.write_tls(&mut buf).unwrap();
+        }
+        if !buf.is_empty() {
+            let mut slice = buf.as_slice();
+            while !slice.is_empty() {
+                let _: usize = c.read_tls(&mut slice).unwrap();
+                let _: rustls::IoState = c.process_new_packets().unwrap();
+            }
+        }
+        if !c.is_handshaking() && !s.is_handshaking() && !c.wants_write() && !s.wants_write() {
+            return;
+        }
+    }
+    panic!("raw handshake did not finish");
+}
+
+#[cfg(test)]
+fn drive_raw_client_against_server(
+    c: &mut rustls::ClientConnection,
+    hs: &mut Handshake,
+) -> Result<(), TlsError> {
+    let (mut to_server, mut to_client) = (Vec::new(), vec![0u8; 65536]);
+    for _ in 0..100 {
+        while c.wants_write() {
+            let _: usize = c.write_tls(&mut to_server).unwrap();
+        }
+        let used = hs.read(&to_server)?;
+        let _: std::vec::Drain<'_, u8> = to_server.drain(..used);
+        let n = hs.write(&mut to_client);
+        let mut slice = &to_client[..n];
+        while !slice.is_empty() {
+            let _: usize = c.read_tls(&mut slice).unwrap();
+            let _: rustls::IoState = c.process_new_packets().unwrap();
+        }
+        if !c.is_handshaking() && hs.is_done() && to_server.is_empty() {
+            return Ok(());
+        }
+    }
+    panic!("handshake did not finish");
+}
+
+#[test]
+fn from_config_disables_server_resumption_across_rotation() {
+    use longshore_tls::handshake::crypto_provider;
+    use longshore_tls::provider::Provider;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+    use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConnection};
+    use std::sync::Arc;
+
+    let (ca1, id1) = signed_pki("res-ca-1", NAME);
+    let (ca2, id2) = signed_pki("res-ca-2", NAME);
+    let provider = crypto_provider(Provider::preferred()).unwrap();
+
+    for use_ticketer in [false, true] {
+        let storage = rustls::server::ServerSessionMemoryCache::new(32);
+        let ticketer = use_ticketer.then(default_ticketer);
+        let mut client_roots = RootCertStore::empty();
+        client_roots.add(CertificateDer::from(ca1.clone())).unwrap();
+        client_roots.add(CertificateDer::from(ca2.clone())).unwrap();
+        let client_cfg = Arc::new(
+            ClientConfig::builder_with_provider(provider.clone())
+                .with_protocol_versions(&[&rustls::version::TLS13])
+                .unwrap()
+                .with_root_certificates(client_roots)
+                .with_client_auth_cert(
+                    vec![CertificateDer::from(id1.cert.clone())],
+                    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(id1.key.clone())),
+                )
+                .unwrap(),
+        );
+
+        let s1_raw = Arc::new(mtls_server_config(
+            provider.clone(),
+            &id1,
+            &ca1,
+            storage.clone(),
+            ticketer.clone(),
+        ));
+        let name = ServerName::try_from(NAME).unwrap();
+        let mut raw_c = ClientConnection::new(client_cfg.clone(), name.clone()).unwrap();
+        let mut raw_s = ServerConnection::new(s1_raw).unwrap();
+        pump_raw_pair(&mut raw_c, &mut raw_s);
+
+        let s2_cfg = mtls_server_config(provider.clone(), &id2, &ca2, storage, ticketer);
+        let s2 = ServerSetup::from_config(s2_cfg).unwrap();
+        let mut resuming_c = ClientConnection::new(client_cfg, name).unwrap();
+        let mut hs = Handshake::server(&s2).unwrap();
+        assert_eq!(
+            drive_raw_client_against_server(&mut resuming_c, &mut hs),
+            Err(TlsError::BadCertificate),
+            "use_ticketer={use_ticketer}"
+        );
+    }
 }

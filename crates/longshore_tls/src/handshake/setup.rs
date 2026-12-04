@@ -49,18 +49,23 @@ fn crypto(provider: Provider, aes128_only: bool) -> Result<Arc<CryptoProvider>, 
     Ok(restrict(p, aes128_only))
 }
 
-/// `p` with the two AES-GCM suites and nothing else, AES-128 first; with
-/// `aes128_only`, just AES-128.
 #[expect(
     clippy::wildcard_enum_match_arm,
-    reason = "rustls::CipherSuite is foreign and non_exhaustive: every other suite is dropped"
+    reason = "rustls::CipherSuite is foreign and non_exhaustive: every other suite is unsupported"
 )]
-fn restrict(mut p: CryptoProvider, aes128_only: bool) -> Arc<CryptoProvider> {
-    p.cipher_suites.retain(|s| match s.suite() {
+fn is_supported_suite(suite: rustls::CipherSuite, aes128_only: bool) -> bool {
+    match suite {
         rustls::CipherSuite::TLS13_AES_128_GCM_SHA256 => true,
         rustls::CipherSuite::TLS13_AES_256_GCM_SHA384 => !aes128_only,
         _ => false,
-    });
+    }
+}
+
+/// `p` with the two AES-GCM suites and nothing else, AES-128 first; with
+/// `aes128_only`, just AES-128.
+fn restrict(mut p: CryptoProvider, aes128_only: bool) -> Arc<CryptoProvider> {
+    p.cipher_suites
+        .retain(|s| is_supported_suite(s.suite(), aes128_only));
     p.cipher_suites
         .sort_by_key(|s| s.suite() != rustls::CipherSuite::TLS13_AES_128_GCM_SHA256);
     Arc::new(p)
@@ -80,17 +85,35 @@ fn validate_aes_gcm_tls13(provider: Provider, crypto: &CryptoProvider) -> Result
     if !provider.compiled() || crypto.cipher_suites.is_empty() {
         return Err(TlsError::Setup);
     }
-    let ok = crypto.cipher_suites.iter().all(|s| {
-        matches!(
-            s.suite(),
-            rustls::CipherSuite::TLS13_AES_128_GCM_SHA256
-                | rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
-        )
-    });
-    if ok {
+    if crypto
+        .cipher_suites
+        .iter()
+        .all(|s| is_supported_suite(s.suite(), false))
+    {
         Ok(())
     } else {
         Err(TlsError::Setup)
+    }
+}
+
+#[derive(Debug)]
+struct NoTickets;
+
+impl rustls::server::ProducesTickets for NoTickets {
+    fn enabled(&self) -> bool {
+        false
+    }
+
+    fn lifetime(&self) -> u32 {
+        0
+    }
+
+    fn encrypt(&self, _plain: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn decrypt(&self, _cipher: &[u8]) -> Option<Vec<u8>> {
+        None
     }
 }
 
@@ -195,23 +218,22 @@ impl ClientSetup {
         let roots = parse_roots(roots)?;
         let (chain, key) = parse_chain_and_key(chain, key)?;
         let crypto = crypto(provider, false)?;
-        let mut config = ClientConfig::builder_with_provider(crypto)
+        let config = ClientConfig::builder_with_provider(crypto)
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| TlsError::Setup)?
             .with_root_certificates(roots)
             .with_client_auth_cert(chain, key)
             .map_err(|_| TlsError::Setup)?;
-        config.enable_secret_extraction = true;
-        config.resumption = rustls::client::Resumption::disabled();
-        Ok(ClientSetup(Arc::new(config), provider))
+        Self::from_config_using(provider, config)
     }
 
     /// Wrap a caller-built `rustls::ClientConfig` (for custom verifiers,
     /// mutual TLS, or non-PKCS#8 keys) with the preferred provider.
     ///
     /// Build the config with [`crypto_provider`]: only TLS 1.3 AES-GCM cipher
-    /// suites are accepted. Secret extraction is enabled and session
-    /// resumption is disabled.
+    /// suites are accepted; early data and custom `max_fragment_size` limits
+    /// are rejected. Secret extraction is enabled and session resumption is
+    /// disabled.
     pub fn from_config(config: ClientConfig) -> Result<ClientSetup, TlsError> {
         Self::from_config_using(Provider::preferred(), config)
     }
@@ -222,6 +244,9 @@ impl ClientSetup {
         mut config: ClientConfig,
     ) -> Result<ClientSetup, TlsError> {
         validate_aes_gcm_tls13(provider, config.crypto_provider())?;
+        if config.enable_early_data || config.max_fragment_size.is_some() {
+            return Err(TlsError::Setup);
+        }
         config.enable_secret_extraction = true;
         config.resumption = rustls::client::Resumption::disabled();
         Ok(ClientSetup(Arc::new(config), provider))
@@ -336,21 +361,22 @@ impl ServerSetup {
         )
         .build()
         .map_err(|_| TlsError::Setup)?;
-        let mut config = ServerConfig::builder_with_provider(crypto)
+        let config = ServerConfig::builder_with_provider(crypto)
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| TlsError::Setup)?
             .with_client_cert_verifier(verifier)
             .with_single_cert(chain, key)
             .map_err(|_| TlsError::Setup)?;
-        config.enable_secret_extraction = true;
-        Ok(ServerSetup(Arc::new(config), provider))
+        Self::from_config_using(provider, config)
     }
 
     /// Wrap a caller-built `rustls::ServerConfig` (for mutual TLS, custom
     /// verifiers, or non-PKCS#8 keys) with the preferred provider.
     ///
     /// Build the config with [`crypto_provider`]: only TLS 1.3 AES-GCM cipher
-    /// suites are accepted. Secret extraction is enabled.
+    /// suites are accepted; early data and custom `max_fragment_size` limits
+    /// are rejected. Secret extraction is enabled and server session
+    /// resumption (session store and ticket issuer) is disabled.
     pub fn from_config(config: ServerConfig) -> Result<ServerSetup, TlsError> {
         Self::from_config_using(Provider::preferred(), config)
     }
@@ -361,7 +387,13 @@ impl ServerSetup {
         mut config: ServerConfig,
     ) -> Result<ServerSetup, TlsError> {
         validate_aes_gcm_tls13(provider, config.crypto_provider())?;
+        if config.max_early_data_size != 0 || config.max_fragment_size.is_some() {
+            return Err(TlsError::Setup);
+        }
         config.enable_secret_extraction = true;
+        config.send_tls13_tickets = 0;
+        config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+        config.ticketer = Arc::new(NoTickets);
         Ok(ServerSetup(Arc::new(config), provider))
     }
 
