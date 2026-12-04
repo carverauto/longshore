@@ -101,6 +101,40 @@ objects of 4 KiB, 2,000 of 64 KiB, 200 of 1 MiB), all hits from memory.
   the cache core a quarter busy; at 4 KiB with 64 connections the load
   thread is again the limit at 141,539 hits a second.
 
+## Eight sizes, four load threads (2026-12-04)
+
+The runs above have one load thread, which at 1 MiB receives 5.5 GB/s and
+is the limit itself. Here four `http_uring` processes on donbot, pinned to
+CPUs 5 to 8 (Cortex-X925), 16 connections each, 64 in flight in all,
+against the same one cache core; plain HTTP, all hits from memory (64
+objects of each size, 4,096 chunks; 7,794,785 hits from memory, 0 from
+disk, 512 fetches: each object once). 10 s a size. Hits a second and GB/s
+are the four threads' sum; p50 and p90 the mean of the four, p99 and p99.9
+the worst of the four.
+
+| size | hits/s | GB/s | cache core busy | load threads (mean) | p50 | p90 | p99 | p99.9 |
+|---|---|---|---|---|---|---|---|---|
+| 4 KiB | 146,894 | 0.60 | 100% | 36% | 412 µs | 569 µs | 803 µs | 983 µs |
+| 16 KiB | 146,180 | 2.39 | 100% | 42% | 424 µs | 545 µs | 704 µs | 836 µs |
+| 32 KiB | 148,693 | 4.87 | 100% | 56% | 418 µs | 532 µs | 688 µs | 836 µs |
+| 64 KiB | 110,845 | 7.26 | 100% | 64% | 557 µs | 717 µs | 901 µs | 1.05 ms |
+| 128 KiB | 87,539 | 11.48 | 100% | 80% | 717 µs | 909 µs | 1.11 ms | 1.28 ms |
+| 256 KiB | 50,461 | 13.23 | 91% | 86% | 1.26 ms | 1.57 ms | 1.97 ms | 2.23 ms |
+| 512 KiB | 24,886 | 13.05 | 70% | 88% | 2.49 ms | 3.18 ms | 4.19 ms | 5.24 ms |
+| 1 MiB | 12,795 | 13.41 | 62% | 88% | 4.92 ms | 5.41 ms | 6.95 ms | 8.00 ms |
+
+- **Up to 128 KiB the cache core is the limit**, 100% busy: about 147,000
+  hits a second at 4 to 32 KiB, and from 64 KiB on the bytes it sends
+  take their share (7.3 GB/s at 64 KiB, 11.5 at 128 KiB).
+- **From 256 KiB the link is the limit**: 13.2 to 13.4 GB/s, about 106
+  Gb/s, what one of the port's two 200 GbE interfaces carries (about 110
+  Gb/s measured by itself on 2026-11-26). The cache core has room left:
+  62% busy at 1 MiB, sending zero-copy. One core of the cache fills one
+  interface from 256 KiB up.
+- The latencies are those of 64 requests in flight against one core: at
+  4 KiB each waits behind the others for its turn (412 µs p50 at 147,000
+  a second), not for the network.
+
 ## What the runs found
 
 - **Nagle's algorithm.** The first runs answered a 4 KiB hit in about 40
