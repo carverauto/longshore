@@ -476,11 +476,11 @@ fn from_config_accepts_tls13_aes_gcm_and_refuses_other_suites() {
     assert!(mixed
         .cipher_suites
         .iter()
-        .any(|s| s.suite() == rustls::CipherSuite::TLS13_AES_128_GCM_SHA256));
+        .any(|suite| suite.suite() == rustls::CipherSuite::TLS13_AES_128_GCM_SHA256));
     assert!(mixed
         .cipher_suites
         .iter()
-        .any(|s| s.suite() == rustls::CipherSuite::TLS13_CHACHA20_POLY1305_SHA256));
+        .any(|suite| suite.suite() == rustls::CipherSuite::TLS13_CHACHA20_POLY1305_SHA256));
     let mixed_client = ClientConfig::builder_with_provider(mixed.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()

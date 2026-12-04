@@ -435,8 +435,8 @@ fn stale_rejected_while_open_receives(
                 | Event::Drained => panic!("unexpected server event: {ev:?}"),
             }
         }
-        if closed.is_some() && !received.is_empty() {
-            return (closed.unwrap(), received);
+        if let (Some(reason), false) = (closed, received.is_empty()) {
+            return (reason, received);
         }
     }
     panic!("stale rejection or open receive did not complete");
@@ -479,5 +479,8 @@ fn set_tls_rotates_mtls_without_disrupting_open_connections() {
     }
     let (fresh_c, fresh_s) = w.connect(Addr::Ip(sim_addr()), prefix());
     let fresh_msg = check::prefixed(48, 7);
-    assert_eq!(w.exchange(fresh_c, fresh_s, &[fresh_msg.clone()]), [fresh_msg]);
+    assert_eq!(
+        w.exchange(fresh_c, fresh_s, std::slice::from_ref(&fresh_msg)),
+        [fresh_msg]
+    );
 }
