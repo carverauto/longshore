@@ -7,11 +7,10 @@
 //! DELETE, a copy, the multipart calls and a listing.
 //!
 //! A call is admitted only if the origin has room for one more relayed
-//! call, and only as S3 would take it: a body of a declared length, of
-//! one block at most, as the store sends one buffer a request. Its
-//! headers go on with it (`carry`), its conditions among them; a
-//! condition on a call whose request the origin's store sends without
-//! the client's headers (a DELETE, an abort) is refused 501. A body is received into a
+//! call, and only as S3 would take it: a body of a declared length. A
+//! body of one block at most is received whole; a longer one is streamed
+//! to the origin as it arrives and not kept (`stream`). Its headers go on
+//! with it (`carry`), its conditions among them. A body is received into a
 //! memory chunk taken from the store, the chunk it is stored from and,
 //! if the origin acknowledges it, served from: the bytes that came
 //! behind the head in the connection's buffer are moved there, the rest

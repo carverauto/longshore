@@ -10,7 +10,8 @@
 //! answer is sent: what it names is read from it again when the object
 //! is known. GET and HEAD of an object are read (`read`); PUT, DELETE,
 //! copy, the multipart calls and listing are relayed to the origin
-//! (`write`, `relay`, `relayed`); every other call is answered 501. What
+//! (`write`, `relay`, `relayed`); every other call is sent on as it came
+//! and answered as the origin answered. What
 //! cannot be read as a request is answered 400 and closed, and a request
 //! with a body the cache does not read is answered and closed.
 

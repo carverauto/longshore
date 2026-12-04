@@ -76,7 +76,7 @@ The system SHALL, under `validate`, ask the origin whether the ETag it holds is 
 
 #### Scenario: Every hit asks
 - **WHEN** a cached object under `validate` is read twice
-- **THEN** two conditional requests reach the origin and no body is transferred from it
+- **THEN** two HEAD requests reach the origin, each answer's ETag compared with the one held, and no body is transferred from it
 
 #### Scenario: The origin cannot be asked
 - **WHEN** the conditional request fails

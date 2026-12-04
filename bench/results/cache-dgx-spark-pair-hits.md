@@ -85,9 +85,10 @@ objects of 4 KiB, 2,000 of 64 KiB, 200 of 1 MiB), all hits from memory.
 | ipsec | 16 | 36,397 | 37% | 360 µs | 1.25 ms |
 | ipsec | 64 | 83,555 | 68% | 721 µs | 1.51 ms |
 
-- **IPsec** with packet offload costs the cache nothing in CPU: the cache
-  core is less busy than with plain TCP at every size, the card doing the
-  encryption. At 1 MiB it serves what plain does (5.44 against 5.53
+- **IPsec** with packet offload costs the cache no CPU of its own, the
+  card doing the encryption: its core is less busy than with plain TCP at
+  4 KiB and 64 KiB (54% and 50% against 95% and 90%, serving fewer hits)
+  and about as busy at 1 MiB (31% against 25%, for the same bytes). At 1 MiB it serves what plain does (5.44 against 5.53
   GB/s). At small sizes the encryption on the card dominates each round
   trip, a known cost of the path: the round trip about doubles (p50 164 to
   336 µs at 4 KiB) while neither end's CPU is busy, so a closed loop of 16

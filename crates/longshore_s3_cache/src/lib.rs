@@ -26,8 +26,10 @@
 //! the origin acknowledged: a body as the new version's block, in the
 //! chunk it was received into, and the ETag and size of each object a
 //! listing names. It verifies each request with its own key table.
-//! Other calls are answered 501. A cache that cannot serve answers `503
-//! SlowDown` in S3's form, which S3 clients retry.
+//! Other calls, on a bucket or on an object's other resources, are sent on
+//! to the origin as they came and answered as it answered. A cache that
+//! cannot serve answers `503 SlowDown` in S3's form, which S3 clients
+//! retry.
 //!
 //! What it holds is kept true to the origin by the mode of each prefix
 //! ([`modes`], [`Cache::with_modes`]): `immutable`, `through`, `ttl` or
