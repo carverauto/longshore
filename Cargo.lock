@@ -1018,6 +1018,7 @@ dependencies = [
  "longshore_crc",
  "longshore_file",
  "longshore_wal",
+ "stateright",
 ]
 
 [[package]]
