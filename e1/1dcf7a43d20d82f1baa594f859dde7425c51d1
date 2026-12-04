@@ -1,0 +1,23 @@
+docs/wal.md
+  s_4b4ec7b27d9124::t_688484260ac8d1 1-332
+crates/longshore_wal/README.md
+  s_4b4ec7b27d9124::t_9256158706cc00 15-17
+openspec/changes/add-wal/tasks.md
+  s_4b4ec7b27d9124::t_97ccb88ea36555 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e11dcf7a43d20d82f1baa594f859dde7425c51d1",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
