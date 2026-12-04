@@ -396,10 +396,9 @@ impl<T: Transport> Net<T> {
 
 #[cfg(feature = "tls-core")]
 impl<IO: crate::Io> Net<crate::KernelTransport<IO>> {
-    /// Replace the TLS setup used for future handshakes, returning the
-    /// previous setup so the caller can drop it outside a sealed event loop.
-    /// Connections already handshaking or established keep the setup they
-    /// started with.
+    /// Replace the TLS setup and return the previous one. See
+    /// [`KernelTransport::set_tls`](crate::KernelTransport::set_tls) for the
+    /// handshake and drop guarantees.
     #[must_use]
     pub fn set_tls(&mut self, tls: crate::Tls) -> crate::Tls {
         self.t.set_tls(tls)
