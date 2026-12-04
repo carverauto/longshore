@@ -11,10 +11,10 @@
 ## 3. The client
 - [x] 3.1 `Client::get_part` with a lent buffer and a budget; through a client with a cache it goes to the origin. `Upload::upload_id` once the stream has begun
 - [x] 3.2 Tests: an upload stream written while a reader follows it part by part with its upload id, two callers on one lane driven in the simulator (not stored yet, stored, past the last once completed, aborted); a client with a cache sending nothing to its shard
-- [x] 3.3 `longshore_s3_cache`: a test that a `GetPart` is relayed to the origin whole and never served from the cache
+- [x] 3.3 `longshore_s3_cache`: a `GetPart` is a read (allowed to a key that may only read) never served from the cache; a part of a block or less relayed whole, one of more a block at a time (its first byte for a HEAD, blocks by range without conditions, checked by `ETag`), in progress and completed, whole and ranged; tests of each
 
 ## 4. Real stores
-- [ ] 4.1 Amazon S3, a general-purpose bucket, an upload started after 2026-11-29 (needs an AWS account): parts read in progress and completed, a range, `NoSuchPart`; whether the upload's state is on every answer; which query form is taken (`part=` or `part`); whether `If-Match` and `versionId` are honoured; whether a part's CRC-64/NVME comes back after a full-object checksum was asked for. Recorded in `bench/results/`. The change is archived only after this
+- [x] 4.1 Amazon S3, a general-purpose bucket, an upload started after 2026-11-29 (needs an AWS account): parts read in progress and completed, a range, `NoSuchPart`; whether the upload's state is on every answer; which query form is taken (`part=` or `part`); whether `If-Match` and `versionId` are honoured; whether a part's CRC-64/NVME comes back after a full-object checksum was asked for. Recorded in `bench/results/`. The change is archived only after this. Run by a reviewer of pull request #74 on 2026-12-03 (`bench/results/get-part-amazon-s3-us-east-1.md`); the in-tree server brought in line with what it found
 - [ ] 4.2 RustFS (`deploy/cache/origin.yaml`): what it answers a `GetPart`, recorded beside 4.1
 
 ## 5. Documentation and checks

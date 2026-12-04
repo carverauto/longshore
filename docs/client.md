@@ -149,12 +149,14 @@ loop {
     let body = client.buffer_blocking();
     let (read, body) = client.get_part("logs/today", &upload, number, None, body, Budget::UNLIMITED).wait();
     let End::Answered(answer) = read.expect("an error means nothing was sent").end() else { break };
-    match (answer.status(), answer.upload_status()) {
+    match (answer.status(), answer.upload_status(), answer.verified()) {
+        // Damaged on every attempt: the bytes in `body` are not the part.
+        (200, Some(_), Some(false)) => break,
         // Part `number` is in `body`; in progress, it may still be replaced.
-        (200, Some(UploadStatus::InProgress | UploadStatus::Completed)) => number += 1,
+        (200, Some(UploadStatus::InProgress | UploadStatus::Completed), _) => number += 1,
         // Not stored yet, or past the last part: the error document in
         // `body` says `NoSuchPart`; `NoSuchUpload` means the upload is gone.
-        (404, _) => break,
+        (404, _, _) => break,
         // A 2xx without the upload's state was not answered as a `GetPart`.
         _ => break,
     }
@@ -178,7 +180,9 @@ loop {
 - A whole part is asked for with its checksums, and a CRC-64/NVME the store
   returns is checked against the bytes, a mismatch fetched again within the
   budget and reported as `verified: Some(false)` if it persists. A range is
-  not checked: the store's checksum is of the whole part.
+  not checked: the store's checksum is of the whole part. Amazon S3 returns
+  one for a part of an upload in progress, and none once the upload is
+  completed, when a whole part is reported unchecked (`verified: None`).
 
 ## Settings
 
