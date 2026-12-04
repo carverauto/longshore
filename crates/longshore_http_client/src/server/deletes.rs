@@ -71,7 +71,7 @@ impl Server {
             marker: true,
             ..Kept::default()
         };
-        (o.len, o.checksum, o.describing_len) = (0, None, 0);
+        (o.len, o.checksum, o.describing_len, o.upload) = (0, None, 0, 0);
         o.untag();
         self.conns[i]
             .asked
