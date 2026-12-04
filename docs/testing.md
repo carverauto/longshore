@@ -67,7 +67,7 @@ cargo test -p longshore_s3_cache                 # simulation, units, the alloca
 ./scripts/test-explore.sh --mutants           # every exploration, the cache's among them, and each deliberate bug
 ./scripts/test-model.sh                       # the loom models, the cache's among them
 ./scripts/test-mutants.sh                     # cargo-mutants over the lines this branch changed
-./scripts/test-mutants.sh --full --jobs 4     # over every mutant: before a group of tasks is closed
+./scripts/test-mutants.sh --full --jobs 4     # over every mutant (shard it: --shard K/N on each machine)
 ```
 
 | Check | Where | What it finds |
@@ -97,8 +97,11 @@ and `unviable.txt` (mutants that do not compile, which count for nothing).
   run: the mutants on the lines changed since (`cargo mutants -p
   longshore_s3_cache --in-diff <diff>`), and the ones that survived or hung,
   by name with their line numbers left out (`--re`). A pass of a few
-  hundred mutants takes minutes where the full run takes most of an hour.
-- Every mutant runs every test, so a slow test is paid for some two
+  hundred mutants takes minutes; the full run of the cache, 6,424 mutants
+  at about 80 s each on an Apple M-series machine (2026-12-03), takes a
+  day and a half on one machine, so it is cut into shares
+  (`--shard K/N`) that machines run side by side.
+- Every mutant runs every test, so a slow test is paid for some six
   thousand times: a long sweep is cut into tests that run side by side.
 
 The tool is installed where it runs (`cargo install --locked
