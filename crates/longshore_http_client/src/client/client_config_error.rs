@@ -9,13 +9,16 @@ use core::fmt;
 
 /// Why a client configuration was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ClientConfigError {
     /// `connections_max` is zero, or so large that the operations the
     /// client can have in flight (three per connection) do not fit a `u32`.
     Connections,
     /// The socket slots `first_sock..first_sock + connections_max` run past `u32::MAX`.
     SocketRange,
-    /// The head buffers `first_buf..first_buf + connections_max` run past `u32::MAX`.
+    /// The head buffers (`first_buf..first_buf + connections_max`) or TLS
+    /// buffers (`first_tls_buf..first_tls_buf + 2 * connections_max`) run past
+    /// `u32::MAX`.
     BufferRange,
     /// The tokens `token_base..token_base + connections_max * 8` run past `u64::MAX`.
     TokenRange,
@@ -30,6 +33,8 @@ pub enum ClientConfigError {
     /// `tls_records_max` is zero (every connection, plain ones too, would
     /// close after each request) or above `TLS_RECORDS_MAX`.
     TlsRecordsMax,
+    /// `tls_buffer_size` is smaller than `TLS_BUFFER_MIN` (two full TLS records).
+    TlsBufferSize,
 }
 
 impl fmt::Display for ClientConfigError {
@@ -41,9 +46,7 @@ impl fmt::Display for ClientConfigError {
             ClientConfigError::SocketRange => {
                 "first_sock + connections_max must not exceed u32::MAX"
             }
-            ClientConfigError::BufferRange => {
-                "first_buf + connections_max must not exceed u32::MAX"
-            }
+            ClientConfigError::BufferRange => "head or TLS buffer range must not exceed u32::MAX",
             ClientConfigError::TokenRange => {
                 "token_base + 8 * connections_max must not exceed u64::MAX"
             }
@@ -56,6 +59,7 @@ impl fmt::Display for ClientConfigError {
             ClientConfigError::TlsRecordsMax => {
                 "tls_records_max must be at least 1 and at most TLS_RECORDS_MAX"
             }
+            ClientConfigError::TlsBufferSize => "tls_buffer_size must be at least TLS_BUFFER_MIN",
         })
     }
 }

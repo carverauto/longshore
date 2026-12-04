@@ -23,20 +23,23 @@ the request today.
   upload stream can tell a reader which upload to follow.
 - The in-tree S3 server answers `GetPart` for uploads in progress and
   completed, so every path is tested on the simulator.
-- A test in `longshore_s3_cache` that a `GetPart` through the cache is
-  relayed to the origin whole, never served from the cache.
+- `longshore_s3_cache` relays another client's `GetPart` as a read it
+  does not keep: allowed to a key that may read the object, and, for a
+  part of more than a block, a block at a time by range, its first byte
+  standing for the HEAD S3 does not have for it.
 
 ## Impact
 - Affected specs: `reported-operations` (one requirement added),
-  `high-level-client` (one requirement added).
+  `high-level-client` (one requirement added), `cache-serving` (one
+  requirement added).
 - Affected code: `longshore_s3` (`s3`, `report`, `client`),
-  `longshore_http_client`'s test server, one test in `longshore_s3_cache`.
+  `longshore_http_client`'s test server, `longshore_s3_cache` (`request`,
+  `pass`, `carry`).
 - First principles: no allocation after setup, the body lands in the
   caller's buffer with no copy, the request is signed over its head only.
 - Stores: Amazon S3 general-purpose buckets, for uploads started after
   2026-11-29. Google Cloud Storage has no such call and is refused before
   sending. An S3-compatible store may not have it; what RustFS answers is
   checked, and what such an answer means is documented (see `design.md`).
-- Checked against Amazon S3 itself before the change is archived. That
-  needs an AWS account this project has not used before; the pull request
-  can land with that task open, as the other tasks are done and tested.
+- Checked against Amazon S3 itself (task 4.1, run by a reviewer of the
+  pull request on 2026-12-03; `bench/results/get-part-amazon-s3-us-east-1.md`).

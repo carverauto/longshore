@@ -9,25 +9,44 @@
 //! progress is the object its `UploadPart` stored; a part of a completed
 //! upload is its bytes in the object, whose parts' lengths were kept when it
 //! was assembled. Its `ETag` is that of its bytes, as a stored part's is;
-//! its CRC-64/NVME is the one it was stored with in progress, and worked out
-//! from its bytes once completed, on a server that keeps checksums.
+//! its CRC-64/NVME is the one it was stored with, in progress only: S3
+//! gives none for a part of a completed upload. The parameters stand in
+//! any order. An upload is known by its key and id together; one completed
+//! from parts not numbered 1 to n serves none (405). `If-Match`,
+//! `If-None-Match` and `versionId` are refused (400), as S3 refuses them.
 
-use super::errors::{invalid_argument, INVALID_RANGE};
+use super::errors::{invalid_argument, S3Error, INVALID_RANGE};
 use super::identity::put_decimal;
-use super::multipart::{after, number, tag};
+use super::multipart::{param, part_of, tag, whole_number};
 use super::reads::flip;
 use super::*;
+
+/// A part of an upload completed from parts not numbered 1 to n.
+const UNSUPPORTED: S3Error = S3Error {
+    status: 405,
+    reason: "Method Not Allowed",
+    code: "UnsupportedOperation",
+    message: "GetPart is not supported for uploads completed with non-consecutive part numbers",
+};
 
 /// The request's names for the upload and its part.
 pub(super) struct Asked<'a> {
     /// The key, as the request's path.
     pub(super) path: &'a [u8],
-    /// The query: `part=&partNumber=N&uploadId=X`.
+    /// The query: `part`, `partNumber=N` and `uploadId=X`, in any order.
     pub(super) query: &'a [u8],
     /// The upload id as the request wrote it.
     pub(super) id_text: &'a [u8],
     /// The upload the id names, if it is one this server gives.
     pub(super) id: Option<u32>,
+}
+
+/// Why a part is not served.
+enum Refused {
+    /// 404 with this code.
+    Missing(&'static str),
+    /// 405: the upload was completed from parts not numbered 1 to n.
+    Unsupported,
 }
 
 /// Where a part's bytes are: in object `slot`, `len` of them from `off`.
@@ -49,8 +68,20 @@ impl Server {
         asked: &Asked<'_>,
         behavior: Behavior,
     ) {
-        let n = after(asked.query, b"partNumber=")
-            .and_then(number)
+        let refused = if c.conditions.has_if_match() {
+            Some("if-match header is not supported for this operation.")
+        } else if c.conditions.has_if_none_match() {
+            Some("if-none-match header is not supported for this operation.")
+        } else if param(asked.query, b"versionId").is_some() {
+            Some("versionId query parameter is not supported for this operation.")
+        } else {
+            None
+        };
+        if let Some(why) = refused {
+            return self.s3_error(io, i, &invalid_argument(why));
+        }
+        let n = param(asked.query, b"partNumber")
+            .and_then(whole_number)
             .filter(|n| (1..=10_000).contains(n));
         let Some(n) = n else {
             let why = "Part number must be an integer between 1 and 10000, inclusive";
@@ -58,34 +89,21 @@ impl Server {
         };
         match self.find_part(asked, n) {
             Ok(found) => self.serve_part(io, i, c, &found, behavior),
-            Err(code) => self.error_document(io, i, 404, code),
+            Err(Refused::Missing(code)) => self.error_document(io, i, 404, code),
+            Err(Refused::Unsupported) => self.s3_error(io, i, &UNSUPPORTED),
         }
     }
 
-    /// The part `n` of the upload `asked` names, or the code it is refused
-    /// with.
-    fn find_part(&self, asked: &Asked<'_>, n: u32) -> Result<Found, &'static str> {
-        let id = asked.id.ok_or("NoSuchUpload")?;
-        if self.uploads.contains(&id) {
+    /// The part `n` of the upload `asked` names, or why it is refused.
+    fn find_part(&self, asked: &Asked<'_>, n: u32) -> Result<Found, Refused> {
+        let id = asked.id.ok_or(Refused::Missing("NoSuchUpload"))?;
+        if self.upload_entry(id, asked.path).is_some() {
             // Stored by its `UploadPart`, under that request's target.
-            let mut key = [0u8; TARGET_MAX];
-            let mut len = 0;
-            let mut digits = [0u8; 10];
-            let d = put_decimal(&mut digits, n);
-            for piece in [
-                asked.path,
-                b"?partNumber=",
-                &digits[..d],
-                b"&uploadId=",
-                asked.id_text,
-            ] {
-                if len + piece.len() > TARGET_MAX {
-                    return Err("NoSuchPart");
-                }
-                key[len..len + piece.len()].copy_from_slice(piece);
-                len += piece.len();
-            }
-            let slot = self.find(&key[..len]).ok_or("NoSuchPart")?;
+            let slot = self
+                .objects
+                .iter()
+                .position(|o| part_of(o, asked.path, asked.id_text) == Some(n))
+                .ok_or(Refused::Missing("NoSuchPart"))?;
             let o = &self.objects[slot];
             return Ok(Found {
                 slot,
@@ -99,20 +117,21 @@ impl Server {
             .objects
             .iter()
             .position(|o| o.live() && o.upload == id && &o.target[..o.target_len] == asked.path)
-            .ok_or("NoSuchUpload")?;
+            .ok_or(Refused::Missing("NoSuchUpload"))?;
         let o = &self.objects[slot];
+        if o.parts == 0 {
+            return Err(Refused::Unsupported);
+        }
         let k = n as usize - 1;
         if k >= usize::from(o.parts) {
-            return Err("NoSuchPart");
+            return Err(Refused::Missing("NoSuchPart"));
         }
         let off: u32 = o.part_lens[..k].iter().sum();
-        let len = o.part_lens[k];
-        let bytes = &o.data[off as usize..(off + len) as usize];
         Ok(Found {
             slot,
             off,
-            len,
-            checksum: self.cfg.checksum().map(|sum| sum(bytes)),
+            len: o.part_lens[k],
+            checksum: None,
             completed: true,
         })
     }
@@ -131,7 +150,7 @@ impl Server {
         let range = match (c.suffix, c.range) {
             (Some(0), _) if len > 0 => return self.s3_error(io, i, &INVALID_RANGE),
             (Some(k), _) if len > 0 => Some((len.saturating_sub(k), len - 1)),
-            (None, Some((a, _))) if a >= len && len > 0 => {
+            (None, Some((a, b))) if a <= b && a >= len && len > 0 => {
                 return self.s3_error(io, i, &INVALID_RANGE)
             }
             (None, Some((a, b))) if a <= b && len > 0 => Some((a, b.min(len - 1))),

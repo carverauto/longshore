@@ -14,6 +14,7 @@ mod common;
 use common::parts::*;
 use common::*;
 use longshore_s3::multipart::UploadId;
+use longshore_s3::options::Options;
 use longshore_s3::report::{Answer, Cause, End, Limit, Report, UploadStatus};
 use longshore_s3::s3::SubmitError;
 
@@ -127,7 +128,9 @@ fn a_part_of_a_completed_upload_and_a_range_of_one_are_read() {
     assert_eq!((whole.status(), whole.body_len()), (200, two.len() as u32));
     assert_eq!(&w.io.buf(RX)[..two.len()], &two[..]);
     assert_eq!(whole.upload_status(), Some(UploadStatus::Completed));
-    assert_eq!(whole.verified(), Some(true));
+    // As Amazon S3 gives none once the upload is completed, the in-tree
+    // server sends no CRC-64/NVME: unchecked, never wrongly checked.
+    assert_eq!(whole.verified(), None);
 
     let range = read(&mut w, 22, &upload, 1, Some((10, 19)), ONCE);
     let End::Answered(range) = range.end() else {
@@ -175,6 +178,56 @@ fn an_answer_without_the_upload_state_is_reported_without_one() {
     let a = read_once(&mut w, 3, &upload, 2);
     assert_eq!((a.status(), a.body_len()), (200, 13));
     assert_eq!(a.upload_status(), None);
+}
+
+#[test]
+fn an_upload_state_not_known_is_malformed_and_reported_without_one() {
+    let (mut w, upload) = part_two_stored(9);
+    for value in ["PAUSED", ""] {
+        let raw = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nx-amz-multipart-upload-status: {value}\r\n\r\npart"
+        );
+        w.server.script(Behavior::Raw(Box::leak(
+            raw.into_bytes().into_boxed_slice(),
+        )));
+        let a = read_once(&mut w, 3, &upload, 2);
+        assert_eq!(a.status(), 200, "{value:?}");
+        assert!(a.malformed(), "{value:?}");
+        assert_eq!(a.upload_status(), None, "{value:?}");
+    }
+}
+
+#[test]
+fn get_part_with_sends_the_callers_headers() {
+    let (mut w, upload) = part_two_stored(10);
+    // The bucket's owner as the caller expects it: the server weighs it.
+    for (token, owner, status) in [(3, "111122223333", 200), (4, "444455556666", 403)] {
+        let expected = Options::new()
+            .header("x-amz-expected-bucket-owner", owner)
+            .unwrap();
+        w.s3.get_part_with(
+            &mut w.io, token, "big", &upload, 2, None, RX, &expected, ONCE,
+        )
+        .unwrap();
+        assert_eq!(answer(&mut w).status(), status, "{owner}");
+    }
+    // A condition, which Amazon S3 refuses on a `GetPart`.
+    let condition = Options::new().header("if-match", "\"anything\"").unwrap();
+    w.s3.get_part_with(&mut w.io, 5, "big", &upload, 2, None, RX, &condition, ONCE)
+        .unwrap();
+    let refused = answer(&mut w);
+    assert_eq!((refused.status(), refused.upload_status()), (400, None));
+    assert_eq!(code(&w), b"InvalidArgument");
+}
+
+#[test]
+fn an_upload_of_another_key_is_no_such_upload() {
+    let (mut w, upload) = part_two_stored(11);
+    w.s3.get_part(&mut w.io, 3, "other", &upload, 2, None, RX, ONCE)
+        .unwrap();
+    let a = answer(&mut w);
+    assert_eq!((a.status(), a.upload_status()), (404, None));
+    assert_eq!(code(&w), b"NoSuchUpload");
 }
 
 #[test]

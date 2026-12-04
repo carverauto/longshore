@@ -341,15 +341,30 @@ protected connection; `ListenConfig::with_tls(true)` protects what a
 listener accepts. Any compiled-in provider (`aws-lc`, `ring`, `rustls`)
 works; the setup chooses.
 
-- `Event::Up` and `Event::Accepted` come when the handshake is done. The
-  connect timeout covers a client's handshake; an accepted connection that
-  has not finished after `with_handshake_timeout_ns` is closed unannounced.
+- `Event::Up` and `Event::Accepted` come when the local handshake is done.
+  With mutual TLS, the client's `Event::Up` can arrive before the server
+  verifies the client certificate. The connect timeout covers the client's
+  handshake. The server closes a connection unannounced if its handshake
+  exceeds `with_handshake_timeout_ns`.
 - In ring mode records are opened from the ring buffer straight into frame
   memory. In direct mode a record that does not fit what is left of the
   frame is opened in the connection's own buffer and copied, so ring mode
   is the faster one with TLS.
 - `shutdown_write` sends a close alert. An end of stream without one is
   reported as `Reset`.
+- Mutual TLS is configured with `ClientSetup::with_roots_and_identity` and
+  `ServerSetup::with_client_roots`, or with custom `rustls` configs built over
+  `longshore::tls::handshake::crypto_provider` and wrapped with
+  `ClientSetup::from_config` or `ServerSetup::from_config`. See the
+  constructor docs for accepted settings.
+- To rotate certificates or trust roots, use `Net::set_client` or
+  `Net::set_server` (or `KernelTransport::set_client` / `set_server`) to
+  replace one side without disturbing the other, or `Net::set_tls` /
+  `KernelTransport::set_tls` to replace both sides at once (any side omitted
+  from `Tls` is turned off). Connections already handshaking or established
+  keep their setup; a `connect_tls` still waiting on its TCP connect
+  handshakes with the new one. Drop the returned setup outside a sealed event
+  loop.
 
 ## Sizing
 

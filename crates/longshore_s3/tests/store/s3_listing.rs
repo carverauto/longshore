@@ -111,9 +111,9 @@ fn list_is_retried_like_any_other_request() {
         "{d:?}"
     );
     assert_eq!(
-        w.s3.list(&mut w.io, 3, &"é".repeat(300), None, 10, RX),
+        w.s3.list(&mut w.io, 3, &"é".repeat(513), None, 10, RX),
         Err(SubmitError::BadKey),
-        "prefix too long once encoded"
+        "a prefix longer than any key, once encoded"
     );
 }
 
@@ -252,6 +252,96 @@ fn a_token_at_the_limit_fits_beside_the_longest_prefix() {
         w.s3.list_continue(&mut w.io, 905, &prefix, &token, 1000, Some("/"), RX),
         Err(SubmitError::BadKey)
     );
+}
+
+/// A bucket name of the longest length.
+const LONGEST_BUCKET: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+/// A listing with a long prefix, a full-length delimiter, and a token or
+/// start key of the longest length, in a bucket of the longest name
+/// addressed in the path, reaches the store and is answered.
+#[test]
+fn a_long_prefix_in_a_max_path_bucket_pages_with_max_token_and_start_after() {
+    assert_eq!(LONGEST_BUCKET.len(), longshore_s3::s3::BUCKET_MAX);
+    let mut io = SimIo::new(LIMITS, 36, Faults::default());
+    let mut server = Server::new(
+        server::ServerConfig::builder(Sock::new(0), CONNS, 1 + CONNS, 0, BUF, 2 << 40)
+            .head_max(HEAD_MAX)
+            .objects_max(8)
+            .build()
+            .unwrap(),
+    );
+    server.verify_requests(signing::verify_sigv4);
+    server.serve_bucket_in_path(LONGEST_BUCKET);
+    let _: SocketAddr = server.start(&mut io, ADDR).unwrap();
+    let cfg = s3_config(1, false)
+        .with_host("objects.test".into())
+        .with_bucket_in_path(Some(LONGEST_BUCKET.into()));
+    let mut w = finish_world(io, server, cfg);
+
+    let prefix = "a".repeat(1023);
+    let token = "t".repeat(1024);
+    let start_after = "s".repeat(1024);
+    let delimiter = "d".repeat(64);
+    let listed = |world: &mut World, asked: u64| {
+        let done = world.last();
+        assert!(
+            matches!(done.outcome(), Outcome::Listed { .. }),
+            "{asked}: {done:?}"
+        );
+    };
+
+    assert_eq!(
+        w.s3.list_continue(
+            &mut w.io,
+            906,
+            &prefix,
+            &token,
+            u16::MAX,
+            Some(&delimiter),
+            RX,
+        ),
+        Ok(())
+    );
+    listed(&mut w, 906);
+
+    assert_eq!(
+        w.s3.list(&mut w.io, 907, &prefix, Some(&start_after), u16::MAX, RX),
+        Ok(())
+    );
+    listed(&mut w, 907);
+
+    assert_eq!(
+        w.s3.list_with(
+            &mut w.io,
+            908,
+            &prefix,
+            Some(&start_after),
+            u16::MAX,
+            Some(&delimiter),
+            RX,
+        ),
+        Ok(())
+    );
+    listed(&mut w, 908);
+}
+
+/// A key that fits the path fits a listing's query too, though the query
+/// encodes every `/` the path keeps: a page can always resume after it.
+#[test]
+fn a_full_length_key_of_slashes_resumes_a_listing() {
+    let mut w = world(37, Faults::default(), 3);
+    let key = "a/".repeat(512);
+    w.fill_tx(10, 0);
+    // The key fits the path: the store is asked for it.
+    assert_ne!(
+        w.s3.store(&mut w.io, 1, &key, TX, 10, Checksum::None),
+        Err(SubmitError::BadKey)
+    );
+    let _: Done = w.last();
+    assert_eq!(w.s3.list(&mut w.io, 2, &key, Some(&key), 1000, RX), Ok(()));
+    let done = w.last();
+    assert!(matches!(done.outcome(), Outcome::Listed { .. }), "{done:?}");
 }
 
 /// A page cannot be asked for with no keys: zero is sent as one.

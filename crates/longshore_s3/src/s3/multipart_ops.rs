@@ -56,7 +56,7 @@ impl S3 {
             digits[at] = b'0' + (v % 10) as u8;
             v /= 10;
         }
-        let mut prefix = [0u8; 32];
+        let mut prefix = [0u8; super::consts::PART_QUERY_PREFIX_MAX];
         let mut n = 0;
         for piece in [lead, b"partNumber=", &digits[at..], b"&"] {
             prefix[n..n + piece.len()].copy_from_slice(piece);
@@ -80,6 +80,7 @@ impl S3 {
         key: &str,
         checksums: bool,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         // Google Cloud Storage takes checksums per part without being asked.
         let checksums = checksums && self.cfg.vendor == Vendor::S3;
         self.submit(
@@ -91,6 +92,7 @@ impl S3 {
             None,
             Checksum::None,
             b"uploads=",
+            to,
         )
     }
 
@@ -120,7 +122,8 @@ impl S3 {
     /// signed: `Content-MD5`, a customer's encryption key, the payer, and
     /// the like. A checksum among them (any `x-amz-checksum-` value)
     /// replaces `checksum`: none is computed or sent besides it, and the
-    /// outcome's checksum is `None`.
+    /// outcome's checksum is `None`. `Content-MD5` is sent beside the
+    /// computed checksum, which the outcome still reports.
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"
@@ -137,6 +140,7 @@ impl S3 {
         checksum: Checksum,
         headers: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::part_query(b"", number, upload, &mut query)?;
         let body = Some((body, len));
@@ -149,6 +153,7 @@ impl S3 {
             checksum,
             &query[..n],
             headers,
+            to,
         )
     }
 
@@ -182,6 +187,7 @@ impl S3 {
     /// the payer, and the like. A whole-object checksum among them (any
     /// `x-amz-checksum-` value) replaces `object_checksum`; a completion
     /// whose answer was lost is then not confirmed by comparing checksums.
+    /// `Content-MD5` covers the manifest and leaves `object_checksum` in use.
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"
@@ -197,12 +203,23 @@ impl S3 {
         object_checksum: Option<u64>,
         headers: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
         let body = Some((manifest, len));
         let checksum = object_checksum.map_or(Checksum::None, Checksum::Provided);
         let kind = Kind::Complete;
-        self.submit_with(io, token, key, kind, body, checksum, &query[..n], headers)
+        self.submit_with(
+            io,
+            token,
+            key,
+            kind,
+            body,
+            checksum,
+            &query[..n],
+            headers,
+            to,
+        )
     }
 
     /// Abort an upload and discard its parts. The outcome is
@@ -214,6 +231,7 @@ impl S3 {
         key: &str,
         upload: &UploadId,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
         self.submit(
@@ -225,6 +243,7 @@ impl S3 {
             None,
             Checksum::None,
             &query[..n],
+            to,
         )
     }
 

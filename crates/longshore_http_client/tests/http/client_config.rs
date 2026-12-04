@@ -7,8 +7,8 @@
 
 use longshore_http_client::client::{
     ClientConfig, ClientConfigBuilder, ClientConfigError, HEAD_MAX_DEFAULT, MAX_AGE_NS_DEFAULT,
-    MAX_REQUESTS_DEFAULT, REQUEST_TIMEOUT_NS_DEFAULT, TLS_BATCH_DEFAULT_MAX, TLS_RECORDS_MAX,
-    ZERO_COPY_MIN_DEFAULT,
+    MAX_REQUESTS_DEFAULT, REQUEST_TIMEOUT_NS_DEFAULT, TLS_BATCH_DEFAULT_MAX, TLS_BUFFER_MIN,
+    TLS_RECORDS_MAX, ZERO_COPY_MIN_DEFAULT,
 };
 
 const BUF: u32 = 32 * 1024;
@@ -32,10 +32,20 @@ fn a_builder_with_only_the_required_values_takes_the_defaults() {
     assert_eq!(cfg.zero_copy_min(), ZERO_COPY_MIN_DEFAULT);
     assert_eq!(cfg.tls_records_max(), TLS_RECORDS_MAX);
     assert!(cfg.check_idle());
-    // The default batch is the buffer size, up to its own limit.
+    // The default TLS buffer size is the pool buffer size, and the default
+    // batch is the TLS buffer size, up to its own limit.
+    assert_eq!(cfg.tls_buffer_size(), BUF);
     assert_eq!(cfg.tls_batch(), BUF);
     let large = ClientConfig::builder(1, 0, 0, 8 << 20, 0).build().unwrap();
+    assert_eq!(large.tls_buffer_size(), 8 << 20);
     assert_eq!(large.tls_batch(), TLS_BATCH_DEFAULT_MAX);
+    // An explicit smaller TLS buffer size shrinks the default batch too.
+    let compact = ClientConfig::builder(1, 0, 0, 8 << 20, 0)
+        .tls_buffer_size(256 * 1024)
+        .build()
+        .unwrap();
+    assert_eq!(compact.tls_buffer_size(), 256 * 1024);
+    assert_eq!(compact.tls_batch(), 256 * 1024);
 }
 
 #[test]
@@ -46,6 +56,7 @@ fn every_setter_reaches_its_getter() {
         .max_requests(3)
         .request_timeout_ns(11)
         .zero_copy_min(13)
+        .tls_buffer_size(TLS_BUFFER_MIN)
         .tls_batch(17)
         .tls_records_max(19)
         .check_idle(false)
@@ -59,9 +70,10 @@ fn every_setter_reaches_its_getter() {
         (
             cfg.request_timeout_ns(),
             cfg.zero_copy_min(),
+            cfg.tls_buffer_size(),
             cfg.tls_batch()
         ),
-        (11, 13, 17)
+        (11, 13, TLS_BUFFER_MIN, 17)
     );
     assert_eq!((cfg.tls_records_max(), cfg.check_idle()), (19, false));
 }
@@ -125,6 +137,8 @@ fn a_configuration_the_client_cannot_run_with_is_refused() {
             base().tls_records_max(TLS_RECORDS_MAX + 1),
             E::TlsRecordsMax,
         ),
+        (base().tls_buffer_size(0), E::TlsBufferSize),
+        (base().tls_buffer_size(TLS_BUFFER_MIN - 1), E::TlsBufferSize),
     ];
     for (builder, error) in refused {
         assert_eq!(builder.build(), Err(error), "{builder:?}");

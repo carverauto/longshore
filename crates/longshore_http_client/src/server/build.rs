@@ -27,6 +27,7 @@ impl Server {
                 .collect(),
             assembly: vec![0; cfg.object_size() as usize].into_boxed_slice(),
             uploads: [0; multipart::UPLOADS_MAX],
+            upload_keys: [0; multipart::UPLOADS_MAX],
             uploads_begun: 0,
             erase_denied: "",
             list_only_under: "",

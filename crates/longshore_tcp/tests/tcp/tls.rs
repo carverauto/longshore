@@ -30,6 +30,9 @@ mod faults;
 #[cfg(test)]
 #[path = "tls/memory.rs"]
 mod memory;
+#[cfg(test)]
+#[path = "tls/rotation.rs"]
+mod rotation;
 
 #[global_allocator]
 static ALLOC: Guard = Guard;

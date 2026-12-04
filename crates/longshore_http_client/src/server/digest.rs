@@ -40,6 +40,7 @@ impl Digest for Server {
             // upload completes.
             assembly: _,
             uploads,
+            upload_keys,
             uploads_begun,
             erase_denied,
             list_only_under,
@@ -70,6 +71,7 @@ impl Digest for Server {
         streams.digest(d);
         objects.digest(d);
         d.add(&uploads);
+        d.add(&upload_keys);
         d.add(&uploads_begun);
         d.add(&erase_denied);
         d.add(&list_only_under);

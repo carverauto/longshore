@@ -10,6 +10,10 @@ use longshore_common::io::alloc_guard::{sealed, Guard};
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup, TlsError};
 use longshore_tls::record::{Direction, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE, OVERHEAD};
 
+#[cfg(test)]
+#[path = "handshake/custom.rs"]
+mod custom;
+
 #[global_allocator]
 static ALLOC: Guard = Guard;
 

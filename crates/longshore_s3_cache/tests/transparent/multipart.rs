@@ -6,12 +6,13 @@
 //! Multipart uploads: CreateMultipartUpload with what describes the
 //! object, UploadPart with its digests, UploadPartCopy, ListParts,
 //! CompleteMultipartUpload (and an error inside its 200),
-//! AbortMultipartUpload and ListMultipartUploads, under each mode; each
-//! answer and what the origin heard held to the origin's, and the object
-//! read back.
+//! AbortMultipartUpload, ListMultipartUploads and GetPart (of parts of a
+//! block or less, and of more), under each mode; each answer and what the
+//! origin heard held to the origin's, and the object read back.
 
 use crate::cases::{bytes, key, rounds, via, META};
-use crate::judge::same_relay;
+use crate::front::BLOCK;
+use crate::judge::{same_answer, same_relay, Via};
 use crate::twin::{in_memory, Answer, Ask, Pair, Twin, PREFIXES};
 use longshore_http_client::server::Behavior;
 
@@ -165,7 +166,7 @@ fn list_parts_is_relayed() {
 }
 
 #[test]
-fn get_part_is_relayed_whole_and_never_served_from_the_cache() {
+fn get_part_of_a_block_or_less_is_relayed_whole_and_never_served_from_the_cache() {
     let mut t = in_memory();
     for prefix in PREFIXES {
         let k = key(prefix, "k");
@@ -189,6 +190,175 @@ fn get_part_is_relayed_whole_and_never_served_from_the_cache() {
             assert_eq!(pair.direct.status, status, "{target}: {:?}", pair.direct);
         }
     }
+}
+
+/// Upload two parts of `k` of more than a block each, with their
+/// CRC-64/NVME if `sums`: their ETags and bytes.
+fn big_parts(t: &mut Twin, k: &str, id: &str, sums: bool) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    for (n, len) in [
+        (1u8, BLOCK as usize + BLOCK as usize / 2),
+        (2, BLOCK as usize + 7),
+    ] {
+        let body: Vec<u8> = bytes(len).iter().map(|b| b.wrapping_add(n)).collect();
+        let target = format!("{k}?partNumber={n}&uploadId={id}");
+        let headers = if sums {
+            format!("x-amz-checksum-crc64nvme: {}\r\n", crc64(&body))
+        } else {
+            String::new()
+        };
+        let pair = t.both(&Ask::of("PUT", &target, &headers, &body));
+        same_relay(&format!("part {target}"), &pair);
+        out.push((pair.direct.line("etag").unwrap().to_string(), body));
+    }
+    out
+}
+
+/// The GETs of a part the origin heard while the cache answered `pair`.
+fn part_reads(pair: &Pair) -> usize {
+    let heard = pair.heard_all.iter();
+    heard
+        .filter(|h| h.starts_with(b"GET ") && crate::judge::first_line(h).contains("part"))
+        .count()
+}
+
+#[test]
+fn get_part_of_more_than_a_block_is_relayed_in_blocks() {
+    let mut t = in_memory();
+    for prefix in PREFIXES {
+        let k = key(prefix, "k");
+        let id = create(&mut t, &k, "?uploads=");
+        let parts = big_parts(&mut t, &k, &id, false);
+        let edge = format!("Range: bytes={}-{}\r\n", BLOCK - 6, BLOCK + 9);
+        let reads = [
+            ("", 200),
+            (edge.as_str(), 206),
+            ("Range: bytes=-100\r\n", 206),
+            ("Range: bytes=200000-200009\r\n", 416),
+        ];
+        for state in ["in progress", "completed"] {
+            if state == "completed" {
+                complete(&mut t, &k, &id, &parts);
+            }
+            for n in 1..=2 {
+                let target = format!("{k}?part&partNumber={n}&uploadId={id}");
+                for (headers, status) in reads {
+                    let what = format!("GetPart {target} {headers:?} {state}");
+                    let pair = t.both(&Ask::get(&target, headers));
+                    same_answer(&what, &pair, Via::Relay, false);
+                    assert_eq!(pair.direct.status, status, "{what}: {:?}", pair.direct);
+                    // A hop's line, which the comparison leaves out.
+                    let length = pair.cached.body.len().to_string();
+                    let said = pair.cached.line("content-length");
+                    assert_eq!(said, Some(length.as_str()), "{what}");
+                    if status == 200 {
+                        assert_eq!(pair.cached.body, parts[n - 1].1, "{what}");
+                        // The first byte, then each of its two blocks.
+                        assert_eq!(part_reads(&pair), 3, "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_get_part_begins_with_its_first_byte_where_another_read_begins_with_a_head() {
+    let mut t = in_memory();
+    let k = key("raw/", "k");
+    let _: Answer = t.seed(&k, META, &bytes(2 * BLOCK as usize));
+    let id = create(&mut t, &k, "?uploads=");
+    let _: Vec<(String, Vec<u8>)> = big_parts(&mut t, &k, &id, false);
+    let first = |pair: &Pair| {
+        let head = pair.heard_all.first().expect("the origin heard the read");
+        let text = String::from_utf8_lossy(head).to_ascii_lowercase();
+        (
+            crate::judge::first_line(head)
+                .split(' ')
+                .next()
+                .unwrap_or_default()
+                .to_string(),
+            text.contains("\r\nrange: bytes=0-0\r\n"),
+        )
+    };
+    // A read of a key under no mode, kept nowhere: its HEAD first.
+    let object = t.both(&Ask::get(&k, ""));
+    assert_eq!(first(&object), ("HEAD".to_string(), false));
+    let target = format!("{k}?part&partNumber=1&uploadId={id}");
+    let part = t.both(&Ask::get(&target, ""));
+    assert_eq!(first(&part), ("GET".to_string(), true));
+}
+
+#[test]
+fn a_block_of_a_part_without_an_etag_is_not_taken_for_one() {
+    let mut t = in_memory();
+    let k = key("raw/", "k");
+    let id = create(&mut t, &k, "?uploads=");
+    let parts = big_parts(&mut t, &k, &id, false);
+    let (size, block) = (parts[0].1.len(), BLOCK as usize);
+    // The first byte as the origin gives it, then a first block whose
+    // bytes are not the part's and that names no ETag.
+    let head = format!(
+        "HTTP/1.1 206 Partial Content\r\nContent-Length: {block}\r\n\
+         Content-Range: bytes 0-{}/{size}\r\n\r\n",
+        block - 1
+    );
+    let raw = [head.as_bytes(), &vec![0xab; block]].concat();
+    t.cached.server.script(Behavior::Normal);
+    t.cached
+        .server
+        .script(Behavior::Raw(Box::leak(raw.into_boxed_slice())));
+    let target = format!("{k}?part&partNumber=1&uploadId={id}");
+    let pair = t.both(&Ask::get(&target, ""));
+    assert_eq!(pair.direct.status, 200);
+    assert_ne!(pair.cached.status, 200, "{:?}", pair.cached.lines);
+    assert!(
+        !pair.cached.body.contains(&0xab),
+        "bytes of no named part sent"
+    );
+}
+
+#[test]
+fn an_answer_to_the_first_byte_that_is_not_it_is_not_relayed_in_blocks() {
+    let mut t = in_memory();
+    let k = key("raw/", "k");
+    let id = create(&mut t, &k, "?uploads=");
+    let parts = big_parts(&mut t, &k, &id, false);
+    let (etag, part) = (&parts[0].0, &parts[0].1);
+    let size = part.len();
+    // Another byte than the first, and the whole part, its range ignored.
+    let other = format!(
+        "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nETag: {etag}\r\n\
+         Content-Range: bytes 5-5/{size}\r\n\r\n"
+    );
+    let other = [other.as_bytes(), &part[5..6]].concat();
+    let whole = format!("HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nETag: {etag}\r\n\r\n");
+    let whole = [whole.as_bytes(), part].concat();
+    let target = format!("{k}?part&partNumber=1&uploadId={id}");
+    for (what, raw) in [("another byte", other), ("the whole part", whole)] {
+        t.cached
+            .server
+            .script(Behavior::Raw(Box::leak(raw.into_boxed_slice())));
+        let pair = t.both(&Ask::get(&target, ""));
+        // The first request, then the GetPart sent on whole: no block.
+        assert_eq!(part_reads(&pair), 2, "{what}");
+    }
+}
+
+#[test]
+fn a_part_relayed_in_blocks_comes_without_its_checksum() {
+    let mut t = in_memory();
+    let k = key("raw/", "k");
+    let id = create(&mut t, &k, "?uploads=");
+    let parts = big_parts(&mut t, &k, &id, true);
+    let target = format!("{k}?part&partNumber=1&uploadId={id}");
+    let pair = t.both(&Ask::get(&target, "x-amz-checksum-mode: ENABLED\r\n"));
+    assert_eq!((pair.direct.status, pair.cached.status), (200, 200));
+    assert_eq!(pair.cached.body, parts[0].1);
+    // S3 gives a part's checksum only with the whole part, and the cache
+    // fetches it by ranges.
+    assert!(pair.direct.line("x-amz-checksum-crc64nvme").is_some());
+    assert_eq!(pair.cached.line("x-amz-checksum-crc64nvme"), None);
 }
 
 #[test]

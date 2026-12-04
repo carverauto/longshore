@@ -79,7 +79,7 @@ with its conditions.
 
 ```toml
 [dependencies]
-longshore = "0.2"
+longshore = "0.4"
 ```
 
 The API documentation is on [docs.rs](https://docs.rs/longshore), and for
@@ -154,9 +154,10 @@ together: depend on all of them at the same version.
 | [`longshore_crc`][c-crc] | `checksum` | CRC-64/NVME and CRC-32C |
 
 `longshore_s3_cache`, a transparent cache for S3 with its program
-`longshore-cached`, is built (`openspec/changes/archive/2026-12-04-add-s3-cache`) and still to be measured against
-Amazon S3 (`openspec/changes/verify-s3-cache`). Until then it is not in
-`longshore` and not published. `longshore-bench`,
+`longshore-cached`, is built
+(`openspec/changes/archive/2026-12-04-add-s3-cache`) and still to be
+measured against Amazon S3 (`openspec/changes/verify-s3-cache`). Until then
+it is not in `longshore` and not published. `longshore-bench`,
 in the same workspace and not published either, holds the benchmarks and
 the real-kernel checks.
 
@@ -231,28 +232,28 @@ AWS-LC, the default:
 
 ```toml
 [dependencies]
-longshore = "0.2"
+longshore = "0.4"
 ```
 
 ring only, with no AWS-LC in the build:
 
 ```toml
 [dependencies]
-longshore = { version = "0.2", default-features = false, features = ["ring"] }
+longshore = { version = "0.4", default-features = false, features = ["ring"] }
 ```
 
 rustls for everything:
 
 ```toml
 [dependencies]
-longshore = { version = "0.2", default-features = false, features = ["rustls"] }
+longshore = { version = "0.4", default-features = false, features = ["rustls"] }
 ```
 
 No TLS at all (plain HTTP; `ring` stays in the build for request signing):
 
 ```toml
 [dependencies]
-longshore = { version = "0.2", default-features = false }
+longshore = { version = "0.4", default-features = false }
 ```
 
 Then turn HTTPS on in the client with `.tls(true)`, as in [Using it](#using-it).

@@ -71,8 +71,11 @@ impl S3 {
     }
 
     /// [`S3::get_part`], also sending `headers`, as [`S3::get_with`] does:
-    /// a condition or a version id the store may or may not honour for a
-    /// part, which its answer then says.
+    /// request headers such as `x-amz-request-payer` or
+    /// `x-amz-expected-bucket-owner`. A version id is a query parameter, not
+    /// a header, and cannot be sent this way; Amazon S3 refuses one on a
+    /// `GetPart` anyway, as it refuses `If-Match` and `If-None-Match` (400
+    /// `InvalidArgument`).
     #[expect(
         clippy::too_many_arguments,
         reason = "every `S3` request method takes the `Io`, the caller's token and the key, then this request's own parts as plain arguments, with no options struct to build per call"
@@ -89,6 +92,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if range.is_some_and(|(first, last)| first > last) {
             return Err(SubmitError::BadRange);
         }
@@ -108,6 +112,7 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
+            to,
         )
     }
 }

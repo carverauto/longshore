@@ -19,6 +19,10 @@ use longshore_stream::TlsError;
 use longshore_tls::handshake::{ClientSetup, ServerSetup};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
+#[cfg(test)]
+#[path = "https/buffer_size.rs"]
+mod buffer_size;
+
 #[global_allocator]
 static ALLOC: Guard = Guard;
 

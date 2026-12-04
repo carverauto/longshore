@@ -286,3 +286,37 @@ impl<T: Transport> Net<T> {
         false
     }
 }
+
+#[cfg(feature = "tls-core")]
+impl<IO: crate::Io> Net<crate::KernelTransport<IO>> {
+    /// Replace both sides of the TLS setup and return the previous one. A
+    /// side `tls` leaves out is turned off. See
+    /// [`KernelTransport::set_tls`](crate::KernelTransport::set_tls) for the
+    /// handshake and drop guarantees.
+    #[must_use]
+    pub fn set_tls(&mut self, tls: crate::Tls) -> crate::Tls {
+        self.t.set_tls(tls)
+    }
+
+    /// Replace only the client TLS setup and return the previous one. See
+    /// [`KernelTransport::set_client`](crate::KernelTransport::set_client)
+    /// for the handshake and drop guarantees.
+    #[must_use]
+    pub fn set_client(
+        &mut self,
+        setup: longshore_tls::handshake::ClientSetup,
+    ) -> Option<longshore_tls::handshake::ClientSetup> {
+        self.t.set_client(setup)
+    }
+
+    /// Replace only the server TLS setup and return the previous one. See
+    /// [`KernelTransport::set_server`](crate::KernelTransport::set_server)
+    /// for the handshake and drop guarantees.
+    #[must_use]
+    pub fn set_server(
+        &mut self,
+        setup: longshore_tls::handshake::ServerSetup,
+    ) -> Option<longshore_tls::handshake::ServerSetup> {
+        self.t.set_server(setup)
+    }
+}

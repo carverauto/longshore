@@ -63,6 +63,11 @@ impl Conditions {
         }
     }
 
+    /// Whether the request carried `If-None-Match`.
+    pub(super) const fn has_if_none_match(&self) -> bool {
+        self.if_none_match.is_some()
+    }
+
     /// Whether the request carried `If-Match`.
     pub(super) const fn has_if_match(&self) -> bool {
         self.if_match.is_some()

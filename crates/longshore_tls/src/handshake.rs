@@ -21,7 +21,7 @@ use longshore_common::io::alloc_guard::allow_alloc;
 use rustls::crypto::cipher::AeadKey;
 use rustls::{ClientConnection, ConnectionTrafficSecrets, ServerConnection};
 
-pub use setup::{ClientSetup, ServerSetup};
+pub use setup::{crypto_provider, ClientSetup, ServerSetup};
 
 mod setup;
 

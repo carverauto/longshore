@@ -128,6 +128,12 @@ fn the_headers_a_store_would_set_itself_may_be_given() {
     assert_eq!(o.plain("if-none-match"), Some("*"));
     assert_eq!(o.plain("x-amz-checksum-mode"), Some("ENABLED"));
     assert!(!o.carries_checksum(), "asking about checksums carries none");
+    assert!(!o.carries_amz_checksum());
+    let md5 = Options::new()
+        .header("Content-MD5", "1B2M2Y8AsgTpgAmY7PhCfg==")
+        .unwrap();
+    assert!(md5.carries_checksum());
+    assert!(!md5.carries_amz_checksum());
     for value in [
         "x-amz-checksum-crc32",
         "x-amz-checksum-crc64nvme",
@@ -135,6 +141,7 @@ fn the_headers_a_store_would_set_itself_may_be_given() {
     ] {
         let with = Options::new().header(value, "AAAAAA==").unwrap();
         assert!(with.carries_checksum(), "{value}");
+        assert!(with.carries_amz_checksum(), "{value}");
     }
     // A name given through a method is not found by its full name.
     let meta = Options::new().metadata("a", "b").unwrap();

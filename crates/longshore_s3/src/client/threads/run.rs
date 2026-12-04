@@ -133,20 +133,29 @@ fn pin(b: &Builder, n: u32) {
     let _: (&Builder, u32) = (b, n);
 }
 
+/// Buffer pool limits and starting buffer ids for one I/O thread.
+struct PoolLayout {
+    limits: Limits,
+    first_lent_buf: u32,
+    #[cfg(feature = "tls-core")]
+    first_tls_buf: u32,
+}
+
 /// Build the backend, the store and the worker, and start the worker.
 fn setup<B: Backend>(b: &Builder) -> std::io::Result<(B, Worker, Arc<Lane>)> {
-    let (limits, tls_buffers) = limits(b);
+    let pool = limits(b);
+    let limits = pool.limits;
     let mut io = B::build(limits)?;
     io.no_delay(b.no_delay);
     io.measure_segment_sizes(b.prefer_large_segments.is_some());
     let credentials_file = credentials_file(b, &mut io, limits)?;
     let endpoint = endpoint(b, limits)?;
-    let mut config = store_config(b, limits, endpoint)?;
+    let mut config = store_config(b, &pool, endpoint)?;
     config.credentials_file = credentials_file;
     let s3 = S3::new(config);
     let layout = Layout::new(
         b.operations,
-        BufId::new(tls_buffers),
+        BufId::new(pool.first_lent_buf),
         b.buffers,
         7 << 40,
         super::HEARTBEAT.as_nanos() as u64,
@@ -178,19 +187,21 @@ fn setup<B: Backend>(b: &Builder) -> std::io::Result<(B, Worker, Arc<Lane>)> {
     Ok((io, worker, lane))
 }
 
-/// The backend's limits, and how many large buffers TLS takes before the
-/// lent ones.
-fn limits(b: &Builder) -> (Limits, u32) {
+/// The backend's limits and where the lent and TLS buffers start.
+fn limits(b: &Builder) -> PoolLayout {
     let conns = b.connections;
-    // Large buffers: two per connection for TLS records, then the lent
-    // ones. Small buffers: one head per connection, three for DNS, one for
-    // rereading the credentials file.
-    let tls_buffers = if cfg!(feature = "tls-core") && b.tls {
+    let separate_tls = cfg!(feature = "tls-core") && b.tls && b.tls_buffer_size.is_some();
+    // Large buffers: lent ones, preceded by two TLS buffers per connection
+    // when TLS is enabled without an explicit `tls_buffer_size`. Small
+    // buffers: one head per connection, three for DNS, one for rereading
+    // the credentials file. Aligned buffers: two per connection for TLS
+    // records when `tls_buffer_size` is set.
+    let large_tls_buffers = if cfg!(feature = "tls-core") && b.tls && !separate_tls {
         2 * conns
     } else {
         0
     };
-    let buffer_size = b.buffer_size.max(if cfg!(feature = "tls-core") && b.tls {
+    let buffer_size = b.buffer_size.max(if large_tls_buffers > 0 {
         256 * 1024
     } else {
         8192
@@ -198,9 +209,9 @@ fn limits(b: &Builder) -> (Limits, u32) {
     // A cache's store, past the origin's: as many connections again, a
     // socket, a head and three operations each, and its own timer.
     let cache = if b.cache.is_some() { conns } else { 0 };
-    let limits = Limits::BASE
+    let mut limits = Limits::BASE
         .with_sockets_max(conns + 2 + cache)
-        .with_buffers(tls_buffers + b.buffers)
+        .with_buffers(large_tls_buffers + b.buffers)
         .with_buffer_size(buffer_size)
         .with_small_buffers(conns + 4 + cache)
         .with_small_buffer_size(8192)
@@ -208,7 +219,23 @@ fn limits(b: &Builder) -> (Limits, u32) {
         // the resolver's four, the store's timer, the worker's two and
         // the read of the credentials file.
         .with_ops_max(conns * 3 + 4 + 1 + 2 + 1 + cache * 3 + u32::from(cache > 0));
-    (limits, tls_buffers)
+    if separate_tls {
+        if let Some(bytes) = b.tls_buffer_size {
+            limits = limits
+                .with_aligned_buffers(2 * conns)
+                .with_aligned_buffer_size(bytes.next_multiple_of(Limits::PAGE));
+        }
+    }
+    PoolLayout {
+        #[cfg(feature = "tls-core")]
+        first_tls_buf: if separate_tls {
+            limits.aligned(0).get()
+        } else {
+            0
+        },
+        limits,
+        first_lent_buf: large_tls_buffers,
+    }
 }
 
 /// The credentials file to reread, registered with the backend, if any.
@@ -259,17 +286,24 @@ fn endpoint(b: &Builder, limits: Limits) -> std::io::Result<Endpoint> {
 /// The store's configuration for this thread, without the credentials file.
 /// A connection count or buffer size the HTTP client cannot work with is
 /// refused here, as for any other start-up failure.
-fn store_config(b: &Builder, limits: Limits, endpoint: Endpoint) -> std::io::Result<Config> {
-    let http = http::ClientConfig::builder(
+fn store_config(b: &Builder, pool: &PoolLayout, endpoint: Endpoint) -> std::io::Result<Config> {
+    let limits = pool.limits;
+    let mut http = http::ClientConfig::builder(
         b.connections,
         0,
         limits.small(0).get(),
         limits.buffer_size(),
         1 << 40,
     )
-    .request_timeout_ns(b.request_timeout_ns())
-    .build()
-    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+    .request_timeout_ns(b.request_timeout_ns());
+    if cfg!(feature = "tls-core") && b.tls {
+        if let Some(bytes) = b.tls_buffer_size {
+            http = http.tls_buffer_size(bytes);
+        }
+    }
+    let http = http
+        .build()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
     let config = Config::new(
         Vendor::S3,
         b.host.clone(),
@@ -290,7 +324,7 @@ fn store_config(b: &Builder, limits: Limits, endpoint: Endpoint) -> std::io::Res
             // `Builder::check` refused a provider that is not compiled in.
             let setup = ClientSetup::with_public_roots_using(p.into(), false)
                 .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, p.missing()))?;
-            Some((setup, 0))
+            Some((setup, pool.first_tls_buf))
         }
         _ => None,
     });

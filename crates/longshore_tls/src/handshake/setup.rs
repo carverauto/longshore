@@ -13,6 +13,9 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use std::sync::Arc;
 
+mod custom;
+pub use custom::crypto_provider;
+
 #[cfg(feature = "aws-lc")]
 fn aws_lc() -> Option<CryptoProvider> {
     Some(rustls::crypto::aws_lc_rs::default_provider())
@@ -49,21 +52,41 @@ fn crypto(provider: Provider, aes128_only: bool) -> Result<Arc<CryptoProvider>, 
     Ok(restrict(p, aes128_only))
 }
 
-/// `p` with the two AES-GCM suites and nothing else, AES-128 first; with
-/// `aes128_only`, just AES-128.
 #[expect(
     clippy::wildcard_enum_match_arm,
-    reason = "rustls::CipherSuite is foreign and non_exhaustive: every other suite is dropped"
+    reason = "rustls::CipherSuite is foreign and non_exhaustive: every other suite is unsupported"
 )]
-fn restrict(mut p: CryptoProvider, aes128_only: bool) -> Arc<CryptoProvider> {
-    p.cipher_suites.retain(|s| match s.suite() {
+fn is_supported_suite(suite: rustls::CipherSuite, aes128_only: bool) -> bool {
+    match suite {
         rustls::CipherSuite::TLS13_AES_128_GCM_SHA256 => true,
         rustls::CipherSuite::TLS13_AES_256_GCM_SHA384 => !aes128_only,
         _ => false,
-    });
+    }
+}
+
+/// `p` with the two AES-GCM suites and nothing else, AES-128 first; with
+/// `aes128_only`, just AES-128.
+fn restrict(mut p: CryptoProvider, aes128_only: bool) -> Arc<CryptoProvider> {
+    p.cipher_suites
+        .retain(|s| is_supported_suite(s.suite(), aes128_only));
     p.cipher_suites
         .sort_by_key(|s| s.suite() != rustls::CipherSuite::TLS13_AES_128_GCM_SHA256);
     Arc::new(p)
+}
+
+fn parse_chain_and_key(
+    chain: &[&[u8]],
+    key: &[u8],
+) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TlsError> {
+    if chain.is_empty() {
+        return Err(TlsError::Setup);
+    }
+    let chain = chain
+        .iter()
+        .map(|c| CertificateDer::from(c.to_vec()))
+        .collect();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec()));
+    Ok((chain, key))
 }
 
 fn public_roots() -> RootCertStore {
@@ -117,7 +140,9 @@ impl ClientSetup {
         Self::build(provider, roots, false)
     }
 
-    /// The provider whose handshake and records this configuration uses.
+    /// The provider whose records this configuration uses (and whose handshake
+    /// it uses unless built via [`ClientSetup::from_config`] or
+    /// [`ClientSetup::from_config_using`] with a different crypto provider).
     pub fn provider(&self) -> Provider {
         self.1
     }
@@ -193,11 +218,7 @@ impl ServerSetup {
         chain: &[&[u8]],
         key: &[u8],
     ) -> Result<ServerSetup, TlsError> {
-        let chain: Vec<CertificateDer<'static>> = chain
-            .iter()
-            .map(|c| CertificateDer::from(c.to_vec()))
-            .collect();
-        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec()));
+        let (chain, key) = parse_chain_and_key(chain, key)?;
         let config = Self::config_from(crypto(provider, false)?, chain, key)?;
         Ok(ServerSetup(Arc::new(config), provider))
     }
@@ -235,7 +256,9 @@ impl ServerSetup {
         Ok(config)
     }
 
-    /// The provider whose handshake and records this configuration uses.
+    /// The provider whose records this configuration uses (and whose handshake
+    /// it uses unless built via [`ServerSetup::from_config`] or
+    /// [`ServerSetup::from_config_using`] with a different crypto provider).
     pub fn provider(&self) -> Provider {
         self.1
     }

@@ -32,6 +32,8 @@ pub struct Server {
     assembly: Box<[u8]>,
     /// Ids of the multipart uploads in progress; zero is a free entry.
     uploads: [u32; multipart::UPLOADS_MAX],
+    /// A hash of the key each upload in progress assembles.
+    upload_keys: [u64; multipart::UPLOADS_MAX],
     uploads_begun: u32,
     /// A batch erase refuses keys that start with this, if it is not empty.
     erase_denied: &'static str,

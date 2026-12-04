@@ -24,7 +24,18 @@ impl S3 {
         key: &str,
         into: Option<BufId>,
     ) -> Result<(), SubmitError> {
-        self.submit(io, token, key, Kind::Stat, None, into, Checksum::None, b"")
+        let to = self.aimed.take();
+        self.submit(
+            io,
+            token,
+            key,
+            Kind::Stat,
+            None,
+            into,
+            Checksum::None,
+            b"",
+            to,
+        )
     }
 
     /// What the response on `conn` says about its object.
@@ -56,6 +67,7 @@ impl S3 {
         checksum: Checksum,
         options: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let kind = Kind::Store { no_clobber: false };
         self.submit_with(
             io,
@@ -66,6 +78,7 @@ impl S3 {
             checksum,
             b"",
             options,
+            to,
         )
     }
 
@@ -84,6 +97,7 @@ impl S3 {
         checksum: Checksum,
         options: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let kind = Kind::Store { no_clobber: true };
         self.submit_with(
             io,
@@ -94,6 +108,7 @@ impl S3 {
             checksum,
             b"",
             options,
+            to,
         )
     }
 
@@ -107,6 +122,7 @@ impl S3 {
         checksums: bool,
         options: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let checksums = checksums && self.cfg.vendor == Vendor::S3;
         let kind = Kind::Begin { checksums };
         self.submit_with(
@@ -118,6 +134,7 @@ impl S3 {
             Checksum::None,
             b"uploads=",
             options,
+            to,
         )
     }
 
@@ -135,9 +152,10 @@ impl S3 {
         checksum: Checksum,
         query: &[u8],
         options: &Options,
+        to: Option<(SocketAddr, u16)>,
     ) -> Result<(), SubmitError> {
         self.check_headers(options)?;
-        let i = self.prepare(io, token, key, kind, body, None, checksum, query)?;
+        let i = self.prepare(io, token, key, kind, body, None, checksum, query, to)?;
         self.give_options(i, options);
         self.attempt(io, i);
         Ok(())
@@ -181,6 +199,7 @@ impl S3 {
         to_key: &str,
         headers: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if from_key.is_empty() {
             return Err(SubmitError::BadKey);
         }
@@ -205,13 +224,24 @@ impl S3 {
             + uri_encode(from_key.as_bytes(), false, &mut source[key_at..])
                 .ok_or(SubmitError::BadKey)?;
         let (kind, none) = (Kind::Copy, Checksum::None);
-        self.submit_with(io, token, to_key, kind, None, none, &source[..n], headers)
+        self.submit_with(
+            io,
+            token,
+            to_key,
+            kind,
+            None,
+            none,
+            &source[..n],
+            headers,
+            to,
+        )
     }
 
     /// Erase the keys named in `manifest`, `len` bytes written by
     /// [`crate::erase::write_manifest`]: up to 1000 in one request.
     /// The outcome is [`Outcome::ErasedMany`] with the store's report in
     /// `into`. A key that was not there counts as erased.
+    /// Use [`S3::erase_many_with`] to supply request headers.
     ///
     /// Google Cloud Storage has no such request: [`SubmitError::Unsupported`].
     pub fn erase_many<IO: Io>(
@@ -222,19 +252,52 @@ impl S3 {
         len: u32,
         into: BufId,
     ) -> Result<(), SubmitError> {
+        self.erase_many_with(io, token, manifest, len, into, &consts::NO_OPTIONS)
+    }
+
+    /// [`S3::erase_many`], also sending `headers`, every one signed.
+    /// Supply `Content-MD5` for an endpoint that requires it, or
+    /// `x-amz-bypass-governance-retention` when bypassing governance retention.
+    ///
+    /// When `headers` carries a payload integrity header (`content-md5` or an
+    /// `x-amz-checksum-*` value header), that header is sent instead of the
+    /// computed CRC-64/NVME checksum. Otherwise, the store's required
+    /// CRC-64/NVME integrity header is computed and sent. With `Content-MD5`
+    /// the CRC is still computed, unsent, so a manifest the store refuses
+    /// as damaged (`BadDigest`) is sent again; with an `x-amz-checksum-*`
+    /// value it is not.
+    ///
+    /// Google Cloud Storage has no such request: [`SubmitError::Unsupported`].
+    pub fn erase_many_with<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        manifest: BufId,
+        len: u32,
+        into: BufId,
+        headers: &Options,
+    ) -> Result<(), SubmitError> {
+        // An aim is for this submission, taken or not.
+        let to = self.aimed.take();
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
         }
+        self.check_headers(headers)?;
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
-        // The store requires an integrity header on this request.
-        let crc = longshore_crc::crc64_nvme(&io.buf(manifest)[..len as usize]);
+        // The store requires an integrity header on this request. `Content-MD5`
+        // stands in for it on the wire, but the CRC is kept for retries.
+        let crc = (!headers.carries_amz_checksum())
+            .then(|| longshore_crc::crc64_nvme(&io.buf(manifest)[..len as usize]));
         let target = b"/?delete=";
         let at = self.root.len();
         self.options[i].clear();
         let s = &mut self.slots[i];
+        (s.to, s.cancelled, s.sent) = (to, false, false);
+        s.attempts_max = self.cfg.attempts_max;
+        s.stream = None;
         s.path[..at].copy_from_slice(self.root.as_bytes());
         s.path[at..at + target.len()].copy_from_slice(target);
         s.path_len = at + target.len();
@@ -244,8 +307,9 @@ impl S3 {
         s.body = Some((manifest, len));
         s.response_buf = Some(into);
         (s.candidate, s.comparing) = (false, false);
-        (s.attempts, s.delays, s.address_waits, s.crc) = (0, 0, 0, Some(crc));
+        (s.attempts, s.delays, s.address_waits, s.crc) = (0, 0, 0, crc);
         (s.sha256, s.exact) = (None, None);
+        self.give_options(i, headers);
         self.attempt(io, i);
         Ok(())
     }
@@ -274,14 +338,9 @@ impl S3 {
         delimiter: Option<&str>,
         into: BufId,
     ) -> Result<(), SubmitError> {
-        let i = self.slots[..self.cfg.requests_max as usize]
-            .iter()
-            .position(|s| s.state == State::Free)
-            .ok_or(SubmitError::Busy)?;
-        self.slots[i].candidate = false;
-        self.slots[i].comparing = false;
+        let to = self.aimed.take();
         let from = start_after.map_or(submit::ListFrom::Start, submit::ListFrom::After);
-        self.list_in_slot(io, i, token, prefix, from, max_keys, delimiter, into)
+        self.submit_list(io, token, prefix, from, max_keys, delimiter, into, to)
     }
 
     /// The next page of a truncated listing. `continuation` is the token
@@ -305,17 +364,12 @@ impl S3 {
         delimiter: Option<&str>,
         into: BufId,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if continuation.is_empty() {
             return Err(SubmitError::BadKey);
         }
-        let i = self.slots[..self.cfg.requests_max as usize]
-            .iter()
-            .position(|s| s.state == State::Free)
-            .ok_or(SubmitError::Busy)?;
-        self.slots[i].candidate = false;
-        self.slots[i].comparing = false;
         let from = submit::ListFrom::Token(continuation);
-        self.list_in_slot(io, i, token, prefix, from, max_keys, delimiter, into)
+        self.submit_list(io, token, prefix, from, max_keys, delimiter, into, to)
     }
 
     /// Write a presigned URL for `key` into `out` and return its length:

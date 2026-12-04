@@ -15,11 +15,18 @@ impl Stream {
 
     /// Begin a TLS handshake on a connected socket. Drive it by passing
     /// send and receive completions to [`Stream::on_handshake`].
+    ///
+    /// Returns [`Step::Tls`] with [`TlsError::Setup`] if the stream has no
+    /// TLS buffers or either staging buffer is smaller than the configured
+    /// capacity.
     pub fn start_handshake<IO: Io>(&mut self, io: &mut IO, handshake: Handshake) -> Step {
         // A stream built without TLS buffers cannot carry a handshake.
         let Some(t) = self.tls.as_mut() else {
             return Step::Tls(TlsError::Setup);
         };
+        if io.buf(t.tx_buf).len() < t.cap as usize || io.buf(t.rx_buf).len() < t.cap as usize {
+            return Step::Tls(TlsError::Setup);
+        }
         t.handshake = Some(handshake);
         t.active = true;
         #[cfg(feature = "sim")]

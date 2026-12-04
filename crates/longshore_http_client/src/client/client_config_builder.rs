@@ -6,7 +6,7 @@
 //! Building a [`ClientConfig`]: the values every client needs, defaults for
 //! the rest, and a check of every limit before the configuration exists.
 
-use super::{ClientConfig, ClientConfigError, TLS_RECORDS_MAX};
+use super::{ClientConfig, ClientConfigError, TLS_BUFFER_MIN, TLS_RECORDS_MAX};
 
 const MS: u64 = 1_000_000;
 
@@ -20,8 +20,7 @@ pub const MAX_REQUESTS_DEFAULT: u32 = 100_000;
 pub const REQUEST_TIMEOUT_NS_DEFAULT: u64 = 60_000 * MS;
 /// The default `zero_copy_min`.
 pub const ZERO_COPY_MIN_DEFAULT: u32 = 64 * 1024;
-/// The largest default `tls_batch`; a smaller buffer size is used when it
-/// is smaller.
+/// Upper bound on the default [`ClientConfigBuilder::tls_batch`].
 pub const TLS_BATCH_DEFAULT_MAX: u32 = 3 << 20;
 
 /// A [`ClientConfig`] being put together. Made by [`ClientConfig::builder`].
@@ -38,7 +37,9 @@ pub struct ClientConfigBuilder {
     max_requests: u32,
     request_timeout_ns: u64,
     zero_copy_min: u32,
-    /// `None` until set: the buffer size, up to [`TLS_BATCH_DEFAULT_MAX`].
+    /// `None` until set: the pool `buffer_size`.
+    tls_buffer_size: Option<u32>,
+    /// `None` until set: `tls_buffer_size`, up to [`TLS_BATCH_DEFAULT_MAX`].
     tls_batch: Option<u32>,
     tls_records_max: u64,
     check_idle: bool,
@@ -64,6 +65,7 @@ impl ClientConfigBuilder {
             max_requests: MAX_REQUESTS_DEFAULT,
             request_timeout_ns: REQUEST_TIMEOUT_NS_DEFAULT,
             zero_copy_min: ZERO_COPY_MIN_DEFAULT,
+            tls_buffer_size: None,
             tls_batch: None,
             tls_records_max: TLS_RECORDS_MAX,
             check_idle: true,
@@ -111,8 +113,24 @@ impl ClientConfigBuilder {
         self
     }
 
+    /// Size in bytes of each HTTPS connection's send and receive record
+    /// staging buffers. Defaults to `buffer_size`. [`Self::build`] rejects
+    /// explicit sizes below [`TLS_BUFFER_MIN`]; defaulted sizes below
+    /// [`TLS_BUFFER_MIN`] are rejected when TLS is attached via
+    /// `Client::try_with_tls` (or panic in `Client::with_tls`).
+    ///
+    /// Setting this smaller than `buffer_size` lets callers place the
+    /// `2 * connections_max` TLS staging buffers in a smaller buffer class
+    /// (such as `Limits::aligned_buffers`) instead of duplicating full
+    /// object-sized buffers per connection.
+    #[inline]
+    pub const fn tls_buffer_size(mut self, tls_buffer_size: u32) -> Self {
+        self.tls_buffer_size = Some(tls_buffer_size);
+        self
+    }
+
     /// With TLS, the most ciphertext sealed before each send. See
-    /// `Stream::with_tls_buffers`. Default: the buffer size, up to
+    /// `Stream::with_tls_buffers`. Default: `tls_buffer_size`, up to
     /// [`TLS_BATCH_DEFAULT_MAX`].
     #[inline]
     pub const fn tls_batch(mut self, tls_batch: u32) -> Self {
@@ -177,9 +195,14 @@ impl ClientConfigBuilder {
         if self.tls_records_max == 0 || self.tls_records_max > TLS_RECORDS_MAX {
             return Err(ClientConfigError::TlsRecordsMax);
         }
+        let tls_buffer_size = match self.tls_buffer_size {
+            Some(size) if size < TLS_BUFFER_MIN => return Err(ClientConfigError::TlsBufferSize),
+            Some(size) => size,
+            None => self.buffer_size,
+        };
         let tls_batch = match self.tls_batch {
             Some(batch) => batch,
-            None if self.buffer_size < TLS_BATCH_DEFAULT_MAX => self.buffer_size,
+            None if tls_buffer_size < TLS_BATCH_DEFAULT_MAX => tls_buffer_size,
             None => TLS_BATCH_DEFAULT_MAX,
         };
         Ok(ClientConfig {
@@ -193,6 +216,7 @@ impl ClientConfigBuilder {
             request_timeout_ns: self.request_timeout_ns,
             zero_copy_min: self.zero_copy_min,
             token_base: self.token_base,
+            tls_buffer_size,
             tls_batch,
             tls_records_max: self.tls_records_max,
             check_idle: self.check_idle,
