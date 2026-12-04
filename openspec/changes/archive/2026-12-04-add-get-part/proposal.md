@@ -39,7 +39,8 @@ the request today.
   caller's buffer with no copy, the request is signed over its head only.
 - Stores: Amazon S3 general-purpose buckets, for uploads started after
   2026-11-29. Google Cloud Storage has no such call and is refused before
-  sending. An S3-compatible store may not have it; what RustFS answers is
-  checked, and what such an answer means is documented (see `design.md`).
+  sending. An S3-compatible store may not have it; what such an answer
+  means is documented (see `design.md`). What RustFS answers was not
+  checked (task 4.2, dropped).
 - Checked against Amazon S3 itself (task 4.1, run by a reviewer of the
   pull request on 2026-12-03; `bench/results/get-part-amazon-s3-us-east-1.md`).

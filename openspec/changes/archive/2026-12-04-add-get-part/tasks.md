@@ -15,7 +15,7 @@
 
 ## 4. Real stores
 - [x] 4.1 Amazon S3, a general-purpose bucket, an upload started after 2026-11-29 (needs an AWS account): parts read in progress and completed, a range, `NoSuchPart`; whether the upload's state is on every answer; which query form is taken (`part=` or `part`); whether `If-Match` and `versionId` are honoured; whether a part's CRC-64/NVME comes back after a full-object checksum was asked for. Recorded in `bench/results/`. The change is archived only after this. Run by a reviewer of pull request #74 on 2026-12-03 (`bench/results/get-part-amazon-s3-us-east-1.md`); the in-tree server brought in line with what it found
-- [ ] 4.2 RustFS (`deploy/cache/origin.yaml`): what it answers a `GetPart`, recorded beside 4.1
+- [x] 4.2 ~~RustFS (`deploy/cache/origin.yaml`): what it answers a `GetPart`, recorded beside 4.1~~ Dropped on 2026-12-04, not run: the change is archived on Amazon S3's answers (4.1) alone, and what an answer without the upload's state means is documented
 
 ## 5. Documentation and checks
 - [x] 5.1 `docs/client.md` and the module documentation: the call, the upload's state, what an answer without it means, and how a reader follows an upload

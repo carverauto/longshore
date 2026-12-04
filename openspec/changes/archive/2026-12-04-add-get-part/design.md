@@ -91,8 +91,8 @@ report, the upload's state.
   `GetPart`, and its bytes are not the part. This rests on Amazon S3
   sending the state on every `GetPart` answer, which its documentation
   lists but does not promise; task 4.1 found it on every 200 and 206 and
-  on no error, so the rule holds. What RustFS answers is checked too (task
-  4.2), as the one S3-compatible store this project runs.
+  on no error, so the rule holds. What RustFS answers was to be checked
+  too (task 4.2), and was dropped unrun when the change was archived.
 
 - **How a reader follows an upload.** The writer tells the reader the
   upload id: `Client::upload_begin` returns it, and an upload stream gives
@@ -184,7 +184,7 @@ report, the upload's state.
 
 - An S3-compatible store that misreads the request → the answer has no
   `upload_status`; the documentation says what that means, a test shows
-  it, and RustFS's own answer is recorded.
+  it. RustFS's own answer was not recorded (task 4.2, dropped).
 - Amazon S3 leaves the state off some answer after all → task 4.1 found
   it on every 200 and 206.
 - A part of more than a block through `longshore_s3_cache` comes without
@@ -197,4 +197,5 @@ report, the upload's state.
 - Answered by task 4.1: `If-Match`, `If-None-Match` and `versionId` are
   refused; a part's CRC-64/NVME comes back in progress and not once
   completed; the upload's state is on every 200 and 206.
-- What RustFS answers a `GetPart` (task 4.2).
+- What RustFS answers a `GetPart` (task 4.2): left open, the task dropped
+  unrun when the change was archived.
