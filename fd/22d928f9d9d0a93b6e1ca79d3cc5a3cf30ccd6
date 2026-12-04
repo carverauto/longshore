@@ -1,0 +1,42 @@
+crates/longshore_wal/src/lib.rs
+  s_4b4ec7b27d9124::t_5c87bb2bc14550 19
+Cargo.toml
+  s_4b4ec7b27d9124::t_aff13003c26ae0 45
+crates/longshore_wal/tests/contract/main.rs
+  s_4b4ec7b27d9124::t_5c87bb2bc14550 1-40,43-48
+  s_4b4ec7b27d9124::t_aff13003c26ae0 41-42
+crates/longshore_wal/src/check.rs
+  s_4b4ec7b27d9124::t_5c87bb2bc14550 1-80,82-86,88-170,175-205,209-268,274-280,285-288,293-299,310-316,320,325-345,363-390,393-399,401-404,406-420
+  s_4b4ec7b27d9124::t_c1171fe6910ad0 391-392,400,405
+  s_4b4ec7b27d9124::t_04fdcf884121d3 269-273
+  s_4b4ec7b27d9124::t_56c0fedfe544a0 81,87,304-306
+  s_4b4ec7b27d9124::t_aff13003c26ae0 171-174,206-208,281-284,289-292,300-303,307-309,317-319,321-324,346-362
+crates/longshore-bench/src/bin/wal_uring.rs
+  s_4b4ec7b27d9124::t_aff13003c26ae0 1-99
+scripts/test-linux.sh
+  s_4b4ec7b27d9124::t_aff13003c26ae0 30
+crates/longshore-bench/Cargo.toml
+  s_4b4ec7b27d9124::t_aff13003c26ae0 26-28
+crates/longshore_wal/Cargo.toml
+  s_4b4ec7b27d9124::t_5c87bb2bc14550 48-51
+Cargo.lock
+  s_4b4ec7b27d9124::t_2d6ec940727b0a 868
+openspec/changes/add-wal/tasks.md
+  s_4b4ec7b27d9124::t_bef2c8eb7fb95f 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd22d928f9d9d0a93b6e1ca79d3cc5a3cf30ccd6",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
