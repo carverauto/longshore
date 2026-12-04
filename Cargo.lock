@@ -835,7 +835,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "longshore"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "longshore",
  "longshore_common",
@@ -853,7 +853,7 @@ dependencies = [
 
 [[package]]
 name = "longshore-bench"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "aes-gcm",
  "aws-lc-rs",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_common"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
@@ -881,7 +881,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_crc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_dns"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_file"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_http_client"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
@@ -921,7 +921,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_mailbox"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "longshore_common",
  "longshore_mailbox",
@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_s3"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "futures-executor",
  "hegeltest",
@@ -952,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_s3_cache"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
@@ -972,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_stream"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "longshore_common",
  "longshore_tls",
@@ -982,7 +982,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_tcp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_tls"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys",
