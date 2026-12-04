@@ -244,10 +244,29 @@ the same bytes on every host.
 - The QModel export cannot validate against the published schema until it
   accepts a Rust framework.
 
-## Open Questions
-- Should other machines longshore explores (`Net`'s connections, `Files`,
-  the cache) move to `statechart!`? Each would trade its hand-listed cases
-  for a graph; decided machine by machine after the pilot.
+## Questions settled
+The question this design left open, answered. None is open.
+
+1. **Should the other machines longshore explores (`Net`'s connections,
+   `Files`, the cache) move to `statechart!`? Not in this change, and not
+   all at once: one machine a change, in an order two rules give.**
+   - **A published crate cannot depend on an unpublished one.**
+     `longshore_tcp` and `longshore_file` are published, so `Net` and
+     `Files` can move only after `longshore_statechart` is, which waits
+     for the first published crate that needs it. The cache is
+     unpublished, so its machines can move first.
+   - **A machine moves when the move pays.** The pilot (the log's
+     machine) and `longshore_vsr`'s replica must first show that the
+     declaration reads well, costs nothing at run time (the bench) and
+     compiles in reasonable time. After that a machine moves when its
+     coverage has a known gap, or when it is being changed anyway: moving
+     working code only to move it buys a risk and nothing else.
+
+   Each move is its own change, and keeps the machine's explorations as
+   they are: they must pass before and after with the same bounds, and
+   only then are its cases listed by hand retired for coverage from its
+   graph. Nothing in this change moves another machine; the order is
+   recorded for the changes that follow.
 
 ## Evaluation against the Miniature Guide to Critical Thinking
 
