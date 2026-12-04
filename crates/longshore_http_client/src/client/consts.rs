@@ -8,6 +8,9 @@
 /// The default and largest `tls_records_max`.
 pub const TLS_RECORDS_MAX: u64 = longshore_stream::KEY_RECORDS_RETIRE;
 
+/// The smallest `tls_buffer_size` accepted by [`ClientConfigBuilder::tls_buffer_size`](super::ClientConfigBuilder::tls_buffer_size).
+pub const TLS_BUFFER_MIN: u32 = longshore_stream::TLS_BUFFER_MIN;
+
 /// Largest body the client will read and discard for a caller with no buffer.
 pub(super) const DRAIN_MAX: u64 = 256 * 1024;
 

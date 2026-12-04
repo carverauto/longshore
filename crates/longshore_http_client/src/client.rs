@@ -76,8 +76,8 @@ pub use client_config_builder::{
 };
 pub use client_config_error::ClientConfigError;
 use conn::Conn;
-pub use consts::TLS_RECORDS_MAX;
 use consts::{DRAIN_MAX, K_CANCEL, K_CLOSE, K_CONNECT, K_RECV, K_SEND, K_WAIT};
+pub use consts::{TLS_BUFFER_MIN, TLS_RECORDS_MAX};
 #[cfg(feature = "sim")]
 pub use digest::Phase;
 pub use done::Done;
@@ -102,12 +102,61 @@ impl Client {
         }
     }
 
-    /// A client that speaks HTTPS. Each connection additionally uses two
-    /// pool buffers, for sealed records going out and coming in, starting at
-    /// `first_tls_buf`: `first_tls_buf..first_tls_buf + 2 * connections_max`.
+    /// A client that speaks HTTPS, returning an error instead of panicking
+    /// if the configuration cannot carry TLS. Each connection additionally
+    /// uses two pool buffers, for sealed records going out and coming in,
+    /// starting at `first_tls_buf`:
+    /// `first_tls_buf..first_tls_buf + 2 * connections_max`. Each TLS buffer
+    /// must be at least [`ClientConfig::tls_buffer_size`] bytes; smaller
+    /// buffers fail the handshake with `TlsError::Setup`. See
+    /// [`ClientConfigBuilder::tls_buffer_size`] for configuration.
+    ///
+    /// Returns [`ClientConfigError::TlsBufferSize`] if
+    /// [`ClientConfig::tls_buffer_size`] (explicit or defaulted from
+    /// `buffer_size`) is below [`TLS_BUFFER_MIN`], or
+    /// [`ClientConfigError::BufferRange`] if `first_tls_buf + 2 * connections_max`
+    /// overflows `u32`.
     #[cfg(feature = "tls-core")]
+    pub fn try_with_tls(
+        cfg: ClientConfig,
+        setup: ClientSetup,
+        first_tls_buf: u32,
+    ) -> Result<Client, ClientConfigError> {
+        if cfg.tls_buffer_size() < TLS_BUFFER_MIN {
+            return Err(ClientConfigError::TlsBufferSize);
+        }
+        if cfg
+            .connections_max()
+            .checked_mul(2)
+            .and_then(|n| first_tls_buf.checked_add(n))
+            .is_none()
+        {
+            return Err(ClientConfigError::BufferRange);
+        }
+        Ok(Self::build(cfg, Some((setup, first_tls_buf))))
+    }
+
+    /// A client that speaks HTTPS. Convenience form of [`Client::try_with_tls`]
+    /// that panics on invalid TLS configuration. Each connection additionally
+    /// uses two pool buffers, for sealed records going out and coming in,
+    /// starting at `first_tls_buf`:
+    /// `first_tls_buf..first_tls_buf + 2 * connections_max`. Each TLS buffer
+    /// must be at least [`ClientConfig::tls_buffer_size`] bytes; smaller
+    /// buffers fail the handshake with `TlsError::Setup`. See
+    /// [`ClientConfigBuilder::tls_buffer_size`] for configuration.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`ClientConfig::tls_buffer_size`] is below [`TLS_BUFFER_MIN`]
+    /// or `first_tls_buf + 2 * connections_max` overflows `u32`.
+    #[cfg(feature = "tls-core")]
+    #[expect(
+        clippy::expect_used,
+        reason = "with_tls is the panicking convenience form of try_with_tls"
+    )]
     pub fn with_tls(cfg: ClientConfig, setup: ClientSetup, first_tls_buf: u32) -> Client {
-        Self::build(cfg, Some((setup, first_tls_buf)))
+        Self::try_with_tls(cfg, setup, first_tls_buf)
+            .expect("TLS buffers must hold two records and fit in u32 buffer IDs")
     }
 
     #[cfg(feature = "tls-core")]
@@ -143,7 +192,7 @@ impl Client {
                     Some(first) => s.with_tls_buffers(
                         BufId::new(first + 2 * i),
                         BufId::new(first + 2 * i + 1),
-                        cfg.buffer_size(),
+                        cfg.tls_buffer_size(),
                         cfg.tls_batch(),
                         cfg.zero_copy_min(),
                     ),

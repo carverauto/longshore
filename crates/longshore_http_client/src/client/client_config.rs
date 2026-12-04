@@ -22,6 +22,7 @@ pub struct ClientConfig {
     pub(super) request_timeout_ns: u64,
     pub(super) zero_copy_min: u32,
     pub(super) token_base: u64,
+    pub(super) tls_buffer_size: u32,
     pub(super) tls_batch: u32,
     pub(super) tls_records_max: u64,
     pub(super) check_idle: bool,
@@ -117,6 +118,13 @@ impl ClientConfig {
     #[must_use]
     pub const fn token_base(&self) -> u64 {
         self.token_base
+    }
+
+    /// Size of each TLS record buffer when the client speaks HTTPS.
+    #[inline]
+    #[must_use]
+    pub const fn tls_buffer_size(&self) -> u32 {
+        self.tls_buffer_size
     }
 
     /// With TLS, the most ciphertext sealed before each send. See
