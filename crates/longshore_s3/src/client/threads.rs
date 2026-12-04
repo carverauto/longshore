@@ -210,9 +210,11 @@ impl Builder {
             return bad("buffer_size must be at least 8192");
         }
         if let Some(bytes) = self.tls_buffer_size {
-            let max = u32::MAX - (longshore_common::io::Limits::PAGE - 1);
+            // io_uring registers no buffer over 1 GiB, and the portable
+            // backends would allocate 2 * connections of them.
+            let max = 1 << 30;
             if !(longshore_http_client::client::TLS_BUFFER_MIN..=max).contains(&bytes) {
-                return bad("tls_buffer_size must be at least TLS_BUFFER_MIN and page-alignable");
+                return bad("tls_buffer_size must be at least TLS_BUFFER_MIN and at most 1 GiB");
             }
         }
         if self

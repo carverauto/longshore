@@ -32,7 +32,7 @@ pub enum TlsError {
     Handshake,
     /// A received record is malformed.
     BadRecord,
-    /// The certificate, key or server name given at setup is unusable.
+    /// The certificate, key, server name or staging buffer setup is unusable.
     Setup,
     /// `finish` was called before the handshake completed.
     NotDone,

@@ -115,7 +115,9 @@ impl ClientConfigBuilder {
 
     /// Size in bytes of each HTTPS connection's send and receive record
     /// staging buffers. Defaults to `buffer_size`. [`Self::build`] rejects
-    /// explicit sizes below [`TLS_BUFFER_MIN`].
+    /// explicit sizes below [`TLS_BUFFER_MIN`]; defaulted sizes below
+    /// [`TLS_BUFFER_MIN`] are rejected when TLS is attached via
+    /// `Client::try_with_tls` (or panic in `Client::with_tls`).
     ///
     /// Setting this smaller than `buffer_size` lets callers place the
     /// `2 * connections_max` TLS staging buffers in a smaller buffer class

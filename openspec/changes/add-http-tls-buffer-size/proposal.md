@@ -14,16 +14,21 @@ without inflating per-connection memory or changing object `buffer_size`.
 - `longshore_stream`:
   - Export `TLS_BUFFER_MIN` (`2 * (16384 + 22 + 256) = 33_324` bytes) and use
     it in `Stream::with_tls_buffers`.
+  - Check in `Stream::start_handshake` that both TLS staging buffers are at
+    least the configured capacity, returning `Step::Tls(TlsError::Setup)`
+    otherwise.
 - `longshore_http_client`:
   - Re-export `TLS_BUFFER_MIN`.
   - Add `ClientConfigBuilder::tls_buffer_size(u32)`,
-    `ClientConfig::tls_buffer_size()`, and `ClientConfigError::TlsBufferSize`.
+    `ClientConfig::tls_buffer_size()`, `ClientConfigError::TlsBufferSize`
+    (marking `ClientConfigError` `#[non_exhaustive]`), and
+    `Client::try_with_tls`.
   - Default `tls_buffer_size` to `buffer_size`, derive default `tls_batch`
     from `tls_buffer_size` capped at `TLS_BATCH_DEFAULT_MAX`, and pass
     `cfg.tls_buffer_size()` to `Stream::with_tls_buffers`.
 - `longshore_s3`:
   - Add `Builder::tls_buffer_size(u32)` validating that the value is at least
-    `TLS_BUFFER_MIN` and fits in a `u32` after rounding up to `Limits::PAGE`.
+    `TLS_BUFFER_MIN` and at most 1 GiB.
   - When `tls` is enabled and `tls_buffer_size` is set, allocate the
     `2 * connections` TLS staging buffers in `Limits::aligned_buffers` at the
     page-rounded size while leaving `buffer_size` unchanged for object bodies

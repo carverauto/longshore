@@ -83,3 +83,80 @@ fn smaller_tls_buffers_in_aligned_pool_transfer_larger_bodies() {
     assert!(w.io.buf(rx)[..PAYLOAD as usize] == sent[..]);
     assert_eq!(w.client.connects(), 1);
 }
+
+#[test]
+fn try_with_tls_refuses_defaulted_small_buffer_size_and_overflowing_range() {
+    let id = identity(NAME);
+    let setup = || ClientSetup::with_roots(&[&id.cert]).unwrap();
+
+    // Plain configs may have buffer_size < TLS_BUFFER_MIN, so try_with_tls
+    // rejects the defaulted tls_buffer_size instead of panicking.
+    let small_default = client::ClientConfig::builder(1, 0, 0, 16 * 1024, 0)
+        .build()
+        .unwrap();
+    assert_eq!(
+        Client::try_with_tls(small_default, setup(), 0).err(),
+        Some(client::ClientConfigError::TlsBufferSize)
+    );
+
+    let valid = client::ClientConfig::builder(2, 0, 0, 64 * 1024, 0)
+        .build()
+        .unwrap();
+    assert_eq!(
+        Client::try_with_tls(valid, setup(), u32::MAX - 2).err(),
+        Some(client::ClientConfigError::BufferRange)
+    );
+    assert!(Client::try_with_tls(valid, setup(), 0).is_ok());
+}
+
+#[test]
+fn undersized_tls_pool_buffers_fail_handshake_with_setup_error() {
+    const BODY_BUF: u32 = 64 * 1024;
+    const POOL_TLS_BUF: u32 = 40 * 1024;
+    const CLAIMED_TLS_BUF: u32 = 64 * 1024;
+    let limits = Limits::BASE
+        .with_sockets_max(1 + CONNS * 2)
+        .with_buffers(8)
+        .with_buffer_size(BODY_BUF)
+        .with_small_buffers(CONNS)
+        .with_small_buffer_size(HEAD_MAX)
+        .with_aligned_buffers(2 * CONNS)
+        .with_aligned_buffer_size(POOL_TLS_BUF)
+        .with_ops_max(CONNS * 3 + CONNS + 1 + 1);
+    let id = identity(NAME);
+    let client_cfg =
+        client::ClientConfig::builder(CONNS, 1, limits.small(0).get(), BODY_BUF, 1 << 40)
+            .head_max(HEAD_MAX)
+            .request_timeout_ns(5_000 * MS)
+            .tls_buffer_size(CLAIMED_TLS_BUF)
+            .build()
+            .unwrap();
+    let srv_cfg =
+        server::ServerConfig::builder(Sock::new(0), CONNS, 1 + CONNS, 0, BODY_BUF, 2 << 40)
+            .head_max(HEAD_MAX)
+            .objects_max(1)
+            .build()
+            .unwrap();
+    let mut io = SimIo::new(limits, 7, Faults::NONE);
+    let mut server = Server::with_tls(srv_cfg, ServerSetup::new(&[&id.cert], &id.key).unwrap(), 4);
+    let _: SocketAddr = server.start(&mut io, ADDR).unwrap();
+    let client = Client::try_with_tls(
+        client_cfg,
+        ClientSetup::with_roots(&[&id.cert]).unwrap(),
+        limits.aligned(0).get(),
+    )
+    .unwrap();
+    io.submit(Token::new(HEARTBEAT), Op::Timeout { nanos: 10 * MS })
+        .unwrap();
+    let mut w = World {
+        io,
+        client,
+        server,
+        out: Completions::new(16),
+        done: Vec::with_capacity(4),
+    };
+    let get = Request::new("GET", "/x", NAME, 0, ADDR);
+    w.client.start(&mut w.io, 1, &get).unwrap();
+    w.run_until_done(1);
+    assert_eq!(w.done[0].result(), Err(Error::Tls(TlsError::Setup)));
+}

@@ -176,9 +176,8 @@ impl Builder {
     /// [`Builder::buffer_size`] for object bodies.
     ///
     /// The size must be at least
-    /// [`longshore_http_client::client::TLS_BUFFER_MIN`] and fit in a `u32`
-    /// after rounding up to a 4096-byte page boundary. The pool allocates
-    /// the rounded size.
+    /// [`longshore_http_client::client::TLS_BUFFER_MIN`] and at most 1 GiB.
+    /// The pool allocates the size rounded up to a 4096-byte page boundary.
     pub fn tls_buffer_size(mut self, bytes: u32) -> Builder {
         self.tls_buffer_size = Some(bytes);
         self
