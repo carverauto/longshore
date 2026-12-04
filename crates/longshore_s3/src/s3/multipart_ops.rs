@@ -56,7 +56,7 @@ impl S3 {
             digits[at] = b'0' + (v % 10) as u8;
             v /= 10;
         }
-        let mut prefix = [0u8; 32];
+        let mut prefix = [0u8; super::consts::PART_QUERY_PREFIX_MAX];
         let mut n = 0;
         for piece in [lead, b"partNumber=", &digits[at..], b"&"] {
             prefix[n..n + piece.len()].copy_from_slice(piece);
