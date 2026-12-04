@@ -1,0 +1,59 @@
+scripts/test-explore.sh
+  s_4b4ec7b27d9124::t_64bc98eaffd996 107-108,208-232
+crates/longshore_wal/tests/model/explored/bugs.rs
+  s_4b4ec7b27d9124::t_b167eccd18a76b 40-42
+crates/longshore_wal/tests/model/explored/scenarios.rs
+  s_4b4ec7b27d9124::t_b167eccd18a76b 101-103,106
+  s_4b4ec7b27d9124::t_3a3db2aac465ee 98-100
+  s_3a421e4d3f592b::t_f348f23b689557 87-97,159-160,162-168,182
+crates/longshore_wal/tests/model/explored/tests.rs
+  s_4b4ec7b27d9124::t_98149b5c6fedb7 9,12-28
+  s_4b4ec7b27d9124::t_b167eccd18a76b 37,40,46-48,61-62,71-72,83-84,95-96,107,109-120,129-130,141-142,153-154,165-166,177-178,189-190,199-200,203-205,207-218,223-249,254,267
+  s_4b4ec7b27d9124::t_fd38ee1a086058 7-8,10-11,29-32,49-60,108
+crates/longshore_wal/src/open.rs
+  s_4b4ec7b27d9124::t_98149b5c6fedb7 307-314
+crates/longshore_wal/tests/model/creating.rs
+  s_4b4ec7b27d9124::t_fa6db1a654aa86 1-117,119-205,207-224
+  s_4b4ec7b27d9124::t_e57defd4d4b8e5 118
+  s_4b4ec7b27d9124::t_7fd58c71b7cd38 206
+crates/longshore_wal/tests/units/main.rs
+  s_4b4ec7b27d9124::t_b1172bb5b882cd 9
+crates/longshore_wal/tests/units/chunks.rs
+  s_4b4ec7b27d9124::t_f6d76c748d645c 1-104
+crates/longshore_wal/src/judge.rs
+  s_4b4ec7b27d9124::t_63c02728fb7108 184-192
+crates/longshore_wal/tests/model/acts.rs
+  s_4b4ec7b27d9124::t_8e85ac6ca17d2e 14,163-165,170,173,185,290,306,352
+crates/longshore_wal/tests/model/main.rs
+  s_4b4ec7b27d9124::t_c90c9e97c55394 49-50
+crates/longshore_wal/tests/model/world.rs
+  s_4b4ec7b27d9124::t_d4000e9bebc86b 46-54,62-65,67,69,118-119,129
+crates/longshore_wal/tests/model/drive.rs
+  s_3a421e4d3f592b::t_065b0f58287fd2 100-101,118,152,291-292
+crates/longshore_wal/tests/model/invariants.rs
+  s_3a421e4d3f592b::t_403d0fbcc225d3 62-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b458aa5412a28f41553500145b97095c336c89c",
+  "prompts": {},
+  "sessions": {
+    "s_3a421e4d3f592b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a4950e46da88bbd65",
+        "model": "unknown"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    },
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
