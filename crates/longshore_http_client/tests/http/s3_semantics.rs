@@ -16,6 +16,9 @@ mod common;
 #[path = "s3_semantics/conditions.rs"]
 mod conditions;
 #[cfg(test)]
+#[path = "s3_semantics/get_part.rs"]
+mod get_part;
+#[cfg(test)]
 #[path = "s3_semantics/keys.rs"]
 mod keys;
 #[cfg(test)]

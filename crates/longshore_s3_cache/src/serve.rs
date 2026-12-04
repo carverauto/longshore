@@ -162,6 +162,7 @@ impl Cache {
                     (request.target.origin, request.target.key_len as u32);
                 read.bodiless = request.kind == Kind::HeadObject;
                 read.uncached = request.uncached;
+                read.get_part = request.get_part;
                 self.look_up(io, i);
             }
             (Kind::Notice, _) => self.notice(io, i, &request, close),

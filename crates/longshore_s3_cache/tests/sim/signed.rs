@@ -16,8 +16,10 @@ use longshore_s3_cache::{Cache, Origin};
 
 const READER: (&str, &str) = ("AKIDREADER", "secret-of-the-reader/0123456789+abcdefghij");
 const NARROW: (&str, &str) = ("AKIDNARROW", "secret-of-the-narrow-one/0123456789+abcd");
+const WRITER: (&str, &str) = ("AKIDWRITER", "secret-of-the-writer/0123456789+abcdefghij");
 const FILE: &[u8] = b"AKIDREADER secret-of-the-reader/0123456789+abcdefghij 0:r:\n\
-AKIDNARROW secret-of-the-narrow-one/0123456789+abcd 0:r:tables/\n";
+AKIDNARROW secret-of-the-narrow-one/0123456789+abcd 0:r:tables/\n\
+AKIDWRITER secret-of-the-writer/0123456789+abcdefghij 0:rw:uploads/\n";
 
 /// A GET of `/bucket/{key}` signed by `(id, secret)` at `secs`.
 fn signed(key: &str, (id, secret): (&str, &str), secs: u64) -> Vec<u8> {
@@ -198,4 +200,32 @@ fn a_key_that_may_only_read_may_not_write_and_lists_only_its_prefixes() {
     f.wait(1_000_000_000);
     assert_eq!(status(&mut f, 4), "HTTP/1.1 200 OK", "its own prefix");
     assert_eq!(f.cache.counts().listed(), 1);
+}
+
+#[test]
+fn a_key_that_may_only_read_reads_a_part_of_an_upload() {
+    let (mut f, _) = front(3);
+    let now = f.io.unix_secs();
+    let (key, id) = ("uploads/u", "sim-upload-1");
+    let begin = signed_call(("POST", key, &[("uploads", "")]), WRITER, now, b"");
+    f.start(0, &begin, 10_000);
+    f.wait(1_000_000_000);
+    assert_eq!(status(&mut f, 0), "HTTP/1.1 200 OK", "the upload begun");
+    let part = [("partNumber", "1"), ("uploadId", id)];
+    f.start(
+        1,
+        &signed_call(("PUT", key, &part), WRITER, now, b"part one"),
+        10_000,
+    );
+    f.wait(1_000_000_000);
+    assert_eq!(status(&mut f, 1), "HTTP/1.1 200 OK", "its part stored");
+    let read = [("part", ""), ("partNumber", "1"), ("uploadId", id)];
+    f.start(
+        2,
+        &signed_call(("GET", key, &read), READER, now, b""),
+        10_000,
+    );
+    f.wait(1_000_000_000);
+    assert_eq!(status(&mut f, 2), "HTTP/1.1 200 OK", "a GetPart is a read");
+    assert_eq!(split(&f.received(2)).1, b"part one");
 }

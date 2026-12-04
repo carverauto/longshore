@@ -38,6 +38,8 @@ pub(super) struct Query {
     pub(super) upload: Option<Span>,
     /// `partNumber=`, its value.
     pub(super) part: Option<Span>,
+    /// `part`, with no value: a `GetPart` reads a part of an upload.
+    get_part: bool,
     /// [`NOTICE`]: a client says it wrote the object at the origin.
     notice: bool,
     /// One of the parameters of a listing other than `list-type`.
@@ -79,6 +81,7 @@ impl Query {
                 core::mem::replace(&mut self.list_v2, true)
             }
             b"uploads" => core::mem::replace(&mut self.uploads, true),
+            b"part" if value.get(target).is_empty() => core::mem::replace(&mut self.get_part, true),
             NOTICE => core::mem::replace(&mut self.notice, true),
             b"uploadId" => self.upload.replace(value).is_some(),
             b"partNumber" => self.part.replace(value).is_some(),
@@ -101,7 +104,8 @@ impl Query {
 
     /// Nothing but `x-id`: a plain call on an object or a bucket.
     pub(super) fn plain(&self) -> bool {
-        !self.reading
+        !self.get_part
+            && !self.reading
             && !self.list_v2
             && !self.uploads
             && self.upload.is_none()
@@ -115,7 +119,8 @@ impl Query {
     /// A read of an object the cache relays whole: by its version, by a
     /// part's number, or with overrides of what its answer says.
     pub(super) fn object_read(&self) -> bool {
-        !self.list_v2
+        !self.get_part
+            && !self.list_v2
             && !self.uploads
             && self.upload.is_none()
             && !self.listing_args
@@ -124,7 +129,8 @@ impl Query {
     }
 
     pub(super) fn listing(&self) -> bool {
-        !self.reading
+        !self.get_part
+            && !self.reading
             && self.list_v2
             && !self.uploads
             && self.upload.is_none()
@@ -135,7 +141,8 @@ impl Query {
 
     /// [`NOTICE`], and nothing else.
     pub(super) fn notice_only(&self) -> bool {
-        !self.reading
+        !self.get_part
+            && !self.reading
             && self.notice
             && !self.list_v2
             && !self.uploads
@@ -147,7 +154,8 @@ impl Query {
 
     /// `uploadId` and `partNumber`, and nothing else.
     pub(super) fn part_upload(&self) -> bool {
-        !self.reading
+        !self.get_part
+            && !self.reading
             && self.upload.is_some()
             && self.part.is_some()
             && !self.uploads
@@ -159,7 +167,8 @@ impl Query {
 
     /// `uploadId`, and nothing else.
     pub(super) fn upload_only(&self) -> bool {
-        !self.reading
+        !self.get_part
+            && !self.reading
             && self.upload.is_some()
             && self.part.is_none()
             && !self.uploads
@@ -169,9 +178,23 @@ impl Query {
             && !self.other
     }
 
+    /// `part`, `partNumber` and `uploadId`, and nothing else but what
+    /// a read may carry: a `GetPart`.
+    pub(super) fn part_read(&self) -> bool {
+        self.get_part
+            && self.upload.is_some()
+            && self.part.is_some()
+            && !self.uploads
+            && !self.list_v2
+            && !self.listing_args
+            && !self.notice
+            && !self.other
+    }
+
     /// `uploads`, and nothing else.
     pub(super) fn uploads_only(&self) -> bool {
-        !self.reading
+        !self.get_part
+            && !self.reading
             && self.uploads
             && self.upload.is_none()
             && self.part.is_none()

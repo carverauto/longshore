@@ -36,7 +36,9 @@ pub(super) struct Object {
     pub(super) data_digest: core::cell::Cell<Option<u128>>,
     /// The multipart upload it was completed from, `0` for none, and its
     /// parts' lengths in order, for a `GetPart` of the completed upload.
-    /// Every write of the object clears `upload`.
+    /// No parts with an upload: it was completed from parts not numbered
+    /// 1 to n, of which S3 serves none. Every write of the object, a
+    /// delete marker put over it among them, clears `upload`.
     pub(super) upload: u32,
     pub(super) part_lens: [u32; PARTS_MAX],
     pub(super) parts: u8,
