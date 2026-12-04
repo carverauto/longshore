@@ -8,10 +8,10 @@ change. `add-wal` is done first, for the pilot.
 - [x] 0.3 (ready to build on; ten points settled in the design's *Settled after the second review*: order within a state, `Tran` as the library's, generic contexts, the property test's machines, the coverage run as a target, `pass`, the action's place, the drawing's remaining bytes, the fixtures' package) The reviewer checks the corrections once more
 
 ## 1. Declaration and dispatch
-- [ ] 1.1 `crates/longshore_statechart` (Apache headers, workspace lints, no dependency, `publish = false`, not in the facade, features `cover` and `draw`); `openspec/project.md`'s crate list; `Graph`, rows, identities, `Signal`, `Event` and `signals!`; `statechart!` for states, parents, entry, exit, initial, transitions, targets, actions
-- [ ] 1.2 Internal transitions with an action and without, `pass`, nested choices ending in `else` and after an action, multiple triggers, history shallow and deep
-- [ ] 1.3 Dispatch by S1: lookup through parents, exits, the action and entries by S1's table, initial chains, history remembered on entry, `start`
-- [ ] 1.4 The checks of S3 in `checked()` and in the calls; a fixture crate for each row and the test that compiles them and reads the compiler's output; the limits
+- [x] 1.1 (the library in `graph`, `find`, `check`, `rules`, `tables`, `run`, `cover`; the macro in four files, `statechart!` with `__statechart_rows!`, `__statechart_edges!` and `__statechart_arms!`, since one file would pass the size limit) `crates/longshore_statechart` (Apache headers, workspace lints, no dependency, `publish = false`, not in the facade, features `cover` and `draw`); `openspec/project.md`'s crate list; `Graph`, rows, identities, `Signal`, `Event` and `signals!`; `statechart!` for states, parents, entry, exit, initial, transitions, targets, actions
+- [x] 1.2 (tested by the machine of every kind, `tests/charts/every.rs`, and a lamp over a generic context, `tests/charts/lamp.rs`) Internal transitions with an action and without, `pass`, nested choices ending in `else` and after an action, multiple triggers, history shallow and deep
+- [x] 1.3 (fourteen tests in `chart_units`, and the coverage run `chart_cover`; the hooks are closures, since a generic context's functions are not inferred as plain function items) Dispatch by S1: lookup through parents, exits, the action and entries by S1's table, initial chains, history remembered on entry, `start`
+- [ ] 1.4 (done: the rules in `checked()`, `check.rs` and `rules.rs`, and the choice's `compile_error!`; open: the fixtures and their test) The checks of S3 in `checked()` and in the calls; a fixture crate for each row and the test that compiles them and reads the compiler's output; the limits
 - [ ] 1.5 Review of group 1
 
 ## 2. Coverage and drawing

@@ -15,6 +15,7 @@ members = [
     "crates/longshore_tcp",
     "crates/longshore_tls",
     "crates/longshore_wal",
+    "crates/longshore_statechart",
     "crates/longshore-bench",
 ]
 

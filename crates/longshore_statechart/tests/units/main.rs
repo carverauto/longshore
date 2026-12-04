@@ -1,0 +1,15 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! Machines declared with `statechart!`, and what they do (contract S1).
+
+#[path = "../charts/every.rs"]
+mod chart;
+#[cfg(test)]
+mod every;
+#[cfg(test)]
+mod lamp;
+#[path = "../charts/lamp.rs"]
+mod lamp_chart;
