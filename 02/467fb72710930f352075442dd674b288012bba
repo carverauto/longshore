@@ -1,0 +1,33 @@
+openspec/changes/archive/2026-12-04-add-get-part/design.md
+  s_7037da05ceee80::t_7d00c8b4b42e4b 94-95,187,200-201
+openspec/changes/archive/2026-12-04-add-get-part/proposal.md
+  s_7037da05ceee80::t_5f420ce6f2f25b 42-44
+openspec/changes/archive/2026-12-04-add-get-part/tasks.md
+  s_7037da05ceee80::t_cdd25d379920a9 18
+openspec/specs/cache-serving/spec.md
+  s_7037da05ceee80::t_8dafa8c8c0b4c5 184-202
+openspec/specs/high-level-client/spec.md
+  s_7037da05ceee80::t_12af46d7da7c7f 255-292
+openspec/specs/reported-operations/spec.md
+  s_7037da05ceee80::t_c79fd3be839dc6 102-144
+openspec/specs/tcp-connections/spec.md
+  s_7037da05ceee80::t_9dc889ec69c41c 443-453
+openspec/specs/tls-providers/spec.md
+  s_7037da05ceee80::t_4d5ef742b6cb7a 96-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02467fb72710930f352075442dd674b288012bba",
+  "prompts": {},
+  "sessions": {
+    "s_7037da05ceee80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe02d45d-bef4-4ff6-84d4-b53b792c25bf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
