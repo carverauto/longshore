@@ -475,6 +475,66 @@ blocked building, and gaps:
 | The canonical text could not keep comments | Dropped (S6) |
 | How a test names a transition; where the machine lives; `Signal` | S0, S2 |
 
+### Settled after the second review
+The reviewer checked the corrections (task 0.3), again by compiling:
+ready to build on, with these settled. Each overrides what stands above
+where the two differ.
+
+1. **Order within a state.** A state's items stand in this order: `entry`,
+   `exit`, `initial`, `history`, then its transitions as the modeler
+   orders them. `checked()` refuses another order (`E0080`, naming the
+   state), since rows are in declaration order and the drawing's order is
+   the paper's.
+2. **`Tran` is the library's**: `longshore_statechart::Tran`, with
+   `row() -> u16`, re-exported into the chart's module. `GRAPH.find(…)`
+   returns it and `dispatch` returns `Option<Tran>`. The module also gets
+   `ROWS` and `STATES`. The machine, `State` and `Tran` derive `Clone`,
+   `Copy`, `PartialEq`, `Eq`, `Hash`, `Debug`. `find` takes any trigger
+   of a row; `GRAPH.state("name")` and `GRAPH.initial("name")` give the
+   rows of a state and of its initial transition. `GRAPH.label(tran)`
+   is a value that displays as `state.SIGNAL[guard][else]`.
+3. **Generic contexts.** The header takes one optional item more,
+   `generics [F: Format]`, placed on the generated functions; the
+   context is then written with it, `context Core<'_, F>`. The machine,
+   `GRAPH` and `COVER` stay without parameters. A context's lifetime is
+   written `'_`. Guards and actions are methods of the context type
+   itself, not ones reached through `Deref`. A machine lives beside its
+   context, or in it as an `Option`, since `start` needs the context.
+4. **The property test** runs random signals and random guard outcomes
+   through the machines declared for the tests (the paper's three, the
+   one of every kind, the pilot) against the interpreter; random graphs
+   go to the interpreter and the drawing only.
+5. **A coverage run** is a test target `<machine>_cover` with `harness =
+   false`. It takes model names as arguments and runs all with none,
+   ignores the arguments libtest would take, prints that it is skipped
+   without `--cfg longshore_explore`, is called from
+   `scripts/test-explore.sh`, and writes its cover files under the
+   target directory. The explorations of a machine move into it.
+6. **`pass`** is refused with an action anywhere on the path from the
+   trigger, and as a signal's whole outcome (`SIG pass;`), which says
+   what leaving the signal out says. Its row is counted, and the
+   parent's outcome is what `dispatch` returns. It is drawn as ` ↑` to
+   the right of the label, where an internal transition's stub stands,
+   and measured as two columns more.
+7. **The transition's action** is the action of the outcome that has the
+   target: it runs between the exits and the entries. An action before a
+   choice runs before the choice's guards, and so before any exit.
+8. **The drawing.** A level folds every state at that level or deeper,
+   top states at level 1. Guides are judged among the rows shown. A
+   folded state is marked ` …` whether or not it hides a row. With `W`
+   the widest row's width, a line starts in column `W` and lane `k`,
+   from 1, stands in column `W + 2k − 1`, columns from 0. A count's field
+   starts two columns after the last lane's. A history row counts the
+   times its default was taken.
+9. **Fixtures** are one package outside the workspace's members (an empty
+   `[workspace]` table of its own), a `src/bin/<rule>.rs` for each rule,
+   its lock file committed, checked with `cargo check --locked --offline
+   --bin <rule>` into a directory under the target directory.
+10. The grammar's error for a choice names its state and trigger, by
+    `concat!` and `stringify!`. The recursion limit is the compiler's
+    message, not the crate's. Only the toaster's lane count is held to
+    the paper's.
+
 ## The checks of this change
 - **The paper's examples** declared as test machines (toaster, PELICAN,
   `qhsmtst`), `qhsmtst` with `pass` where QP leaves an event to the

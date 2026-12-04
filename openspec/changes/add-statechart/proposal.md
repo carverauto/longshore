@@ -47,7 +47,7 @@ file and the coverage map are derived from it.
     is reviewed as a diff of its drawing.
   - **Export**: a QModel file for the notation's reference
     implementation, for its interactive view.
-- **Proven on** the paper's examples, whose lane counts the paper states,
+- **Proven on** the paper's examples, the toaster's lane count the paper's,
   and on `longshore_wal`'s log machine, whose exploration reports coverage
   from its graph.
 - `add-vsr` and the design notes name the crate where they named a module
