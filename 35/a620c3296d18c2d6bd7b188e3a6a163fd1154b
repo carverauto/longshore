@@ -1,0 +1,123 @@
+bench/results/get-part-amazon-s3-us-east-1.md
+  s_7037da05ceee80::t_9bb0e46bdfedea 1-56
+crates/longshore_http_client/src/server.rs
+  s_7037da05ceee80::t_d6d77cf3b02c9b 35-36,81
+crates/longshore_http_client/src/server/build.rs
+  s_7037da05ceee80::t_b6fb9c944c58cf 30
+crates/longshore_http_client/src/server/conditions.rs
+  s_7037da05ceee80::t_527b6313b3f69a 66-70
+crates/longshore_http_client/src/server/deletes.rs
+  s_7037da05ceee80::t_6e47fb8b71c28b 74
+crates/longshore_http_client/src/server/describing.rs
+  s_7037da05ceee80::t_218cef878209f4 185
+crates/longshore_http_client/src/server/digest.rs
+  s_7037da05ceee80::t_ba433e12b245bc 43,74,114-116,150-154
+crates/longshore_http_client/src/server/get_part.rs
+  s_7037da05ceee80::t_5b7811eb583cbb 1-218
+crates/longshore_http_client/src/server/multipart.rs
+  s_7037da05ceee80::t_25715058431594 21,37,42-62,64,93-94,103,106,114-126,150-156,158,164,208,227-228,242,245-255,283,286-290,307,357-368,370
+crates/longshore_http_client/src/server/object.rs
+  s_7037da05ceee80::t_834bac7daa51f9 10,37-44,68-70
+crates/longshore_http_client/src/server/objects.rs
+  s_7037da05ceee80::t_b146c32d032235 52,136
+crates/longshore_http_client/src/server/reads.rs
+  s_7037da05ceee80::t_f00e876951744f 197
+crates/longshore_http_client/tests/http/s3_semantics.rs
+  s_7037da05ceee80::t_766f7db3010a66 19-21
+crates/longshore_http_client/tests/http/s3_semantics/get_part.rs
+  s_7037da05ceee80::t_ff0f1f7370fe4b 1-169
+crates/longshore_s3/Cargo.toml
+  s_7037da05ceee80::t_f91b8620d4905d 217-220
+crates/longshore_s3/src/client/download/tests.rs
+  s_7037da05ceee80::t_65d87b644d5bf6 81
+crates/longshore_s3/src/client/exact.rs
+  s_7037da05ceee80::t_a963df97111a30 11,157-187
+crates/longshore_s3/src/client/lane.rs
+  s_7037da05ceee80::t_fbbbf5d750423e 125-129
+crates/longshore_s3/src/client/upload.rs
+  s_7037da05ceee80::t_1c8f1260e3b570 228-237
+crates/longshore_s3/src/client/worker/dispatch.rs
+  s_7037da05ceee80::t_11f23b77df0f8b 159-165
+crates/longshore_s3/src/report.rs
+  s_7037da05ceee80::t_f3ea439146e515 59-70,158
+crates/longshore_s3/src/report/results.rs
+  s_7037da05ceee80::t_8c36f05ca7c26d 9-10,97-106
+crates/longshore_s3/src/report/tests.rs
+  s_7037da05ceee80::t_9828e4963b18d9 71-79
+crates/longshore_s3/src/s3.rs
+  s_7037da05ceee80::t_c754af172d772b 86
+crates/longshore_s3/src/s3/consts.rs
+  s_7037da05ceee80::t_62b48ef10886b2 52-55,58
+crates/longshore_s3/src/s3/exact.rs
+  s_7037da05ceee80::t_8d5061c74e9845 15,144,348-353,359-360,371,376,381-424
+crates/longshore_s3/src/s3/exact_with.rs
+  s_7037da05ceee80::t_2c791bbf5b4696 9,46-57,76-77,85-86,115-116,124-125
+crates/longshore_s3/src/s3/get_part.rs
+  s_7037da05ceee80::t_306e38488d2b9d 1-118
+crates/longshore_s3/src/s3/multipart_ops.rs
+  s_7037da05ceee80::t_2cfa6b4f7837ae 39-67,144
+crates/longshore_s3/tests/client/routed.rs
+  s_7037da05ceee80::t_9239d81d957481 20,213-235
+crates/longshore_s3/tests/client/upload.rs
+  s_7037da05ceee80::t_adbf129de3050c 19-21
+crates/longshore_s3/tests/client/upload/follow.rs
+  s_7037da05ceee80::t_3233ba5359667b 1-103
+crates/longshore_s3/tests/store/gcs_sim.rs
+  s_7037da05ceee80::t_02a27f013bdbdb 270-271,276-281
+crates/longshore_s3/tests/store/s3_get_part.rs
+  s_7037da05ceee80::t_bd5854ed6c77d6 1-311
+crates/longshore_s3_cache/src/carry.rs
+  s_7037da05ceee80::t_4b93ad1a422330 38-54
+crates/longshore_s3_cache/src/carry_tests.rs
+  s_7037da05ceee80::t_1513d3d468dfb1 8,56-87
+crates/longshore_s3_cache/src/conn.rs
+  s_7037da05ceee80::t_e66c5536fcfaae 164-167,193
+crates/longshore_s3_cache/src/pass.rs
+  s_7037da05ceee80::t_2ec0d84f855e06 29-36,66,69-71,128,204,208-210,212,220,229-230,283-286,348-362
+crates/longshore_s3_cache/src/pass/span.rs
+  s_7037da05ceee80::t_41953882935335 1-40
+crates/longshore_s3_cache/src/request.rs
+  s_7037da05ceee80::t_a5206a8ded0d50 56-57,160-162,258,293
+crates/longshore_s3_cache/src/request/query.rs
+  s_7037da05ceee80::t_7dde2ba063536a 41-42,84,107-108,122-123,132-133,144-145,157-158,170-171,181-193,196-197
+crates/longshore_s3_cache/src/request_tests.rs
+  s_7037da05ceee80::t_c2983905d490d9 194-227
+crates/longshore_s3_cache/src/said.rs
+  s_7037da05ceee80::t_749357263abe9e 101-105
+crates/longshore_s3_cache/src/serve.rs
+  s_7037da05ceee80::t_3c8106639c1371 165
+crates/longshore_s3_cache/tests/sim/signed.rs
+  s_7037da05ceee80::t_57c55a30593181 19,21-22,204-231
+crates/longshore_s3_cache/tests/transparent/multipart.rs
+  s_7037da05ceee80::t_5d32e0b9fab40c 9-11,14-15,93-106,115,168-363
+docs/client.md
+  s_7037da05ceee80::t_90cff7d46c8b43 127-186
+openspec/changes/add-get-part/design.md
+  s_7037da05ceee80::t_cf21a1fca3d912 1-200
+openspec/changes/add-get-part/proposal.md
+  s_7037da05ceee80::t_95966221ecfe73 1-45
+openspec/changes/add-get-part/specs/cache-serving/spec.md
+  s_7037da05ceee80::t_1bdc73e1e5cee0 1-19
+openspec/changes/add-get-part/specs/high-level-client/spec.md
+  s_7037da05ceee80::t_f5b94c54dfd2d2 1-20
+openspec/changes/add-get-part/specs/reported-operations/spec.md
+  s_7037da05ceee80::t_c902dcd18205f4 1-43
+openspec/changes/add-get-part/tasks.md
+  s_7037da05ceee80::t_5d345efa95ce3a 1-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "35a620c3296d18c2d6bd7b188e3a6a163fd1154b",
+  "prompts": {},
+  "sessions": {
+    "s_7037da05ceee80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe02d45d-bef4-4ff6-84d4-b53b792c25bf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
