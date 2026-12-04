@@ -1,0 +1,41 @@
+crates/longshore_s3_cache/src/carry.rs
+  s_888eb91182bfb4::t_e009bdc3323d12 38-54
+crates/longshore_s3_cache/src/carry_tests.rs
+  s_888eb91182bfb4::t_8c38f0b68db08f 8,56-87
+crates/longshore_s3_cache/src/conn.rs
+  s_888eb91182bfb4::t_b88edb890d7e48 164-167,193
+crates/longshore_s3_cache/src/pass.rs
+  s_888eb91182bfb4::t_0bb077c16eeb34 29-36,66,69-71,128,204,208-210,212,220,229-230,283-286,348-362
+crates/longshore_s3_cache/src/pass/span.rs
+  s_888eb91182bfb4::t_51fd06efb2b5de 1-37
+crates/longshore_s3_cache/src/request.rs
+  s_888eb91182bfb4::t_0589d607dd95d7 56-57,160-162,258,293
+crates/longshore_s3_cache/src/request/query.rs
+  s_888eb91182bfb4::t_05d1d30e7200b3 41-42,84,107-108,122-123,132-133,144-145,157-158,170-171,181-193,196-197
+crates/longshore_s3_cache/src/request_tests.rs
+  s_888eb91182bfb4::t_2a1608572f4a1f 194-227
+crates/longshore_s3_cache/src/said.rs
+  s_888eb91182bfb4::t_b4c846743aabb6 101-105
+crates/longshore_s3_cache/src/serve.rs
+  s_888eb91182bfb4::t_470676016a32f0 165
+crates/longshore_s3_cache/tests/sim/signed.rs
+  s_888eb91182bfb4::t_06d65a88754e45 19,21-22,204-231
+crates/longshore_s3_cache/tests/transparent/multipart.rs
+  s_888eb91182bfb4::t_276e638f70c59c 9-11,14-15,169,195-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6facc255d6aee3f87b80a036e2d9225ecfe7f16f",
+  "prompts": {},
+  "sessions": {
+    "s_888eb91182bfb4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00bdd36e-ed87-42dd-a66b-157b179c66c5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
