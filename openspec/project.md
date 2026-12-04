@@ -72,9 +72,14 @@ either redesigned or left out.
   `Net`, `KernelTransport`, the shared `check` suites), `longshore_file`
   (`file`: `Files`, a planned set of files and operations with whole
   transfers, ordered sequences and one `FileError`), `longshore_s3_cache`
-  (`Cache`, a cache for S3 planned and driven like `Net` and `Files`, and
-  its program `longshore-cached` as a binary of the crate; being built by
-  `add-s3-cache`, so neither re-exported nor published, `publish = false`),
+  (`Cache`, a cache for S3 planned and driven like `Net` and `Files`, with
+  a memory and a disk tier, fills raced against a slow origin, consistency
+  modes, request verification and a cluster of shards, its self-check
+  `check`, and its program `longshore-cached` as a binary of the crate,
+  documented in `crates/longshore_s3_cache/docs/`; built by `add-s3-cache`,
+  and neither re-exported nor published, `publish = false`, until
+  `verify-s3-cache` has measured it on Amazon S3 and run its full mutation
+  run),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across
@@ -147,8 +152,9 @@ either redesigned or left out.
   catches, or whose tests hang, fails the run unless listed there with a
   reason. The lines a pull request changes on every pull request, in four
   shares side by side, when they have at most sixty mutants (more is
-  skipped with a warning on the pull request); every mutant before a group
-  of `add-s3-cache`'s tasks is closed. CI runs the explorations in parts
+  skipped with a warning on the pull request); every mutant in a full run
+  (`--full`, sharded over machines with `--shard`), which
+  `verify-s3-cache` holds for the crate as `add-s3-cache` left it. CI runs the explorations in parts
   side by side too (`--part`, `--shard`): all but the cache's, the cache's
   in four shares even by measured time, and the deliberate bugs in four
 - Non-TLS verification (`--no-default-features` clippy/tests and `cargo tree`
@@ -156,7 +162,8 @@ either redesigned or left out.
   E2E tests (`crates/longshore/tests/e2e.rs`)
 - Property tests with Hegel for parsers and codecs; fuzz targets in `fuzz/`
 - Real-kernel self-checks on Linux (`scripts/test-linux.sh`, failing if no
-  host is configured) and format/clippy/doc/`scripts/license-headers.py --check`
+  host is configured), the cache's among them (`cache_uring`: the cache in
+  front of the in-tree S3 server on `io_uring` and on `epoll`) and format/clippy/doc/`scripts/license-headers.py --check`
 - A feature that talks to a store is also run against a real store before
   its tasks are marked done, and the result is recorded in `bench/results/`
 

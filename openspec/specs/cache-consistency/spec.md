@@ -1,4 +1,11 @@
-## ADDED Requirements
+# cache-consistency Specification
+
+## Purpose
+What a read through the cache (`longshore_s3_cache`) may return against
+the origin's history: a mode for each prefix (`through`, `ttl`,
+`validate`, and the notice of a direct write), the longest prefix
+deciding, and writes relayed through the cache.
+## Requirements
 ### Requirement: A stated mode for each prefix
 The system SHALL serve from its tiers only objects under a prefix configured with a mode (`immutable`, `through`, `ttl` with a period, or `validate`), pick the longest configured prefix that matches a key, and relay without caching every request under no configured prefix.
 
@@ -76,7 +83,7 @@ The system SHALL, under `validate`, ask the origin whether the ETag it holds is 
 
 #### Scenario: Every hit asks
 - **WHEN** a cached object under `validate` is read twice
-- **THEN** two conditional requests reach the origin and no body is transferred from it
+- **THEN** two HEAD requests reach the origin, each answer's ETag compared with the one held, and no body is transferred from it
 
 #### Scenario: The origin cannot be asked
 - **WHEN** the conditional request fails
@@ -92,3 +99,4 @@ The system SHALL, in every mode, return for a read either bytes that were the wh
 #### Scenario: A change during a response
 - **WHEN** an object changes while a response spanning several blocks is being filled
 - **THEN** the response is ended as failed, not completed with the new version's bytes
+

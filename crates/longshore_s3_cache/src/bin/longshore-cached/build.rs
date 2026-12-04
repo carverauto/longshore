@@ -177,6 +177,8 @@ pub fn build<B: Backend>(core: u16, shared: &Shared) -> Result<Built<B>, String>
     let program = &shared.program;
     let (limits, config, keys, layout) = plan(shared)?;
     let mut io = B::build(limits).map_err(|e| format!("the backend: {e}"))?;
+    // `cached.no_delay`, on unless set off: see the program's settings.
+    io.no_delay(program.no_delay);
     let mut origins = Vec::with_capacity(program.origins.len());
     let mut resolved = 0;
     for (n, o) in program.origins.iter().enumerate() {

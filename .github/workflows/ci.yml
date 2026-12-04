@@ -181,8 +181,8 @@ jobs:
     # by side, each on a runner of its own, building in copies of the tree.
     # A runner checks about fifteen mutants in its time, so a change with
     # more than sixty is not run here, and a warning on the pull request
-    # says so: the full run over every mutant, which closes each group of
-    # tasks (scripts/test-mutants.sh --full), checks it.
+    # says so: the full run over every mutant (scripts/test-mutants.sh
+    # --full, sharded over machines) checks it.
     runs-on: arc-runner-set
     timeout-minutes: 45
     strategy:

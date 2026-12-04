@@ -198,6 +198,15 @@ long-running program needs:
   under a prefix need the prefix set, or they are never adopted.
   `Client::credential_reloads` counts reloads adopted and failed.
 - `bucket_in_path`: the bucket in the path, for stores that expect it there.
+- `no_delay`: `TCP_NODELAY` on the store's connections, on by default. A
+  request's head and a small body leave as soon as they are written.
+  With it off, Nagle's algorithm holds a small segment back until the one
+  before it is acknowledged, and a store that delays its acknowledgments
+  (Linux does, by up to 40 ms) makes every small request wait that long:
+  4 KiB stores on 8 connections ran at about 190 a second with it off and
+  56,000 with it on, between two DGX Sparks. Large bodies fill whole
+  segments and are not affected. Turn it off only where the number of
+  packets costs more than the latency of small requests.
 - `checksums`: whether a store sends a CRC-64 of its body. It is on by
   default and is one more pass over the data. Turning it off affects plain
   stores and multipart uploads. A conditional store always sends one, because when a retry

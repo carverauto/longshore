@@ -27,7 +27,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 IMAGE="rust:1-bookworm"
-PROGRAMS="contract_uring server_uring tcp_uring file_uring files_uring echo_uring http_uring dns_uring client_uring"
+PROGRAMS="contract_uring server_uring tcp_uring file_uring files_uring echo_uring http_uring dns_uring client_uring cache_uring"
 FAULT_PROGRAMS="client_faults uring_faults"
 
 e2e_bin() {
@@ -113,11 +113,22 @@ run_in_container() {
         exit 1
     fi
     echo "== in a container ($runtime, $IMAGE)"
+    # Git dependencies (the model checker of the explorations) come from
+    # this machine's cargo cache, which already holds the revision the
+    # lock file names: the container then needs no clone, which a network
+    # that refuses it would fail.
+    git_cache=""
+    if [ -d "${CARGO_HOME:-$HOME/.cargo}/git" ]; then
+        git_cache="-v ${CARGO_HOME:-$HOME/.cargo}/git:/usr/local/cargo/git"
+    fi
     # io_uring is behind the default seccomp profile, and rings lock memory.
+    # $git_cache is empty or one option and its value.
+    # shellcheck disable=SC2086
     "$runtime" run --rm \
         --security-opt seccomp=unconfined \
         --ulimit memlock=-1:-1 \
         -v "$PWD":/src:ro \
+        $git_cache \
         -v longshore-cargo:/usr/local/cargo/registry \
         -v longshore-target:/target \
         -e CARGO_TARGET_DIR=/target \

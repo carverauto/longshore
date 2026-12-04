@@ -65,7 +65,8 @@ the latency model are in `openspec/notes/s3-cache/s3-cache-draft.md`.
   (routing and fallback); `longshore` (re-export); `longshore-bench`
   (`cache_uring`); `fuzz/` (cache equivalence); `scripts/test-mutants.sh`,
   `scripts/test-explore.sh`, `scripts/test-model.sh`, `.cargo/mutants.toml`,
-  CI; `docs/cache.md`, `docs/testing.md`.
+  CI; the cache's documentation in `crates/longshore_s3_cache/docs/`,
+  `docs/testing.md`.
 - First principles: each shard is one thread on one completion queue with
   no lock (1); every table, chunk and slot is made at build (2); a hit and
   a fill copy no body (3); verification signs the head only and no body is

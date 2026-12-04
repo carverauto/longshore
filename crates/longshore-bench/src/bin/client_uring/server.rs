@@ -34,7 +34,10 @@ pub fn start(args: Args) -> SocketAddr {
         let mut server = Server::new(
             server::ServerConfig::builder(Sock::new(0), server_conns, 1, 0, SIZE, 2 << 40)
                 .head_max(4096)
-                .objects_max((CALLERS * 2) as u32)
+                // Every phase's objects at once: one a caller, two of the
+                // dropped fetches, three parts in flight, then the exact
+                // round trip's versions; 1 MiB each.
+                .objects_max((CALLERS * 2 + 8) as u32)
                 // The server keeps and checks the checksum the client sends.
                 .checksum(|body: &[u8]| {
                     longshore::checksum::crc64_header_value(longshore::checksum::crc64_nvme(body))

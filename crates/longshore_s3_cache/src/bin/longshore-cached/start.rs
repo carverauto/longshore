@@ -52,8 +52,11 @@ pub fn shared(text: &[u8], vars: &[(OsString, OsString)]) -> Result<Shared, Stri
         _ => None,
     };
     let conf = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+    // As many as a resolver takes: glibc reads up to three, and a resolver
+    // given more refuses to be built, which would stop every core.
     let nameservers = longshore_dns::codec::parse_resolv_conf(&conf)
         .into_iter()
+        .take(longshore_dns::resolver::SERVERS_MAX)
         .map(|ip| SocketAddr::new(ip, 53))
         .collect();
     let own = Node::new(program.name.as_bytes(), None, &program.ports())
