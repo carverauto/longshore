@@ -26,9 +26,8 @@ afterwards was empty on all three stores.
 What this settles:
 
 - Linode Object Storage accepts a batch erase that carries a CRC-64/NVME
-  header and no `Content-MD5`. The client has no MD5, so a store that insists
-  on one would refuse the request. That was the open risk for S3-compatible
-  stores, and it did not arise here.
+  header and no `Content-MD5`. For current support for caller-supplied
+  integrity headers, see [`S3::erase_many_with`](../../crates/longshore_s3/src/s3/object_ops.rs).
 - Linode does not return a checksum on `stat` for an object stored without
   one. Amazon S3 and Google Cloud Storage return theirs.
 - Presigned URLs were checked by fetching them with `curl`, with no other

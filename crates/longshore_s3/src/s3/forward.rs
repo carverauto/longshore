@@ -124,8 +124,9 @@ impl S3 {
         key: &str,
         headers: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let none = Checksum::None;
-        self.submit_with(io, token, key, Kind::Erase, None, none, b"", headers)
+        self.submit_with(io, token, key, Kind::Erase, None, none, b"", headers, to)
     }
 
     /// [`S3::multipart_abort`], also sending `headers`, every one signed:
@@ -139,11 +140,12 @@ impl S3 {
         upload: &UploadId,
         headers: &Options,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
         let none = Checksum::None;
         let kind = Kind::Abort;
-        self.submit_with(io, token, key, kind, None, none, &query[..n], headers)
+        self.submit_with(io, token, key, kind, None, none, &query[..n], headers, to)
     }
 
     /// Send `call` on as its client made it, with `headers`, every one
@@ -167,6 +169,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
         }
@@ -198,6 +201,7 @@ impl S3 {
             call.into,
             Checksum::None,
             b"",
+            to,
         )?;
         // The query follows the path in the order the client gave it;
         // the signer sorts what it signs.

@@ -92,6 +92,7 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
+        let to = self.aimed.take();
         if range.is_some_and(|(first, last)| first > last) {
             return Err(SubmitError::BadRange);
         }
@@ -111,6 +112,7 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
+            to,
         )
     }
 }
