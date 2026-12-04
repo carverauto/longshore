@@ -167,6 +167,20 @@ impl Builder {
         self
     }
 
+    /// Bytes per per-connection TLS send/receive staging buffer when
+    /// [`Builder::tls`] is enabled.
+    ///
+    /// Unset, each connection takes two full [`Builder::buffer_size`] buffers.
+    /// Setting a smaller size (at least
+    /// [`longshore_http_client::client::TLS_BUFFER_MIN`], rounded up to a
+    /// 4096-byte page boundary in the I/O pool) places TLS staging buffers in
+    /// `Limits::aligned_buffers` so HTTPS does not duplicate full object-sized
+    /// buffers per connection.
+    pub fn tls_buffer_size(mut self, bytes: u32) -> Builder {
+        self.tls_buffer_size = Some(bytes);
+        self
+    }
+
     /// Operations in progress at most, per thread. Others wait. Each begun
     /// upload stream keeps one of them for its abort, so
     /// [`Builder::streams`] must be below this.

@@ -83,6 +83,7 @@ pub struct Builder {
     connections: u32,
     buffers: u32,
     buffer_size: u32,
+    tls_buffer_size: Option<u32>,
     operations: u32,
     waiters: u32,
     /// `None` until set: then one fewer than `operations`, at most 4.
@@ -124,6 +125,7 @@ impl Builder {
             connections: 64,
             buffers: 64,
             buffer_size: 8 << 20,
+            tls_buffer_size: None,
             operations: 64,
             waiters: 256,
             streams: None,
@@ -206,6 +208,12 @@ impl Builder {
         }
         if self.buffer_size < 8192 {
             return bad("buffer_size must be at least 8192");
+        }
+        if let Some(bytes) = self.tls_buffer_size {
+            let max = u32::MAX - (longshore_common::io::Limits::PAGE - 1);
+            if !(longshore_http_client::client::TLS_BUFFER_MIN..=max).contains(&bytes) {
+                return bad("tls_buffer_size must be at least TLS_BUFFER_MIN and page-alignable");
+            }
         }
         if self
             .credentials_file

@@ -76,8 +76,8 @@ pub use client_config_builder::{
 };
 pub use client_config_error::ClientConfigError;
 use conn::Conn;
-pub use consts::TLS_RECORDS_MAX;
 use consts::{DRAIN_MAX, K_CANCEL, K_CLOSE, K_CONNECT, K_RECV, K_SEND, K_WAIT};
+pub use consts::{TLS_BUFFER_MIN, TLS_RECORDS_MAX};
 #[cfg(feature = "sim")]
 pub use digest::Phase;
 pub use done::Done;
@@ -105,6 +105,10 @@ impl Client {
     /// A client that speaks HTTPS. Each connection additionally uses two
     /// pool buffers, for sealed records going out and coming in, starting at
     /// `first_tls_buf`: `first_tls_buf..first_tls_buf + 2 * connections_max`.
+    /// Each TLS buffer must be at least [`ClientConfig::tls_buffer_size`]
+    /// bytes (which defaults to [`ClientConfig::buffer_size`], or may be set
+    /// smaller when TLS buffers live in a separate pool class such as
+    /// `Limits::aligned_buffers`).
     #[cfg(feature = "tls-core")]
     pub fn with_tls(cfg: ClientConfig, setup: ClientSetup, first_tls_buf: u32) -> Client {
         Self::build(cfg, Some((setup, first_tls_buf)))
@@ -143,7 +147,7 @@ impl Client {
                     Some(first) => s.with_tls_buffers(
                         BufId::new(first + 2 * i),
                         BufId::new(first + 2 * i + 1),
-                        cfg.buffer_size(),
+                        cfg.tls_buffer_size(),
                         cfg.tls_batch(),
                         cfg.zero_copy_min(),
                     ),

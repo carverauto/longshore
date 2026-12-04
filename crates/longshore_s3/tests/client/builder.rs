@@ -279,6 +279,30 @@ fn builder_validation_edges_and_non_utf8_credentials_and_partial_start_failure()
     let small_buffers = settings("bucket.s3.example.com").buffer_size(8191);
     assert!(refused(small_buffers));
 
+    let tiny_tls = settings("bucket.s3.example.com")
+        .tls_buffer_size(longshore_http_client::client::TLS_BUFFER_MIN - 1);
+    assert!(refused(tiny_tls));
+
+    let huge_tls = settings("bucket.s3.example.com").tls_buffer_size(u32::MAX);
+    assert!(refused(huge_tls));
+
+    #[cfg(all(feature = "tls-core", any(target_os = "linux", target_os = "macos")))]
+    {
+        if TlsProvider::preferred().is_some() {
+            let compact = settings("bucket.s3.example.com")
+                .address(Some("127.0.0.1:1".parse().unwrap()))
+                .tls(true)
+                .connections(2)
+                .buffers(2)
+                .buffer_size(1 << 20)
+                .tls_buffer_size(64 * 1024)
+                .portable(true)
+                .build()
+                .expect("TLS client with smaller tls_buffer_size should build");
+            assert_eq!(compact.buffer_size(), 1 << 20);
+        }
+    }
+
     let long_host = settings(&"a".repeat(254)).address(Some("192.0.2.1:80".parse().unwrap()));
     assert!(refused(long_host));
 

@@ -22,7 +22,7 @@ mod records;
 mod ring;
 mod stream;
 
-pub use error::{TlsError, KEY_RECORDS_RETIRE};
+pub use error::{TlsError, KEY_RECORDS_RETIRE, TLS_BUFFER_MIN};
 pub use idle::IdleCheck;
 pub use ring::{RingBytes, RingDst, RingStep, RING_DST_MIN};
 pub use stream::{Step, Stream};

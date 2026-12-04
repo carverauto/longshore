@@ -117,7 +117,7 @@ impl Stream {
         zero_copy_min: u32,
     ) -> Stream {
         assert!(
-            cap as usize >= 2 * (FRAGMENT_MAX + OVERHEAD + 256),
+            cap >= crate::TLS_BUFFER_MIN,
             "TLS buffers must hold two records"
         );
         let batch = batch.clamp((FRAGMENT_MAX + OVERHEAD) as u32, cap);

@@ -12,6 +12,16 @@ pub const KEY_RECORDS_RETIRE: u64 = 1 << 23;
 #[cfg(feature = "tls-core")]
 const _: () = assert!(KEY_RECORDS_RETIRE == longshore_tls::record::KEY_RECORDS_RETIRE);
 
+/// Smallest buffer a TLS stream can work with: room for two full-size
+/// protected records with maximum RFC 8446 padding allowance.
+pub const TLS_BUFFER_MIN: u32 = 2 * (16384 + 22 + 256);
+
+#[cfg(feature = "tls-core")]
+const _: () = assert!(
+    TLS_BUFFER_MIN as usize
+        == 2 * (longshore_tls::record::FRAGMENT_MAX + longshore_tls::record::OVERHEAD + 256)
+);
+
 /// Failure from the TLS handshake or record layer.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum TlsError {

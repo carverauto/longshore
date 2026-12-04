@@ -30,6 +30,8 @@ pub enum ClientConfigError {
     /// `tls_records_max` is zero (every connection, plain ones too, would
     /// close after each request) or above `TLS_RECORDS_MAX`.
     TlsRecordsMax,
+    /// `tls_buffer_size` is smaller than `TLS_BUFFER_MIN` (two full TLS records).
+    TlsBufferSize,
 }
 
 impl fmt::Display for ClientConfigError {
@@ -56,6 +58,7 @@ impl fmt::Display for ClientConfigError {
             ClientConfigError::TlsRecordsMax => {
                 "tls_records_max must be at least 1 and at most TLS_RECORDS_MAX"
             }
+            ClientConfigError::TlsBufferSize => "tls_buffer_size must be at least TLS_BUFFER_MIN",
         })
     }
 }
