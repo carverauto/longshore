@@ -1,0 +1,55 @@
+crates/longshore_s3_cache/src/settings.rs
+  s_86dd7e895d1527::t_2d53eced88868c 117
+docs/testing.md
+  s_86dd7e895d1527::t_2d53eced88868c 77
+openspec/changes/add-s3-cache/tasks.md
+  s_86dd7e895d1527::t_64ff5eb9d6e002 319-320
+openspec/changes/add-s3-cache/proposal.md
+  s_86dd7e895d1527::t_2d53eced88868c 68-69
+crates/longshore_s3_cache/src/lib.rs
+  s_86dd7e895d1527::t_303ea92c061b66 29-32
+docs/design.md
+  s_86dd7e895d1527::t_95f626078bc4bb 54
+crates/longshore_s3_cache/docs/cache.md
+  s_86dd7e895d1527::t_f3cbcf67dcb7c2 84-89
+  s_86dd7e895d1527::t_633dbf7f242768 391-394
+  s_86dd7e895d1527::t_ba870953d2f304 425-429
+  s_86dd7e895d1527::t_de3e4996714cb8 1-83,90-106,109-390,395-424,430-785
+  s_86dd7e895d1527::t_25db02504802e2 107-108
+crates/longshore_s3_cache/docs/status.md
+  s_86dd7e895d1527::t_be907dd7daa2c2 173
+  s_86dd7e895d1527::t_a92501ce4a1719 1-172,174-204
+bench/results/cache-dgx-spark-pair-hits.md
+  s_86dd7e895d1527::t_2d53eced88868c 88-91
+crates/longshore_s3_cache/src/serve.rs
+  s_86dd7e895d1527::t_303ea92c061b66 13-14
+crates/longshore_s3_cache/docs/limits.md
+  s_86dd7e895d1527::t_9599fd02982dbf 51-52
+  s_86dd7e895d1527::t_05da333e01c517 22-23
+  s_86dd7e895d1527::t_9dc144573d2340 1-16,18-21,24-50,53-145
+  s_86dd7e895d1527::t_e9f0d42b1e24ae 17
+openspec/changes/add-s3-cache/specs/cache-consistency/spec.md
+  s_86dd7e895d1527::t_2d53eced88868c 79
+crates/longshore_s3_cache/README.md
+  s_86dd7e895d1527::t_eb94936bb96263 3-36,39-40,43-50,53-56,59-65,68-90
+openspec/changes/add-s3-cache/design.md
+  s_86dd7e895d1527::t_2d53eced88868c 108-109,1147-1148,1156-1157,1290-1292
+crates/longshore_s3_cache/src/write.rs
+  s_86dd7e895d1527::t_2d53eced88868c 10-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb6dee431e196c16698098092bbfc7253e1cf8ad",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
