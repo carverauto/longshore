@@ -289,17 +289,17 @@ fn builder_validation_edges_and_non_utf8_credentials_and_partial_start_failure()
     #[cfg(all(feature = "tls-core", any(target_os = "linux", target_os = "macos")))]
     {
         if TlsProvider::preferred().is_some() {
-            let compact = settings("bucket.s3.example.com")
+            let client = settings("bucket.s3.example.com")
                 .address(Some("127.0.0.1:1".parse().unwrap()))
                 .tls(true)
                 .connections(2)
                 .buffers(2)
-                .buffer_size(1 << 20)
-                .tls_buffer_size(64 * 1024)
+                .buffer_size(8192)
+                .tls_buffer_size(40_001)
                 .portable(true)
                 .build()
-                .expect("TLS client with smaller tls_buffer_size should build");
-            assert_eq!(compact.buffer_size(), 1 << 20);
+                .expect("TLS client with explicit tls_buffer_size should build");
+            assert_eq!(client.buffer_size(), 8192);
         }
     }
 
