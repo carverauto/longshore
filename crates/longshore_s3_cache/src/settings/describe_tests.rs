@@ -90,13 +90,13 @@ fn row(s: &super::Setting) -> String {
 }
 
 #[test]
-fn the_module_docs_and_the_readme_have_a_row_of_every_setting() {
+fn the_module_docs_and_the_guide_have_a_row_of_every_setting() {
     let docs = include_str!("../settings.rs");
-    let readme = include_str!("../../README.md");
+    let guide = include_str!("../../docs/cache.md");
     let missing: Vec<String> = TABLE
         .iter()
         .map(row)
-        .filter(|r| !docs.contains(r.as_str()) || !readme.contains(r.as_str()))
+        .filter(|r| !docs.contains(r.as_str()) || !guide.contains(r.as_str()))
         .collect();
     let all: Vec<String> = TABLE
         .iter()
