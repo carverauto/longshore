@@ -226,6 +226,16 @@ impl Upload {
         }
     }
 
+    /// The id of the multipart upload under this stream, once it has
+    /// begun, which is when its first part is sent: what a writer hands a
+    /// reader that follows the upload part by part with
+    /// [`Client::get_part`]. `None` before that, and for a stream that
+    /// ends as one plain store.
+    #[inline]
+    pub const fn upload_id(&self) -> Option<UploadId> {
+        self.upload
+    }
+
     /// Send what is left and complete the upload; or, for a stream that
     /// never filled more than one buffer, store it with one plain store.
     pub fn finish(self) -> Finishing {

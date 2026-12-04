@@ -40,6 +40,7 @@ impl Digest for Server {
             // upload completes.
             assembly: _,
             uploads,
+            upload_keys,
             uploads_begun,
             erase_denied,
             list_only_under,
@@ -70,6 +71,7 @@ impl Digest for Server {
         streams.digest(d);
         objects.digest(d);
         d.add(&uploads);
+        d.add(&upload_keys);
         d.add(&uploads_begun);
         d.add(&erase_denied);
         d.add(&list_only_under);
@@ -109,6 +111,9 @@ impl Digest for super::object::Object {
             tags_len,
             tags_count,
             data_digest,
+            upload,
+            part_lens,
+            parts,
         } = self;
         d.add(&used);
         if !*used {
@@ -142,6 +147,11 @@ impl Digest for super::object::Object {
         d.add(&kept);
         d.add(&tags[..*tags_len]);
         d.add(&tags_count);
+        // What a `GetPart` of the upload it was completed from reads.
+        d.add(&upload);
+        if *upload != 0 {
+            d.add(&part_lens[..usize::from(*parts)]);
+        }
     }
 }
 

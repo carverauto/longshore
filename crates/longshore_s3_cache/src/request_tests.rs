@@ -192,6 +192,40 @@ fn the_multipart_calls_are_told_apart_with_their_upload() {
 }
 
 #[test]
+fn a_get_part_is_a_read_not_kept_and_relayed_by_ranges() {
+    for target in [
+        "/photos/k?part&partNumber=2&uploadId=u",
+        "/photos/k?part=&partNumber=2&uploadId=u",
+        "/photos/k?uploadId=u&partNumber=2&part&x-id=GetPart",
+    ] {
+        let (request, _) = read("GET", target).unwrap();
+        assert_eq!(
+            (request.kind, request.uncached, request.get_part),
+            (Kind::GetObject, true, true),
+            "{target}"
+        );
+        assert_eq!(request.upload, None, "{target}");
+    }
+    // Not a `GetPart`: `part` with a value, without its upload or its
+    // number, with another parameter, or by another method.
+    for (method, target) in [
+        ("GET", "/photos/k?part=1&partNumber=2&uploadId=u"),
+        ("GET", "/photos/k?part&partNumber=2"),
+        ("GET", "/photos/k?part&uploadId=u"),
+        ("GET", "/photos/k?part&partNumber=2&uploadId=u&acl"),
+        ("HEAD", "/photos/k?part&partNumber=2&uploadId=u"),
+        ("PUT", "/photos/k?part&partNumber=2&uploadId=u"),
+    ] {
+        let (request, _) = read(method, target).unwrap();
+        assert_eq!(
+            (request.kind, request.get_part),
+            (Kind::Forward, false),
+            "{method} {target}"
+        );
+    }
+}
+
+#[test]
 fn a_malformed_part_or_upload_is_a_bad_argument() {
     for part in ["0", "10001", "", "1x", "99999999999", "-1"] {
         let target = format!("/photos/k?partNumber={part}&uploadId=u");

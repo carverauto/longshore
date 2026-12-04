@@ -122,6 +122,11 @@ pub(super) enum Kind {
     Get {
         range: Option<(u64, u64)>,
     },
+    /// Read a part of the upload the request names, or a range of it,
+    /// ending with a report as `Get` does.
+    GetPart {
+        range: Option<(u64, u64)>,
+    },
     /// Ask about the object; with `head`, also copy the response head into
     /// the lent buffer.
     Stat {

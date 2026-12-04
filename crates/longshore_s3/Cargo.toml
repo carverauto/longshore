@@ -215,6 +215,10 @@ name = "store_s3_multipart"
 path = "tests/store/s3_multipart.rs"
 
 [[test]]
+name = "store_s3_get_part"
+path = "tests/store/s3_get_part.rs"
+
+[[test]]
 name = "store_s3_multipart_edges"
 path = "tests/store/s3_multipart_edges.rs"
 

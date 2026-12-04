@@ -267,9 +267,16 @@ fn stat_options_and_copy_use_this_stores_header_names() {
         Some(&b"application/json"[..])
     );
 
-    // This store has no batch erase, and a bearer token cannot sign a URL.
+    // This store has no batch erase and no `GetPart`, and a bearer token
+    // cannot sign a URL.
     assert_eq!(
         w.s3.erase_many(&mut w.io, 4, TX, 10, RX),
+        Err(longshore_s3::s3::SubmitError::Unsupported)
+    );
+    let upload = longshore_s3::multipart::UploadId::new(b"any").unwrap();
+    let once = longshore_s3::report::Limit::new(1, None);
+    assert_eq!(
+        w.s3.get_part(&mut w.io, 5, "k", &upload, 1, None, RX, once),
         Err(longshore_s3::s3::SubmitError::Unsupported)
     );
     let mut out = [0u8; 512];

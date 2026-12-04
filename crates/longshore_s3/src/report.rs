@@ -56,6 +56,18 @@ pub enum ServerEncryption {
     Other,
 }
 
+/// The state of a multipart upload, as a `GetPart` answer gave it in
+/// `x-amz-multipart-upload-status`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum UploadStatus {
+    /// `IN_PROGRESS`: the part read may still be replaced by another
+    /// `UploadPart` of the same number.
+    InProgress,
+    /// `COMPLETED`: the upload is an object, and its parts no longer
+    /// change.
+    Completed,
+}
+
 /// How to store an object with `put`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Put {
@@ -143,6 +155,7 @@ pub struct Answer {
     pub(crate) encryption: Option<ServerEncryption>,
     pub(crate) sha256: Option<[u8; 32]>,
     pub(crate) crc64: Option<[u8; 12]>,
+    pub(crate) upload_status: Option<UploadStatus>,
     pub(crate) body_len: u32,
     pub(crate) verified: Option<bool>,
     pub(crate) malformed: bool,

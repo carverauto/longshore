@@ -16,6 +16,9 @@ mod dropped;
 #[path = "upload/ends.rs"]
 mod ends;
 #[cfg(test)]
+#[path = "upload/follow.rs"]
+mod follow;
+#[cfg(test)]
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod loopback;
 #[cfg(test)]

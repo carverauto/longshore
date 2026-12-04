@@ -124,6 +124,66 @@ match put.expect("an error means nothing was sent").end() {
 
 `examples/verified_write.rs` in `longshore_s3` is a complete program.
 
+### Reading an upload while it is written
+
+`get_part` reads one part of a multipart upload, or a range of it, into a
+lent buffer within a `Budget`, and reports what the store answered, as
+`get` does. Amazon S3 answers it (`GetPart`) while the upload is in progress
+and after it completed, for uploads begun after 2026-11-29 in
+general-purpose buckets. Google Cloud Storage has no such call, and it is
+refused there before anything is sent. A client that reads through a cache
+sends it to the origin: a part in progress can change, and the cache keeps
+none.
+
+```rust,no_run
+# use longshore::client::{Budget, Builder};
+# use longshore::store::creds::Credentials;
+# use longshore::store::report::{End, UploadStatus};
+# let credentials = Credentials::new("ACCESS_KEY", "SECRET_KEY").unwrap();
+# let client = Builder::new("my-bucket.s3.us-east-1.amazonaws.com", "us-east-1", credentials).build().unwrap();
+# let upload = client.upload_begin("logs/today").wait().unwrap();
+// The writer hands the reader its upload id: from `upload_begin`, or an
+// upload stream's `upload_id()` once its first part has gone out.
+let mut number = 1;
+loop {
+    let body = client.buffer_blocking();
+    let (read, body) = client.get_part("logs/today", &upload, number, None, body, Budget::UNLIMITED).wait();
+    let End::Answered(answer) = read.expect("an error means nothing was sent").end() else { break };
+    match (answer.status(), answer.upload_status(), answer.verified()) {
+        // Damaged on every attempt: the bytes in `body` are not the part.
+        (200, Some(_), Some(false)) => break,
+        // Part `number` is in `body`; in progress, it may still be replaced.
+        (200, Some(UploadStatus::InProgress | UploadStatus::Completed), _) => number += 1,
+        // Not stored yet, or past the last part: the error document in
+        // `body` says `NoSuchPart`; `NoSuchUpload` means the upload is gone.
+        (404, _, _) => break,
+        // A 2xx without the upload's state was not answered as a `GetPart`.
+        _ => break,
+    }
+}
+```
+
+- The answer carries the upload's state (`upload_status`): in progress, a
+  part may still be replaced by another upload of the same number; once
+  completed, the parts no longer change. A reader that needs the final
+  bytes of a part it read in progress reads it again once the upload is
+  completed and compares the `ETag`s.
+- A 404 is not documented to carry the state. `NoSuchPart` after a part
+  answered in progress, or before any was read, means the part is not
+  stored yet or the upload completed without it: reading the last part
+  again tells which. After a part answered completed it means there are no
+  more parts. `NoSuchUpload` means the upload was aborted, or never was.
+- A 2xx answer with no upload state was not answered as a `GetPart`: a
+  store that does not know the call may take it for a listing of the
+  upload's parts or a read of the completed object, and its bytes are then
+  not the part.
+- A whole part is asked for with its checksums, and a CRC-64/NVME the store
+  returns is checked against the bytes, a mismatch fetched again within the
+  budget and reported as `verified: Some(false)` if it persists. A range is
+  not checked: the store's checksum is of the whole part. Amazon S3 returns
+  one for a part of an upload in progress, and none once the upload is
+  completed, when a whole part is reported unchecked (`verified: None`).
+
 ## Settings
 
 Setters on the builder, named after the settings, cover what a

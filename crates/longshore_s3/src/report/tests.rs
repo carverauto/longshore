@@ -68,3 +68,12 @@ fn base64_decodes_a_sha256_header_value() {
         Some(digest)
     );
 }
+
+/// What an operation's outcome costs in every slot and lane that holds
+/// one, all sized when the client is built: a field added to `Answer`
+/// shows here, so that its cost is seen in review.
+#[test]
+fn an_outcome_is_as_large_as_stated() {
+    let size = core::mem::size_of::<crate::s3::Outcome>();
+    assert_eq!(size, 2632, "an Outcome is {size} bytes");
+}

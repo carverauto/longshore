@@ -161,6 +161,10 @@ pub(crate) struct Read {
     /// The read was sent on to the origin whole, and is answered as the
     /// origin answered it.
     pub(crate) forwarded: bool,
+    /// A `GetPart`, relayed without caching: probed by its first byte
+    /// instead of a HEAD, which S3 has no form of for it, and its blocks
+    /// fetched by range alone, as S3 refuses conditions on it.
+    pub(crate) get_part: bool,
 }
 
 impl Read {
@@ -186,6 +190,7 @@ impl Read {
         uncached: false,
         said_status: 0,
         forwarded: false,
+        get_part: false,
     };
 }
 

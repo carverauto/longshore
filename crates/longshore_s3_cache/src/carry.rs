@@ -35,13 +35,23 @@ pub(crate) fn forwarded_of(head: &[u8]) -> Result<Options, Refusal> {
 
 /// The headers of the client's read of `head` that go with each fetch of
 /// a block of it relayed without caching: all but its range and its
-/// conditions, the block being asked for by `range` at `etag`.
-pub(crate) fn block_of(head: &[u8], range: &str, etag: &str) -> Result<Options, Refusal> {
-    let options = Options::new()
-        .forwarded("range", range)
-        .and_then(|o| o.header("if-match", etag))
-        .ok_or(Refusal::Bad)?;
-    carried(head, Carry::Block, options)
+/// conditions, the block being asked for by `range`, at `etag` if one is
+/// named (a `GetPart` names none: S3 refuses conditions on it).
+pub(crate) fn block_of(head: &[u8], range: &str, etag: Option<&str>) -> Result<Options, Refusal> {
+    let options = Options::new().forwarded("range", range);
+    let options = match etag {
+        Some(etag) => options.and_then(|o| o.header("if-match", etag)),
+        None => options,
+    };
+    carried(head, Carry::Block, options.ok_or(Refusal::Bad)?)
+}
+
+/// The headers of the client's `GetPart` of `head` that go with the
+/// fetch of `range` that stands for its HEAD: all but its own range, its
+/// conditions among them, so that the origin weighs them.
+pub(crate) fn probe_of(head: &[u8], range: &str) -> Result<Options, Refusal> {
+    let options = Options::new().forwarded("range", range);
+    carried(head, Carry::Own, options.ok_or(Refusal::Bad)?)
 }
 
 /// Which of a client's headers go on.
