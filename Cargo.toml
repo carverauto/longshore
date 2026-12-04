@@ -42,6 +42,7 @@ longshore_s3 = { path = "crates/longshore_s3", version = "=0.4.0", default-featu
 # Not published until `verify-s3-cache` is done: a dependency of the
 # check programs only.
 longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = false }
+longshore_wal = { path = "crates/longshore_wal", default-features = false }
 longshore_stream = { path = "crates/longshore_stream", version = "=0.4.0", default-features = false }
 longshore_tcp = { path = "crates/longshore_tcp", version = "=0.4.0", default-features = false }
 longshore_tls = { path = "crates/longshore_tls", version = "=0.4.0", default-features = false }
