@@ -18,7 +18,7 @@ pub(super) const UPLOADS_MAX: usize = 8;
 /// A part's tag: sixteen hex digits in quotes.
 pub(super) const TAG_LEN: usize = 18;
 /// Parts one completion may list.
-const PARTS_MAX: usize = 32;
+pub(super) const PARTS_MAX: usize = 32;
 const ID_PREFIX: &[u8] = b"sim-upload-";
 
 /// The tag of a part with these bytes: its length and a hash of its content.
@@ -34,13 +34,34 @@ pub(super) fn tag(part: &[u8]) -> [u8; TAG_LEN] {
 }
 
 /// The decimal number at the start of `text`.
-fn number(text: &[u8]) -> Option<u32> {
+pub(super) fn number(text: &[u8]) -> Option<u32> {
     let digits = text.iter().take_while(|b| b.is_ascii_digit()).count();
     core::str::from_utf8(&text[..digits]).ok()?.parse().ok()
 }
 
+/// A hash of the key an upload assembles, kept beside its id.
+fn key_hash(path: &[u8]) -> u64 {
+    path.iter().fold(0xcbf2_9ce4_8422_2325, |hash, b| {
+        (hash ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// The value of the parameter `name` of `query` (empty if it has none),
+/// wherever it stands among the others; `None` if `query` does not name it.
+pub(super) fn param<'a>(query: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+    query.split(|b| *b == b'&').find_map(|pair| {
+        let eq = pair.iter().position(|b| *b == b'=').unwrap_or(pair.len());
+        (&pair[..eq] == name).then(|| pair.get(eq + 1..).unwrap_or_default())
+    })
+}
+
+/// The decimal number that is all of `text`.
+pub(super) fn whole_number(text: &[u8]) -> Option<u32> {
+    core::str::from_utf8(text).ok()?.parse().ok()
+}
+
 /// What follows `name` in `text`, if it occurs.
-fn after<'a>(text: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+pub(super) fn after<'a>(text: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
     let at = text.windows(name.len()).position(|w| w == name)?;
     Some(&text[at + name.len()..])
 }
@@ -69,12 +90,8 @@ impl Server {
     /// Handle the request if it is a multipart one other than storing a
     /// part, which the ordinary PUT path does once the upload is known.
     /// Returns whether the request was answered.
-    pub(super) fn multipart<IO: Io>(
-        &mut self,
-        io: &mut IO,
-        i: usize,
-        apply_then_close: bool,
-    ) -> bool {
+    pub(super) fn multipart<IO: Io>(&mut self, io: &mut IO, i: usize, behavior: Behavior) -> bool {
+        let apply_then_close = behavior == Behavior::ApplyThenClose;
         let c = self.conns[i];
         let target = &c.target[..c.target_len];
         let method = &c.method[..c.method_len];
@@ -83,10 +100,10 @@ impl Server {
         };
         let (path, query) = (&target[..split], &target[split + 1..]);
         if method == b"POST" && query == b"uploads=" {
-            self.begin_upload(io, i, apply_then_close);
+            self.begin_upload(io, i, path, apply_then_close);
             return true;
         }
-        let Some(id_text) = after(query, b"uploadId=") else {
+        let Some(id_text) = param(query, b"uploadId") else {
             return false;
         };
         let id = id_text
@@ -94,7 +111,19 @@ impl Server {
             .and_then(|hex| core::str::from_utf8(hex).ok())
             .and_then(|hex| u32::from_str_radix(hex, 16).ok())
             .filter(|id| *id != 0);
-        let entry = id.and_then(|id| self.uploads.iter().position(|u| *u == id));
+        // `part` has no value: `part` as S3's examples write it, `part=`
+        // as SigV4 signs it; anywhere in the query.
+        if method == b"GET" && param(query, b"part").is_some_and(<[u8]>::is_empty) {
+            let part = get_part::Asked {
+                path,
+                query,
+                id_text,
+                id,
+            };
+            self.get_part(io, i, &c, &part, behavior);
+            return true;
+        }
+        let entry = id.and_then(|id| self.upload_entry(id, path));
         let Some(entry) = entry else {
             self.error_document(io, i, 404, "NoSuchUpload");
             return true;
@@ -118,13 +147,21 @@ impl Server {
         }
     }
 
+    /// The entry of the upload in progress `id`, if it assembles `path`:
+    /// S3 knows an upload only by its key and id together.
+    pub(super) fn upload_entry(&self, id: u32, path: &[u8]) -> Option<usize> {
+        let key = key_hash(path);
+        (0..UPLOADS_MAX).find(|e| self.uploads[*e] == id && self.upload_keys[*e] == key)
+    }
+
     /// Begin an upload and answer with its id.
-    fn begin_upload<IO: Io>(&mut self, io: &mut IO, i: usize, apply_then_close: bool) {
+    fn begin_upload<IO: Io>(&mut self, io: &mut IO, i: usize, path: &[u8], apply_then_close: bool) {
         let Some(entry) = self.uploads.iter().position(|id| *id == 0) else {
             return self.status(io, i, 507, "Insufficient Storage", 0, 0, false);
         };
         self.uploads_begun += 1;
         self.uploads[entry] = self.uploads_begun;
+        self.upload_keys[entry] = key_hash(path);
         if apply_then_close {
             return self.close(io, i);
         }
@@ -168,7 +205,7 @@ impl Server {
                 o.used = false;
             }
         }
-        self.uploads[upload.entry] = 0;
+        (self.uploads[upload.entry], self.upload_keys[upload.entry]) = (0, 0);
     }
 
     /// Assemble the parts the request lists into one object.
@@ -187,7 +224,8 @@ impl Server {
             Err(code) => return self.error_document(io, i, 400, code),
         };
         let mut assembly = core::mem::take(&mut self.assembly);
-        let assembled = self.assemble(&mut assembly, upload, &listed[..count]);
+        let mut lens = [0u32; PARTS_MAX];
+        let assembled = self.assemble(&mut assembly, upload, &listed[..count], &mut lens);
         self.assembly = assembly;
         let total = match assembled {
             Ok(total) => total,
@@ -201,8 +239,20 @@ impl Server {
                 return self.error_document(io, i, 400, "BadDigest");
             }
         }
+        let id = self.uploads[upload.entry];
         self.end_upload(upload);
         let tag = self.store_assembled(upload.path, total);
+        // Kept for a `GetPart` of the completed upload; of parts not
+        // numbered 1 to `count`, none is served (`Object::parts`).
+        let consecutive = listed[..count]
+            .iter()
+            .zip(1..)
+            .all(|((n, _, _), k)| *n == k);
+        if let Some(slot) = self.find(upload.path) {
+            let o = &mut self.objects[slot];
+            let parts = if consecutive { count as u8 } else { 0 };
+            (o.upload, o.part_lens, o.parts) = (id, lens, parts);
+        }
         if apply_then_close {
             return self.close(io, i);
         }
@@ -230,14 +280,14 @@ impl Server {
         out: &mut [u8],
         upload: &Upload<'_>,
         listed: &[Listed],
+        lens: &mut [u32; PARTS_MAX],
     ) -> Result<usize, &'static str> {
         let mut total = 0usize;
-        for (n, claimed_tag, claimed_sum) in listed {
-            let part = self.objects.iter().find(|o| {
-                upload.has_part(o)
-                    && after(&o.target[..o.target_len], b"?partNumber=").and_then(number)
-                        == Some(*n)
-            });
+        for (k, (n, claimed_tag, claimed_sum)) in listed.iter().enumerate() {
+            let part = self
+                .objects
+                .iter()
+                .find(|o| part_of(o, upload.path, upload.id_text) == Some(*n));
             let part = part
                 .filter(|p| p.tag == *claimed_tag)
                 .ok_or("InvalidPart")?;
@@ -254,6 +304,7 @@ impl Server {
                 return Err("EntityTooLarge");
             }
             out[total..total + len].copy_from_slice(&part.data[..len]);
+            lens[k] = len as u32;
             total += len;
         }
         Ok(total)
@@ -303,12 +354,20 @@ struct Upload<'a> {
 impl Upload<'_> {
     /// Parts of this upload are the objects whose target ends like this.
     fn has_part(&self, o: &Object) -> bool {
-        let t = &o.target[..o.target_len];
-        o.used
-            && t.starts_with(self.path)
-            && t[self.path.len()..].starts_with(b"?partNumber=")
-            && after(t, b"uploadId=") == Some(self.id_text)
+        part_of(o, self.path, self.id_text).is_some()
     }
+}
+
+/// The number of the part `o` holds, if it is one of the upload `id_text`
+/// to `path`: an object whose target is `path`, then a query naming the
+/// upload and the part's number.
+pub(super) fn part_of(o: &Object, path: &[u8], id_text: &[u8]) -> Option<u32> {
+    let t = &o.target[..o.target_len];
+    let query = t.strip_prefix(path)?.strip_prefix(b"?")?;
+    if !o.used || param(query, b"uploadId") != Some(id_text) {
+        return None;
+    }
+    param(query, b"partNumber").and_then(whole_number)
 }
 
 /// The parts a completion request's body lists, and how many there are, or

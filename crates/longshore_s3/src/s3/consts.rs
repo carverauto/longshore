@@ -49,10 +49,13 @@ pub(super) const TARGET_MAX: usize = {
         + cursor
 };
 const _: () = assert!(TARGET_MAX >= PATH_MAX);
-/// Room for a slot's query: `partNumber=10000&uploadId=` and an upload id,
+/// The longest query of a request about one part before its upload id: a
+/// `GetPart`'s.
+pub(super) const PART_QUERY_PREFIX_MAX: usize = b"part=&partNumber=10000&uploadId=".len();
+/// Room for a slot's query: [`PART_QUERY_PREFIX_MAX`] and an upload id,
 /// or `versionId=` and a version id, with every byte percent-encoded.
 pub(super) const QUERY_MAX: usize = {
-    let multipart = 32 + 3 * UPLOAD_ID_MAX;
+    let multipart = PART_QUERY_PREFIX_MAX + 3 * UPLOAD_ID_MAX;
     let version = b"versionId=".len() + 3 * VERSION_ID_MAX;
     if multipart > version {
         multipart

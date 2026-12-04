@@ -17,6 +17,7 @@ mod routed {
     use super::common::*;
     use longshore_s3::client::{Buffer, Client, Layout, Output, Pending, Route, Worker, NOTICES};
     use longshore_s3::membership::Membership;
+    use longshore_s3::report::End;
     use longshore_s3::shards::{Node, Shards};
     use std::future::Future;
     use std::pin::pin;
@@ -207,6 +208,29 @@ mod routed {
         r.both("k");
         assert_eq!(r.fetched("k"), b'c', "read at the shard");
         assert_eq!((r.shard.requests(), r.origin.requests()), (1, 0));
+    }
+
+    #[test]
+    fn a_part_of_an_upload_is_read_at_the_origin_and_never_at_the_shard() {
+        let mut r = rig(SHARD);
+        r.both("k");
+        let upload = r
+            .run(r.client.upload_begin("k"))
+            .expect("the origin begins the upload");
+        let mut body = r.buffer();
+        body.as_mut_slice()[..LEN].fill(b'p');
+        let (stored, _body) = r.run(r.client.upload_part("k", &upload, 1, body, LEN));
+        assert!(stored.is_ok(), "{stored:?}");
+        let shard_before = r.shard.requests();
+        let into = r.buffer();
+        let budget = longshore_s3::client::Budget::UNLIMITED;
+        let (read, into) = r.run(r.client.get_part("k", &upload, 1, None, into, budget));
+        let End::Answered(a) = read.expect("sent").end() else {
+            panic!("not answered")
+        };
+        assert_eq!((a.status(), a.body_len()), (200, LEN as u32));
+        assert_eq!(&into.as_slice()[..LEN], &[b'p'; LEN][..]);
+        assert_eq!(r.shard.requests(), shard_before, "the shard is not asked");
     }
 
     #[test]

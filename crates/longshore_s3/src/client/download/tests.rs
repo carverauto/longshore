@@ -78,6 +78,7 @@ fn answered(status: u16, etag: Option<&str>, range: Option<(u64, u64)>, body_len
             encryption: None,
             sha256: None,
             crc64: None,
+            upload_status: None,
             body_len,
             verified: None,
             malformed: false,

@@ -12,7 +12,7 @@ use super::*;
 use crate::multipart::Fixed;
 use crate::report::{
     base64_decode, Answer, ContentRange, ETag, End, Expect, Limit, Put, ServerEncryption, Signed,
-    VersionId, SIGNED_HEADERS_MAX,
+    UploadStatus, VersionId, SIGNED_HEADERS_MAX,
 };
 pub(super) use crate::report::{Cause, Encryption};
 
@@ -141,7 +141,7 @@ impl S3 {
         body: Option<(BufId, u32)>,
         response_buf: Option<BufId>,
         checksum: Checksum,
-        version: Option<&VersionId>,
+        query: &[u8],
         mut asked: Exact,
         limit: Limit,
         options: &Options,
@@ -157,20 +157,6 @@ impl S3 {
         if !asked.if_match.as_ref().is_none_or(visible) {
             return Err(SubmitError::BadKey);
         }
-        let mut query = [0u8; QUERY_MAX];
-        let mut query_len = 0;
-        if let Some(version) = version {
-            let name = b"versionId=";
-            query[..name.len()].copy_from_slice(name);
-            #[expect(
-                clippy::expect_used,
-                reason = "QUERY_MAX is sized for VERSION_ID_MAX bytes encoded, the most a VersionId holds"
-            )]
-            let encoded = uri_encode(version.as_bytes(), true, &mut query[name.len()..])
-                .expect("QUERY_MAX holds any version id encoded");
-            query_len = name.len() + encoded;
-        }
-        let query = &query[..query_len];
         let i = self.prepare(
             io,
             token,
@@ -359,12 +345,19 @@ impl S3 {
             &mut malformed,
         )
         .map(|v| <[u8; 12]>::try_from(v).ok());
+        let upload_status = present(
+            self.client
+                .header(io, r.conn(), "x-amz-multipart-upload-status"),
+            &mut malformed,
+        )
+        .map(upload_status);
         malformed |= etag == Some(None)
             || version == Some(None)
             || request_id == Some(None)
             || content_range == Some(None)
             || sha256 == Some(None)
-            || crc64 == Some(None);
+            || crc64 == Some(None)
+            || upload_status == Some(None);
         let mut answer = Answer {
             status: r.status(),
             etag: etag.flatten(),
@@ -375,19 +368,58 @@ impl S3 {
             encryption,
             sha256: sha256.flatten(),
             crc64: crc64.flatten(),
+            upload_status: upload_status.flatten(),
             body_len: s.response_buf.map_or(0, |_| r.body_len()),
             verified: None,
             malformed,
         };
-        if let (Kind::Fetch { range: None }, 200, Some(theirs), Some(buf)) =
-            (s.kind, r.status(), answer.crc64, s.response_buf)
-        {
-            let body = &io.buf(buf)[..r.body_len() as usize];
-            let ours = longshore_crc::crc64_header_value(longshore_crc::crc64_nvme(body));
-            answer.verified = Some(ours == theirs);
-        }
+        answer.verified = verified(io, s, &r, answer.crc64);
         answer
     }
+}
+
+/// For a whole fetch answered 200 with a CRC-64/NVME, `theirs`: whether
+/// the bytes received match it.
+fn verified<IO: Io>(
+    io: &mut IO,
+    s: &Slot,
+    r: &client::Response,
+    theirs: Option<[u8; 12]>,
+) -> Option<bool> {
+    let (Kind::Fetch { range: None }, 200, Some(theirs), Some(buf)) =
+        (s.kind, r.status(), theirs, s.response_buf)
+    else {
+        return None;
+    };
+    let body = &io.buf(buf)[..r.body_len() as usize];
+    let ours = longshore_crc::crc64_header_value(longshore_crc::crc64_nvme(body));
+    Some(ours == theirs)
+}
+
+/// `x-amz-multipart-upload-status`, if it is a value S3 gives.
+fn upload_status(value: &[u8]) -> Option<UploadStatus> {
+    match value {
+        b"IN_PROGRESS" => Some(UploadStatus::InProgress),
+        b"COMPLETED" => Some(UploadStatus::Completed),
+        _ => None,
+    }
+}
+
+/// `versionId=` and `version` encoded, written into `out`; nothing without
+/// a version. How long it is.
+pub(super) fn version_query(version: Option<&VersionId>, out: &mut [u8; QUERY_MAX]) -> usize {
+    let Some(version) = version else {
+        return 0;
+    };
+    let name = b"versionId=";
+    out[..name.len()].copy_from_slice(name);
+    #[expect(
+        clippy::expect_used,
+        reason = "QUERY_MAX is sized for VERSION_ID_MAX bytes encoded, the most a VersionId holds"
+    )]
+    let encoded = uri_encode(version.as_bytes(), true, &mut out[name.len()..])
+        .expect("QUERY_MAX holds any version id encoded");
+    name.len() + encoded
 }
 
 /// A header's value if it has one. A header sent with nothing in it is

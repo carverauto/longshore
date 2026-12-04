@@ -6,8 +6,8 @@
 //! Getters for what `put`, `head` and `get` report: [`Report`], [`Answer`], [`ContentRange`] and [`Signed`].
 
 use super::{
-    Answer, ContentRange, ETag, End, Report, RequestId, ServerEncryption, Signed, VersionId,
-    SIGNED_HEADERS_MAX,
+    Answer, ContentRange, ETag, End, Report, RequestId, ServerEncryption, Signed, UploadStatus,
+    VersionId, SIGNED_HEADERS_MAX,
 };
 use crate::multipart::Fixed;
 
@@ -92,6 +92,16 @@ impl Answer {
     #[inline]
     pub const fn crc64(self) -> Option<[u8; 12]> {
         self.crc64
+    }
+
+    /// `x-amz-multipart-upload-status`: the state of the upload a
+    /// `get_part` read a part of. A 2xx answer to `get_part` without it
+    /// was not answered as a `GetPart` (a store that does not know the
+    /// call may answer it as a listing of the parts, or as the completed
+    /// object), and its bytes are not the part.
+    #[inline]
+    pub const fn upload_status(self) -> Option<UploadStatus> {
+        self.upload_status
     }
 
     /// Bytes of response body written into the caller's buffer. They are

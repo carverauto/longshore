@@ -36,6 +36,35 @@ impl S3 {
             .expect("the query buffer holds any upload id fully encoded")
     }
 
+    /// `lead`, `partNumber=` with `number`, then the upload id as
+    /// [`S3::upload_query`] writes it: the query of a request about one
+    /// part. A number outside 1 to [`PART_NUMBER_MAX`] is refused.
+    pub(super) fn part_query(
+        lead: &[u8],
+        number: u32,
+        upload: &UploadId,
+        out: &mut [u8; QUERY_MAX],
+    ) -> Result<usize, SubmitError> {
+        if number == 0 || number > PART_NUMBER_MAX {
+            return Err(SubmitError::BadPart);
+        }
+        let mut digits = [0u8; 5];
+        let mut at = digits.len();
+        let mut v = number;
+        while v > 0 {
+            at -= 1;
+            digits[at] = b'0' + (v % 10) as u8;
+            v /= 10;
+        }
+        let mut prefix = [0u8; super::consts::PART_QUERY_PREFIX_MAX];
+        let mut n = 0;
+        for piece in [lead, b"partNumber=", &digits[at..], b"&"] {
+            prefix[n..n + piece.len()].copy_from_slice(piece);
+            n += piece.len();
+        }
+        Ok(Self::upload_query(&prefix[..n], upload, out))
+    }
+
     /// Begin a multipart upload to `key`. The outcome is [`Outcome::Begun`].
     ///
     /// With `checksums`, the store is asked to keep a whole-object
@@ -111,22 +140,8 @@ impl S3 {
         headers: &Options,
     ) -> Result<(), SubmitError> {
         let to = self.aimed.take();
-        if number == 0 || number > PART_NUMBER_MAX {
-            return Err(SubmitError::BadPart);
-        }
-        let mut prefix = *b"partNumber=00000&";
-        let mut at = 16;
-        let mut v = number;
-        while v > 0 {
-            at -= 1;
-            prefix[at] = b'0' + (v % 10) as u8;
-            v /= 10;
-        }
-        // Leading zeros are dropped: "partNumber=" then the digits.
-        let digits = 16 - at;
-        prefix.copy_within(at..17, 11);
         let mut query = [0u8; QUERY_MAX];
-        let n = Self::upload_query(&prefix[..11 + digits + 1], upload, &mut query);
+        let n = Self::part_query(b"", number, upload, &mut query)?;
         let body = Some((body, len));
         self.submit_with(
             io,

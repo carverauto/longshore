@@ -26,6 +26,14 @@
 //! the send's last completion. Nothing is entered in the store and
 //! nothing is learned.
 //!
+//! A `GetPart` has no HEAD at S3, and takes no condition: it is first
+//! asked for its first byte alone, with every other header of the
+//! client's, and that answer stands for the HEAD's, but for its range.
+//! Its blocks are fetched by range alone, keeping the part's number, and
+//! a block whose ETag is not the one the first answer gave is another
+//! part's. A part fetched in blocks comes without its checksum, which S3
+//! gives only with the whole part.
+//!
 //! A GET's answer is judged as a fill's is (`fill::judge`): bytes of
 //! another version are never sent, so no answer is of two versions. An
 //! object that changed starts the read over before the head of its
@@ -55,7 +63,11 @@ use longshore_s3::s3::{Forward, Method, Outcome, SubmitError};
 use longshore_s3::sigv4::verify::QUERY_TEXT_MAX;
 
 mod query;
+mod span;
 use query::{client_query, range_of, RANGE_MOST};
+
+/// The range a `GetPart` is first asked for, in place of a HEAD.
+const PROBE: &str = "bytes=0-0";
 
 impl Cache {
     /// Relay the read of `i` without caching: a HEAD whole; a GET first
@@ -113,6 +125,7 @@ impl Cache {
             upload: None,
             uncached: true,
             customer_key: false,
+            get_part: false,
         };
         self.admit(io, i, &request, ask);
     }
@@ -188,11 +201,15 @@ impl Cache {
         let deadline = (fills.within_ns != 0).then(|| io.now_ns().saturating_add(fills.within_ns));
         let limit = Limit::new(fills.attempts, deadline);
         let mut query = [0u8; QUERY_TEXT_MAX];
+        let get_part = self.conns[i].read.get_part;
         let (query_len, options) = {
             let head_len = self.conns[i].head_len as usize;
             let bytes: &[u8] = &io.buf(self.rx(i))[..head_len];
-            let query_len = client_query(bytes, self.cfg.head_max, piece.is_some(), &mut query)?;
+            // A part's number names a `GetPart`'s part, not a block.
+            let block = piece.is_some() && !get_part;
+            let query_len = client_query(bytes, self.cfg.head_max, block, &mut query)?;
             let options = match piece {
+                None if get_part => carry::probe_of(bytes, PROBE),
                 None => carry::forwarded_of(bytes),
                 Some((asked, _)) => {
                     let mut range = [0u8; RANGE_MOST];
@@ -200,7 +217,7 @@ impl Cache {
                     let etag = &self.etags[i * ETAG_MOST..];
                     let etag = &etag[..usize::from(self.conns[i].read.etag_len)];
                     let etag = core::str::from_utf8(etag).map_err(|_| SubmitError::BadKey)?;
-                    carry::block_of(bytes, range, etag)
+                    carry::block_of(bytes, range, (!get_part).then_some(etag))
                 }
             };
             (query_len, options.map_err(|_| SubmitError::BadKey)?)
@@ -209,6 +226,8 @@ impl Cache {
         let key = &self.keys[from..from + w.key_len as usize];
         let key = core::str::from_utf8(key).map_err(|_| SubmitError::BadKey)?;
         let call = match piece {
+            // Its one byte is kept beside the answer's head.
+            None if get_part => Forward::new(Method::Get, key),
             None => Forward::new(Method::Head, key),
             Some((_, chunk)) => Forward::new(Method::Get, key).into_buf(chunk.buf()),
         };
@@ -260,16 +279,11 @@ impl Cache {
         let r = self.conns[i].read;
         let block = u64::from(self.cfg.store.block());
         let described = r.heads_len != HEADS_UNKNOWN;
-        let length = answer.content_length().filter(|n| *n > block);
         let etag = answer.etag().filter(|e| e.as_bytes().len() <= ETAG_MOST);
-        let span = match (r.said_status, length, answer.content_range()) {
-            (200, Some(len), None) => Some((ReadStatus::Ok, 0, len - 1, len)),
-            (206, Some(len), Some(range)) => range
-                .size()
-                .filter(|_| range.last() - range.first() + 1 == len)
-                .map(|size| (ReadStatus::Partial, range.first(), range.last(), size)),
-            _ => None,
-        };
+        let span = span::described(&answer, r);
+        if r.get_part && span.is_some() {
+            self.conns[i].read.said_status = 200;
+        }
         let (Some((status, first, last, size)), Some(etag), true) = (span, etag, described) else {
             return self.forward_read(io, i);
         };
@@ -331,8 +345,21 @@ impl Cache {
         };
         let asked = self.asked(i, self.parts[base + j].block);
         let etag = self.pass_etag(i);
-        let verdict = judge::answered(outcome)
-            .map(|answer| judge::block(&judge::facts(&answer, Some(etag)), &asked));
+        let get_part = self.conns[i].read.get_part;
+        let verdict = judge::answered(outcome).map(|answer| {
+            let facts = judge::facts(&answer, Some(etag));
+            // Asked for by range alone, a `GetPart`'s block is one only
+            // if its ETag says whose bytes these are.
+            let unnamed = get_part && facts.same != Some(true);
+            match judge::block(&facts, &asked) {
+                Verdict::Block if unnamed => Verdict::Wrong,
+                verdict @ (Verdict::Block
+                | Verdict::Changed
+                | Verdict::Gone
+                | Verdict::Refused(_)
+                | Verdict::Wrong) => verdict,
+            }
+        });
         if verdict == Some(Verdict::Block) {
             self.parts[base + j].at = At::Ready(chunk);
             self.counts.passed_blocks += 1;

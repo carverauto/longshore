@@ -194,7 +194,7 @@ impl Server {
 
 /// Flip the lowest bit of byte `at` of the first `len` bytes of `body`, if
 /// `behavior` asks for it and the body reaches that far.
-fn flip(body: &mut [u8], len: usize, behavior: Behavior) {
+pub(super) fn flip(body: &mut [u8], len: usize, behavior: Behavior) {
     if let Behavior::FlipBit(at) = behavior {
         if let Some(b) = body[..len].get_mut(at as usize) {
             *b ^= 1;
