@@ -1,0 +1,24 @@
+crates/longshore_wal/Cargo.toml
+  s_4b4ec7b27d9124::t_a45397a275d013 44-47
+crates/longshore_wal/tests/alloc/main.rs
+  s_4b4ec7b27d9124::t_a45397a275d013 1-88,93-101,107-120,126-156,162-170,176-192,202-207,212-218
+  s_4b4ec7b27d9124::t_8418ea80870e54 89-92,102-106,121-125,157-161,171-175,193-201,208-211
+openspec/project.md
+  s_4b4ec7b27d9124::t_57997be2b1530d 9,67,82-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "13d2d5ec8b1f47e0b2b82e5ea15c3b87292c24f1",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
