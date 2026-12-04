@@ -100,6 +100,14 @@ impl Secure {
         core::mem::replace(&mut self.tls, tls)
     }
 
+    pub(super) fn set_client(&mut self, setup: ClientSetup) -> Option<ClientSetup> {
+        self.tls.client.replace(setup)
+    }
+
+    pub(super) fn set_server(&mut self, setup: ServerSetup) -> Option<ServerSetup> {
+        self.tls.server.replace(setup)
+    }
+
     /// Build the streams over the buffers `config` reserves for them.
     pub(super) fn attach(&mut self, config: &Config, at: impl Fn(u32, u64) -> (Sock, Token)) {
         if !config.sizes.tls {

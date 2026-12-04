@@ -357,9 +357,14 @@ works; the setup chooses.
   `longshore::tls::handshake::crypto_provider` and wrapped with
   `ClientSetup::from_config` or `ServerSetup::from_config`. See the
   constructor docs for accepted settings.
-- To rotate certificates or trust roots, build a replacement `Tls` and
-  install it with `Net::set_tls` or `KernelTransport::set_tls`. Follow the
-  `KernelTransport::set_tls` contract when handling the returned `Tls`.
+- To rotate certificates or trust roots, use `Net::set_client` or
+  `Net::set_server` (or `KernelTransport::set_client` / `set_server`) to
+  replace one side without disturbing the other, or `Net::set_tls` /
+  `KernelTransport::set_tls` to replace both sides at once (any side omitted
+  from `Tls` is turned off). Connections already handshaking or established
+  keep their setup; a `connect_tls` still waiting on its TCP connect
+  handshakes with the new one. Drop the returned setup outside a sealed event
+  loop.
 
 ## Sizing
 

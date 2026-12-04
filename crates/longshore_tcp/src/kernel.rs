@@ -105,12 +105,44 @@ impl<IO: Io> KernelTransport<IO> {
 
     /// Replace the TLS setup used for future handshakes, returning the
     /// previous setup so the caller can drop it outside a sealed event loop.
+    /// Both sides are replaced: a side `tls` leaves out is turned off, so to
+    /// rotate one side, pass the other again (setups are `Clone`), or use
+    /// [`KernelTransport::set_client`] / [`KernelTransport::set_server`].
     /// Connections already handshaking or established keep the setup they
-    /// started with.
+    /// started with; a `connect_tls` still waiting on its TCP connect
+    /// handshakes with the new one.
     #[cfg(feature = "tls-core")]
     #[must_use]
     pub fn set_tls(&mut self, tls: Tls) -> Tls {
         self.secure.set(tls)
+    }
+
+    /// Replace the client TLS setup used for future handshakes without
+    /// touching the server setup, returning the previous one so the caller
+    /// can drop it outside a sealed event loop. Connections already
+    /// handshaking or established keep the setup they started with; a
+    /// `connect_tls` still waiting on its TCP connect handshakes with the
+    /// new one.
+    #[cfg(feature = "tls-core")]
+    #[must_use]
+    pub fn set_client(
+        &mut self,
+        setup: longshore_tls::handshake::ClientSetup,
+    ) -> Option<longshore_tls::handshake::ClientSetup> {
+        self.secure.set_client(setup)
+    }
+
+    /// Replace the server TLS setup used for future handshakes without
+    /// touching the client setup, returning the previous one so the caller
+    /// can drop it outside a sealed event loop. Connections already
+    /// handshaking or established keep the setup they started with.
+    #[cfg(feature = "tls-core")]
+    #[must_use]
+    pub fn set_server(
+        &mut self,
+        setup: longshore_tls::handshake::ServerSetup,
+    ) -> Option<longshore_tls::handshake::ServerSetup> {
+        self.secure.set_server(setup)
     }
 
     fn conn_sock(&self, slot: u32) -> Sock {
