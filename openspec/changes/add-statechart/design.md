@@ -73,160 +73,440 @@ its reference implementation MIT).
   ```
 
   `state name : parent { … }` with the parent's name, never nested blocks,
-  so moving a state changes one word. Inside a state, in this order:
+  so a state's block is flat however deep the state lies. Inside a state, in this order:
   `entry`, `exit`, `initial`, `history`, then transitions in the order the
   modeler chooses. A transition is triggers, then an optional target
   (`-> state`, or `-> state history` to enter through its history), then
   an optional action (`/ method`), or a block of branches in evaluation
   order ending in `[else]`, each a branch of the same shape or a nested
   block. A transition without a target is internal. Every block ends in
-  `[else]`, even one that does nothing (`[else];`), so that every outcome
-  of a choice is a row with an identity, drawn and counted.
+  `[else]`, even one that does nothing (`[else];`) or leaves the event
+  to the parent (`[else] pass;`), so that every outcome of a choice is a
+  row with an identity, drawn and counted. S0 has the grammar in full.
 - **Guards and actions** are methods of the context:
-  `fn guard(&self, ev: &Ev) -> bool` and `fn action(&mut self, ev: &Ev)`.
-  A method's name is its brief, drawn with underscores as spaces. `Ev`
-  gives its signal through `fn signal(&self) -> Sig`, an enum the user
-  owns.
+  `fn guard(&self, ev: &Ev) -> bool` and `fn action(&mut self, ev: &Ev)`;
+  entry, exit and initial actions take no event (S0). A method's name is
+  its brief, drawn with underscores as spaces. `Ev` gives its signal
+  through `fn signal(&self) -> Sig`, an enum the user owns.
 
 ## The contract
 
+Completed in task 0.1 and corrected after its review (task 0.2), which
+compiled a spike of the expansion and each claim it doubted; *What the
+review changed* lists its findings.
+
+### S0 The grammar
+```
+chart    = "machine" Ident "," "context" Type "," "event" Type "," "signal" Type ";"
+           "initial" "->" Ident [ "/" Ident ] ";"
+           { state }
+state    = "state" Ident [ ":" Ident ] "{" { item } "}"
+item     = "entry" "/" Ident ";"
+         | "exit" "/" Ident ";"
+         | "initial" "->" Ident [ "/" Ident ] ";"
+         | "history" ( "shallow" | "deep" ) "->" Ident ";"
+         | Ident { "," Ident } outcome
+outcome  = "->" Ident [ "history" ] [ "/" Ident ] ";"     a transition
+         | "/" Ident ";"                                   internal, with an action
+         | ";"                                             internal, doing nothing
+         | "pass" ";"                                      left to the parent
+         | [ "/" Ident ] "{" { "[" Ident "]" outcome } "[" "else" "]" outcome "}"
+```
+- The words `entry`, `exit`, `initial`, `history`, `shallow`, `deep`,
+  `else` and `pass` are the notation's; a signal, guard, action or state
+  of one of those names is refused (S3).
+- **Model order is declaration order.** A state is declared after its
+  parent, and a state's substates follow it before any state that is not
+  below it, so the declaration reads as the outline the drawing shows,
+  and a row's index (S2) is its place in the text. A declaration out of
+  that order is refused (S3). Within a state, items stand in any order;
+  a state has at most one `entry`, `exit`, `initial` and `history`.
+- A chart is declared in a module of its own: it gives that module the
+  machine's type under the name the header gives, and `State`, `Tran`,
+  `GRAPH` and `COVER`, all public and documented.
+- The context is a concrete type. A generic owner gives its machine a
+  concrete view of what its guards and actions touch; many machines of
+  one owner (a set's logs) each get a view of their own.
+- Signals are a type that implements `Signal`; the event implements
+  `Event`:
+
+  ```rust
+  pub trait Signal: Copy {
+      const COUNT: usize;
+      fn index(self) -> usize;                 // below COUNT
+      fn name(index: usize) -> &'static str;
+  }
+  pub trait Event { type Signal: Signal; fn signal(&self) -> Self::Signal; }
+  ```
+  `signals! { pub enum Sig { OPEN, FAIL } }` declares an enum and its
+  `Signal`, with the lint attributes names in capitals need.
+- Guards are `fn(&self, &Ev) -> bool` and are called through a shared
+  borrow, so a guard cannot change the context. Actions of transitions
+  and branches are `fn(&mut self, &Ev)` and return nothing; entry, exit
+  and initial actions are `fn(&mut self)`, since no event is in hand
+  when a machine starts.
+
 ### S1 Semantics
-- **Run to completion.** `dispatch(&mut machine, &mut context, &ev)` runs
-  one event wholly, and returns the identity of the transition or branch
-  it took, or none if no state handled the signal. Actions cannot
+- **Start.** `Machine::start(&mut context) -> Machine` is the only way to
+  make a machine: it runs the top initial transition's action, enters
+  its target from the outermost state down, and follows initial
+  transitions to a leaf. There is no machine before it.
+- **Run to completion.** `machine.dispatch(&mut context, &ev)` runs one
+  event wholly, and returns the identity (`Tran`, S2) of the outcome
+  that ended it, or none if no state handled the signal. Actions cannot
   dispatch, since the context is borrowed.
-- **Inheritance.** A signal is looked up in the current leaf state, then in
-  each parent in turn; the first that handles it takes it. Guards are
-  evaluated in order, and the final `[else]` takes what no guard did. A
-  signal no state handles is ignored, and counted as unhandled in the
-  current leaf (S4).
-- **Exits and entries.** A transition from source `S`, the state that
-  handles it, to target `T` exits states from the current leaf up to, but
-  not including, the least common ancestor of `S` and `T`, running exit
-  actions from the leaf outward, and enters down to `T`, running entry
-  actions; a self-transition exits and enters `S`. Then the initial
-  transitions are followed to a leaf, or the history to the leaf it
-  remembers. These are the paper's: a transition exits every lit state
-  that does not also contain its target.
-- **History.** A composite with history remembers its last active direct
-  substate (shallow) or leaf (deep) when it is exited; the default
-  transition is taken on its first entry through history.
-- **Internal transitions** run their action and change no state, running
+- **Lookup.** A signal is looked up in the current leaf, then in each
+  parent in turn; the first state that names it handles it, whatever its
+  guards: guards are evaluated in order and the final `[else]` takes
+  what none did, so a state that names a signal hides its parents'
+  handlers for it. The one way back is `pass`: an outcome that leaves
+  the event to the parent, as if this state had not named the signal;
+  from a top state it leaves the event unhandled. A signal no state
+  handles is ignored, and counted for the current leaf (S4).
+- **A transition** from source `S`, the state that handles the signal,
+  to target `T`, with the machine in a leaf at or below `S`:
+
+  | `T` is | Exited, innermost first | Entered, outermost first |
+  |---|---|---|
+  | `S` itself | the leaf up to and including `S` | `S` |
+  | below `S` | the leaf up to, not including, `S` | from below `S` down to `T` |
+  | above `S` | the leaf up to, not including, `T` | nothing |
+  | elsewhere | the leaf up to, not including, the least common ancestor of `S` and `T` | from below that ancestor down to `T` |
+
+  So a state is exited only if it does not contain the target, but for
+  a transition to itself. **The order is: exit actions, then the
+  transition's action, then entry actions**, UML's order; QP runs the
+  action first. Then, from `T`: if the transition is `-> T history`,
+  `T`'s history; otherwise `T`'s initial transition; either is followed
+  until a leaf is reached.
+- **An initial transition** of a state runs when the state is the place
+  a transition, or another initial transition, came to rest: its action
+  runs after the state's entry action, then the states from below it
+  down to its target are entered. Its target is any state below it.
+- **History.** A state that declares history remembers, each time one of
+  its substates is entered, which: the direct substate (shallow) or the
+  leaf (deep). While it has entered none it remembers none.
+  `-> T history` enters `T` if it is not active, then: with nothing
+  remembered, the history's default as an initial transition; shallow,
+  the remembered substate and from there its initial transitions; deep,
+  the states down to the remembered leaf, running their entry actions
+  and no initial action. A state without history has no memory, and the
+  memory of an active state says only what the current leaf says, so it
+  adds no states to a search.
+- **Internal transitions** (`/ action;` and `;`) change no state and run
   no exit or entry action.
-- **Start.** `Machine::start(&mut context)` takes the top initial
-  transition and its chain.
+- **An action before a choice** (`/ action { … }`) runs when that point
+  is reached, before the guards of the block are evaluated.
 
 ### S2 What the macro expands to
-- `enum State` (every state), `enum Tran` (every transition and every
-  branch, named by state, signal and the briefs of its guards), and
-  `struct Machine` holding the current leaf and one history slot per
-  composite with history: small, `Copy`, `Hash`, `Eq`, so a protocol
-  state that holds it stays a value stateright can clone and hash.
-- One function per state: a `match` on the signal in model order, falling
-  through by a direct call to its parent's function; exit and entry walk a
-  constant table of parents. Nothing allocates; nothing is dynamic.
-- `const GRAPH: Graph`: the rows in model order (states with their
-  parents, entries, exits, initials, histories, transitions and branches,
-  each with its triggers, target, guard and action names), from which the
-  drawing, the exports and the coverage map are derived.
+`macro_rules!` cannot make a name from two, count, or look ahead, so the
+expansion needs none of the three:
+
+- `enum State`, its variants the states' own names. `struct Tran(u16)`,
+  an outcome's **identity: the index of its row in `GRAPH`**.
+  `GRAPH.find("scanning", "ENTRY_READ", &["past_window"])` gives the row
+  of a state's signal through the guards on the way, `"else"` among
+  them; it is a `const fn`, and what a test uses to name a transition.
+  `GRAPH.label(tran)` shows it: `scanning.ENTRY_READ[past_window]`.
+- `const GRAPH: Graph<ROWS>`, built by a `const` block of one builder
+  call a row, in declaration order, each a `const fn` that takes the
+  graph and returns it; names are the declaration's own tokens, by
+  `stringify!`. A second `const` block of the same shape counts the rows
+  first. The builder ends with `checked()`, which runs the checks of S3
+  that need the whole graph. The drawing, the exports and coverage are
+  read through `GRAPH.rows()`, which is not generic.
+- `struct` named by the header: the current leaf and one remembered
+  substate for each state that declares history; `Copy`, `Hash`, `Eq`,
+  with `leaf()` to read it, so a protocol state that holds it stays a
+  value stateright can clone and hash. A context that keeps its machine
+  in a field copies it out, dispatches, and puts it back.
+- `dispatch`: one loop over `match state { State::scanning => match
+  signal { <Sig>::ENTRY_READ => …, _ => { state = State::open;
+  continue } }, … }`: a signal a state does not name goes to its parent
+  by a constant assignment, as `pass` does, and a top state's `_` arm
+  returns `None`. Guards are called as `<Cx>::guard(&*cx, ev)` and
+  actions as `let () = cx.action(ev);`, so a guard that takes
+  `&mut self`, and a guard written where an action belongs, do not
+  compile. A transition's arm calls `self.go(…)`, which walks `GRAPH`'s
+  parents for the exits and entries of S1; entry, exit and initial
+  actions are called through generated `match`es on the state. Nothing
+  allocates, nothing is a function pointer.
+- **A row's index at its arm**: `const { GRAPH.find(…) }`, searched when
+  the crate is compiled; a branch nested in another passes its path down
+  the recursion.
+- `static COVER`: the counters (S4), beside the machine and outside it.
+- Every item carries a doc comment. The expansion is checked under the
+  workspace's lints from a crate that uses it, which is how it is always
+  used: the crate's own tests are integration tests.
+
+**Limits**, each refused with its own message: 255 states, 65,535 rows,
+and some 120 items in one state (the compiler's recursion limit, which
+the declaring crate may raise). The compiler's own bound on `const`
+evaluation was met at some 1,800 rows in the review's measurements, far
+above the replica's size; the bench records the time to compile (task
+4.2).
+
+What a spike of this expansion showed, and the review's experiments
+with it: states, parents, several triggers, internal transitions,
+nested choices, the counted `GRAPH`, the row found in a `const` block
+and the dispatch loop compile on the workspace's toolchain, and from
+another crate under the workspace's lints; `const` panics with messages
+made from names work on 1.89; 40 states and 281 rows compile in 1.2 s.
+Entry and exit dispatch, `go`, history, `start`, `pass` and the counters
+are not in the spike, and are what task group 1 builds first.
 
 ### S3 Checks at compile time
-| Rule (the paper's checker, section 3.5, and this format's) | How |
-|---|---|
-| Unknown state as target or parent | An unknown variant of `State`, at its line |
-| Unknown guard or action | An unknown method, at its line |
-| A signal handled twice in one state | A duplicate `match` arm under `deny(unreachable_patterns)`, at its line |
-| A cycle among parents | A `const` assertion naming the state |
-| An initial transition whose target is not a substate | A `const` assertion naming the state |
-| A composite without an initial transition | A `const` assertion naming the state |
-| A block of branches without a final `[else]`, or with `[else]` before its end | The grammar, at the block |
-| A state never entered by any transition, initial or history | A `const` assertion naming the state |
+| Rule | How | Reported as |
+|---|---|---|
+| Unknown state as target or parent | An unknown variant of `State` | `E0599`, at the name |
+| Unknown guard or action | A method call | `E0599`, at the name |
+| A guard or action with the wrong arguments or result; a guard taking `&mut self`; a guard where an action belongs or the reverse | The calls of S2 | `E0061` or `E0308` |
+| Unknown signal | An unknown variant of the signal type | `E0599`, at the name |
+| A choice that does not end in `[else]`, or with a branch after it | The grammar's rules for it | `compile_error!`: "a choice ends in `[else]`" |
+| A fragment that is no item | No rule takes it | The compiler's "no rules expected", at the token |
+| A state declared twice | Two variants of one name | `E0428` |
+| A signal named twice in one state, in one row or in two | `checked()` | `E0080`: state `open` handles `POISON` twice |
+| Two guards of one name in a choice | `checked()` | `E0080`, naming the state and the guard |
+| Two `entry`, `exit`, `initial` or `history` items in a state | `checked()` | `E0080`, naming the state |
+| A state declared before its parent, or after a state that is not below its parent | `checked()` | `E0080`, naming the state |
+| An initial transition whose target is not below its state; a shallow history's default that is not a direct substate, or a deep one's that is not below | `checked()` | `E0080`, naming the state |
+| A state with substates and no initial transition | `checked()` | `E0080`, naming the state |
+| `initial` or `history` in a state without substates | `checked()` | `E0080`, naming the state |
+| `-> state history` to a state that declares none | `checked()` | `E0080`, naming both |
+| A state not reachable from the top initial transition: by targets, initial transitions and history defaults of reachable states, and the states above them | `checked()` | `E0080`, naming the state |
+| `pass` in a choice that an action precedes, or as a choice's only outcome | `checked()` | `E0080`, naming the state and the signal |
+| A name that is one of the notation's words | `checked()` | `E0080`, naming it |
+| More than 255 states or 65,535 rows | `checked()` | `E0080` |
 
-Each rule has a `compile_fail` doctest naming the error code it expects
-(`E0599` for an unknown variant or method, `E0080` for a `const`
-assertion, the lint for a duplicate arm), so a check that starts failing
-for another reason is caught, without a dependency.
+`checked()` panics in a `const` context with a message made there from
+the names; the compiler prints it with `E0080`, at the declaration as a
+whole. A cycle among parents cannot be written: a parent comes first.
+
+**How the checks are tested.** A doctest's `compile_fail,E0599` does not
+check the code on a stable toolchain, and a `compile_error!` or a lint
+has no code. So each rule has a fixture, a small crate that declares one
+wrong chart, and one test runs `cargo check` on each and looks in what
+the compiler printed for the code and the names the table gives. No
+dependency is needed for that.
 
 ### S4 Coverage
-Each transition and branch, and each pair of a leaf state and a signal no
-state handled, has a counter in a static table the macro declares beside
-the machine, outside its state. Taking one calls `mark`, whose body is
-compiled only with `longshore_statechart`'s `cover` feature. A user turns
-it on in its development dependencies, so its tests and explorations count
-and its library, built for anything else, does not: there the call inlines
-to nothing, and the unused table costs a few bytes. Counters are atomic,
-since stateright's checker runs on several threads, and are read and reset
-through `GRAPH`.
+`static COVER` holds a counter for: each state (times entered); each
+initial transition and history row (times followed); each transition,
+internal transition, `pass` and branch that ends an event or leaves it
+to the parent (times taken); and each pair of a leaf state and a signal
+that no state handled. Taking one calls `mark`, whose body is compiled
+only with `longshore_statechart`'s `cover` feature. A user turns it on in
+its development dependencies; `longshore_statechart::COVER_ON` says
+whether it is on, and the bench asserts that it is off, since one cargo
+invocation that builds a user's tests and the bench together would turn
+it on for both. Counters are atomic, since stateright's checker runs on
+several threads. `COVER.read(&GRAPH)` gives the counts by row, and the
+unhandled pairs; `COVER.reset()` clears them.
 
-The table is one per machine type in a process, so models whose coverage
-is reported run one after another in a process, reset between them; models
-that run side by side run in separate processes, as the explorations'
-parts already do. Pairs of transitions and tuples of states are computed by
-the harness from the identities `dispatch` returns, not stored by the
-machine.
+- **One table a machine type, in a process.** Every machine of the type
+  counts into it, so nothing is per replica, and two tests of one binary
+  that dispatch the same type would mix their counts. So counts are read
+  only by a **coverage run**: a test target of its own, `harness =
+  false`, that runs its models one after another, reads the table after
+  each checker has joined its threads, and resets it. Ordinary tests
+  never read counts.
+- **Taken means executed.** stateright runs a step and then drops a
+  successor outside its boundary, so a branch whose every execution led
+  out of bounds is counted. What shows that a scenario's result was
+  seen is each model's reachability property (`vsr-checking.md`), not
+  the count.
+- **Counts are not stable numbers.** A checker replays steps to rebuild
+  paths, and stops early when its properties are decided. A coverage run
+  writes `model/<machine>.<model>.cover.txt` and their union
+  `model/<machine>.cover.txt` as build output, not committed; what it
+  holds to is which rows were never taken.
+- A coverage run fails when a row it names (`GRAPH.find`) was not taken.
+- Pairs of transitions, and transitions by the leaf they were inherited
+  in, are computed by the harness from `machine.leaf()` before a
+  dispatch and the `Tran` it returns, not stored by the machine.
 
 ### S5 The drawing
-`GRAPH.draw(&View)` returns the drawing as text, by the paper's section
-2.11, with no search:
-1. the rows in model order, skipping the contents of folded states and
-   choices;
-2. each row's depth, drawn as indentation with nesting guides;
+`longshore_statechart::draw(GRAPH.rows(), &View)` returns the drawing as
+text, by the paper's section 2.11, with no search:
+1. the rows in model order, skipping the contents of folded states;
+2. each row's depth: a state's items one deeper than the state, a
+   choice's branches one deeper than the choice;
 3. the labels measured, the lanes to the right of the widest;
 4. each transition's target row: its target's rail, or that of the
    outermost folded state hiding it; transitions whose source is hidden
    dropped;
-5. transitions grouped into nets by target (into history a net of its
-   own), and nets assigned to lanes shortest range first, each into the
-   innermost lane free over its whole range;
-6. rows, rails, lanes, junction dots, arrowheads, history markers, internal
-   stubs and choice spines drawn in box-drawing characters, a lane crossing
-   a rail drawn as a gap in the rail.
+5. transitions grouped into nets by target row (into history a net of its
+   own; a history transition whose target is hidden joins the folded
+   state's net and ends in an arrow), and nets assigned to lanes shortest
+   range first, nets of one length in the order of their first rows, each
+   into the innermost lane free over its whole range;
+6. rows, rails, lanes and their glyphs drawn in box-drawing characters.
 
-`View` sets folded states, a level, whether briefs of actions are shown,
-and optionally a coverage table, which adds each row's count and marks the
-rows never taken. The text is deterministic: the same graph and view give
-the same bytes on every host.
+`View` holds: the states folded, by name; a level, below which every
+state is folded; whether briefs of actions are shown; and optionally
+counts. Choices are not folded. The text is deterministic: the same rows
+and view give the same bytes on every host, each line without trailing
+blanks and ended by a line feed, the last too.
 
-### S6 Snapshots, the canonical text and the export
-- `longshore_statechart::check_drawing(&GRAPH, path)` compares the drawing with a
-  file and fails on a difference; with `LONGSHORE_REDRAW=1` it rewrites the
-  file instead. Each machine keeps `model/<machine>.txt`, and a run of its
-  checks writes `model/<machine>.cover.txt`.
-- `GRAPH.to_source()` gives the declaration's canonical text: the order of
-  rows, one fact a line, aligned columns. `longshore_statechart::check_source(file)`
-  fails if the declaration in a source file is not canonical, and rewrites
-  it under `LONGSHORE_REDRAW=1`. rustfmt leaves macro bodies alone, so this
-  is the formatter.
-- `GRAPH.to_qmodel()` gives a canonical QModel file, `qmodel-1`, with
-  guards and actions as their briefs in comments and no code. The schema
-  allows only QP's frameworks, so the file names `qpc`, which is not true
-  of the machine, and says so in a `doc` element: the file is for drawing
-  in the reference implementation, never for validation against QP or for
-  generating code.
+**Characters and spacing.** One row a line. A depth is two columns. A
+state that has anything two depths or more below it (a substate's items,
+or a choice's branches) has a guide: `│` in its own column on every row
+it contains. Top-level items and the rows of other states are indented
+with spaces. Then the label. A row is measured as its indentation and
+label, and three columns more if it is an internal transition; the lanes
+begin one column after the widest row, and a lane is two columns, the
+innermost first.
+
+| Row | Label | To its right |
+|---|---|---|
+| The machine's initial transition, and a state's | `●`, then ` / brief` | A line to its lane |
+| A state | its name; ` …` after it if folded | Its rail, `═`, from one column after the label to the last lane |
+| `entry`, `exit` | `entry / brief`, `exit / brief` | – |
+| `history` | `H` (shallow), `H*` (deep) | A line to the lane of its default |
+| A transition | `SIG, SIG`, then ` / brief` | A line to its lane |
+| An internal transition | the same | ` ─■` after the label |
+| `pass` | the same, then ` ↑` | – |
+| A choice | its triggers, or its guard, then ` / brief` | Nothing; its branches are the rows below, a depth deeper |
+| A branch | `[guard brief]` or `[else]`, then ` / brief` | As its outcome's |
+
+A brief is the method's name with spaces for underscores. A line is `─`
+from the column before the first lane to its own lane. In a lane's
+column: `┐` where a line turns down into it, `┘` where one turns up,
+`┤` where one joins a lane that goes on both ways, `│` where the lane
+passes, a rail or another line giving way to it; on its target's rail
+`▼` where it arrives from above only, `▲` from below only, `◆` from
+both, and `H` in place of those for a net into history, shallow or deep.
+
+With counts, each row that has a counter (S4) ends, two columns after
+the last lane, in its count, right-aligned in eight columns or as wide
+as it is, and ` !` after a count of zero; after the drawing, one line
+for each unhandled pair that was met: `unhandled  leaf  SIGNAL  count`,
+in model order of the leaf, then the signal's index.
+
+```rust
+statechart! {
+    machine Log, context Core, event Ev, signal Sig;
+    initial -> closed;
+    state closed {
+        OPEN -> scanning / read_record;
+    }
+    state open {
+        entry / count_open;
+        initial -> writing;
+        FAIL -> closed;
+    }
+    state scanning : open {
+        ENTRY_READ {
+            [chain_holds] / take_entry;
+            [else] -> writing;
+        }
+    }
+    state writing : open {
+        SYNCED / raise_flushed;
+        CLOSE -> closed;
+    }
+}
+```
+```
+●                                  ─────┐
+closed ═════════════════════════════════◆
+  OPEN / read record               ─┐   │
+open ═══════════════════════════════│═══│
+│ entry / count open                │   │
+│ ●                                ─│─┐ │
+│ FAIL                             ─│─│─┤
+│ scanning ═════════════════════════▼═│═│
+│ │ ENTRY_READ                        │ │
+│ │   [chain holds] / take entry ─■   │ │
+│ │   [else]                       ───┤ │
+│ writing ════════════════════════════▼═│
+│   SYNCED / raise flushed ─■           │
+│   CLOSE                          ─────┘
+```
+Three nets: into `scanning` (rows 3 to 8, the shortest, innermost),
+into `writing`, and into `closed`, whose lane arrives at its rail from
+above and from below. `open` and `scanning` have guides; `closed` and
+`writing` have nothing two depths below them. The drawing was made by a
+script from the rules above, not by hand. The snapshots of task 3.1,
+reviewed against the paper's figures, are the reference for what this
+example does not show.
+
+### S6 Snapshots and the export
+- `longshore_statechart::check_drawing(GRAPH.rows(), &View, path)`
+  compares the drawing with a file and fails on a difference; with
+  `LONGSHORE_REDRAW=1` it rewrites the file instead. Each machine keeps
+  `model/<machine>.txt`, committed and reviewed with the declaration.
+- `longshore_statechart::to_qmodel(GRAPH.rows())` gives a QModel file,
+  `qmodel-1`, laid out as the reference implementation's `models/` files
+  are, with guards and actions as their briefs in comments and no code.
+  The schema allows only QP's frameworks, so the file names `qpc`, which
+  is not true of the machine, and says so in a `doc` element: the file
+  is for drawing in the reference implementation, never for validation
+  against QP or for generating code.
+- There is no rewriting of the declaration. The first draft's canonical
+  text (`to_source`, `check_source`) could not keep a declaration's
+  comments, since `GRAPH` holds none. What it was for is met otherwise:
+  the order of states is checked when the crate is compiled (S3), and
+  the drawing is the reviewed form.
+
+### What the review changed
+The review (task 0.2) compiled the spike in a workspace with the root's
+lints, from another crate, on 1.89 and 1.100. It found four things that
+blocked building, and gaps:
+
+| Finding | Met by |
+|---|---|
+| A signal handled twice is not refused from another crate: the lint is silent in an external macro | Checked by `checked()` (S3) |
+| A doctest's `compile_fail,E0xxx` does not check the code on stable | Fixtures and a test that runs `cargo check` on them (S3) |
+| A `const GRAPH` holding counters is refused by 1.89 | `static COVER` beside the machine (S2, S4) |
+| Explorations of one binary run in one process, so one table mixes counts | Coverage runs: their own targets, models in sequence (S4) |
+| History: "first entry through history" was wrong, the memory was written at exit and put dead state into the hash, shallow was underspecified | S1: remembered when a substate is entered; the three cases stated |
+| The transition action's place, and the cases where the target is the source, above it or below it | S1: the table, and the order |
+| A choice always consumed its event, so `qhsmtst` could not be transcribed | `pass` (S0, S1) |
+| No action before a nested choice; no way to name a signal and do nothing | S0 |
+| Initial transitions: order of actions, deeper targets; `start` | S1 |
+| Guards could change the context; a guard could stand as an action | S2, S3 |
+| Generic contexts | The context is concrete (S0) |
+| Declaration order against model order | They are one (S0, S3) |
+| Fixed names, visibility, lints on the expansion, limits | S0, S2 |
+| "A state never entered" was weaker than its name | Reachability from the top (S3) |
+| The drawing: guides, the stub against the first lane, ties, folded targets, history on a rail, counts, trailing blanks, the example's input | S5 |
+| Marks at dispatch overstate at a boundary; counts are not stable; no counters for states and initial rows; the feature turned on for the bench | S4 |
+| The canonical text could not keep comments | Dropped (S6) |
+| How a test names a transition; where the machine lives; `Signal` | S0, S2 |
 
 ## The checks of this change
 - **The paper's examples** declared as test machines (toaster, PELICAN,
-  `qhsmtst`): their drawings match snapshots made once and reviewed against
-  the paper's figures, and their lane counts are those the paper states,
-  five for the toaster's nine transitions and six nets, five for PELICAN,
-  five for `qhsmtst`'s 21 transitions.
+  `qhsmtst`), `qhsmtst` with `pass` where QP leaves an event to the
+  parent: their drawings match snapshots made once and reviewed against
+  the paper's figures row by row. The toaster's nine transitions and six
+  nets take five lanes, as the paper states; where a machine's choices
+  gain an `[else]` row the paper's figure does not have, a net can be a
+  row longer, so for PELICAN and `qhsmtst` the lanes are the algorithm's,
+  recorded with the snapshot and compared with the paper's five.
 - **Semantics**: a test machine of every kind of transition, the order of
-  exit and entry actions checked against the rules of S1 for every pair of
-  source and target; property tests (Hegel) of random graphs dispatching
-  random signals against an interpreter of `GRAPH`.
-- **Compile-time checks**: a `compile_fail` doctest for each row of S3;
-  malformed declarations to keep the grammar's errors readable.
+  exit actions, the transition's action and entry actions checked against
+  S1's table for every relation of source and target; history, shallow
+  and deep, on first entry, after an exit, and into an active state;
+  `pass`; property tests (Hegel) of random graphs dispatching random
+  signals against an interpreter of `GRAPH` written from S1.
+- **Compile-time checks**: a fixture for each row of S3, checked by the
+  code and the names the compiler prints (S3).
 - **Coverage**: marks counted with `cover`; without it, the dispatch's
   code is the same as without marks (checked by the bench); unhandled
-  signals counted by leaf.
+  signals counted by leaf; a coverage run that fails when a row it names
+  is not taken.
 - **The pilot**: `longshore_wal`'s log machine declared with `statechart!`,
-  its exploration reporting coverage from `GRAPH` and writing its observed
+  its coverage run reporting from `GRAPH` and writing its observed
   drawing, the explorer's hand-listed cases for it retired.
-- **Speed**: dispatch through `statechart!` against a hand-written `match`
-  of the same machine, in `longshore-bench`: the medians of five runs
-  within each other's ranges. And the cost of compiling: the time to build
-  the pilot's declaration and a declaration the size of `add-vsr`'s
-  replica, generated for the bench.
+- **Speed**: dispatch through `statechart!` against the same machine
+  written by hand in the same shape, a `match` a state that falls through
+  to its parent and calls exits and entries itself, in `longshore-bench`:
+  the medians of five runs within each other's ranges. A hand-written
+  `match` flattened by leaf is measured beside them and reported, not held
+  to. And the cost of compiling: the time to build the pilot's
+  declaration and one the size of `add-vsr`'s replica, generated for the
+  bench.
 
 ## Risks / Trade-offs
 - `macro_rules!` gives terse errors for a slip in its grammar ("no rules
@@ -278,7 +558,7 @@ The question this design left open, answered. None is open.
 | Completeness | A signal no state handled went uncounted, so a protocol's ignored messages were invisible to coverage | Counted by leaf (S1, S4) |
 | Accuracy | "Every build that runs tests turns `sim` on" was not true of every crate, and a published feature would gate a debugging aid | The crate's own `cover` feature, turned on by users' development dependencies (S4) |
 | Logic | One counter table per machine type is shared by tests that run side by side in one process, mixing their counts | Reported models run one after another, or in separate processes (S4) |
-| Accuracy | A `compile_fail` doctest passes for any error, so a check failing for the wrong reason would go unnoticed | Each names the error code it expects (S3) |
+| Accuracy | A `compile_fail` doctest passes for any error, so a check failing for the wrong reason would go unnoticed | Each has a fixture whose compiler output is read for its code and its names, since a doctest's code is not checked on stable (S3) |
 | Precision | "Within noise" was not defined | Medians of five runs, each within the other's range |
 | Assumptions | A token-munching macro's compile time at the replica's size was assumed acceptable | Measured at that size; the procedural macro is the fallback (*Risks*) |
 | Accuracy | The export's `framework="qpc"` was presented as a formality | Stated as untrue of the machine, and the file's use limited to drawing (S6) |

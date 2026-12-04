@@ -25,26 +25,27 @@ file and the coverage map are derived from it.
     each naming its parent, rows in the drawing's order. It declares
     states, entry and exit actions, initial transitions, shallow and deep
     history, transitions with one or more triggers, internal transitions,
-    and nested choices that end in `else`. Guards and actions are methods
+    an event left to the parent, and nested choices that end in `else`. Guards and actions are methods
     of a context type, and a method's name is its brief.
   - **What it expands to**: a machine value holding the current state and
     the history it needs, a dispatch that runs one event to completion
     with static `match`es, an identity for each transition and branch, and
     a constant description of the graph.
-  - **Checked at compile time**: an unknown state, guard or action, and a
-    signal handled twice in one state, as `rustc` errors at the line in the
-    declaration; a cycle among parents, an initial target that is not a
-    substate, a choice without a final `else`, a state nothing enters, as
-    `const` assertions naming the state.
-  - **Coverage**: every transition and branch taken, and every signal no
-    state handled, counted in a table outside the machine's state, under
-    the crate's `cover` feature, which users turn on for their tests only.
+  - **Checked at compile time**: an unknown state, signal, guard or
+    action as a `rustc` error at the name; a choice without a final
+    `else` by the grammar; and what needs the whole graph (a signal named
+    twice in a state, states out of the outline's order, an initial
+    target that is not below its state, a state that cannot be reached)
+    as `const` assertions naming the state.
+  - **Coverage**: every state entered, every transition and branch taken,
+    and every signal no state handled, counted in a table beside the
+    machine and outside its state, under the crate's `cover` feature,
+    which users turn on for their tests only, and read by coverage runs.
   - **The drawing as text**: the notation's layout (the paper's section
     2.11) ported to Rust, with folding, levels, and a run's counts on each
     row; snapshot files tests rewrite on request, so a change to a machine
     is reviewed as a diff of its drawing.
-  - **Exports**: the declaration's canonical text, checked so the source
-    stays canonical; and a QModel file for the notation's reference
+  - **Export**: a QModel file for the notation's reference
     implementation, for its interactive view.
 - **Proven on** the paper's examples, whose lane counts the paper states,
   and on `longshore_wal`'s log machine, whose exploration reports coverage

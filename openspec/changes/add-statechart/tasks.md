@@ -3,30 +3,31 @@ the next group starts. The no-mistakes gate runs once, at the end of the
 change. `add-wal` is done first, for the pilot.
 
 ## 0. The contract
-- [ ] 0.1 `design.md`: the grammar in full, the expansion of each element, every rule of S3 with its error, the drawing's characters and spacing
-- [ ] 0.2 Independent review of the contract
+- [x] 0.1 (S0 the grammar; S2 an expansion `macro_rules!` can make: a transition's identity is its row's index, found by name in a `const` block, in place of an `enum Tran` of made-up names; `GRAPH` built by `const fn` calls; one dispatch loop; S3 with every rule's error code and seven rules more; S5's characters, with a drawing) `design.md`: the grammar in full, the expansion of each element, every rule of S3 with its error, the drawing's characters and spacing
+- [x] 0.2 (not ready: four things blocked building, each confirmed by compiling: a signal handled twice is silent from another crate, a doctest's error code is not checked on stable, a `const GRAPH` cannot hold the counters on 1.89, and one table of counts is shared by a binary's explorations; and gaps in S1's semantics, the grammar and the drawing. The contract was corrected; the design's *What the review changed* lists each) Independent review of the contract
+- [ ] 0.3 The reviewer checks the corrections once more
 
 ## 1. Declaration and dispatch
-- [ ] 1.1 `crates/longshore_statechart` (Apache headers, workspace lints, no dependency, `publish = false`, not in the facade, features `cover` and `draw`); `openspec/project.md`'s crate list; `Graph`, rows, identities; `statechart!` for states, parents, entry, exit, initial, transitions, targets, actions
-- [ ] 1.2 Internal transitions, nested choices ending in `else`, multiple triggers, history shallow and deep
-- [ ] 1.3 Dispatch by S1: lookup through parents, exits and entries by the least common ancestor, initial chains, history, `start`
-- [ ] 1.4 The checks of S3, a `compile_fail` doctest each naming the error code it expects; malformed declarations with readable errors
+- [ ] 1.1 `crates/longshore_statechart` (Apache headers, workspace lints, no dependency, `publish = false`, not in the facade, features `cover` and `draw`); `openspec/project.md`'s crate list; `Graph`, rows, identities, `Signal`, `Event` and `signals!`; `statechart!` for states, parents, entry, exit, initial, transitions, targets, actions
+- [ ] 1.2 Internal transitions with an action and without, `pass`, nested choices ending in `else` and after an action, multiple triggers, history shallow and deep
+- [ ] 1.3 Dispatch by S1: lookup through parents, exits, the action and entries by S1's table, initial chains, history remembered on entry, `start`
+- [ ] 1.4 The checks of S3 in `checked()` and in the calls; a fixture crate for each row and the test that compiles them and reads the compiler's output; the limits
 - [ ] 1.5 Review of group 1
 
 ## 2. Coverage and drawing
-- [ ] 2.1 Coverage counters outside the state, transitions, branches and ignored signals by leaf, `mark` compiled only with `cover`, read and reset through `GRAPH`; a harness helper that runs models one after another and resets between them
-- [ ] 2.2 The drawing by S5: rows, depth and guides, lanes shortest first, glyphs, gaps; folding, levels, briefs, counts
-- [ ] 2.3 `check_drawing` with `LONGSHORE_REDRAW`; `to_source` and `check_source`; `to_qmodel`
+- [ ] 2.1 `static COVER`: states entered, initial and history rows, transitions, branches and ignored signals by leaf, `mark` compiled only with `cover`, `COVER_ON`, read and reset; a coverage run's helper that runs models one after another, resets between them, writes the cover files and fails on a named row not taken
+- [ ] 2.2 The drawing by S5: rows, depth and guides, lanes shortest first with ties by first row, glyphs; folded states, levels, briefs, counts and unhandled pairs; the contract's example as its first snapshot
+- [ ] 2.3 `check_drawing` with `LONGSHORE_REDRAW`; `to_qmodel`
 - [ ] 2.4 Review of group 2
 
 ## 3. Checks
-- [ ] 3.1 The paper's toaster, PELICAN and `qhsmtst` as test machines, transcribed from the reference implementation's `models/` (MIT, credited in the test files): drawings reviewed against the paper's figures and kept as snapshots; five lanes each
+- [ ] 3.1 The paper's toaster, PELICAN and `qhsmtst` as test machines, transcribed from the reference implementation's `models/` (MIT, credited in the test files): drawings reviewed against the paper's figures and kept as snapshots; five lanes for the toaster, and the lanes of the other two recorded against the paper's
 - [ ] 3.2 A machine of every kind of transition: exit and entry order for every source and target; property tests (Hegel) against an interpreter of `GRAPH`
 - [ ] 3.3 The QModel export of the toaster opened in the reference implementation, its rows compared with the text drawing (by hand, once; recorded in `docs/statechart.md`)
 - [ ] 3.4 Review of group 3
 
 ## 4. The pilot and the bench
-- [ ] 4.1 `longshore_wal`'s log machine declared with `statechart!`; its exploration reporting coverage from `GRAPH`, writing `model/log.txt` and `model/log.cover.txt`, its hand-listed cases retired
-- [ ] 4.2 `longshore-bench`: dispatch through `statechart!` against a hand-written `match` of the same machine, five runs each; the code without `cover` compared with the code without marks; compile time and the macro's recursion at the pilot's size and at a generated declaration the size of `add-vsr`'s replica
+- [ ] 4.1 `longshore_wal`'s log machine declared with `statechart!`; its coverage run reporting from `GRAPH`, `model/log.txt` committed and `model/log.cover.txt` written as build output, its hand-listed cases retired
+- [ ] 4.2 `longshore-bench`: dispatch through `statechart!` against the same machine written by hand in the same shape, five runs each, a `match` flattened by leaf reported beside them; `COVER_ON` asserted off; the code without `cover` compared with the code without marks; compile time and the macro's recursion at the pilot's size and at a generated declaration the size of `add-vsr`'s replica
 - [ ] 4.3 `docs/statechart.md`: the grammar, the semantics, the checks, the drawing and how to review it, coverage, the export, what is not supported
 - [ ] 4.4 Review of group 4
