@@ -247,6 +247,10 @@ fn get_part_of_more_than_a_block_is_relayed_in_blocks() {
                     let pair = t.both(&Ask::get(&target, headers));
                     same_answer(&what, &pair, Via::Relay, false);
                     assert_eq!(pair.direct.status, status, "{what}: {:?}", pair.direct);
+                    // A hop's line, which the comparison leaves out.
+                    let length = pair.cached.body.len().to_string();
+                    let said = pair.cached.line("content-length");
+                    assert_eq!(said, Some(length.as_str()), "{what}");
                     if status == 200 {
                         assert_eq!(pair.cached.body, parts[n - 1].1, "{what}");
                         // The first byte, then each of its two blocks.
@@ -255,6 +259,89 @@ fn get_part_of_more_than_a_block_is_relayed_in_blocks() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn a_get_part_begins_with_its_first_byte_where_another_read_begins_with_a_head() {
+    let mut t = in_memory();
+    let k = key("raw/", "k");
+    let _: Answer = t.seed(&k, META, &bytes(2 * BLOCK as usize));
+    let id = create(&mut t, &k, "?uploads=");
+    let _: Vec<(String, Vec<u8>)> = big_parts(&mut t, &k, &id, false);
+    let first = |pair: &Pair| {
+        let head = pair.heard_all.first().expect("the origin heard the read");
+        let text = String::from_utf8_lossy(head).to_ascii_lowercase();
+        (
+            crate::judge::first_line(head)
+                .split(' ')
+                .next()
+                .unwrap_or_default()
+                .to_string(),
+            text.contains("\r\nrange: bytes=0-0\r\n"),
+        )
+    };
+    // A read of a key under no mode, kept nowhere: its HEAD first.
+    let object = t.both(&Ask::get(&k, ""));
+    assert_eq!(first(&object), ("HEAD".to_string(), false));
+    let target = format!("{k}?part&partNumber=1&uploadId={id}");
+    let part = t.both(&Ask::get(&target, ""));
+    assert_eq!(first(&part), ("GET".to_string(), true));
+}
+
+#[test]
+fn a_block_of_a_part_without_an_etag_is_not_taken_for_one() {
+    let mut t = in_memory();
+    let k = key("raw/", "k");
+    let id = create(&mut t, &k, "?uploads=");
+    let parts = big_parts(&mut t, &k, &id, false);
+    let (size, block) = (parts[0].1.len(), BLOCK as usize);
+    // The first byte as the origin gives it, then a first block whose
+    // bytes are not the part's and that names no ETag.
+    let head = format!(
+        "HTTP/1.1 206 Partial Content\r\nContent-Length: {block}\r\n\
+         Content-Range: bytes 0-{}/{size}\r\n\r\n",
+        block - 1
+    );
+    let raw = [head.as_bytes(), &vec![0xab; block]].concat();
+    t.cached.server.script(Behavior::Normal);
+    t.cached
+        .server
+        .script(Behavior::Raw(Box::leak(raw.into_boxed_slice())));
+    let target = format!("{k}?part&partNumber=1&uploadId={id}");
+    let pair = t.both(&Ask::get(&target, ""));
+    assert_eq!(pair.direct.status, 200);
+    assert_ne!(pair.cached.status, 200, "{:?}", pair.cached.lines);
+    assert!(
+        !pair.cached.body.contains(&0xab),
+        "bytes of no named part sent"
+    );
+}
+
+#[test]
+fn an_answer_to_the_first_byte_that_is_not_it_is_not_relayed_in_blocks() {
+    let mut t = in_memory();
+    let k = key("raw/", "k");
+    let id = create(&mut t, &k, "?uploads=");
+    let parts = big_parts(&mut t, &k, &id, false);
+    let (etag, part) = (&parts[0].0, &parts[0].1);
+    let size = part.len();
+    // Another byte than the first, and the whole part, its range ignored.
+    let other = format!(
+        "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nETag: {etag}\r\n\
+         Content-Range: bytes 5-5/{size}\r\n\r\n"
+    );
+    let other = [other.as_bytes(), &part[5..6]].concat();
+    let whole = format!("HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nETag: {etag}\r\n\r\n");
+    let whole = [whole.as_bytes(), part].concat();
+    let target = format!("{k}?part&partNumber=1&uploadId={id}");
+    for (what, raw) in [("another byte", other), ("the whole part", whole)] {
+        t.cached
+            .server
+            .script(Behavior::Raw(Box::leak(raw.into_boxed_slice())));
+        let pair = t.both(&Ask::get(&target, ""));
+        // The first request, then the GetPart sent on whole: no block.
+        assert_eq!(part_reads(&pair), 2, "{what}");
     }
 }
 

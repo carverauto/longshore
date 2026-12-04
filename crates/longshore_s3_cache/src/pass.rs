@@ -280,7 +280,7 @@ impl Cache {
         let block = u64::from(self.cfg.store.block());
         let described = r.heads_len != HEADS_UNKNOWN;
         let etag = answer.etag().filter(|e| e.as_bytes().len() <= ETAG_MOST);
-        let span = span::described(&answer, r, block);
+        let span = span::described(&answer, r);
         if r.get_part && span.is_some() {
             self.conns[i].read.said_status = 200;
         }
