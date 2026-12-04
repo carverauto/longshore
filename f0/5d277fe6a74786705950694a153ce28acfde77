@@ -1,0 +1,51 @@
+openspec/specs/cache-filling/spec.md
+  s_86dd7e895d1527::t_0d3e9ee61354e5 1-3,8-146
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 4-7
+openspec/specs/cache-storage/spec.md
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 4-7
+  s_86dd7e895d1527::t_0d3e9ee61354e5 1-3,8-350
+openspec/specs/cache-cluster/spec.md
+  s_86dd7e895d1527::t_0d3e9ee61354e5 1-3,8-106
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 4-7
+openspec/specs/cache-verification/spec.md
+  s_86dd7e895d1527::t_0d3e9ee61354e5 1-3,9-113
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 4-8
+openspec/specs/high-level-client/spec.md
+  s_86dd7e895d1527::t_0d3e9ee61354e5 212-254
+openspec/specs/cache-consistency/spec.md
+  s_86dd7e895d1527::t_0d3e9ee61354e5 1-3,8-102
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 4-7
+openspec/specs/model-checking/spec.md
+  s_86dd7e895d1527::t_0d3e9ee61354e5 262-308
+docs/testing.md
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 61-63
+openspec/specs/cache-serving/spec.md
+  s_86dd7e895d1527::t_0d3e9ee61354e5 1-3,8-183
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 4-7
+crates/longshore_s3_cache/README.md
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 89-90
+crates/longshore_s3_cache/docs/cache.md
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 15-17
+crates/longshore_s3_cache/docs/status.md
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 4
+crates/longshore_s3_cache/src/lib.rs
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 18-19
+README.md
+  s_86dd7e895d1527::t_e867ef2fe7dcbe 157-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f05d277fe6a74786705950694a153ce28acfde77",
+  "prompts": {},
+  "sessions": {
+    "s_86dd7e895d1527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b10afb9-dc52-403f-8f91-f4fb51d62411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
