@@ -1009,6 +1009,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "longshore_wal"
+version = "0.4.0"
+dependencies = [
+ "hegeltest",
+ "longshore_common",
+ "longshore_crc",
+ "longshore_file",
+ "longshore_wal",
+]
+
+[[package]]
 name = "loom"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
