@@ -53,6 +53,8 @@ impl Method {
 /// The kind of S3 call a request is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum Kind {
+    /// A GET of an object, or of one part of a multipart upload
+    /// (`GetPart`, `Request::get_part`).
     GetObject,
     HeadObject,
     PutObject,
@@ -155,6 +157,9 @@ pub(crate) struct Request {
     pub(crate) uncached: bool,
     /// The request carries a customer's key (SSE-C).
     pub(crate) customer_key: bool,
+    /// A `GetPart`: a read of one part of a multipart upload, never
+    /// kept, relayed by ranges of the part.
+    pub(crate) get_part: bool,
 }
 
 /// Why a request names nothing the cache can act on.
@@ -250,6 +255,7 @@ impl Request {
             upload,
             uncached,
             customer_key,
+            get_part: kind == Kind::GetObject && query.part_read(),
         })
     }
 }
@@ -284,7 +290,7 @@ fn classify(
 ) -> Result<Kind, RequestError> {
     let kind = match method {
         Method::Get if !key && q.listing() => Kind::ListV2,
-        Method::Get if key && q.object_read() => Kind::GetObject,
+        Method::Get if key && (q.object_read() || q.part_read()) => Kind::GetObject,
         Method::Head if key && q.object_read() => Kind::HeadObject,
         Method::Put if q.part_upload() && !copy => Kind::UploadPart {
             part: part_number(q, target)?,

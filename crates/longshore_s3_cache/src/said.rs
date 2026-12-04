@@ -98,7 +98,11 @@ impl Cache {
             // with the read's, as the origin gave it. A block's GET adds
             // nothing.
             if c.state == State::Relay {
-                let lines = said.headers().filter(|(name, _)| heads::passed(name));
+                // A `GetPart`'s range is of the byte that stood for its HEAD.
+                let probe = c.read.get_part;
+                let lines = said.headers().filter(|(name, _)| {
+                    heads::passed(name) && !(probe && name.eq_ignore_ascii_case(b"content-range"))
+                });
                 let len = heads::put(room, lines).filter(|_| said.complete());
                 c.read.heads_len = len.map_or(HEADS_UNKNOWN, |len| len as u32);
                 c.read.said_status = said.status().unwrap_or(0);
