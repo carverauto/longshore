@@ -44,6 +44,7 @@ crates/longshore_wal/tests/units/create.rs
   s_a375535e65b4f9::t_4c8a55d393a2f9 217-220
   s_a375535e65b4f9::t_fd1a6add89b47c 237-238
   s_a375535e65b4f9::t_4620b3f4d94b13 261-263
+  s_a375535e65b4f9::t_c09b939691ded6 196
 crates/longshore_wal/tests/units/sealed.rs
   s_a375535e65b4f9::t_4c8a55d393a2f9 103-106
   s_a375535e65b4f9::t_b80fee9fd10422 58
