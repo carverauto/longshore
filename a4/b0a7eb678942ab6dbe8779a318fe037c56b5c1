@@ -1,0 +1,63 @@
+crates/longshore_statechart/tests/model/toaster.qmodel
+  s_4b4ec7b27d9124::t_5a6b82c782fd38 1-77
+crates/longshore_statechart/tests/charts/pelican.rs
+  s_4b4ec7b27d9124::t_2cf11d98b7676a 55,58,61,64,67,70,73,76,79,82,85,88,91,95,98,101,104,107,110
+crates/longshore_statechart/tests/charts/toaster.rs
+  s_4b4ec7b27d9124::t_2cf11d98b7676a 46,49,52,55,58,61,64,67,70,73
+crates/longshore_statechart/tests/model/qhsmtst.qmodel
+  s_4b4ec7b27d9124::t_5a6b82c782fd38 1-218
+crates/longshore_statechart/tests/props/random.rs
+  s_4b4ec7b27d9124::t_58cfc8648a75ab 6-142,146-190,194-302,332-340,345,349,351-371,376,406-417,422-435
+  s_4b4ec7b27d9124::t_3fce4b2f2379cd 377-400
+  s_4b4ec7b27d9124::t_8cdec0d1bcd2ba 143-145,191-193,303-331,341-344,346-348,350,372-375,401-405,418-421
+  s_4b4ec7b27d9124::t_44c0db77e2665b 1-5
+crates/longshore_statechart/tests/charts/lamp.rs
+  s_4b4ec7b27d9124::t_2cf11d98b7676a 47,50,53,56
+crates/longshore_statechart/tests/charts/every.rs
+  s_4b4ec7b27d9124::t_2cf11d98b7676a 43,46,49,52,55,58,61,64,67,70,73,76,79,82,85,88,91,94,97,100
+crates/longshore_statechart/tests/props/interp.rs
+  s_4b4ec7b27d9124::t_9d1b2ed4850323 1-31,34-36,38-75,81-297
+  s_4b4ec7b27d9124::t_3fce4b2f2379cd 32-33,37
+  s_4b4ec7b27d9124::t_42834165945857 76-80
+crates/longshore_statechart/tests/charts/qhsmtst.rs
+  s_4b4ec7b27d9124::t_2cf11d98b7676a 53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,162,166,170
+crates/longshore_statechart/tests/props/machines.rs
+  s_4b4ec7b27d9124::t_42834165945857 1-106
+crates/longshore_statechart/src/draw_plan.rs
+  s_4b4ec7b27d9124::t_914aaea03d863a 47-49,54,56
+crates/longshore_statechart/tests/charts/log.rs
+  s_4b4ec7b27d9124::t_2cf11d98b7676a 43-44,47,50,53
+crates/longshore_statechart/tests/props/worlds.rs
+  s_4b4ec7b27d9124::t_42834165945857 1-178
+crates/longshore_statechart/tests/model/pelican.qmodel
+  s_4b4ec7b27d9124::t_5a6b82c782fd38 1-147
+crates/longshore_statechart/tests/units/paper.rs
+  s_4b4ec7b27d9124::t_5a6b82c782fd38 11,258-272
+  s_4b4ec7b27d9124::t_48aaad7977758c 273
+openspec/changes/add-statechart/design.md
+  s_4b4ec7b27d9124::t_914aaea03d863a 374-376
+Cargo.lock
+  s_4b4ec7b27d9124::t_9e1727c86392d7 979
+crates/longshore_statechart/Cargo.toml
+  s_4b4ec7b27d9124::t_feb76ae44a4e60 24-25,31-34
+crates/longshore_statechart/tests/props/main.rs
+  s_4b4ec7b27d9124::t_4bc2bbc8cf85b6 1-30
+openspec/changes/add-statechart/tasks.md
+  s_4b4ec7b27d9124::t_1e4e841b509b04 25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4b0a7eb678942ab6dbe8779a318fe037c56b5c1",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
