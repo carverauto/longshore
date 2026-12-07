@@ -865,6 +865,7 @@ dependencies = [
  "criterion",
  "longshore",
  "longshore_s3_cache",
+ "longshore_statechart",
  "longshore_wal",
  "rcgen",
  "ring",
