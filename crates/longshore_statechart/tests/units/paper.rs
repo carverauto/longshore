@@ -1,0 +1,257 @@
+// Copyright 2026 Carver Automation Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License").
+// SPDX-License-Identifier: Apache-2.0
+
+//! The paper's machines (the toaster oven, the PELICAN crossing and
+//! `QHsmTst`): their drawings, kept as snapshots and read against the
+//! paper's figures, and what they do.
+
+use super::{pelican_chart, qhsmtst_chart, toaster_chart};
+use longshore_statechart::{check_drawing, View};
+use std::path::PathBuf;
+
+fn kept(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/model")
+        .join(name)
+}
+
+#[test]
+fn the_papers_machines_are_drawn() {
+    let all = View::new();
+    let toaster = toaster_chart::GRAPH.rows();
+    assert_eq!(check_drawing(toaster, &all, &kept("toaster.txt")), Ok(()));
+    let pelican = pelican_chart::GRAPH.rows();
+    assert_eq!(check_drawing(pelican, &all, &kept("pelican.txt")), Ok(()));
+    let qhsmtst = qhsmtst_chart::GRAPH.rows();
+    assert_eq!(check_drawing(qhsmtst, &all, &kept("qhsmtst.txt")), Ok(()));
+}
+
+#[test]
+fn the_pelican_crossing_is_drawn_as_the_papers_figure_4_folds_it() {
+    // Fig. 4 has `carsEnabled` and `pedsWalk` folded: three lanes pass
+    // the rail of `pedsEnabled`, and none ends on it.
+    let folded = View::new().fold(&["carsEnabled", "pedsWalk"]);
+    let rows = pelican_chart::GRAPH.rows();
+    assert_eq!(
+        check_drawing(rows, &folded, &kept("pelican.fig4.txt")),
+        Ok(())
+    );
+}
+
+/// What QP's `QHsm` displays for an event, as this crate orders it: QP
+/// runs a transition's action in the source, before any exit, and S1
+/// runs it between the exits and the entries.
+fn reordered(qp: &str) -> Vec<&str> {
+    let mut said: Vec<&str> = qp.split(';').filter(|s| !s.is_empty()).collect();
+    let exits = said
+        .iter()
+        .skip(1)
+        .take_while(|s| s.ends_with("-EXIT"))
+        .count();
+    said[..=exits].rotate_left(1);
+    said
+}
+
+/// The log of QP's `qhsmtst` example for the events it is run with, and
+/// after it the topologies that log does not reach, by `QHsm`'s rules.
+const QP_LOG: [(qhsmtst_chart::Sig, &str); 21] = {
+    use qhsmtst_chart::Sig;
+    [
+        (
+            Sig::G,
+            "s21-G;s211-EXIT;s21-EXIT;s2-EXIT;s1-ENTRY;s1-INIT;s11-ENTRY;",
+        ),
+        (Sig::I, "s1-I;"),
+        (Sig::A, "s1-A;s11-EXIT;s1-EXIT;s1-ENTRY;s1-INIT;s11-ENTRY;"),
+        (Sig::D, "s1-D;s11-EXIT;s1-EXIT;s-INIT;s1-ENTRY;s11-ENTRY;"),
+        (Sig::D, "s11-D;s11-EXIT;s1-INIT;s11-ENTRY;"),
+        (
+            Sig::C,
+            "s1-C;s11-EXIT;s1-EXIT;s2-ENTRY;s2-INIT;s21-ENTRY;s211-ENTRY;",
+        ),
+        (Sig::E, "s-E;s211-EXIT;s21-EXIT;s2-EXIT;s1-ENTRY;s11-ENTRY;"),
+        (Sig::E, "s-E;s11-EXIT;s1-EXIT;s1-ENTRY;s11-ENTRY;"),
+        (
+            Sig::G,
+            "s11-G;s11-EXIT;s1-EXIT;s2-ENTRY;s21-ENTRY;s211-ENTRY;",
+        ),
+        (Sig::I, "s2-I;"),
+        (Sig::I, "s-I;"),
+        (
+            Sig::H,
+            "s211-H;s211-EXIT;s21-EXIT;s2-EXIT;s-INIT;s1-ENTRY;s11-ENTRY;",
+        ),
+        (Sig::H, "s11-H;s11-EXIT;s1-EXIT;s-INIT;s1-ENTRY;s11-ENTRY;"),
+        (Sig::B, "s1-B;s11-EXIT;s11-ENTRY;"),
+        (
+            Sig::F,
+            "s1-F;s11-EXIT;s1-EXIT;s2-ENTRY;s21-ENTRY;s211-ENTRY;",
+        ),
+        (Sig::D, "s211-D;s211-EXIT;s21-INIT;s211-ENTRY;"),
+        (Sig::B, "s21-B;s211-EXIT;s211-ENTRY;"),
+        (
+            Sig::A,
+            "s21-A;s211-EXIT;s21-EXIT;s21-ENTRY;s21-INIT;s211-ENTRY;",
+        ),
+        (
+            Sig::F,
+            "s2-F;s211-EXIT;s21-EXIT;s2-EXIT;s1-ENTRY;s11-ENTRY;",
+        ),
+        (
+            Sig::C,
+            "s1-C;s11-EXIT;s1-EXIT;s2-ENTRY;s2-INIT;s21-ENTRY;s211-ENTRY;",
+        ),
+        (
+            Sig::C,
+            "s2-C;s211-EXIT;s21-EXIT;s2-EXIT;s1-ENTRY;s1-INIT;s11-ENTRY;",
+        ),
+    ]
+};
+
+#[test]
+fn qhsmtst_displays_what_qp_displays_but_for_the_actions_place() {
+    use qhsmtst_chart::{Ev, QHsmTst, Sig, State, Tst};
+    let mut cx = Tst::default();
+    let mut m = QHsmTst::start(&mut cx);
+    let started = "top-INIT;s-ENTRY;s2-ENTRY;s2-INIT;s21-ENTRY;s211-ENTRY;";
+    assert_eq!(cx.out, started.split_terminator(';').collect::<Vec<_>>());
+    for (at, (signal, qp)) in QP_LOG.into_iter().enumerate() {
+        cx.out.clear();
+        let taken = m.dispatch(&mut cx, &Ev(signal));
+        assert!(taken.is_some(), "event {at}, {signal:?}");
+        assert_eq!(cx.out, reordered(qp), "event {at}, {signal:?}");
+    }
+    assert_eq!(m.leaf(), State::s11);
+    // `D` in `s11` with `foo` clear is left to `s1`, and by `s1` with
+    // `foo` set to `s`, which has no `D`: no state handles it.
+    assert!(m.dispatch(&mut cx, &Ev(Sig::D)).is_some());
+    assert!(cx.foo);
+    assert!(m.dispatch(&mut cx, &Ev(Sig::D)).is_some());
+    assert!(m.dispatch(&mut cx, &Ev(Sig::D)).is_some());
+    assert!(cx.foo);
+    cx.foo = true;
+    cx.out.clear();
+    assert_eq!(
+        m.dispatch(&mut cx, &Ev(Sig::D)),
+        Some(qhsmtst_chart::GRAPH.find("s11", "D", &["foo"]))
+    );
+}
+
+#[test]
+fn the_toaster_heats_opens_and_closes_into_its_history() {
+    use toaster_chart::{Ev, Oven, Sig, State, Toaster};
+    let mut cx = Oven::default();
+    let mut m = Toaster::start(&mut cx);
+    assert_eq!(cx.out, ["door-Closed", "toaster-Off"]);
+    let said = |toaster: &mut Toaster, oven: &mut Oven, signal: Sig| {
+        oven.out.clear();
+        assert!(toaster.dispatch(oven, &Ev(signal)).is_some(), "{signal:?}");
+        oven.out.clone()
+    };
+    assert_eq!(said(&mut m, &mut cx, Sig::TOAST), ["heater-On", "toasting"]);
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::OPEN),
+        ["heater-Off", "door-Open,lamp-On"]
+    );
+    // Into the history of `doorClosed`: `heating`, and by its initial
+    // transition to `toasting`.
+    let back = [
+        "lamp-Off",
+        "door-Closed",
+        "heater-On",
+        "heating-init",
+        "toasting",
+    ];
+    assert_eq!(said(&mut m, &mut cx, Sig::CLOSE), back);
+    assert_eq!(m.leaf(), State::toasting);
+    // From `doorClosed` to a state two below it: `heating` is left and
+    // entered, `doorClosed` neither.
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::BAKE),
+        ["heater-Off", "heater-On", "baking"]
+    );
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::OFF),
+        ["heater-Off", "toaster-Off"]
+    );
+    assert_eq!(said(&mut m, &mut cx, Sig::OPEN), ["door-Open,lamp-On"]);
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::CLOSE),
+        ["lamp-Off", "door-Closed", "toaster-Off"]
+    );
+    assert_eq!(m.leaf(), State::off);
+    assert_eq!(m.dispatch(&mut cx, &Ev(Sig::CLOSE)), None);
+}
+
+#[test]
+fn the_pelican_crossing_goes_round_and_comes_back_from_offline_where_it_was() {
+    use pelican_chart::{Crossing, Ev, Pelican, Sig, State, GRAPH};
+    let mut cx = Crossing::default();
+    let mut m = Pelican::start(&mut cx);
+    let start = [
+        "subscribe",
+        "cars RED, peds DONT_WALK",
+        "cars GREEN",
+        "carsGreenNoPed",
+    ];
+    assert_eq!(cx.out, start);
+    let said = |pelican: &mut Pelican, crossing: &mut Crossing, signal: Sig| {
+        crossing.out.clear();
+        assert!(
+            pelican.dispatch(crossing, &Ev(signal)).is_some(),
+            "{signal:?}"
+        );
+        crossing.out.clone()
+    };
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::PEDS_WAITING),
+        ["carsGreenPedWait"]
+    );
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::TIMEOUT),
+        ["disarm", "cars YELLOW"]
+    );
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::TIMEOUT),
+        ["disarm", "cars RED", "peds WALK"]
+    );
+    assert_eq!(said(&mut m, &mut cx, Sig::TIMEOUT), ["disarm", "pedsFlash"]);
+    // Twice two flashes and one: the light is on for an even count.
+    for shown in [
+        "peds DONT_WALK",
+        "peds BLANK",
+        "peds DONT_WALK",
+        "peds BLANK",
+    ] {
+        assert_eq!(said(&mut m, &mut cx, Sig::TIMEOUT), [shown]);
+    }
+    cx.out.clear();
+    let last = m.dispatch(&mut cx, &Ev(Sig::TIMEOUT));
+    assert_eq!(
+        last,
+        Some(GRAPH.find("pedsFlash", "TIMEOUT", &["more", "on"]))
+    );
+    assert_eq!((cx.flashes, m.leaf()), (0, State::pedsFlash));
+    let round = ["disarm", "peds DONT_WALK", "cars GREEN", "carsGreenNoPed"];
+    assert_eq!(said(&mut m, &mut cx, Sig::TIMEOUT), round);
+    assert_eq!(said(&mut m, &mut cx, Sig::TIMEOUT), ["carsGreenInt"]);
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::OFF),
+        ["disarm", "cars RED", "offline"]
+    );
+    assert_eq!(
+        said(&mut m, &mut cx, Sig::TIMEOUT),
+        ["cars BLANK, peds BLANK"]
+    );
+    // Into the deep history of `operational`: the leaf it was in.
+    let back = [
+        "disarm",
+        "cars RED, peds DONT_WALK",
+        "cars GREEN",
+        "carsGreenInt",
+    ];
+    assert_eq!(said(&mut m, &mut cx, Sig::ON), back);
+    assert_eq!(m.leaf(), State::carsGreenInt);
+}

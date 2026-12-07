@@ -19,3 +19,11 @@ mod lamp;
 mod lamp_chart;
 #[path = "../charts/log.rs"]
 mod log_chart;
+#[cfg(test)]
+mod paper;
+#[path = "../charts/pelican.rs"]
+mod pelican_chart;
+#[path = "../charts/qhsmtst.rs"]
+mod qhsmtst_chart;
+#[path = "../charts/toaster.rs"]
+mod toaster_chart;
