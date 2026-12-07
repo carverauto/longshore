@@ -1,0 +1,28 @@
+docs/wal.md
+  s_a375535e65b4f9::t_533109a6debbf7 546
+crates/longshore_wal/tests/model/explored/tests.rs
+  s_a375535e65b4f9::t_12c35bada674ca 54,102-110,122
+crates/longshore_wal/tests/README.md
+  s_a375535e65b4f9::t_533109a6debbf7 48,537
+  s_a375535e65b4f9::t_5bd643549bfa71 83,85,88,134
+crates/longshore_wal/tests/model/model.rs
+  s_a375535e65b4f9::t_6a460ebaf19f55 292-297
+crates/longshore_wal/tests/model/checks.rs
+  s_a375535e65b4f9::t_b6219e2bdfdf41 156-179,231,325-327,330,332,334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "90609f2ae3466fd0a06783b8be36990b0a0274c4",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
