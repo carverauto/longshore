@@ -371,8 +371,9 @@ state that has anything two depths or more below it (a substate's items,
 or a choice's branches) has a guide: `│` in its own column on every row
 it contains. Top-level items and the rows of other states are indented
 with spaces. Then the label. A row is measured as its indentation and
-label, three columns more if it is an internal transition, and one more
-if a line starts from it, so that no line touches a label; the lanes
+label, three columns more if it is an internal transition, one more if
+a line starts from it, so that no line touches a label, and two more if
+it is a state, so that its rail shows before the first lane; the lanes
 begin one column after the widest row, and a lane is two columns, the
 innermost first. With no lane at all, a rail ends in the column the
 first would have. Nets of one length and one first row stand in the

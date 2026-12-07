@@ -52,62 +52,62 @@ impl Crossing {
     fn say(&mut self, what: &'static str) {
         self.out.push(what);
     }
-    fn subscribe(&mut self) {
+    pub fn subscribe(&mut self) {
         self.say("subscribe");
     }
-    fn cars_red_peds_dont_walk(&mut self) {
+    pub fn cars_red_peds_dont_walk(&mut self) {
         self.say("cars RED, peds DONT_WALK");
     }
-    fn cars_red(&mut self) {
+    pub fn cars_red(&mut self) {
         self.say("cars RED");
     }
-    fn cars_green(&mut self) {
+    pub fn cars_green(&mut self) {
         self.say("cars GREEN");
     }
-    fn disarm(&mut self) {
+    pub fn disarm(&mut self) {
         self.say("disarm");
     }
-    fn no_ped(&mut self) {
+    pub fn no_ped(&mut self) {
         self.say("carsGreenNoPed");
     }
-    fn interruptible(&mut self) {
+    pub fn interruptible(&mut self) {
         self.say("carsGreenInt");
     }
-    fn ped_wait(&mut self) {
+    pub fn ped_wait(&mut self) {
         self.say("carsGreenPedWait");
     }
-    fn cars_yellow(&mut self) {
+    pub fn cars_yellow(&mut self) {
         self.say("cars YELLOW");
     }
-    fn peds_dont_walk(&mut self) {
+    pub fn peds_dont_walk(&mut self) {
         self.say("peds DONT_WALK");
     }
-    fn peds_walk(&mut self) {
+    pub fn peds_walk(&mut self) {
         self.say("peds WALK");
     }
-    fn offline(&mut self) {
+    pub fn offline(&mut self) {
         self.say("offline");
     }
-    fn start_flashing(&mut self) {
+    pub fn start_flashing(&mut self) {
         self.flashes = FLASHES * 2 + 1;
         self.say("pedsFlash");
     }
-    fn more(&self, _ev: &Ev) -> bool {
+    pub fn more(&self, _ev: &Ev) -> bool {
         self.flashes != 0
     }
-    fn count_down(&mut self, _ev: &Ev) {
+    pub fn count_down(&mut self, _ev: &Ev) {
         self.flashes -= 1;
     }
-    fn on(&self, _ev: &Ev) -> bool {
+    pub fn on(&self, _ev: &Ev) -> bool {
         self.flashes & 1 == 0
     }
-    fn dont_walk(&mut self, _ev: &Ev) {
+    pub fn dont_walk(&mut self, _ev: &Ev) {
         self.say("peds DONT_WALK");
     }
-    fn blank(&mut self, _ev: &Ev) {
+    pub fn blank(&mut self, _ev: &Ev) {
         self.say("peds BLANK");
     }
-    fn flash(&mut self, _ev: &Ev) {
+    pub fn flash(&mut self, _ev: &Ev) {
         self.flashes ^= 1;
         self.say(if self.flashes & 1 == 0 {
             "cars RED, peds DONT_WALK"

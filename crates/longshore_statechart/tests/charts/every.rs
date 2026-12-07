@@ -40,64 +40,64 @@ impl Core {
     fn say(&mut self, what: &'static str) {
         self.ran.push(what);
     }
-    fn begin(&mut self) {
+    pub fn begin(&mut self) {
         self.say("begin");
     }
-    fn s_in(&mut self) {
+    pub fn s_in(&mut self) {
         self.say("s_in");
     }
-    fn s_out(&mut self) {
+    pub fn s_out(&mut self) {
         self.say("s_out");
     }
-    fn s_init(&mut self) {
+    pub fn s_init(&mut self) {
         self.say("s_init");
     }
-    fn s1_in(&mut self) {
+    pub fn s1_in(&mut self) {
         self.say("s1_in");
     }
-    fn s1_out(&mut self) {
+    pub fn s1_out(&mut self) {
         self.say("s1_out");
     }
-    fn s11_in(&mut self) {
+    pub fn s11_in(&mut self) {
         self.say("s11_in");
     }
-    fn s11_out(&mut self) {
+    pub fn s11_out(&mut self) {
         self.say("s11_out");
     }
-    fn s12_in(&mut self) {
+    pub fn s12_in(&mut self) {
         self.say("s12_in");
     }
-    fn s12_out(&mut self) {
+    pub fn s12_out(&mut self) {
         self.say("s12_out");
     }
-    fn s2_in(&mut self) {
+    pub fn s2_in(&mut self) {
         self.say("s2_in");
     }
-    fn s2_out(&mut self) {
+    pub fn s2_out(&mut self) {
         self.say("s2_out");
     }
-    fn s21_in(&mut self) {
+    pub fn s21_in(&mut self) {
         self.say("s21_in");
     }
-    fn s21_out(&mut self) {
+    pub fn s21_out(&mut self) {
         self.say("s21_out");
     }
-    fn t_in(&mut self) {
+    pub fn t_in(&mut self) {
         self.say("t_in");
     }
-    fn t_out(&mut self) {
+    pub fn t_out(&mut self) {
         self.say("t_out");
     }
-    fn act(&mut self, _: &Ev) {
+    pub fn act(&mut self, _: &Ev) {
         self.say("act");
     }
-    fn first(&mut self, _: &Ev) {
+    pub fn first(&mut self, _: &Ev) {
         self.say("first");
     }
-    fn holds(&self, ev: &Ev) -> bool {
+    pub fn holds(&self, ev: &Ev) -> bool {
         ev.1
     }
-    fn never(&self, _: &Ev) -> bool {
+    pub fn never(&self, _: &Ev) -> bool {
         false
     }
 }

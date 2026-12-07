@@ -44,14 +44,16 @@ impl Line {
     }
 
     /// The columns it is measured as: three more for an internal
-    /// transition's stub, and one more where a line starts, so that the
-    /// line does not touch the label of the widest row.
+    /// transition's stub; one more where a line starts, so that the line
+    /// does not touch the label of the widest row; and two more for a
+    /// state, so that its rail shows before the first lane.
     pub(crate) fn measure(&self) -> usize {
         self.text()
             + match self.right {
                 Right::Stub => 3,
+                Right::Rail => 2,
                 Right::Net(_) => 1,
-                Right::Rail | Right::Nothing => 0,
+                Right::Nothing => 0,
             }
     }
 }

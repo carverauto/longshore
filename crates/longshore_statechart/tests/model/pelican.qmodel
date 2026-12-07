@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model format="qmodel-1" framework="qpc">
+    <doc><![CDATA[
+The machine Pelican, exported from its declaration in Rust (longshore_statechart)
+to be drawn. The framework named is not the machine's: the format allows only
+QP's. Guards and actions are their names, as comments, and no code; the file is
+not for validation against QP and not for generating code.
+    ]]></doc>
+
+<package name="SMs">
+
+<class name="Pelican" super="QHsm">
+
+<statechart>
+    <initial target="operational">
+    <action><![CDATA[
+// subscribe
+    ]]></action>
+    </initial>
+
+<state name="operational">
+    <entry><![CDATA[
+// cars red peds dont walk
+    ]]></entry>
+    <initial target="carsEnabled"/>
+    <history type="deep" target="carsEnabled"/>
+    <tran trig="OFF" target="offline"/>
+</state>
+
+<state name="carsEnabled" super="operational">
+    <exit><![CDATA[
+// cars red
+    ]]></exit>
+    <initial target="carsGreen"/>
+</state>
+
+<state name="carsGreen" super="carsEnabled">
+    <entry><![CDATA[
+// cars green
+    ]]></entry>
+    <exit><![CDATA[
+// disarm
+    ]]></exit>
+    <initial target="carsGreenNoPed"/>
+</state>
+
+<state name="carsGreenNoPed" super="carsGreen">
+    <entry><![CDATA[
+// no ped
+    ]]></entry>
+    <tran trig="PEDS_WAITING" target="carsGreenPedWait"/>
+    <tran trig="TIMEOUT" target="carsGreenInt"/>
+</state>
+
+<state name="carsGreenInt" super="carsGreen">
+    <entry><![CDATA[
+// interruptible
+    ]]></entry>
+    <tran trig="PEDS_WAITING" target="carsYellow"/>
+</state>
+
+<state name="carsGreenPedWait" super="carsGreen">
+    <entry><![CDATA[
+// ped wait
+    ]]></entry>
+    <tran trig="TIMEOUT" target="carsYellow"/>
+</state>
+
+<state name="carsYellow" super="carsEnabled">
+    <entry><![CDATA[
+// cars yellow
+    ]]></entry>
+    <exit><![CDATA[
+// disarm
+    ]]></exit>
+    <tran trig="TIMEOUT" target="pedsEnabled"/>
+</state>
+
+<state name="pedsEnabled" super="operational">
+    <exit><![CDATA[
+// peds dont walk
+    ]]></exit>
+    <initial target="pedsWalk"/>
+</state>
+
+<state name="pedsWalk" super="pedsEnabled">
+    <entry><![CDATA[
+// peds walk
+    ]]></entry>
+    <exit><![CDATA[
+// disarm
+    ]]></exit>
+    <tran trig="TIMEOUT" target="pedsFlash"/>
+</state>
+
+<state name="pedsFlash" super="pedsEnabled">
+    <entry><![CDATA[
+// start flashing
+    ]]></entry>
+    <exit><![CDATA[
+// disarm
+    ]]></exit>
+    <tran trig="TIMEOUT">
+    <choice>
+    <guard><![CDATA[
+// more
+    ]]></guard>
+    <action><![CDATA[
+// count down
+    ]]></action>
+    <choice>
+    <guard><![CDATA[
+// on
+    ]]></guard>
+    <action><![CDATA[
+// dont walk
+    ]]></action>
+    </choice>
+    <else>
+    <action><![CDATA[
+// blank
+    ]]></action>
+    </else>
+    </choice>
+    <else target="carsEnabled"/>
+    </tran>
+</state>
+
+<state name="offline">
+    <entry><![CDATA[
+// offline
+    ]]></entry>
+    <exit><![CDATA[
+// disarm
+    ]]></exit>
+    <tran trig="TIMEOUT">
+    <action><![CDATA[
+// flash
+    ]]></action>
+    </tran>
+    <tran trig="ON" target="operational" via="history"/>
+</state>
+</statechart>
+</class>
+</package>
+
+</model>

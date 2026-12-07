@@ -8,7 +8,7 @@
 //! paper's figures, and what they do.
 
 use super::{pelican_chart, qhsmtst_chart, toaster_chart};
-use longshore_statechart::{check_drawing, View};
+use longshore_statechart::{check_drawing, to_qmodel, View};
 use std::path::PathBuf;
 
 fn kept(name: &str) -> PathBuf {
@@ -254,4 +254,20 @@ fn the_pelican_crossing_goes_round_and_comes_back_from_offline_where_it_was() {
     ];
     assert_eq!(said(&mut m, &mut cx, Sig::ON), back);
     assert_eq!(m.leaf(), State::carsGreenInt);
+}
+
+#[test]
+fn the_papers_machines_are_exported() {
+    for (name, rows, file) in [
+        ("ToastOven", toaster_chart::GRAPH.rows(), "toaster.qmodel"),
+        ("Pelican", pelican_chart::GRAPH.rows(), "pelican.qmodel"),
+        ("QHsmTst", qhsmtst_chart::GRAPH.rows(), "qhsmtst.qmodel"),
+    ] {
+        let path = kept(file);
+        let made = to_qmodel(name, rows);
+        if std::env::var_os("LONGSHORE_REDRAW").is_some_and(|v| v == "1") {
+            std::fs::write(&path, &made).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), made, "{file}");
+    }
 }

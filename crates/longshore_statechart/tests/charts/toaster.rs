@@ -43,34 +43,34 @@ impl Oven {
             self.out.push(what);
         }
     }
-    fn door_closed(&mut self) {
+    pub fn door_closed(&mut self) {
         self.say("door-Closed");
     }
-    fn nothing(&mut self) {
+    pub fn nothing(&mut self) {
         self.say("");
     }
-    fn heater_on(&mut self) {
+    pub fn heater_on(&mut self) {
         self.say("heater-On");
     }
-    fn heater_off(&mut self) {
+    pub fn heater_off(&mut self) {
         self.say("heater-Off");
     }
-    fn heating_init(&mut self) {
+    pub fn heating_init(&mut self) {
         self.say("heating-init");
     }
-    fn toasting(&mut self) {
+    pub fn toasting(&mut self) {
         self.say("toasting");
     }
-    fn baking(&mut self) {
+    pub fn baking(&mut self) {
         self.say("baking");
     }
-    fn toaster_off(&mut self) {
+    pub fn toaster_off(&mut self) {
         self.say("toaster-Off");
     }
-    fn door_open_lamp_on(&mut self) {
+    pub fn door_open_lamp_on(&mut self) {
         self.say("door-Open,lamp-On");
     }
-    fn lamp_off(&mut self) {
+    pub fn lamp_off(&mut self) {
         self.say("lamp-Off");
     }
 }

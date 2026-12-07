@@ -50,124 +50,124 @@ impl Tst {
     fn say(&mut self, what: &'static str) {
         self.out.push(what);
     }
-    fn top_init(&mut self) {
+    pub fn top_init(&mut self) {
         self.say("top-INIT");
     }
-    fn s_entry(&mut self) {
+    pub fn s_entry(&mut self) {
         self.say("s-ENTRY");
     }
-    fn s_exit(&mut self) {
+    pub fn s_exit(&mut self) {
         self.say("s-EXIT");
     }
-    fn s1_entry(&mut self) {
+    pub fn s1_entry(&mut self) {
         self.say("s1-ENTRY");
     }
-    fn s1_exit(&mut self) {
+    pub fn s1_exit(&mut self) {
         self.say("s1-EXIT");
     }
-    fn s11_entry(&mut self) {
+    pub fn s11_entry(&mut self) {
         self.say("s11-ENTRY");
     }
-    fn s11_exit(&mut self) {
+    pub fn s11_exit(&mut self) {
         self.say("s11-EXIT");
     }
-    fn s2_entry(&mut self) {
+    pub fn s2_entry(&mut self) {
         self.say("s2-ENTRY");
     }
-    fn s2_exit(&mut self) {
+    pub fn s2_exit(&mut self) {
         self.say("s2-EXIT");
     }
-    fn s21_entry(&mut self) {
+    pub fn s21_entry(&mut self) {
         self.say("s21-ENTRY");
     }
-    fn s21_exit(&mut self) {
+    pub fn s21_exit(&mut self) {
         self.say("s21-EXIT");
     }
-    fn s211_entry(&mut self) {
+    pub fn s211_entry(&mut self) {
         self.say("s211-ENTRY");
     }
-    fn s211_exit(&mut self) {
+    pub fn s211_exit(&mut self) {
         self.say("s211-EXIT");
     }
-    fn s_init(&mut self) {
+    pub fn s_init(&mut self) {
         self.say("s-INIT");
     }
-    fn s1_init(&mut self) {
+    pub fn s1_init(&mut self) {
         self.say("s1-INIT");
     }
-    fn s2_init(&mut self) {
+    pub fn s2_init(&mut self) {
         self.say("s2-INIT");
     }
-    fn s21_init(&mut self) {
+    pub fn s21_init(&mut self) {
         self.say("s21-INIT");
     }
-    fn s_e(&mut self, _ev: &Ev) {
+    pub fn s_e(&mut self, _ev: &Ev) {
         self.say("s-E");
     }
-    fn terminate(&mut self, _ev: &Ev) {
+    pub fn terminate(&mut self, _ev: &Ev) {
         self.say("terminate");
     }
-    fn s1_i(&mut self, _ev: &Ev) {
+    pub fn s1_i(&mut self, _ev: &Ev) {
         self.say("s1-I");
     }
-    fn s1_a(&mut self, _ev: &Ev) {
+    pub fn s1_a(&mut self, _ev: &Ev) {
         self.say("s1-A");
     }
-    fn s1_b(&mut self, _ev: &Ev) {
+    pub fn s1_b(&mut self, _ev: &Ev) {
         self.say("s1-B");
     }
-    fn s1_f(&mut self, _ev: &Ev) {
+    pub fn s1_f(&mut self, _ev: &Ev) {
         self.say("s1-F");
     }
-    fn s1_c(&mut self, _ev: &Ev) {
+    pub fn s1_c(&mut self, _ev: &Ev) {
         self.say("s1-C");
     }
-    fn s11_h(&mut self, _ev: &Ev) {
+    pub fn s11_h(&mut self, _ev: &Ev) {
         self.say("s11-H");
     }
-    fn s11_g(&mut self, _ev: &Ev) {
+    pub fn s11_g(&mut self, _ev: &Ev) {
         self.say("s11-G");
     }
-    fn s2_f(&mut self, _ev: &Ev) {
+    pub fn s2_f(&mut self, _ev: &Ev) {
         self.say("s2-F");
     }
-    fn s2_c(&mut self, _ev: &Ev) {
+    pub fn s2_c(&mut self, _ev: &Ev) {
         self.say("s2-C");
     }
-    fn s21_g(&mut self, _ev: &Ev) {
+    pub fn s21_g(&mut self, _ev: &Ev) {
         self.say("s21-G");
     }
-    fn s21_a(&mut self, _ev: &Ev) {
+    pub fn s21_a(&mut self, _ev: &Ev) {
         self.say("s21-A");
     }
-    fn s21_b(&mut self, _ev: &Ev) {
+    pub fn s21_b(&mut self, _ev: &Ev) {
         self.say("s21-B");
     }
-    fn s211_h(&mut self, _ev: &Ev) {
+    pub fn s211_h(&mut self, _ev: &Ev) {
         self.say("s211-H");
     }
-    fn s211_d(&mut self, _ev: &Ev) {
+    pub fn s211_d(&mut self, _ev: &Ev) {
         self.say("s211-D");
     }
-    fn foo(&self, _ev: &Ev) -> bool {
+    pub fn foo(&self, _ev: &Ev) -> bool {
         self.foo
     }
-    fn no_foo(&self, _ev: &Ev) -> bool {
+    pub fn no_foo(&self, _ev: &Ev) -> bool {
         !self.foo
     }
-    fn s_i(&mut self, _ev: &Ev) {
+    pub fn s_i(&mut self, _ev: &Ev) {
         self.foo = false;
         self.say("s-I");
     }
-    fn s1_d(&mut self, _ev: &Ev) {
+    pub fn s1_d(&mut self, _ev: &Ev) {
         self.foo = true;
         self.say("s1-D");
     }
-    fn s11_d(&mut self, _ev: &Ev) {
+    pub fn s11_d(&mut self, _ev: &Ev) {
         self.foo = false;
         self.say("s11-D");
     }
-    fn s2_i(&mut self, _ev: &Ev) {
+    pub fn s2_i(&mut self, _ev: &Ev) {
         self.foo = true;
         self.say("s2-I");
     }

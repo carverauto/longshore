@@ -40,17 +40,17 @@ pub struct Core {
     reason = "a machine hands its guards and actions the event by reference"
 )]
 impl Core {
-    fn read_record(&mut self, _ev: &Ev) {}
-    fn count_open(&mut self) {
+    pub fn read_record(&mut self, _ev: &Ev) {}
+    pub fn count_open(&mut self) {
         self.opened += 1;
     }
-    fn chain_holds(&self, ev: &Ev) -> bool {
+    pub fn chain_holds(&self, ev: &Ev) -> bool {
         ev.1
     }
-    fn take_entry(&mut self, _ev: &Ev) {
+    pub fn take_entry(&mut self, _ev: &Ev) {
         self.entries += 1;
     }
-    fn raise_flushed(&mut self, _ev: &Ev) {
+    pub fn raise_flushed(&mut self, _ev: &Ev) {
         self.flushed += 1;
     }
 }

@@ -44,16 +44,16 @@ pub struct Lamp<S> {
 }
 
 impl<S: Sink> Lamp<S> {
-    fn lit(&mut self) {
+    pub fn lit(&mut self) {
         self.log.put("lit");
     }
-    fn dark(&mut self) {
+    pub fn dark(&mut self) {
         self.log.put("dark");
     }
-    fn dimmed(&mut self) {
+    pub fn dimmed(&mut self) {
         self.log.put("dimmed");
     }
-    fn full(&mut self) {
+    pub fn full(&mut self) {
         self.log.put("full");
     }
 }
