@@ -1,0 +1,36 @@
+crates/longshore_wal/src/walk.rs
+  s_a375535e65b4f9::t_1641a610b4ba2f 111-112,121-123,318-320,336,339-340,351
+crates/longshore_wal/src/state.rs
+  s_a375535e65b4f9::t_c74db3e8c32eb5 173-174
+crates/longshore_wal/src/phase.rs
+  s_a375535e65b4f9::t_c16d23abebed56 241-242
+  s_a375535e65b4f9::t_e623c9e0278d1e 243-247
+crates/longshore_wal/src/open.rs
+  s_a375535e65b4f9::t_c16d23abebed56 192-196,223-224,259,264,268-303
+crates/longshore_wal/tests/README.md
+  s_a375535e65b4f9::t_917f9ac9c79c44 282
+crates/longshore_wal/src/make.rs
+  s_a375535e65b4f9::t_5f518f768e0d8e 82-83,86
+crates/longshore_wal/src/route.rs
+  s_a375535e65b4f9::t_bd654e48f576ee 186-187,191,196
+  s_a375535e65b4f9::t_c74db3e8c32eb5 139,188,192-194
+crates/longshore_wal/src/area.rs
+  s_a375535e65b4f9::t_c74db3e8c32eb5 18,95,107-139
+  s_a375535e65b4f9::t_8f9d7abe5cf607 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "357893431eac1a5ade45680390b140d30ddeb1a5",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
