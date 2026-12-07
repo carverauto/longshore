@@ -57,7 +57,6 @@ impl Digest for SimDisk {
             dir_name_arena,
             read_errors,
             // Only says what was done: the bytes it left are the files'.
-            misdirected: _,
             misdirected_writes: _,
             misdirected_reads: _,
             // Filled before every use.

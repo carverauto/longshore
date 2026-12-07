@@ -52,23 +52,19 @@ impl SimIo {
         self.world().disk_counters
     }
 
-    /// How many writes and reads the disk has misdirected, of both kinds:
-    /// what [`misdirected`](Self::misdirected) counts. A test that judges
-    /// one kind counts it with
-    /// [`misdirected_write_count`](Self::misdirected_write_count) or
+    /// How many writes the disk has misdirected: the same as
+    /// [`misdirected_write_count`](Self::misdirected_write_count). Reads
+    /// are counted apart, by
     /// [`misdirected_read_count`](Self::misdirected_read_count).
     pub fn misdirected_count(&self) -> u64 {
-        self.world()
-            .disk
-            .as_ref()
-            .map_or(0, |disk| disk.misdirected.count())
+        self.misdirected_write_count()
     }
 
-    /// Where misdirected write or read `n` (from 0, of both kinds in the
-    /// order they came) landed or read from in its file, and how many
-    /// bytes, while it is among the last eight of either kind.
+    /// Where misdirected write `n` (from 0) landed: the same as
+    /// [`misdirected_write`](Self::misdirected_write). Reads are kept
+    /// apart, by [`misdirected_read`](Self::misdirected_read).
     pub fn misdirected(&self, n: u64) -> Option<(u64, u64)> {
-        self.world().disk.as_ref()?.misdirected.get(n)
+        self.misdirected_write(n)
     }
 
     /// How many writes the disk has put elsewhere in their file and

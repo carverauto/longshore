@@ -148,10 +148,8 @@ pub(in crate::sim::simio) struct SimDisk {
     dir_name_arena: Box<[u8]>,
     read_errors: Box<[ReadErrorSector]>,
     /// Where the last misdirected writes landed, and where the last
-    /// misdirected reads read from: both kinds in the order they came,
-    /// the writes alone, and the reads alone. For a test to judge what
-    /// they damaged or brought.
-    pub(super) misdirected: Misplaced,
+    /// misdirected reads read from, each kind apart. For a test to judge
+    /// what they damaged or brought.
     pub(super) misdirected_writes: Misplaced,
     pub(super) misdirected_reads: Misplaced,
     pub(super) scratch_a: Box<[u8]>,
@@ -198,7 +196,6 @@ impl SimDisk {
             dir_name_arena: vec![0u8; dir_cap * 2 * cfg.max_name_len].into_boxed_slice(),
             read_errors: vec![ReadErrorSector::EMPTY; cfg.read_error_sectors as usize]
                 .into_boxed_slice(),
-            misdirected: Misplaced::NONE,
             misdirected_writes: Misplaced::NONE,
             misdirected_reads: Misplaced::NONE,
             scratch_a: vec![0u8; cfg.max_name_len].into_boxed_slice(),
@@ -248,13 +245,11 @@ impl SimDisk {
 
     /// A write misdirected to `at`, of `len` bytes.
     pub(super) fn misdirected_write(&mut self, at: u64, len: u64) {
-        self.misdirected.note(at, len);
         self.misdirected_writes.note(at, len);
     }
 
     /// A read misdirected to `at`, of `len` bytes.
     pub(super) fn misdirected_read(&mut self, at: u64, len: u64) {
-        self.misdirected.note(at, len);
         self.misdirected_reads.note(at, len);
     }
 
