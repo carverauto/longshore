@@ -5,6 +5,7 @@ crates/longshore_wal/tests/model/checks.rs
   s_a375535e65b4f9::t_eba494959a18c7 191-195,226
 crates/longshore_wal/tests/units/review/conflicts.rs
   s_a375535e65b4f9::t_243249a14538fe 15,79-82,84-89,91-92,94-95,97-102,105
+  s_a375535e65b4f9::t_56a07e800d33b0 90
 crates/longshore_wal/tests/model/ops.rs
   s_a375535e65b4f9::t_22a6019b60ba48 140-147
 crates/longshore_wal/tests/model/faults.rs
