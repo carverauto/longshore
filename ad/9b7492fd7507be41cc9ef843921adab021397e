@@ -1,0 +1,31 @@
+crates/longshore_s3/tests/store/s3_explore/scenario.rs
+  s_a94488ff499ac2::t_aca3be842d2ef7 361
+crates/longshore_common/src/sim/simio/disk_digest.rs
+  s_a94488ff499ac2::t_bfbeb8c48da6ea 69,74,76,89
+  s_a94488ff499ac2::t_f53743701b936f 70
+openspec/changes/add-protocol-explorations/design.md
+  s_a94488ff499ac2::t_3d06a8611630e8 35,192
+crates/longshore_common/src/sim/digest.rs
+  s_a94488ff499ac2::t_bfbeb8c48da6ea 78
+openspec/changes/add-protocol-explorations/specs/model-checking/spec.md
+  s_a94488ff499ac2::t_bff9d124432e29 7-10,32-37
+crates/longshore_s3/tests/store/s3_explore/ended.rs
+  s_a94488ff499ac2::t_aca3be842d2ef7 7,12,67-97
+  s_a94488ff499ac2::t_2049d7bd47cb94 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad9b7492fd7507be41cc9ef843921adab021397e",
+  "prompts": {},
+  "sessions": {
+    "s_a94488ff499ac2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0c71905-e5ab-4c53-9259-6b7fe23b0b1f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
