@@ -1,0 +1,28 @@
+crates/longshore_wal/tests/README.md
+  s_a375535e65b4f9::t_b5337d06935cd9 427-429
+  s_a375535e65b4f9::t_214828e8ad3126 630-635
+  s_a375535e65b4f9::t_7bab5f65a60fa5 514
+  s_a375535e65b4f9::t_f0ef876b19fef9 1-43,45-183,185-269,271-354,356-357,359,361,363-426,430-446,456-513,515-585,592-600,606-629,636-657,660-670
+  s_a375535e65b4f9::t_013c679c400672 270
+  s_a375535e65b4f9::t_600ca569cf8c63 44
+  s_a375535e65b4f9::t_75cee3ededb8e2 586-591
+  s_a375535e65b4f9::t_fa73f42b552b71 602-605
+  s_a375535e65b4f9::t_cc6122517de9d7 184,355,358,360,362,447-455,658-659
+  s_a375535e65b4f9::t_d00cdb73213a11 601
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d718f9f460cebf24a338cad3f8dae59be4dc79b7",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
