@@ -1,0 +1,38 @@
+crates/longshore_wal/tests/model/model.rs
+  s_a375535e65b4f9::t_198dc2b8f92912 19-30,38-40
+  s_a375535e65b4f9::t_3f8b881e5d4e2b 11-18,31-37,41-43,45,147-156,173-174,181-188,200-221,337-339,350-356
+  s_a375535e65b4f9::t_7eb1c67d4cec6e 357
+crates/longshore_wal/tests/model/bits.rs
+  s_a375535e65b4f9::t_e04b7da9dde09e 16,68,131-146
+  s_a375535e65b4f9::t_1c7f16db306006 126
+  s_a375535e65b4f9::t_6c1fd5a3e3ef0a 147-148
+crates/longshore_wal/tests/model/checks.rs
+  s_a375535e65b4f9::t_bb7dfb6056e781 114
+  s_a375535e65b4f9::t_2d7da893ef07ed 90-91,96,103-112,115-122,125,137,195,230,259,281,283
+  s_a375535e65b4f9::t_b9d9407a16ce7d 113
+  s_a375535e65b4f9::t_eaf26b00c688cc 277-280
+  s_a375535e65b4f9::t_f7056d6985e439 282,284-285
+crates/longshore_wal/tests/units/copies.rs
+  s_a375535e65b4f9::t_bbbb0487865f5d 179-183,185
+  s_a375535e65b4f9::t_1a1f180c9faf9c 173
+  s_a375535e65b4f9::t_0396863dfd6c0b 184,186
+crates/longshore_wal/tests/model/ops.rs
+  s_a375535e65b4f9::t_e04b7da9dde09e 188,191,194,197-198
+  s_a375535e65b4f9::t_861e979025517c 51-52,175-177,179-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ffde092387f339309a2bfccede3d5aad6d85184",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
