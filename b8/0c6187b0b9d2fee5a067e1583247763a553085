@@ -1,0 +1,104 @@
+crates/longshore_statechart/src/coverage.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 98-108
+crates/longshore_statechart/tests/fixtures/bin/initial_twice.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-17
+crates/longshore_statechart/tests/fixtures/bin/levels_most.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-31
+crates/longshore_statechart/tests/props/worlds.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 11-13,181-189
+  s_4b4ec7b27d9124::t_760d0e5cb25908 190
+crates/longshore_statechart/tests/fixtures/bin/initial_unknown.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-17
+crates/longshore_statechart/tests/fixtures/bin/history_unknown.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-17
+crates/longshore_statechart/src/macro_rows.rs
+  s_4b4ec7b27d9124::t_deaba8b4fa14ca 57,62,67
+crates/longshore_statechart/tests/fixtures/bin/exit_twice.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-16
+crates/longshore_statechart/tests/fixtures/bin/pass_plain.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-17
+crates/longshore_statechart/src/check.rs
+  s_4b4ec7b27d9124::t_deaba8b4fa14ca 124-132,182,186-190
+crates/longshore_statechart/tests/fixtures/bin/unreachable_island.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-18
+crates/longshore_statechart/tests/fixtures/bin/word_as_a_guard.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-16
+crates/longshore_statechart/tests/units/main.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 11-14
+crates/longshore_statechart/tests/fixtures/bin/word_as_an_entry_action.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-16
+crates/longshore_statechart/tests/model/every.s1.txt
+  s_4b4ec7b27d9124::t_50c9fe7574ef08 19-26
+crates/longshore_statechart/tests/fixtures/bin/choice_too_deep.rs
+  s_4b4ec7b27d9124::t_dfc74dd395e0b6 13
+  s_4b4ec7b27d9124::t_660f469d08f616 1-12,14-16
+crates/longshore_statechart/tests/units/deep.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 1-52
+crates/longshore_statechart/tests/model/every.qmodel
+  s_4b4ec7b27d9124::t_50c9fe7574ef08 175-190
+crates/longshore_statechart/tests/fixtures/bin/choice_malformed.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-16
+openspec/changes/add-statechart/design.md
+  s_4b4ec7b27d9124::t_89a16613405d39 122-125,144-146,193-194,223-225,236-237,248-254,317-318,346-349,543-545,588-603
+  s_4b4ec7b27d9124::t_df788f17e244cb 604
+crates/longshore_statechart/tests/fixtures/bin/states_most.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-270
+crates/longshore_statechart/src/macro_arms.rs
+  s_4b4ec7b27d9124::t_deaba8b4fa14ca 82,108,114,161,216-224
+crates/longshore_statechart/tests/fixtures/bin/top_unknown.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-16
+crates/longshore_statechart/tests/units/fixtures.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 17-20,24-25,27-36,38-110,117-122,379,390-395,401-407
+  s_4b4ec7b27d9124::t_892e6ca48635bb 37
+crates/longshore_statechart/tests/model/every.txt
+  s_4b4ec7b27d9124::t_50c9fe7574ef08 45-52
+openspec/changes/add-statechart/tasks.md
+  s_4b4ec7b27d9124::t_89a16613405d39 15
+crates/longshore_statechart/tests/model/every.level2.txt
+  s_4b4ec7b27d9124::t_50c9fe7574ef08 1-19
+crates/longshore_statechart/src/cover.rs
+  s_4b4ec7b27d9124::t_deaba8b4fa14ca 48,60
+crates/longshore_statechart/tests/fixtures/bin/choice_empty.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-16
+crates/longshore_statechart/tests/charts/deep.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 1-149
+crates/longshore_statechart/tests/charts/every.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 168-173
+crates/longshore_statechart/tests/fixtures/bin/history_twice.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-17
+crates/longshore_statechart/src/macros.rs
+  s_4b4ec7b27d9124::t_deaba8b4fa14ca 74-76,166
+crates/longshore_statechart/tests/fixtures/bin/initial_to_itself.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-17
+crates/longshore_statechart/tests/cover/main.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 126-128,137-139
+  s_4b4ec7b27d9124::t_89a16613405d39 44-45
+crates/longshore_statechart/tests/props/machines.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 12,107-110
+  s_4b4ec7b27d9124::t_5bf83e0fbf8407 111
+crates/longshore_statechart/tests/props/main.rs
+  s_4b4ec7b27d9124::t_45d7e9edc25992 13-14
+crates/longshore_statechart/tests/fixtures/bin/history_undeclared_in_a_branch.rs
+  s_4b4ec7b27d9124::t_660f469d08f616 1-18
+crates/longshore_statechart/src/rules.rs
+  s_4b4ec7b27d9124::t_deaba8b4fa14ca 151,157,160
+crates/longshore_statechart/tests/fixtures/bin/choices_most.rs
+  s_4b4ec7b27d9124::t_dfc74dd395e0b6 13
+  s_4b4ec7b27d9124::t_660f469d08f616 1-12,14-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b80c6187b0b9d2fee5a067e1583247763a553085",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
