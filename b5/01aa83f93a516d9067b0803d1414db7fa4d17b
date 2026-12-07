@@ -1,0 +1,23 @@
+crates/longshore_wal/tests/model/world.rs
+  s_a375535e65b4f9::t_3eee30dcb9f44a 47-61
+crates/longshore_wal/tests/model/cover.rs
+  s_a375535e65b4f9::t_3eee30dcb9f44a 30-34
+crates/longshore_wal/tests/model/campaigns.rs
+  s_a375535e65b4f9::t_3eee30dcb9f44a 14,41-43,126-127,139,144,151-152,154,180,184-195,197-198,202-210,213-214,220-221,223-234,236-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b501aa83f93a516d9067b0803d1414db7fa4d17b",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
