@@ -229,6 +229,7 @@ wal_held_takes_others_chunk explored::bugs::a_held_log_repairing_into_another_lo
 wal_remove_before_record explored::bugs::a_removal_that_does_not_wait_for_a_record_write_is_found
 wal_header_before_table creating::tests::the_header_written_before_the_table_is_durable_is_found
 wal_append_into_others_chunk explored::bugs::an_append_into_a_chunk_another_log_owns_is_found
+wal_target_past_in_flight explored::bugs::a_target_past_a_write_in_flight_is_found
 EOF
     mutant tcp_frame_tail_dropped longshore_tcp tcp_model \
         explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
