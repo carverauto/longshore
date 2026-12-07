@@ -1,0 +1,37 @@
+bench/results/wal-first-measurements.md
+  s_a375535e65b4f9::t_d2bf6f8154f74d 3-13
+bench/spikes/wal/batch.sh
+  s_a375535e65b4f9::t_ef3d00f14a2fc5 16-19,141-148,151-155,158-169
+  s_a375535e65b4f9::t_3671499ecdf7c2 156-157
+  s_a375535e65b4f9::t_bf5d5d00c32198 149-150
+  s_a375535e65b4f9::t_71141f184ed4eb 22,38,51,170-184
+docs/wal.md
+  s_a375535e65b4f9::t_d2bf6f8154f74d 143-164,255-264,545
+  s_a375535e65b4f9::t_af7840a5a231ce 546
+bench/results/wal-macos-compared.jsonl
+  s_a375535e65b4f9::t_d16d2d0d17c392 1-7
+bench/results/wal-dgx-spark-compared.jsonl
+  s_a375535e65b4f9::t_d16d2d0d17c392 1-10
+  s_a375535e65b4f9::t_74c67099c90724 11-32
+bench/results/wal-compared.md
+  s_a375535e65b4f9::t_f604d6efbddb18 1-100,109-150
+  s_a375535e65b4f9::t_d16d2d0d17c392 101-108
+openspec/changes/add-wal/tasks.md
+  s_a375535e65b4f9::t_785bc9cb866a71 51-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c87635257aa46196f99d9cc8461ad20fa5b2f844",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
