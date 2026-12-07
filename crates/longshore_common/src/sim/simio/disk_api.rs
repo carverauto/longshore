@@ -52,21 +52,6 @@ impl SimIo {
         self.world().disk_counters
     }
 
-    /// How many writes the disk has misdirected: the same as
-    /// [`misdirected_write_count`](Self::misdirected_write_count). Reads
-    /// are counted apart, by
-    /// [`misdirected_read_count`](Self::misdirected_read_count).
-    pub fn misdirected_count(&self) -> u64 {
-        self.misdirected_write_count()
-    }
-
-    /// Where misdirected write `n` (from 0) landed: the same as
-    /// [`misdirected_write`](Self::misdirected_write). Reads are kept
-    /// apart, by [`misdirected_read`](Self::misdirected_read).
-    pub fn misdirected(&self, n: u64) -> Option<(u64, u64)> {
-        self.misdirected_write(n)
-    }
-
     /// How many writes the disk has put elsewhere in their file and
     /// reported done, from a placed [`PlacedFault::MisdirectedWrite`] or
     /// the [`DiskFaults::misdirected_write`] rate.

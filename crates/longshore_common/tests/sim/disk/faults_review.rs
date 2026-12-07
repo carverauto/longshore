@@ -91,10 +91,7 @@ fn misdirected_writes_and_reads_are_noted_apart() {
     let (from, read) = sim.misdirected_read(0).unwrap_or((0, 0));
     assert!(from > 0 && from % 512 == 0 && read == 512, "{from} {read}");
     assert_eq!(sim.misdirected_read(1), None);
-    // The older accessors count writes alone.
-    assert_eq!(sim.misdirected_count(), 1);
-    assert_eq!(sim.misdirected(0), Some((at, 512)));
-    assert_eq!(sim.misdirected(1), None);
+    assert_eq!(sim.misdirected_write(1), None);
 }
 
 /// A placed misdirected read of the whole file has no other place to read
