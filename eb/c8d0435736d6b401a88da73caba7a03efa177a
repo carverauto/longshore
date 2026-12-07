@@ -1,0 +1,23 @@
+crates/longshore_tls/tests/tls/interop.rs
+  s_8eaa89bb429f68::t_015ef037932a86 20-23,41-47,66-72
+crates/longshore_tls/src/handshake/setup.rs
+  s_8eaa89bb429f68::t_bc3f53dd280816 30-33
+crates/longshore_tls/tests/tls/handshake/custom.rs
+  s_8eaa89bb429f68::t_bc3f53dd280816 49-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ebc8d0435736d6b401a88da73caba7a03efa177a",
+  "prompts": {},
+  "sessions": {
+    "s_8eaa89bb429f68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "381c6764-e4df-4f96-9e9e-232558b7b428",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
