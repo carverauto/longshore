@@ -1,0 +1,21 @@
+openspec/changes/add-wal/design.md
+  s_a375535e65b4f9::t_072920923f65b8 569-570
+crates/longshore_wal/tests/model/drive.rs
+  s_a375535e65b4f9::t_07d5a5b09695a9 205-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64692df056995c247712e487ce1b0bd975456638",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
