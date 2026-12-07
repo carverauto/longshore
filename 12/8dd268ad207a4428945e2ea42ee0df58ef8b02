@@ -1,0 +1,49 @@
+crates/longshore_common/tests/sim/disk/faults_review.rs
+  s_a375535e65b4f9::t_9fe0f7bd2fbaf3 14
+  s_a375535e65b4f9::t_7e2d6ee1a57090 24-27
+  s_a375535e65b4f9::t_f984b8884f5670 38,89-90
+  s_a375535e65b4f9::t_a4e6a9565fb558 1-13,15-23,28-37,39-88,91-128
+crates/longshore_common/src/sim/simio/disk_faults_rates.rs
+  s_a375535e65b4f9::t_6c595b4b4386e5 24,182-197,199
+  s_a375535e65b4f9::t_a31aebeb3728bb 198
+crates/longshore_common/src/sim/simio/disk.rs
+  s_a375535e65b4f9::t_3cc95c3aa29c3b 61,151-156,201-203,249-263,268
+crates/longshore_common/src/sim/simio/disk_types.rs
+  s_a375535e65b4f9::t_6c595b4b4386e5 85,89-103,111,114,117,151-183
+  s_a375535e65b4f9::t_3cc95c3aa29c3b 67-68,71
+  s_a375535e65b4f9::t_20526d386eb884 184
+crates/longshore_common/src/sim/simio/disk_log_read.rs
+  s_a375535e65b4f9::t_20ab4ae510d4d3 223-227,241-246,285-304
+  s_a375535e65b4f9::t_760326121c5721 305
+crates/longshore_common/src/sim/simio/disk_write.rs
+  s_a375535e65b4f9::t_3cc95c3aa29c3b 152,205
+crates/longshore_common/src/sim/simio/disk_api.rs
+  s_a375535e65b4f9::t_bf179624027995 1-115
+crates/longshore_common/src/sim/simio/disk_digest.rs
+  s_a375535e65b4f9::t_3cc95c3aa29c3b 61-62
+crates/longshore_common/tests/sim/disk.rs
+  s_a375535e65b4f9::t_8d6382c65865c7 30-31
+crates/longshore_common/src/sim/simio/disk_ops.rs
+  s_a375535e65b4f9::t_3cc95c3aa29c3b 89,109,130-131,140
+crates/longshore/tests/e2e/t4_apps_storage/writeback_as_eio.rs
+  s_a375535e65b4f9::t_104fc32863e6cf 209-213,216
+crates/longshore_common/src/sim/simio.rs
+  s_a375535e65b4f9::t_bf179624027995 22
+  s_a375535e65b4f9::t_3cc95c3aa29c3b 220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "128dd268ad207a4428945e2ea42ee0df58ef8b02",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
