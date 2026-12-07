@@ -48,4 +48,12 @@ impl Cx {
     pub fn hungry(&mut self, _ev: &Ev) -> bool {
         true
     }
+    /// A guard named by one of the notation's words.
+    pub fn pass(&self, _ev: &Ev) -> bool {
+        true
+    }
+    /// An action of a transition named by one of the notation's words.
+    pub fn shallow(&mut self, _ev: &Ev) {}
+    /// An action of an entry named by one of the notation's words.
+    pub fn exit(&mut self) {}
 }

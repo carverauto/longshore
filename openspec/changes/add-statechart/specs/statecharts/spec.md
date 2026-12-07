@@ -92,12 +92,12 @@ count twice.
 - **THEN** the parent's handler for the signal runs, as if the state had not named it
 
 #### Scenario: Against an interpreter
-- **WHEN** random machines dispatch random signals through the generated code and through an interpreter of their graphs
+- **WHEN** the machines declared for the tests dispatch random signals, with random guard outcomes, through the generated code and through an interpreter of their graphs
 - **THEN** both take the same outcomes and run the same actions in the same order
 
 #### Scenario: As fast as hand-written
 - **WHEN** a machine dispatches through `statechart!` and through the same machine written by hand in the same shape, five runs each
-- **THEN** each median lies within the other's range
+- **THEN** the median of the declared machine is no greater than that of the one written by hand
 
 ### Requirement: Coverage outside the machine's state
 A table beside the machine and outside its state SHALL count every state

@@ -111,8 +111,8 @@ statechart! {
         exit / s_out;
         initial -> s11 / s_init;
         history deep -> s21;
-        // To a state above the source's own leaf: nothing of `s` is
-        // exited or entered.
+        // From a state above the leaf to a top state: the states from
+        // the leaf up to `s`, `s` among them, are exited.
         E -> t / act;
         K / act;
     }

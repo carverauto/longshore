@@ -10,8 +10,8 @@ use chart_fixtures::{statechart, Cx, Ev, Sig};
 statechart! {
     machine M, context Cx, event Ev, signal Sig;
     initial -> a;
-    state a { A; }
-    state b: a { A -> b; }
+    state a { A -> b; }
+    state b: a { A; }
 }
 
 fn main() {}

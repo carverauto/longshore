@@ -35,12 +35,13 @@ Criterion's median of each of five runs, for 4,096 events:
 | An event | 7.4 ns | 11.0 ns | 4.1 ns |
 
 The declared machine is not slower than the one written by hand in its
-shape: it is a third faster, since the macro's transitions read the
-exits and entries from tables made when the crate is compiled, where
-the hand-written one finds them by walking the parents. The design held
-the two to "within each other's ranges"; they are not, to the declared
-machine's side. The flattened `match` is 1.8 times faster than the
-declared machine, and is reported, not held to.
+shape: it takes a third less time. Both walk the parents to find a
+transition's exits and entries; the declared machine reads each parent
+from a table made when the crate is compiled, where the hand-written one
+finds it by a `match`. The design held the two to "within each other's
+ranges"; they are not, to the declared machine's side. The flattened
+`match` is 1.8 times faster than the declared machine, and is reported,
+not held to.
 
 ## Counting is off
 
@@ -66,7 +67,7 @@ median of five builds.
 | 120 | 1,129 | 3.84 s | 9.23 s | 11.45 s |
 
 The time grows faster than the declaration: three times the rows take
-six to seven times as long, since each outcome's row is found by name
+5.4 to 6.7 times as long, since each outcome's row is found by name
 in the graph when the crate is compiled. At the replica's size it is a
 second or two. The macro's recursion is by the items of one state, not
 by the states: these declarations have seven items a state and need no

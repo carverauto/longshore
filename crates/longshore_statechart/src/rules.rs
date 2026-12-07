@@ -271,13 +271,13 @@ impl<const N: usize> Graph<N> {
     /// neither.
     pub(crate) const fn all_reached(&self) {
         let mut shallow = [false; N];
-        let mut i = 0;
-        while i < N {
-            let row = &self.rows[i];
+        let mut h = 0;
+        while h < N {
+            let row = &self.rows[h];
             if matches!(row.kind, Kind::History) && matches!(row.memory, Memory::Shallow) {
                 shallow[row.owner as usize] = true;
             }
-            i += 1;
+            h += 1;
         }
         let mut reached = [false; N];
         let mut rests = [false; N];

@@ -15,7 +15,7 @@ use longshore_statechart::{Coverage, Kind, Signal, Unhandled, COVER_ON};
 use std::path::{Path, PathBuf};
 
 /// How often the row of `state` for `signal` along `guards` was taken.
-fn taken(state: &str, signal: &str, guards: &[&str]) -> u32 {
+fn taken(state: &str, signal: &str, guards: &[&str]) -> u64 {
     COVER.count(GRAPH.find(state, signal, guards))
 }
 

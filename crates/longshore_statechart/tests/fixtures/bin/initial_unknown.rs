@@ -10,7 +10,7 @@ use chart_fixtures::{statechart, Cx, Ev, Sig};
 statechart! {
     machine M, context Cx, event Ev, signal Sig;
     initial -> a;
-    state a { initial -> nowhere; A; }
+    state a { initial -> nowhere; A -> b; }
     state b: a { A; }
 }
 

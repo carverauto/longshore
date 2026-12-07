@@ -124,12 +124,17 @@ fn qhsmtst_displays_what_qp_displays_but_for_the_actions_place() {
         assert_eq!(cx.out, reordered(qp), "event {at}, {signal:?}");
     }
     assert_eq!(m.leaf(), State::s11);
-    // `D` in `s11` with `foo` clear is left to `s1`, and by `s1` with
-    // `foo` set to `s`, which has no `D`: no state handles it.
-    assert!(m.dispatch(&mut cx, &Ev(Sig::D)).is_some());
+    // `D` in `s11` with `foo` clear is left to `s1`, which takes it to `s`
+    // and sets `foo`; with `foo` set, `s11` takes it to `s1` and clears
+    // it. `s1` meets `D` only with `foo` clear: its `[else] pass` is
+    // never taken.
+    let by_s1 = Some(qhsmtst_chart::GRAPH.find("s1", "D", &["no_foo"]));
+    let by_s11 = Some(qhsmtst_chart::GRAPH.find("s11", "D", &["foo"]));
+    assert_eq!(m.dispatch(&mut cx, &Ev(Sig::D)), by_s1);
     assert!(cx.foo);
-    assert!(m.dispatch(&mut cx, &Ev(Sig::D)).is_some());
-    assert!(m.dispatch(&mut cx, &Ev(Sig::D)).is_some());
+    assert_eq!(m.dispatch(&mut cx, &Ev(Sig::D)), by_s11);
+    assert!(!cx.foo);
+    assert_eq!(m.dispatch(&mut cx, &Ev(Sig::D)), by_s1);
     assert!(cx.foo);
     cx.foo = true;
     cx.out.clear();

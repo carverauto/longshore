@@ -102,11 +102,19 @@ const REFUSED: &[(&str, &[&str])] = &[
     ),
     (
         "word_as_a_guard",
-        &["error[E0080]", "`pass` is one of the notation's words"],
+        &[
+            "error[E0080]",
+            "`pass` is one of the notation's words",
+            "!error[E0599]",
+        ],
     ),
     (
         "word_as_an_entry_action",
-        &["error[E0080]", "`exit` is one of the notation's words"],
+        &[
+            "error[E0080]",
+            "`exit` is one of the notation's words",
+            "!error[E0599]",
+        ],
     ),
     (
         "target_unknown",
@@ -272,7 +280,11 @@ const REFUSED: &[(&str, &[&str])] = &[
     ),
     (
         "word_as_an_action",
-        &["error[E0080]", "`shallow` is one of the notation's words"],
+        &[
+            "error[E0080]",
+            "`shallow` is one of the notation's words",
+            "!error[E0599]",
+        ],
     ),
     (
         "too_deep",

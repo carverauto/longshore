@@ -12,7 +12,7 @@ statechart! {
     initial -> a;
     state a { initial -> c; A -> c; }
     state b: a { A; }
-    state c { A; }
+    state c { A; B -> b; }
 }
 
 fn main() {}

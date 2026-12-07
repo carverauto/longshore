@@ -177,7 +177,7 @@ hits a second:
 | 32 KiB | 6.7 µs | 4.9 |
 | 64 KiB | 9.0 µs | 7.3 |
 | 128 KiB | 11.4 µs | 11.5 |
-| 256 KiB | 18.0 µs | 14.6 |
+| 256 KiB | 18.0 µs | 14.5 |
 | 1 MiB | 48.5 µs | 21.6 |
 
 About 6.7 µs a hit whatever its size (the request read, the key looked
@@ -197,18 +197,20 @@ port's two interfaces 198 Gb/s together (24.7 GB/s, measured
 2026-11-26); one NVMe drive at 14.9 GB/s (milestone 26); LPDDR5x at
 about 273 GB/s by specification, shared with the GPU. Assumed: an A725
 does half an X925's work, and about two X925 cores go to the kernel's
-networking.
+networking. Ten X925 and ten A725 are then 15 X925 cores, 13 serving; at
+about 147,000 hits a second each (6.8 µs a hit) that is about 1.9 million
+hits a second, whatever the size up to 32 KiB.
 
 | size | limit | estimated maximum, all hits from memory |
 |---|---|---|
-| 4 KiB | the CPU | about 1.0 to 1.5 million hits a second (4 to 6 GB/s) |
-| 16 KiB | the CPU, near the link | about 1.0 to 1.5 million hits a second |
+| 4 KiB | the CPU | about 1.9 million hits a second (7.8 GB/s) |
+| 16 KiB | the link, the CPU near it | about 1.5 million hits a second (24 GB/s) |
 | 64 KiB and up | the link (both interfaces) | about 24 GB/s |
 | 1 MiB | the link | about 24 GB/s, from two cores |
 
-Below about 10 KiB the CPU is the limit with every core serving; above
-it the link is. At 4 KiB that is 32 to 48 Gb/s, so the link is
-three-quarters empty. The k3s firewall's cost a packet (milestone 35)
+Below about 12 KiB the CPU is the limit with every core serving; above
+it the link is. At 4 KiB that is about 63 Gb/s, so the link is
+two-thirds empty. The k3s firewall's cost a packet (milestone 35)
 weighs most there.
 
 For large reads (training shards, row groups, ranges of MiBs) the limits
@@ -223,10 +225,11 @@ as now, a node serves 12 to 13 GB/s.
 At 1 MiB an X925 core sends about 21.6 GB/s at 100% busy; ten of them
 and ten A725 at half that are about 324 GB/s, about 280 GB/s with two
 cores kept for the kernel: **about 2.2 to 2.6 Tb/s** (2.3 to 3.5 Tb/s
-for an A725 between a third and the whole of an X925). The memory
-reaches its limit first: about 273 GB/s by specification (2.2 Tb/s),
-200 to 230 GB/s in practice even with the GPU idle (1.6 to 1.8 Tb/s),
-since the card reads every byte sent from memory once.
+with every core serving, for an A725 between a third and the whole of an
+X925). The memory reaches its limit first: about 273 GB/s by
+specification (2.2 Tb/s), 200 to 230 GB/s in practice even with the GPU
+idle (1.6 to 1.8 Tb/s), since the card reads every byte sent from memory
+once.
 
 ### On PCIe Gen6
 

@@ -37,8 +37,8 @@ macro_rules! signals {
     };
 }
 
-/// Declare a machine. See the crate's documentation and
-/// `docs/statechart.md` for the grammar.
+/// Declare a machine. See the crate's documentation, and for the grammar
+/// `openspec/changes/add-statechart/design.md` ("S0 The grammar").
 #[macro_export]
 macro_rules! statechart {
     (

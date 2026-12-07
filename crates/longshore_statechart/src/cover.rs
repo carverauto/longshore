@@ -11,7 +11,7 @@
 use crate::counts::{Counts, Unhandled};
 use crate::graph::{Graph, Kind};
 use crate::Tran;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU64, Ordering};
 
 /// Whether counting is compiled in. A bench asserts that it is not.
 pub const COVER_ON: bool = cfg!(feature = "cover");
@@ -20,8 +20,8 @@ pub const COVER_ON: bool = cfg!(feature = "cover");
 /// signal.
 #[derive(Debug)]
 pub struct Cover<const R: usize, const U: usize> {
-    rows: [AtomicU32; R],
-    unhandled: [AtomicU32; U],
+    rows: [AtomicU64; R],
+    unhandled: [AtomicU64; U],
     signal: fn(usize) -> &'static str,
 }
 
@@ -31,8 +31,8 @@ impl<const R: usize, const U: usize> Cover<R, U> {
     #[must_use]
     pub const fn new(signal: fn(usize) -> &'static str) -> Self {
         Cover {
-            rows: [const { AtomicU32::new(0) }; R],
-            unhandled: [const { AtomicU32::new(0) }; U],
+            rows: [const { AtomicU64::new(0) }; R],
+            unhandled: [const { AtomicU64::new(0) }; U],
             signal,
         }
     }
@@ -42,7 +42,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
     pub fn hit(&self, row: u16) {
         #[cfg(feature = "cover")]
         if let Some(count) = self.rows.get(row as usize) {
-            let _: u32 = count.fetch_add(1, Ordering::Relaxed);
+            let _: u64 = count.fetch_add(1, Ordering::Relaxed);
         }
         #[cfg(not(feature = "cover"))]
         let _: u16 = row;
@@ -54,7 +54,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
     pub fn miss(&self, leaf: u8, signal: usize, signals: usize) {
         #[cfg(feature = "cover")]
         if let Some(count) = self.unhandled.get(leaf as usize * signals + signal) {
-            let _: u32 = count.fetch_add(1, Ordering::Relaxed);
+            let _: u64 = count.fetch_add(1, Ordering::Relaxed);
         }
         #[cfg(not(feature = "cover"))]
         let _: (u8, usize, usize) = (leaf, signal, signals);
@@ -62,7 +62,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
 
     /// How often the row `tran` names was taken.
     #[must_use]
-    pub fn count(&self, tran: Tran) -> u32 {
+    pub fn count(&self, tran: Tran) -> u64 {
         self.rows
             .get(tran.row() as usize)
             .map_or(0, |c| c.load(Ordering::Relaxed))
@@ -71,7 +71,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
     /// How often the signal of index `signal`, of `signals`, arrived in
     /// the leaf of number `leaf` and no state handled it.
     #[must_use]
-    pub fn missed(&self, leaf: u8, signal: usize, signals: usize) -> u32 {
+    pub fn missed(&self, leaf: u8, signal: usize, signals: usize) -> u64 {
         self.unhandled
             .get(leaf as usize * signals + signal)
             .map_or(0, |c| c.load(Ordering::Relaxed))
@@ -86,7 +86,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
         let rows = self
             .rows
             .iter()
-            .map(|c| u64::from(c.load(Ordering::Relaxed)))
+            .map(|c| c.load(Ordering::Relaxed))
             .collect();
         let states = graph.rows().iter().filter(|r| r.kind == Kind::State);
         let signals = U.checked_div(states.clone().count()).unwrap_or(0);
@@ -96,7 +96,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
                 let count = self
                     .unhandled
                     .get(leaf * signals + signal)
-                    .map_or(0, |c| u64::from(c.load(Ordering::Relaxed)));
+                    .map_or(0, |c| c.load(Ordering::Relaxed));
                 if count > 0 {
                     let name = (self.signal)(signal);
                     unhandled.push(Unhandled::new(state.name, name, (leaf, signal), count));
