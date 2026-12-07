@@ -1,0 +1,21 @@
+crates/longshore_common/tests/sim/disk/faults_review.rs
+  s_a375535e65b4f9::t_ed42c2c4dfd16e 94
+crates/longshore_wal/tests/model/faults.rs
+  s_a375535e65b4f9::t_d2d0555a433d71 58,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "44c6e7382fb763dc7cf7be1c64df3edcf4439c38",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
