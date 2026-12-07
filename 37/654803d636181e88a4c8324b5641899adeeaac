@@ -1,0 +1,34 @@
+openspec/changes/archive/2026-12-07-add-wal/specs/model-checking/spec.md
+  s_a375535e65b4f9::t_f783a82ba5dbf1 28-29
+crates/longshore_wal/tests/README.md
+  s_a375535e65b4f9::t_f783a82ba5dbf1 43-44,48,373,560,671
+  s_a375535e65b4f9::t_bf5aa143ab52d7 200
+crates/longshore_wal/tests/model/acts.rs
+  s_a375535e65b4f9::t_c2219342835ec3 218-219
+crates/longshore_wal/tests/units/review/opening.rs
+  s_a375535e65b4f9::t_b1241af2365c5c 111,156-159,172-176
+  s_a375535e65b4f9::t_4e7b0ef3df80c6 155,210-216
+  s_a375535e65b4f9::t_1ac3640548afe7 106-109,135,154
+crates/longshore_wal/tests/model/checks.rs
+  s_a375535e65b4f9::t_a81264a3e194bd 358
+openspec/specs/model-checking/spec.md
+  s_a375535e65b4f9::t_f783a82ba5dbf1 334-335
+crates/longshore_wal/tests/model/model.rs
+  s_a375535e65b4f9::t_a81264a3e194bd 38-39,355,357
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37654803d636181e88a4c8324b5641899adeeaac",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
