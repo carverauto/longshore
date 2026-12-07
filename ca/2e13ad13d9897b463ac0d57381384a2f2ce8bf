@@ -1,0 +1,26 @@
+scripts/test-explore.sh
+  s_a375535e65b4f9::t_46826940318a2c 232
+crates/longshore_wal/tests/model/explored/bugs.rs
+  s_a375535e65b4f9::t_c364db8e7073d2 145-149
+crates/longshore_wal/build.rs
+  s_a375535e65b4f9::t_ec65d84c893ff6 34
+  s_a375535e65b4f9::t_10839b22f85a13 13
+crates/longshore_wal/src/append.rs
+  s_a375535e65b4f9::t_fb05fe129e1afc 324-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca2e13ad13d9897b463ac0d57381384a2f2ce8bf",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}

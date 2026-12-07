@@ -1,0 +1,30 @@
+crates/longshore_wal/src/judge/settle.rs
+  s_a375535e65b4f9::t_76651dd514e4cc 1-134
+crates/longshore_wal/src/judge.rs
+  s_a375535e65b4f9::t_76651dd514e4cc 15,19,22-23
+crates/longshore_wal/src/check/rig.rs
+  s_a375535e65b4f9::t_f137e558b4fa57 1-174
+crates/longshore_wal/src/state.rs
+  s_a375535e65b4f9::t_5a73b99d151c06 12-15
+crates/longshore_wal/src/state/chain.rs
+  s_a375535e65b4f9::t_d5d6e8c46a9bd6 9
+  s_a375535e65b4f9::t_5a73b99d151c06 1-8,10-142
+crates/longshore_wal/src/check.rs
+  s_a375535e65b4f9::t_f137e558b4fa57 25-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "615f28b222918be578f9171e34ba535a407c82cf",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
