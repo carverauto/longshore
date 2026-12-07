@@ -1,0 +1,19 @@
+crates/longshore_wal/src/check.rs
+  s_a375535e65b4f9::t_ecbc819d61f351 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3088bdc0208c490cdce6963c5c8f836189b6af86",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
