@@ -13,21 +13,37 @@
 //! `openspec/changes/add-statechart/design.md` ("The contract").
 
 mod check;
+mod counts;
 mod cover;
+#[cfg(feature = "draw")]
+mod coverage;
+#[cfg(feature = "draw")]
+mod draw;
+#[cfg(feature = "draw")]
+mod draw_plan;
 mod find;
 mod graph;
 mod macro_arms;
 mod macro_edges;
 mod macro_rows;
 mod macros;
+#[cfg(feature = "draw")]
+mod qmodel;
 mod rules;
 mod run;
 mod tables;
 
 pub use check::{LEVELS_MOST, STATES_MOST};
+pub use counts::{Counts, Unhandled};
 pub use cover::{Cover, COVER_ON};
+#[cfg(feature = "draw")]
+pub use coverage::Coverage;
+#[cfg(feature = "draw")]
+pub use draw::{check_drawing, draw, View};
 pub use find::Label;
 pub use graph::{Graph, Kind, Memory, Outcome, Row, NO_ROW};
+#[cfg(feature = "draw")]
+pub use qmodel::to_qmodel;
 pub use run::{start, transit, Hooks, Step};
 pub use tables::{Tables, NO_STATE};
 

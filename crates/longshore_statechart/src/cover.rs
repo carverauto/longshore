@@ -8,6 +8,8 @@
 //! table beside the machine, outside its state. Counting is compiled only
 //! with the feature `cover`.
 
+use crate::counts::{Counts, Unhandled};
+use crate::graph::{Graph, Kind};
 use crate::Tran;
 use core::sync::atomic::{AtomicU32, Ordering};
 
@@ -20,21 +22,18 @@ pub const COVER_ON: bool = cfg!(feature = "cover");
 pub struct Cover<const R: usize, const U: usize> {
     rows: [AtomicU32; R],
     unhandled: [AtomicU32; U],
-}
-
-impl<const R: usize, const U: usize> Default for Cover<R, U> {
-    fn default() -> Self {
-        Self::new()
-    }
+    signal: fn(usize) -> &'static str,
 }
 
 impl<const R: usize, const U: usize> Cover<R, U> {
-    /// Counters at zero.
+    /// Counters at zero, for a machine whose signal of index `i` is
+    /// named `signal(i)` ([`Signal::name`](crate::Signal::name)).
     #[must_use]
-    pub const fn new() -> Self {
+    pub const fn new(signal: fn(usize) -> &'static str) -> Self {
         Cover {
             rows: [const { AtomicU32::new(0) }; R],
             unhandled: [const { AtomicU32::new(0) }; U],
+            signal,
         }
     }
 
@@ -76,6 +75,35 @@ impl<const R: usize, const U: usize> Cover<R, U> {
         self.unhandled
             .get(leaf as usize * signals + signal)
             .map_or(0, |c| c.load(Ordering::Relaxed))
+    }
+
+    /// What was counted, for the machine whose graph is `graph`: the
+    /// count of each row, and each pair of a leaf state and a signal no
+    /// state handled that was met, in model order of the leaf and then
+    /// by the signal's index.
+    #[must_use]
+    pub fn read(&self, graph: &Graph<R>) -> Counts {
+        let rows = self
+            .rows
+            .iter()
+            .map(|c| u64::from(c.load(Ordering::Relaxed)))
+            .collect();
+        let states = graph.rows().iter().filter(|r| r.kind == Kind::State);
+        let signals = U.checked_div(states.clone().count()).unwrap_or(0);
+        let mut unhandled = Vec::new();
+        for (leaf, state) in states.enumerate() {
+            for signal in 0..signals {
+                let count = self
+                    .unhandled
+                    .get(leaf * signals + signal)
+                    .map_or(0, |c| u64::from(c.load(Ordering::Relaxed)));
+                if count > 0 {
+                    let name = (self.signal)(signal);
+                    unhandled.push(Unhandled::new(state.name, name, (leaf, signal), count));
+                }
+            }
+        }
+        Counts::new(rows, unhandled)
     }
 
     /// Every counter back to zero.

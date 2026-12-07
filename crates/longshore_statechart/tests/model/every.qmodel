@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model format="qmodel-1" framework="qpc">
+    <doc><![CDATA[
+The machine Every, exported from its declaration in Rust (longshore_statechart)
+to be drawn. The framework named is not the machine's: the format allows only
+QP's. Guards and actions are their names, as comments, and no code; the file is
+not for validation against QP and not for generating code.
+    ]]></doc>
+
+<package name="SMs">
+
+<class name="Every" super="QHsm">
+
+<statechart>
+    <initial target="s">
+    <action><![CDATA[
+// begin
+    ]]></action>
+    </initial>
+
+<state name="s">
+    <entry><![CDATA[
+// s in
+    ]]></entry>
+    <exit><![CDATA[
+// s out
+    ]]></exit>
+    <initial target="s11">
+    <action><![CDATA[
+// s init
+    ]]></action>
+    </initial>
+    <history type="deep" target="s21"/>
+    <tran trig="E" target="t">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+    <tran trig="K">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+</state>
+
+<state name="s1" super="s">
+    <entry><![CDATA[
+// s1 in
+    ]]></entry>
+    <exit><![CDATA[
+// s1 out
+    ]]></exit>
+    <initial target="s11"/>
+    <history type="shallow" target="s12"/>
+    <tran trig="A" target="s1">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+    <tran trig="B" target="s12">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+    <tran trig="C" target="s">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+    <tran trig="D" target="s21">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+</state>
+
+<state name="s11" super="s1">
+    <entry><![CDATA[
+// s11 in
+    ]]></entry>
+    <exit><![CDATA[
+// s11 out
+    ]]></exit>
+    <tran trig="F">
+    <action><![CDATA[
+// first
+    ]]></action>
+    <choice target="t">
+    <guard><![CDATA[
+// never
+    ]]></guard>
+    </choice>
+    <choice>
+    <guard><![CDATA[
+// holds
+    ]]></guard>
+    <choice>
+    <guard><![CDATA[
+// never
+    ]]></guard>
+    </choice>
+    <else target="s12">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </else>
+    </choice>
+    <else/>
+    </tran>
+    <tran trig="G"/>
+    <tran trig="H">
+    <choice>
+    <guard><![CDATA[
+// never
+    ]]></guard>
+    <action><![CDATA[
+// pass: left to the superstate
+    ]]></action>
+    </choice>
+    <choice>
+    <guard><![CDATA[
+// holds
+    ]]></guard>
+    <action><![CDATA[
+// act
+    ]]></action>
+    </choice>
+    </tran>
+</state>
+
+<state name="s12" super="s1">
+    <entry><![CDATA[
+// s12 in
+    ]]></entry>
+    <exit><![CDATA[
+// s12 out
+    ]]></exit>
+    <tran trig="I" target="s11"/>
+</state>
+
+<state name="s2" super="s">
+    <entry><![CDATA[
+// s2 in
+    ]]></entry>
+    <exit><![CDATA[
+// s2 out
+    ]]></exit>
+    <initial target="s21"/>
+</state>
+
+<state name="s21" super="s2">
+    <entry><![CDATA[
+// s21 in
+    ]]></entry>
+    <exit><![CDATA[
+// s21 out
+    ]]></exit>
+    <tran trig="F">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+</state>
+
+<state name="t">
+    <entry><![CDATA[
+// t in
+    ]]></entry>
+    <exit><![CDATA[
+// t out
+    ]]></exit>
+    <tran trig="I" target="s1" via="history"/>
+    <tran trig="J" target="s" via="history">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+</state>
+</statechart>
+</class>
+</package>
+
+</model>

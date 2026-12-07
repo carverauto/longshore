@@ -11,7 +11,8 @@
 mod chart;
 
 use chart::{Core, Ev, Every, Sig, State, COVER, GRAPH, ROWS};
-use longshore_statechart::{Kind, Signal, COVER_ON};
+use longshore_statechart::{Coverage, Kind, Signal, Unhandled, COVER_ON};
+use std::path::{Path, PathBuf};
 
 /// How often the row of `state` for `signal` along `guards` was taken.
 fn taken(state: &str, signal: &str, guards: &[&str]) -> u32 {
@@ -20,6 +21,15 @@ fn taken(state: &str, signal: &str, guards: &[&str]) -> u32 {
 
 fn main() {
     const { assert!(COVER_ON, "the run counts") };
+    counters();
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("chart_cover");
+    models(&dir);
+    a_named_row_not_taken(&dir);
+    println!("chart_cover: ok");
+}
+
+/// What the machine counts, read counter by counter.
+fn counters() {
     let mut cx = Core::default();
     let mut m = Every::start(&mut cx);
     // The machine's initial transition, the states entered, and the
@@ -58,5 +68,67 @@ fn main() {
     assert_eq!(unreached, ["s2", "s21", "t"]);
     COVER.reset();
     assert_eq!(COVER.count(GRAPH.initial("")), 0);
-    println!("chart_cover: ok");
+}
+
+/// Two models run one after another: each one's counts are its own, and
+/// the union is their sum, written as the drawing with counts.
+fn models(dir: &Path) {
+    let chosen = GRAPH.find("s11", "F", &["holds", "else"]);
+    let mut run = Coverage::new("every", &GRAPH, &COVER, dir);
+    let choices = run.model("choices", &[chosen, GRAPH.state("s12")], || {
+        let mut cx = Core::default();
+        let mut m = Every::start(&mut cx);
+        assert!(m.dispatch(&mut cx, &Ev(Sig::F, true)).is_some());
+    });
+    assert_eq!(choices.taken(chosen), 1);
+    assert_eq!(choices.unhandled, []);
+    let stray = run.model("stray", &[], || {
+        let mut cx = Core::default();
+        let mut m = Every::start(&mut cx);
+        assert!(m.dispatch(&mut cx, &Ev(Sig::J, true)).is_none());
+        assert!(m.dispatch(&mut cx, &Ev(Sig::J, true)).is_none());
+    });
+    // The first model's counts were cleared before the second ran.
+    assert_eq!(stray.taken(chosen), 0);
+    let pair = Unhandled::new("s11", "J", (State::s11 as usize, Sig::J.index()), 2);
+    assert_eq!(stray.unhandled, [pair]);
+    let all = match run.finish() {
+        Ok(all) => all,
+        Err(said) => {
+            println!("{said}");
+            std::process::exit(1);
+        }
+    };
+    assert_eq!(all.taken(GRAPH.initial("")), 2);
+    assert_eq!(all.taken(chosen), 1);
+    assert_eq!(all.unhandled, [pair]);
+    // What neither took: the state `t` among it, and not `s11`.
+    let never = all.never(&GRAPH);
+    assert!(never.contains(&GRAPH.state("t")));
+    assert!(!never.contains(&GRAPH.state("s11")));
+    for (name, has) in [
+        ("every.choices.cover.txt", "│ │ s12 ═"),
+        ("every.stray.cover.txt", "unhandled  s11  J  2\n"),
+        ("every.cover.txt", "unhandled  s11  J  2\n"),
+    ] {
+        let text = std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        assert!(text.contains(has), "{name}:\n{text}");
+        assert!(text.contains(" 0 !\n"), "{name}:\n{text}");
+    }
+}
+
+/// A run fails when a model did not take a row the run names for it.
+fn a_named_row_not_taken(dir: &Path) {
+    let mut run = Coverage::new("every_gap", &GRAPH, &COVER, dir);
+    let named = [GRAPH.state("s"), GRAPH.find("t", "I", &[])];
+    let counts = run.model("start", &named, || {
+        let mut cx = Core::default();
+        let m = Every::start(&mut cx);
+        assert_eq!(m.leaf(), State::s11);
+    });
+    assert_eq!(counts.taken(GRAPH.state("s")), 1);
+    assert_eq!(
+        run.finish(),
+        Err(String::from("start: `t.I` was not taken\n"))
+    );
 }

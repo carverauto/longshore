@@ -142,7 +142,7 @@ statechart! {
             [else];
         }
         G;
-        H { [holds] / act; [else] pass; }
+        H { [never] pass; [holds] / act; [else] pass; }
     }
     state s12 : s1 {
         entry / s12_in;

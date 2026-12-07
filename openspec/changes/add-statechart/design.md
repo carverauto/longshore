@@ -310,8 +310,11 @@ its development dependencies; `longshore_statechart::COVER_ON` says
 whether it is on, and the bench asserts that it is off, since one cargo
 invocation that builds a user's tests and the bench together would turn
 it on for both. Counters are atomic, since stateright's checker runs on
-several threads. `COVER.read(&GRAPH)` gives the counts by row, and the
-unhandled pairs; `COVER.reset()` clears them.
+several threads. `COVER.read(&GRAPH)` gives `Counts`: the counts by row,
+and the unhandled pairs that were met, each with its leaf's and its
+signal's name, the names of signals being handed to the table when the
+machine is declared. `Counts` of several runs add up, and name the rows
+with a counter that were never taken. `COVER.reset()` clears the table.
 
 - **One table a machine type, in a process.** Every machine of the type
   counts into it, so nothing is per replica, and two tests of one binary
@@ -331,6 +334,11 @@ unhandled pairs; `COVER.reset()` clears them.
   `model/<machine>.cover.txt` as build output, not committed; what it
   holds to is which rows were never taken.
 - A coverage run fails when a row it names (`GRAPH.find`) was not taken.
+  `Coverage::new(machine, &GRAPH, &COVER, dir)` is the run: `model(name,
+  &[rows], || ..)` clears the table, runs the model, reads and clears
+  again, writes the model's file and notes each named row not taken;
+  `finish()` writes the union and gives it, or what failed, line by
+  line. The files are the machine's drawing with counts (S5).
 - Pairs of transitions, and transitions by the leaf they were inherited
   in, are computed by the harness from `machine.leaf()` before a
   dispatch and the `Tran` it returns, not stored by the machine.
@@ -352,9 +360,9 @@ text, by the paper's section 2.11, with no search:
    into the innermost lane free over its whole range;
 6. rows, rails, lanes and their glyphs drawn in box-drawing characters.
 
-`View` holds: the states folded, by name; a level, below which every
-state is folded; whether briefs of actions are shown; and optionally
-counts. Choices are not folded. The text is deterministic: the same rows
+`View` holds: the states folded, by name; a level, every state at which
+or deeper is folded, a top state being at level 0; whether briefs of
+actions are shown; and optionally counts. Choices are not folded. The text is deterministic: the same rows
 and view give the same bytes on every host, each line without trailing
 blanks and ended by a line feed, the last too.
 
@@ -363,14 +371,18 @@ state that has anything two depths or more below it (a substate's items,
 or a choice's branches) has a guide: `│` in its own column on every row
 it contains. Top-level items and the rows of other states are indented
 with spaces. Then the label. A row is measured as its indentation and
-label, and three columns more if it is an internal transition; the lanes
+label, three columns more if it is an internal transition, and one more
+if a line starts from it, so that no line touches a label; the lanes
 begin one column after the widest row, and a lane is two columns, the
-innermost first.
+innermost first. With no lane at all, a rail ends in the column the
+first would have. Nets of one length and one first row stand in the
+order of their target rows, a net into a history after the other into
+its state.
 
 | Row | Label | To its right |
 |---|---|---|
 | The machine's initial transition, and a state's | `●`, then ` / brief` | A line to its lane |
-| A state | its name; ` …` after it if folded | Its rail, `═`, from one column after the label to the last lane |
+| A state | its name; ` …` after it if folded with rows hidden | Its rail, `═`, from one column after the label to the last lane |
 | `entry`, `exit` | `entry / brief`, `exit / brief` | – |
 | `history` | `H` (shallow), `H*` (deep) | A line to the lane of its default |
 | A transition | `SIG, SIG`, then ` / brief` | A line to its lane |
@@ -446,9 +458,16 @@ example does not show.
   compares the drawing with a file and fails on a difference; with
   `LONGSHORE_REDRAW=1` it rewrites the file instead. Each machine keeps
   `model/<machine>.txt`, committed and reviewed with the declaration.
-- `longshore_statechart::to_qmodel(GRAPH.rows())` gives a QModel file,
-  `qmodel-1`, laid out as the reference implementation's `models/` files
-  are, with guards and actions as their briefs in comments and no code.
+- `longshore_statechart::to_qmodel("Machine", GRAPH.rows())` gives a
+  QModel file, `qmodel-1`, laid out as the reference implementation's
+  `models/` files are, the machine a class of the name given, with
+  guards and actions as their briefs in comments and no code. The
+  format has no `pass`: an `[else] pass;` is a choice without `else`,
+  which there leaves the event to the superstate, and a guard whose
+  outcome is `pass` is a branch whose action says so. The exports of
+  the crate's test machines are kept as snapshots, and validate against
+  the published schema (`xmllint --schema schema/qmodel-1.xsd`, run by
+  hand: the schema is not kept here).
   The schema allows only QP's frameworks, so the file names `qpc`, which
   is not true of the machine, and says so in a `doc` element: the file
   is for drawing in the reference implementation, never for validation

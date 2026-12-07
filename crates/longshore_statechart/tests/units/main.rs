@@ -8,6 +8,8 @@
 #[path = "../charts/every.rs"]
 mod chart;
 #[cfg(test)]
+mod draw;
+#[cfg(test)]
 mod every;
 #[cfg(test)]
 mod fixtures;
@@ -15,3 +17,5 @@ mod fixtures;
 mod lamp;
 #[path = "../charts/lamp.rs"]
 mod lamp_chart;
+#[path = "../charts/log.rs"]
+mod log_chart;

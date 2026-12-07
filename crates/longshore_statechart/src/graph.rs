@@ -99,6 +99,17 @@ pub struct Row {
 }
 
 impl Row {
+    /// Whether the row has a counter (contract S4): a state, an initial
+    /// transition, a history, and every outcome that ends an event or
+    /// leaves it to the parent. An entry, an exit and a choice have none.
+    #[must_use]
+    pub const fn counted(&self) -> bool {
+        match self.kind {
+            Kind::State | Kind::Initial | Kind::History | Kind::Transition | Kind::Branch => true,
+            Kind::Entry | Kind::Exit | Kind::Choice => false,
+        }
+    }
+
     const EMPTY: Row = Row {
         kind: Kind::State,
         name: "",

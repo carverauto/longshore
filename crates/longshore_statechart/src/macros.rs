@@ -92,7 +92,7 @@ macro_rules! statechart {
         /// outcome taken, every signal no state handled. Counted only with
         /// `longshore_statechart`'s feature `cover`.
         pub static COVER: $crate::Cover<ROWS, { STATES * <$Sig as $crate::Signal>::COUNT }> =
-            $crate::Cover::new();
+            $crate::Cover::new(<$Sig as $crate::Signal>::name);
 
         pub use $crate::Tran;
 
