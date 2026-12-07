@@ -1,0 +1,51 @@
+crates/longshore_wal/tests/model/campaigns.rs
+  s_a375535e65b4f9::t_39cb23380c1c17 14-15,63,139-146,221-234
+  s_a375535e65b4f9::t_6f516d19316527 157,235-240
+crates/longshore_wal/tests/units/misread.rs
+  s_a375535e65b4f9::t_c4093fa1b054fd 1-13,15-112
+  s_a375535e65b4f9::t_0b82a398ef4080 14
+crates/longshore_wal/tests/model/world.rs
+  s_a375535e65b4f9::t_6f516d19316527 41-44
+  s_a375535e65b4f9::t_39cb23380c1c17 34-40
+crates/longshore_common/src/sim/simio/disk.rs
+  s_a375535e65b4f9::t_f6a45a4fdd644b 150-153
+crates/longshore_common/src/sim/simio.rs
+  s_a375535e65b4f9::t_f6a45a4fdd644b 346,354-356
+crates/longshore_common/src/sim/simio/disk_types.rs
+  s_a375535e65b4f9::t_f6a45a4fdd644b 105-109
+crates/longshore_wal/tests/model/faults.rs
+  s_a375535e65b4f9::t_39cb23380c1c17 1-154,168-198,206-218
+  s_a375535e65b4f9::t_8c2a85ff789e29 155-167,199-205
+crates/longshore_common/src/sim/simio/disk_ops.rs
+  s_a375535e65b4f9::t_f6a45a4fdd644b 8,50-57,87-114,138-139
+crates/longshore_wal/tests/units/main.rs
+  s_a375535e65b4f9::t_c4093fa1b054fd 17
+crates/longshore_wal/tests/model/run.rs
+  s_a375535e65b4f9::t_6f516d19316527 106-113
+crates/longshore_wal/tests/model/main.rs
+  s_a375535e65b4f9::t_39cb23380c1c17 57-58
+crates/longshore_wal/tests/units/create.rs
+  s_a375535e65b4f9::t_e27f536262d60b 125-142
+  s_a375535e65b4f9::t_da0aed5c13dd11 9,11
+crates/longshore_wal/tests/model/checks.rs
+  s_a375535e65b4f9::t_6f516d19316527 14,253-260,263-264,266
+  s_a375535e65b4f9::t_2616ec1bae005d 182-184,186,188
+crates/longshore_common/src/sim/simio/disk_write.rs
+  s_a375535e65b4f9::t_f6a45a4fdd644b 171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e4a37b7c63386e5e41a4cf42f71a5d26eae31f07",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
