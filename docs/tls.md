@@ -86,8 +86,8 @@ let client = Builder::new("my-bucket.s3.us-east-1.amazonaws.com", "us-east-1", c
 ```
 
 Choosing a provider that is not compiled in makes `build()` fail with an
-error that names its feature. `TlsProvider::compiled()` says which are
-available.
+error that names its feature. `compiled()`, called on a provider, says
+whether its feature is on in this build: `TlsProvider::Ring.compiled()`.
 
 ## What the build needs
 

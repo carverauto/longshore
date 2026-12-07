@@ -124,6 +124,60 @@ SHALL count the faults it injected by kind.
 - **WHEN** a run has injected two lost writes
 - **THEN** the counter for lost writes reads two
 
+### Requirement: Placed failure of a sync
+A fault placed on a sync SHALL fail it as the rate of failed syncs does,
+whatever kind the fault is but "fail after": the sync SHALL complete with
+the I/O error, and the file's writes it would have covered SHALL stay
+readable and never become durable, though a later sync succeeds. "Fail
+after" on a sync SHALL make those writes durable and then complete with
+the I/O error.
+
+#### Scenario: A placed failure loses the writes it would have covered
+- **WHEN** a file is written, a failure is placed on its sync, the file is read, synced again with success, and power is lost
+- **THEN** the failed sync completes with the I/O error and is counted, the read returns the written bytes, and the file holds the bytes it held before the write
+
+### Requirement: Misdirected reads
+The simulator SHALL let a test place a misdirected read on a file
+operation: a read SHALL then complete with success and the bytes of another
+sector-aligned range of the same file, the file unchanged; on an operation
+that is no read the fault SHALL be a failure. A read that has no other
+range of its length in its file SHALL return its own bytes, and SHALL be
+neither noted nor counted as misdirected.
+
+#### Scenario: A read placed elsewhere
+- **WHEN** a misdirected read is placed on a read of one sector of a file of four
+- **THEN** the read completes with its length, and is noted and counted as one misdirected read
+
+#### Scenario: No other place to read from
+- **WHEN** a misdirected read is placed on a read of the whole file
+- **THEN** the read returns the file's own bytes, and no misdirected read is noted or counted
+
+### Requirement: Misdirections noted by kind
+The simulator SHALL note misdirected writes and misdirected reads apart:
+for each kind, how many there were, and where in its file each of the last
+eight landed or read from and how many bytes; and SHALL count each kind
+apart among the faults it injected.
+
+#### Scenario: A write and a read misdirected
+- **WHEN** a run misdirects one write by rate and one read by placement
+- **THEN** one write and one read are noted, each with a sector-aligned offset other than the one it named and its length, the counters of each kind read one, and no second of either is noted
+
+### Requirement: Power loss keeping any sectors
+The simulator SHALL offer a switch, off by default, with which a power loss
+keeps any of the sectors of a write no sync covered, each on its own, as a
+drive that writes a request's sectors in any order can, rather than a
+prefix of them. With the switch off a power loss SHALL keep a prefix, so a
+seed SHALL give the same runs as before the switch existed; a write within
+one sector SHALL be kept whole or not at all either way.
+
+#### Scenario: Off, a prefix
+- **WHEN** a write of four sectors over four synced ones is not synced and power is lost, over many seeds, with the switch off
+- **THEN** every file holds a prefix of the new sectors followed by old ones
+
+#### Scenario: On, any sectors
+- **WHEN** the same is done with the switch on
+- **THEN** some file holds a new sector after an old one, and every sector is old or new
+
 ### Requirement: One simulation for files and sockets
 Disk faults, network faults and time SHALL come from one seed and one
 virtual clock within a simulated machine.
