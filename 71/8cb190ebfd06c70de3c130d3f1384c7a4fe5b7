@@ -1,0 +1,28 @@
+bench/results/wal-dgx-spark-nvme.jsonl
+  s_4b4ec7b27d9124::t_11598ac57cc6ef 1-62
+crates/longshore-bench/src/bin/wal_bench/run.rs
+  s_4b4ec7b27d9124::t_0f168769b0d21f 345,352
+docs/wal.md
+  s_4b4ec7b27d9124::t_f047abd5bbc669 99-112,181-186
+bench/results/wal-first-measurements.md
+  s_4b4ec7b27d9124::t_f047abd5bbc669 3-7,90,93,114
+  s_4b4ec7b27d9124::t_0f168769b0d21f 67,69-89,91-92,94-113,115-192
+openspec/changes/add-wal/tasks.md
+  s_4b4ec7b27d9124::t_f0e0fbf47bf1ef 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "718cb190ebfd06c70de3c130d3f1384c7a4fe5b7",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
