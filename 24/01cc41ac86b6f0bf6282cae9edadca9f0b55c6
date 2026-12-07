@@ -1,0 +1,30 @@
+crates/longshore_statechart/tests/units/messages.rs
+  s_a375535e65b4f9::t_e6a94d2c05a78a 1-12,15-42
+  s_a375535e65b4f9::t_7143b37a4be885 13-14
+crates/longshore_statechart/tests/units/rows.rs
+  s_a375535e65b4f9::t_a2f7dbbba1fcdf 1-44,46-64
+  s_a375535e65b4f9::t_5f518f768e0d8e 45
+crates/longshore_statechart/tests/units/main.rs
+  s_a375535e65b4f9::t_fc91c6d8d0dc64 40-41
+  s_a375535e65b4f9::t_7143b37a4be885 29-30
+crates/longshore_statechart/src/rules.rs
+  s_a375535e65b4f9::t_939a3d074b08d6 47-49,51
+crates/longshore_statechart/src/check.rs
+  s_a375535e65b4f9::t_ff3297683839d7 42-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2401cc41ac86b6f0bf6282cae9edadca9f0b55c6",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
