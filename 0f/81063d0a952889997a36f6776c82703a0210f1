@@ -1,0 +1,68 @@
+crates/longshore_wal/tests/units/review/conflicts.rs
+  s_a375535e65b4f9::t_12b3a4b18a922e 86-88,91-92
+  s_a375535e65b4f9::t_22b6d0600023e0 96-101,107-112,115-117
+crates/longshore_wal/tests/units/change.rs
+  s_a375535e65b4f9::t_403d15497c3bbd 309-315,317-318,322,325-333
+  s_a375535e65b4f9::t_5a956a1aea31f9 9
+  s_a375535e65b4f9::t_687d54ccb4c0e0 150,159
+  s_a375535e65b4f9::t_d3a17d71f457a0 282-286,289-292
+  s_a375535e65b4f9::t_4c8a55d393a2f9 319-321
+  s_a375535e65b4f9::t_bda4770394d9f8 151-158
+crates/longshore_wal/tests/units/review/holds.rs
+  s_a375535e65b4f9::t_f5659f1d393381 112-114,116,120,123
+crates/longshore_wal/tests/units/flight.rs
+  s_a375535e65b4f9::t_05e726f32ffe2a 76-80
+  s_a375535e65b4f9::t_fcbe59053174d9 16
+  s_a375535e65b4f9::t_b93f97ac0da11b 98,103,106-108,111-113,116,121-131
+  s_a375535e65b4f9::t_54acc8c36c4c61 164-169,171
+  s_a375535e65b4f9::t_f4fa3bc983a9a0 91-93
+  s_a375535e65b4f9::t_27f024cee4e0ea 235-236,239-240,242-243
+  s_a375535e65b4f9::t_4c8a55d393a2f9 119-120,132-136
+  s_a375535e65b4f9::t_a5fc8e416502ff 194-195,197-198,200
+  s_a375535e65b4f9::t_e794348c76d48a 215-217,221-222
+crates/longshore_wal/tests/units/reopen.rs
+  s_a375535e65b4f9::t_4c8a55d393a2f9 83-85
+  s_a375535e65b4f9::t_448441557a6581 73-75,77-82
+crates/longshore_wal/tests/units/events.rs
+  s_a375535e65b4f9::t_9ea95fa720a0c4 111-116
+  s_a375535e65b4f9::t_ca9714500fe2b9 10-11
+  s_a375535e65b4f9::t_92d3e36153e8f1 67-70,74-77
+  s_a375535e65b4f9::t_4c8a55d393a2f9 224-228
+  s_a375535e65b4f9::t_d53908b3c7dffb 271-273,275-279
+  s_a375535e65b4f9::t_249fc43d6cc51c 71-73
+  s_a375535e65b4f9::t_9de910fcd5fc4a 253-254
+  s_a375535e65b4f9::t_2d25028a2bb5aa 202-212
+  s_a375535e65b4f9::t_1b3befc0e8deed 196-198,217,223,229
+crates/longshore_wal/tests/units/usage.rs
+  s_a375535e65b4f9::t_96056d8478f778 131-135
+  s_a375535e65b4f9::t_aa6097125a7e28 162-164,167-168
+  s_a375535e65b4f9::t_46fda037855dd8 55-60,62
+crates/longshore_wal/tests/units/review/repairs.rs
+  s_a375535e65b4f9::t_13c3fe1e626d0c 71-78
+  s_a375535e65b4f9::t_392620d2adcd1d 103-105
+crates/longshore_wal/tests/units/review/opening.rs
+  s_a375535e65b4f9::t_78669b06461d24 288-289
+crates/longshore_wal/tests/units/log.rs
+  s_a375535e65b4f9::t_cfa8dcc55584c4 125,128-130
+  s_a375535e65b4f9::t_48eca41b66c2c7 25,27-29,31-33,35-37,39-40
+  s_a375535e65b4f9::t_e9b09831fc3736 67,72,75-77,82-95,97-113
+  s_a375535e65b4f9::t_78fe5748c17c47 9
+  s_a375535e65b4f9::t_2afb1547491ab9 53-59
+  s_a375535e65b4f9::t_1f23734be44033 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f81063d0a952889997a36f6776c82703a0210f1",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
