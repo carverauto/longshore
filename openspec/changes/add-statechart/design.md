@@ -556,7 +556,12 @@ where the two differ.
    one of every kind, the pilot) against the interpreter; random graphs
    go to the interpreter and the drawing only.
 5. **A coverage run** is a test target `<machine>_cover` with `harness =
-   false`. It takes model names as arguments and runs all with none,
+   false`; or, where its models are written for a harnessed test binary
+   (the pilot's are: an unharnessed target that includes them is held to
+   the lints of code that is no test), a test of that binary that is
+   not run with the others, run by a test that is: it starts the binary
+   again with that one test alone, which is the process of its own S4
+   asks for. The rest holds for the first form. It takes model names as arguments and runs all with none,
    ignores the arguments libtest would take, prints that it is skipped
    without `--cfg longshore_explore`, is called from
    `scripts/test-explore.sh`, and writes its cover files under the

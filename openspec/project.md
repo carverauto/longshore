@@ -82,8 +82,9 @@ either redesigned or left out.
   run), `longshore_wal` (`Logs`, a write-ahead log planned and driven
   like `Files`: logs of entries in a format their user declares, in
   chunks of one pool file, with one sync for every log, a table that is
-  the authority on each log's extent, and an opening that reports what
-  it found and holds what it cannot vouch for; built by `add-wal`, and
+  the authority on each log's extent, an opening that reports what
+  it found and holds what it cannot vouch for, and a log's life a
+  machine declared with `statechart!`; built by `add-wal`, and
   neither re-exported nor published, `publish = false`, until its
   explorations pass and it has been measured on a real drive),
   `longshore_statechart` (`statechart!`, a hierarchical state machine
