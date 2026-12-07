@@ -343,6 +343,24 @@ impl SimIo {
         self.world().disk_counters
     }
 
+    /// How many writes the disk has misdirected.
+    pub fn misdirected_count(&self) -> u64 {
+        self.world()
+            .disk
+            .as_ref()
+            .map_or(0, |disk| disk.misdirected_count)
+    }
+
+    /// Where misdirected write `n` (from 0) landed in its file, and how
+    /// many bytes it wrote there, while it is among the last eight. For a
+    /// test that judges what such writes damaged.
+    pub fn misdirected(&self, n: u64) -> Option<(u64, u64)> {
+        let disk = self.world().disk.as_ref()?;
+        let kept = disk.misdirected.len() as u64;
+        let recent = n < disk.misdirected_count && disk.misdirected_count - n <= kept;
+        recent.then(|| disk.misdirected[(n % kept) as usize])
+    }
+
     /// Flip bit `bit` (`0..8`) at `file_off` on the medium itself (durable bytes
     /// and write log alike).
     pub fn corrupt_medium_bit(&mut self, path: &str, file_off: u64, bit: u8) -> Result<(), i32> {

@@ -147,6 +147,11 @@ pub(in crate::sim::simio) struct SimDisk {
     dir_arena_used: Box<[bool]>,
     dir_name_arena: Box<[u8]>,
     read_errors: Box<[ReadErrorSector]>,
+    /// Where the last misdirected writes landed, each its offset and its
+    /// length, and how many there have been in all: for a test to judge
+    /// what they damaged.
+    pub(super) misdirected: [(u64, u64); 8],
+    pub(super) misdirected_count: u64,
     pub(super) scratch_a: Box<[u8]>,
     pub(super) scratch_b: Box<[u8]>,
     pub(super) durable_scratch_a: Box<[u8]>,
@@ -191,6 +196,8 @@ impl SimDisk {
             dir_name_arena: vec![0u8; dir_cap * 2 * cfg.max_name_len].into_boxed_slice(),
             read_errors: vec![ReadErrorSector::EMPTY; cfg.read_error_sectors as usize]
                 .into_boxed_slice(),
+            misdirected: [(0, 0); 8],
+            misdirected_count: 0,
             scratch_a: vec![0u8; cfg.max_name_len].into_boxed_slice(),
             scratch_b: vec![0u8; cfg.max_name_len].into_boxed_slice(),
             durable_scratch_a: vec![0u8; cfg.max_name_len].into_boxed_slice(),
