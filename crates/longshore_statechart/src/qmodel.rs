@@ -9,111 +9,187 @@
 //! of its rows, structural elements in column 0 and all others indented
 //! by four spaces. Guards and actions are their briefs, as comments, and
 //! no code: the file is for drawing there, not for generating code.
+//!
+//! The format has no `pass` and no choice of `[else]` alone, so a
+//! signal's outcomes are first made a tree, and the tree is put in the
+//! format's terms: see [`Node::settle`].
 
 use crate::graph::{Kind, Memory, Outcome, Row};
 
-/// A method's name as its brief: spaces for underscores.
-fn brief(name: &str) -> String {
-    name.replace('_', " ")
+/// A signal's outcome, or a branch's: a guard or none, the actions on
+/// the way, where it leads, and the branches below it.
+#[derive(Debug, Default)]
+struct Node {
+    /// The guard; none for a signal's own row and for `[else]`.
+    guard: Option<&'static str>,
+    /// Whether it is an `[else]`.
+    last: bool,
+    actions: Vec<String>,
+    /// The target, and whether it is entered through its history.
+    target: Option<(&'static str, bool)>,
+    /// Whether the event is left to the parent here.
+    pass: bool,
+    branches: Vec<Node>,
 }
 
-/// A block: its text on a line of its own, in a CDATA section.
+impl Node {
+    /// The tree of the row at `*at` and of what is nested in it; `*at` is
+    /// then the row after them.
+    fn read(rows: &[Row], at: &mut usize) -> Node {
+        let row = &rows[*at];
+        let branch = row.depth > 0;
+        let mut node = Node {
+            guard: (branch && row.name != "else").then_some(row.name),
+            last: branch && row.name == "else",
+            actions: Vec::new(),
+            target: match row.outcome {
+                Outcome::Target => Some((row.target, false)),
+                Outcome::History => Some((row.target, true)),
+                Outcome::None | Outcome::Internal | Outcome::Pass | Outcome::Choice => None,
+            },
+            pass: row.outcome == Outcome::Pass,
+            branches: Vec::new(),
+        };
+        if !row.action.is_empty() {
+            node.actions.push(format!("// {}", brief(row.action)));
+        }
+        *at += 1;
+        let nested = |r: &Row| r.kind != Kind::State && r.depth == row.depth + 1;
+        while row.outcome == Outcome::Choice && rows.get(*at).is_some_and(nested) {
+            node.branches.push(Node::read(rows, at));
+        }
+        node
+    }
+
+    /// Put the tree in the format's terms, from the leaves up:
+    ///
+    /// - a choice of `[else]` alone is its `[else]`'s outcome, the
+    ///   actions of the two one after the other;
+    /// - a choice every outcome of which leaves the event to the parent
+    ///   leaves it to the parent;
+    /// - an `[else]` that leaves the event to the parent is left out: a
+    ///   choice without `else` leaves the event to the superstate there;
+    /// - a guard that does has no like: it keeps its branch, whose
+    ///   action says so.
+    fn settle(&mut self) {
+        for branch in &mut self.branches {
+            branch.settle();
+        }
+        if self.branches.len() == 1 && self.branches[0].last {
+            let mut only = self.branches.remove(0);
+            self.actions.append(&mut only.actions);
+            self.target = only.target;
+            self.pass = only.pass;
+            self.branches = only.branches;
+        }
+        if !self.branches.is_empty() && self.branches.iter().all(|b| b.pass) {
+            self.pass = true;
+            self.branches.clear();
+        }
+        self.branches.retain(|b| !(b.last && b.pass));
+        if self.pass && self.guard.is_some() {
+            self.actions
+                .push(String::from("// pass: left to the superstate"));
+        }
+    }
+
+    /// The element `tag` of this node: self-closed if it holds nothing.
+    fn write(&self, out: &mut String, tag: &str, attributes: &str) {
+        let mut open = format!("    <{tag}{attributes}");
+        if let Some((target, history)) = self.target {
+            open.push_str(&format!(" target=\"{}\"", plain(target)));
+            if history {
+                open.push_str(" via=\"history\"");
+            }
+        }
+        if self.guard.is_none() && self.actions.is_empty() && self.branches.is_empty() {
+            out.push_str(&format!("{open}/>\n"));
+            return;
+        }
+        out.push_str(&format!("{open}>\n"));
+        if let Some(guard) = self.guard {
+            block(out, "guard", &format!("// {}", brief(guard)));
+        }
+        if !self.actions.is_empty() {
+            block(out, "action", &self.actions.join("\n"));
+        }
+        for branch in &self.branches {
+            branch.write(out, if branch.last { "else" } else { "choice" }, "");
+        }
+        out.push_str(&format!("    </{tag}>\n"));
+    }
+}
+
+/// A name as the format takes it: without the `r#` of a raw identifier.
+fn plain(name: &str) -> &str {
+    name.strip_prefix("r#").unwrap_or(name)
+}
+
+/// A method's name as its brief: spaces for underscores.
+fn brief(name: &str) -> String {
+    plain(name).replace('_', " ")
+}
+
+/// A block: its text on lines of its own, in a CDATA section.
 fn block(out: &mut String, tag: &str, text: &str) {
     out.push_str(&format!("    <{tag}><![CDATA[\n{text}\n    ]]></{tag}>\n"));
 }
 
-/// A row's action as a block, if it has one.
-fn action(out: &mut String, row: &Row) {
-    if !row.action.is_empty() {
-        block(out, "action", &format!("// {}", brief(row.action)));
-    }
-}
-
-/// The attributes of a row that leads to a state: its target, and
-/// `via="history"` into its history.
-fn target(row: &Row) -> String {
-    match row.outcome {
-        Outcome::Target => format!(" target=\"{}\"", row.target),
-        Outcome::History => format!(" target=\"{}\" via=\"history\"", row.target),
-        Outcome::None | Outcome::Internal | Outcome::Pass | Outcome::Choice => String::new(),
-    }
-}
-
-/// The rows from `at` on that are branches at nesting `depth`, each with
-/// what is nested in it; the row after them.
-fn branches(out: &mut String, rows: &[Row], mut at: usize, depth: u8) -> usize {
-    while let Some(row) = rows.get(at).filter(|r| is_branch(r, depth)) {
-        let last = row.name == "else";
-        let tag = if last { "else" } else { "choice" };
-        if last && row.outcome == Outcome::Pass {
-            // A choice without `else` leaves the event to the superstate.
-            at += 1;
-        } else if last && row.action.is_empty() && row.outcome != Outcome::Choice {
-            out.push_str(&format!("    <else{}/>\n", target(row)));
-            at += 1;
-        } else {
-            out.push_str(&format!("    <{tag}{}>\n", target(row)));
-            if !last {
-                block(out, "guard", &format!("// {}", brief(row.name)));
-            }
-            action(out, row);
-            if row.outcome == Outcome::Pass {
-                // The format has no outcome that says so of a guard.
-                block(out, "action", "// pass: left to the superstate");
-            }
-            at = branches(out, rows, at + 1, depth + 1);
-            out.push_str(&format!("    </{tag}>\n"));
-        }
-    }
-    at
-}
-
-/// Whether `row` is a branch at nesting `depth`.
-fn is_branch(row: &Row, depth: u8) -> bool {
-    row.depth == depth && matches!(row.kind, Kind::Branch | Kind::Choice)
-}
-
-/// One row of a state, from `at`; the row after it and after what is
-/// nested in it.
-fn item(out: &mut String, rows: &[Row], at: usize) -> usize {
-    let row = &rows[at];
-    let plain = row.action.is_empty();
+/// One row of a state, from `*at`; `*at` is then the row after it and
+/// after what is nested in it.
+fn item(out: &mut String, rows: &[Row], at: &mut usize) {
+    let row = &rows[*at];
     match row.kind {
-        Kind::Entry => block(out, "entry", &format!("// {}", brief(row.action))),
-        Kind::Exit => block(out, "exit", &format!("// {}", brief(row.action))),
-        Kind::Initial if plain => out.push_str(&format!("    <initial{}/>\n", target(row))),
-        Kind::Initial => {
-            out.push_str(&format!("    <initial{}>\n", target(row)));
-            action(out, row);
-            out.push_str("    </initial>\n");
+        Kind::Entry | Kind::Exit => {
+            let tag = if row.kind == Kind::Entry {
+                "entry"
+            } else {
+                "exit"
+            };
+            block(out, tag, &format!("// {}", brief(row.action)));
+            *at += 1;
         }
+        Kind::Initial => Node::read(rows, at).write(out, "initial", ""),
         Kind::History => {
             let kind = if row.memory == Memory::Deep {
                 "deep"
             } else {
                 "shallow"
             };
-            out.push_str(&format!("    <history type=\"{kind}\"{}/>\n", target(row)));
+            Node::read(rows, at).write(out, "history", &format!(" type=\"{kind}\""));
         }
         Kind::Transition | Kind::Choice | Kind::Branch => {
-            let open = format!(
-                "    <tran trig=\"{}\"{}",
-                row.triggers.join(", "),
-                target(row)
-            );
-            if plain && row.outcome != Outcome::Choice {
-                out.push_str(&format!("{open}/>\n"));
-            } else {
-                out.push_str(&format!("{open}>\n"));
-                action(out, row);
-                let next = branches(out, rows, at + 1, 1);
-                out.push_str("    </tran>\n");
-                return next;
-            }
+            let triggers: Vec<&str> = row.triggers.iter().map(|t| plain(t)).collect();
+            let mut node = Node::read(rows, at);
+            node.settle();
+            node.write(out, "tran", &format!(" trig=\"{}\"", triggers.join(", ")));
         }
-        Kind::State => {}
+        Kind::State => *at += 1,
     }
-    at + 1
+}
+
+/// Whether the format takes `name` as a name: letters of ASCII, digits
+/// and `_`, not a digit first.
+fn is_name(name: &str) -> bool {
+    let mut bytes = plain(name).bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The first name of the machine that the format does not take.
+fn not_a_name<'a>(name: &'a str, rows: &'a [Row]) -> Option<&'a str> {
+    let of_row = |row: &'a Row| {
+        let own = (row.kind == Kind::State).then_some(row.name);
+        let named = [row.target, row.parent];
+        own.into_iter()
+            .chain(named.into_iter().filter(|n| !n.is_empty()))
+            .chain(row.triggers.iter().copied())
+    };
+    core::iter::once(name)
+        .chain(rows.iter().flat_map(of_row))
+        .find(|n| !is_name(n))
 }
 
 /// The machine named `name`, whose rows are `rows`, as a QModel file.
@@ -122,8 +198,15 @@ fn item(out: &mut String, rows: &[Row], at: usize) -> usize {
 /// `qpc`, which is not true of the machine, and says so in its `doc`
 /// element. A guard whose outcome is `pass` has no like in the format:
 /// it is written as a branch whose action says so.
-#[must_use]
-pub fn to_qmodel(name: &str, rows: &[Row]) -> String {
+///
+/// # Errors
+/// The first name, of the machine, a state or a signal, that the format
+/// does not take: it takes letters of ASCII, digits and `_`. A raw
+/// identifier is written without its `r#`.
+pub fn to_qmodel(name: &str, rows: &[Row]) -> Result<String, String> {
+    if let Some(bad) = not_a_name(name, rows) {
+        return Err(format!("`{bad}` is no name of the QModel format"));
+    }
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <model format=\"qmodel-1\" framework=\"qpc\">\n    <doc><![CDATA[\n\
@@ -136,23 +219,30 @@ pub fn to_qmodel(name: &str, rows: &[Row]) -> String {
     let mut at = 0;
     while at < rows.len() {
         let row = &rows[at];
-        if row.kind == Kind::State {
-            let above = if row.parent.is_empty() {
-                String::new()
-            } else {
-                format!(" super=\"{}\"", row.parent)
-            };
-            out.push_str(&format!("\n<state name=\"{}\"{above}>\n", row.name));
-            at += 1;
-            while rows.get(at).is_some_and(|r| r.kind != Kind::State) {
-                at = item(&mut out, rows, at);
-            }
-            out.push_str("</state>\n");
-        } else {
+        if row.kind != Kind::State {
             // The machine's initial transition.
-            at = item(&mut out, rows, at);
+            item(&mut out, rows, &mut at);
+            continue;
+        }
+        let above = if row.parent.is_empty() {
+            String::new()
+        } else {
+            format!(" super=\"{}\"", plain(row.parent))
+        };
+        at += 1;
+        let empty = rows.get(at).is_none_or(|r| r.kind == Kind::State);
+        let close = if empty { "/" } else { "" };
+        out.push_str(&format!(
+            "\n<state name=\"{}\"{above}{close}>\n",
+            plain(row.name)
+        ));
+        while rows.get(at).is_some_and(|r| r.kind != Kind::State) {
+            item(&mut out, rows, &mut at);
+        }
+        if !empty {
+            out.push_str("</state>\n");
         }
     }
     out.push_str("</statechart>\n</class>\n</package>\n\n</model>\n");
-    out
+    Ok(out)
 }

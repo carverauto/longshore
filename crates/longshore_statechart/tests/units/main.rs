@@ -8,6 +8,8 @@
 #[path = "../charts/every.rs"]
 mod chart;
 #[cfg(test)]
+mod counts;
+#[cfg(test)]
 mod deep;
 #[path = "../charts/deep.rs"]
 mod deep_chart;
@@ -23,6 +25,10 @@ mod lamp;
 mod lamp_chart;
 #[path = "../charts/log.rs"]
 mod log_chart;
+#[cfg(test)]
+mod nets;
+#[path = "../charts/nets.rs"]
+mod nets_chart;
 #[cfg(test)]
 mod paper;
 #[path = "../charts/pelican.rs"]

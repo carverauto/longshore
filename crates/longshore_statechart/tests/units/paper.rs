@@ -264,7 +264,7 @@ fn the_papers_machines_are_exported() {
         ("QHsmTst", qhsmtst_chart::GRAPH.rows(), "qhsmtst.qmodel"),
     ] {
         let path = kept(file);
-        let made = to_qmodel(name, rows);
+        let made = to_qmodel(name, rows).unwrap();
         if std::env::var_os("LONGSHORE_REDRAW").is_some_and(|v| v == "1") {
             std::fs::write(&path, &made).unwrap();
         }

@@ -388,10 +388,11 @@ label, three columns more if it is an internal transition, one more if
 a line starts from it, so that no line touches a label, and two more if
 it is a state, so that its rail shows before the first lane; the lanes
 begin one column after the widest row, and a lane is two columns, the
-innermost first. With no lane at all, a rail ends in the column the
-first would have. Nets of one length and one first row stand in the
-order of their target rows, a net into a history after the other into
-its state.
+innermost first. Without briefs a row is its label alone (`entry`,
+`exit`, its triggers); a guard keeps its brief, which is its name. A
+transition into the history of a state that is folded but shown keeps
+its own net and its `H`; only one whose target is hidden joins the
+folded state's net.
 
 | Row | Label | To its right |
 |---|---|---|
@@ -475,17 +476,23 @@ example does not show.
 - `longshore_statechart::to_qmodel("Machine", GRAPH.rows())` gives a
   QModel file, `qmodel-1`, laid out as the reference implementation's
   `models/` files are, the machine a class of the name given, with
-  guards and actions as their briefs in comments and no code. The
-  format has no `pass`: an `[else] pass;` is a choice without `else`,
-  which there leaves the event to the superstate, and a guard whose
-  outcome is `pass` is a branch whose action says so. The exports of
-  the crate's test machines are kept as snapshots, and validate against
-  the published schema (`xmllint --schema schema/qmodel-1.xsd`, run by
-  hand: the schema is not kept here).
-  The schema allows only QP's frameworks, so the file names `qpc`, which
-  is not true of the machine, and says so in a `doc` element: the file
-  is for drawing in the reference implementation, never for validation
-  against QP or for generating code.
+  guards and actions as their briefs in comments and no code; or the
+  first name the format does not take, which takes letters of ASCII,
+  digits and `_` (a raw identifier is written without its `r#`). A
+  signal's outcomes are put in the format's terms, which has no `pass`
+  and no choice of `[else]` alone:
+  - a choice of `[else]` alone is its `[else]`'s outcome, the actions of
+    the two in one block;
+  - a choice every outcome of which is `pass` is a `pass`;
+  - an `[else]` that is a `pass` is left out, since a choice without
+    `else` leaves the event to the superstate there;
+  - a guard that is a `pass` has no like, and is a branch whose action
+    says so;
+  - a state without a row is one element, closed where it opens.
+
+  The exports of the crate's test machines are kept as snapshots, and
+  validate against the published schema (`xmllint --schema
+  schema/qmodel-1.xsd`, run by hand: the schema is not kept here).
 - There is no rewriting of the declaration. The first draft's canonical
   text (`to_source`, `check_source`) could not keep a declaration's
   comments, since `GRAPH` holds none. What it was for is met otherwise:
@@ -601,6 +608,27 @@ counters from S1, S2 and S4. What it found, and what was done:
 | A choice without a branch was reported twice, once by the rule for `pass`; a branch that is no branch was reported as a choice that does not end in `[else]` | Each is reported once, by its own rule; fixtures hold what must not be printed, too |
 | The expansion's `Some`, `None` and `Option` were a chart module's own if it had any | Written by their paths |
 | Twenty-one of the twenty-five changes passed the crate's tests | The property tests against an interpreter (task 3.2) fail for the twelve that change what a machine does or counts; fixtures and tests were added for the rest: two exits, initials or histories, `SIG pass;`, an initial transition to its own state, states that only lead to each other, a branch into a history not declared, the notation's words as a guard and as an entry action, a graph of fewer rows than counted, 255 states, 15 levels and 15 choices kept and run, and rows of two signals that are a choice and an internal transition |
+
+### What the review of the second group found
+An independent reviewer wrote S5 a second time, from the contract's text
+alone and in another language, and compared it with the crate on every
+snapshot and on 11,053 drawings of 380 machines, whole, folded, by level
+and with counts: the same bytes, but for points where the contract's own
+sentences differed (the fold mark, the level's number, the count's
+column), which had been settled by then. It validated 380 exports
+against the schema and ran 267 mutants and eleven changes by hand. What
+it found, and what was done:
+
+| Found | Done |
+|---|---|
+| A snapshot longer or shorter than the drawing, or ended otherwise, was refused without showing a line | The first line that differs is shown as each side has it, or as none |
+| The export: a guard or an `[else]` whose whole outcome is `pass` was written as one that handles the event; a choice of `[else]` alone was written as an `else` without a `choice`, which the reference's checker refuses | A signal's outcomes are made a tree and put in the format's terms (S6) |
+| The export wrote any name as it stood, a class name with `<` or a state named `été` or `r#loop` among them | A name the format does not take is refused; a raw identifier loses its `r#` |
+| Unhandled pairs given out of their order were drawn so | `Counts::new` puts them in order |
+| A coverage run none of whose models was asked for passed | It fails: no model ran |
+| `draw` of a slice that is no machine could index out of it | It cannot |
+| Tests: two nets that meet on a rail, ties by first row, a history transition into a hidden state, a folded state with nothing to hide, rows of several signals, sums of pairs, what was never taken, the two clearings of a coverage run, files of an earlier run taken for this one's | A machine and a snapshot for each of the first four (`tests/charts/nets.rs`), and a test for each of the rest |
+| A rule on nets of one length and one first row, which cannot occur | Taken out of S5 |
 
 ## The checks of this change
 - **The paper's examples** declared as test machines (toaster, PELICAN,

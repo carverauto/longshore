@@ -182,7 +182,7 @@ pub(crate) fn nets(rows: &[Row], lines: &mut [Line], shown: &[Option<usize>]) ->
         // The nearest state at or above the target that has a line is
         // the target, or the outermost folded state that hides it.
         let mut state = row.to;
-        while state != NO_ROW && shown[state as usize].is_none() {
+        while state != NO_ROW && shown.get(state as usize).is_some_and(Option::is_none) {
             state = rows[state as usize].up;
         }
         let Some(rail) = shown.get(state as usize).copied().flatten() else {

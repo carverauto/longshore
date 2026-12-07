@@ -95,7 +95,7 @@ fn a_drawing_is_lines_without_trailing_blanks_each_ended_by_a_line_feed() {
 #[test]
 fn a_drawing_that_differs_from_its_file_is_refused_with_the_line() {
     // With the snapshots being written there is nothing to refuse.
-    if std::env::var_os("LONGSHORE_REDRAW").is_some() {
+    if std::env::var_os("LONGSHORE_REDRAW").is_some_and(|v| v == "1") {
         return;
     }
     let rows = log_chart::GRAPH.rows();
@@ -103,8 +103,8 @@ fn a_drawing_that_differs_from_its_file_is_refused_with_the_line() {
     let said = other.unwrap_err();
     // The lanes stand further right with the briefs: the first line.
     assert!(said.contains("its line 1 differs"), "{said}");
-    assert!(said.contains("drawn: ●"), "{said}");
-    assert!(said.contains("kept:  ●"), "{said}");
+    assert!(said.contains("drawn: Some(\"●"), "{said}");
+    assert!(said.contains("kept:  Some(\"●"), "{said}");
     let none = check_drawing(rows, &View::new(), &kept("no-such.txt"));
     assert!(none.unwrap_err().contains("LONGSHORE_REDRAW=1"));
 }
@@ -140,7 +140,7 @@ fn the_examples_machine_runs_as_it_is_drawn() {
 /// The export of a machine against the file kept of it.
 fn check_export(name: &str, rows: &[longshore_statechart::Row], file: &str) {
     let path = kept(file);
-    let made = to_qmodel(name, rows);
+    let made = to_qmodel(name, rows).unwrap();
     if std::env::var_os("LONGSHORE_REDRAW").is_some_and(|v| v == "1") {
         std::fs::write(&path, &made).unwrap();
     }

@@ -23,6 +23,10 @@ fn main() {
     const { assert!(COVER_ON, "the run counts") };
     counters();
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("chart_cover");
+    // What an earlier run wrote is no proof of this one.
+    if dir.exists() {
+        assert!(std::fs::remove_dir_all(&dir).is_ok());
+    }
     models(&dir);
     a_named_row_not_taken(&dir);
     models_by_name(&dir);
@@ -76,6 +80,8 @@ fn counters() {
 fn models(dir: &Path) {
     let chosen = GRAPH.find("s11", "F", &["holds", "else"]);
     let mut run = Coverage::new("every", &GRAPH, &COVER, dir);
+    // What was counted before the run is not the first model's.
+    COVER.hit(GRAPH.state("t").row());
     let choices = run.model("choices", &[chosen, GRAPH.state("s12")], || {
         let mut cx = Core::default();
         let mut m = Every::start(&mut cx);
@@ -83,7 +89,10 @@ fn models(dir: &Path) {
     });
     let choices = choices.unwrap_or_default();
     assert_eq!(choices.taken(chosen), 1);
+    assert_eq!(choices.taken(GRAPH.state("t")), 0);
     assert_eq!(choices.unhandled, []);
+    // And what a model counted is cleared when it has been read.
+    assert_eq!(COVER.count(chosen), 0);
     let stray = run.model("stray", &[], || {
         let mut cx = Core::default();
         let mut m = Every::start(&mut cx);
@@ -153,4 +162,7 @@ fn models_by_name(dir: &Path) {
     }
     assert_eq!(ran, ["second"]);
     assert!(run.finish().is_ok());
+    // A run asked for a model it has not got ran nothing, and fails.
+    let none = Coverage::new("every_none", &GRAPH, &COVER, dir).only([String::from("third")]);
+    assert_eq!(none.finish(), Err(String::from("no model ran\n")));
 }

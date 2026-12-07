@@ -26,6 +26,7 @@ pub struct Coverage<'a, const R: usize, const U: usize> {
     all: Counts,
     failed: String,
     only: Vec<String>,
+    ran: usize,
 }
 
 /// The options of the test harness that take a value of their own.
@@ -61,6 +62,7 @@ impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
             all: Counts::default(),
             failed,
             only: Vec::new(),
+            ran: 0,
         }
     }
 
@@ -90,6 +92,7 @@ impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
         if !self.only.is_empty() && !self.only.iter().any(|m| m == model) {
             return None;
         }
+        self.ran += 1;
         self.cover.reset();
         run();
         let counts = self.cover.read(self.graph);
@@ -131,10 +134,14 @@ impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
     /// `<machine>.cover.txt` and returned.
     ///
     /// # Errors
-    /// A line for each named row a model did not take, and for each
-    /// file that could not be written; and one if nothing was counted,
-    /// the feature `cover` being off.
+    /// A line for each named row a model did not take or that has no
+    /// counter, and for each file that could not be written; one if
+    /// nothing was counted, the feature `cover` being off; and one if no
+    /// model ran, none having the name the run was asked for.
     pub fn finish(mut self) -> Result<Counts, String> {
+        if self.ran == 0 {
+            self.failed.push_str("no model ran\n");
+        }
         let all = std::mem::take(&mut self.all);
         self.write(&format!("{}.cover.txt", self.machine), &all);
         if self.failed.is_empty() {

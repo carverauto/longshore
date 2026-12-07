@@ -429,7 +429,12 @@ fn the_drawing_of_any_graph_holds_together_whole_and_folded(tc: TestCase) {
         assert!(rails >= 1 && rails <= states && shown <= ROWS, "{drawn}");
     }
     // The export names every state once.
-    let exported = to_qmodel("Any", rows);
+    let exported = to_qmodel("Any", rows).unwrap();
     assert_eq!(exported.matches("<state name=").count(), states);
-    assert_eq!(exported.matches("</state>").count(), states);
+    // A state without a row is one element, closed where it opens.
+    let alone = exported
+        .lines()
+        .filter(|l| l.starts_with("<state ") && l.ends_with("/>"))
+        .count();
+    assert_eq!(exported.matches("</state>").count() + alone, states);
 }

@@ -230,14 +230,20 @@ pub fn check_drawing(rows: &[Row], view: &View<'_>, path: &Path) -> Result<(), S
     if kept == drawn {
         return Ok(());
     }
-    let mut both = drawn.lines().zip(kept.lines()).enumerate();
-    let (at, now, was) = both.find(|(_, (a, b))| a != b).map_or_else(
-        || (drawn.lines().count().min(kept.lines().count()), "", ""),
-        |(i, (a, b))| (i, a, b),
-    );
+    // The first line that differs, split as the drawing ends its lines:
+    // a line one side has not got is shown as none, and one that differs
+    // in how it ends shows its end.
+    let (mut now, mut was) = (drawn.split_inclusive('\n'), kept.split_inclusive('\n'));
+    let mut at = 1;
+    let (drawn_line, kept_line) = loop {
+        match (now.next(), was.next()) {
+            (a, b) if a != b => break (a, b),
+            (None, _) | (_, None) => break (None, None),
+            (Some(_), Some(_)) => at += 1,
+        }
+    };
     Err(format!(
-        "{} is not the drawing; its line {} differs or is the first of more lines:\n  drawn: {now}\n  kept:  {was}\nLONGSHORE_REDRAW=1 writes the drawing, to be reviewed with the declaration",
+        "{} is not the drawing; its line {at} differs:\n  drawn: {drawn_line:?}\n  kept:  {kept_line:?}\nLONGSHORE_REDRAW=1 writes the drawing, to be reviewed with the declaration",
         path.display(),
-        at + 1
     ))
 }

@@ -58,9 +58,11 @@ pub struct Counts {
 }
 
 impl Counts {
-    /// Counts of `rows` by row, and the `unhandled` pairs.
+    /// Counts of `rows` by row, and the `unhandled` pairs, which are put
+    /// in their order.
     #[must_use]
-    pub const fn new(rows: Vec<u64>, unhandled: Vec<Unhandled>) -> Self {
+    pub fn new(rows: Vec<u64>, mut unhandled: Vec<Unhandled>) -> Self {
+        unhandled.sort_by_key(|u| u.at);
         Counts { rows, unhandled }
     }
 
