@@ -252,3 +252,41 @@ The system SHALL let a client be built with the shards of a cache and a deadline
 - **WHEN** a client is built with a headless service's name and the cache is scaled
 - **THEN** the client resolves the name on its own schedule, learns the shards from the nodes, and routes by the new membership
 
+### Requirement: Independent TLS staging buffer size
+The high-level client builder SHALL provide `tls_buffer_size(bytes)` to size
+each HTTPS connection's send and receive TLS staging buffers independently of
+the object body `buffer_size`. It SHALL refuse values below `TLS_BUFFER_MIN`
+or above 1 GiB.
+When TLS is enabled and `tls_buffer_size` is set, each I/O thread SHALL
+allocate its `2 * connections` TLS staging buffers in `Limits::aligned_buffers`
+at the page-rounded size and SHALL keep the configured `buffer_size` for
+object bodies; when unset, HTTPS SHALL keep its existing large-buffer layout.
+
+#### Scenario: Explicit TLS staging buffer size keeps object buffer size
+- **WHEN** an HTTPS client is built with `buffer_size(8192)` and `tls_buffer_size(40_001)`
+- **THEN** the build succeeds, `2 * connections` TLS staging buffers are placed in `Limits::aligned_buffers` rounded up to a page boundary, and `client.buffer_size()` remains `8192`
+
+#### Scenario: Invalid TLS staging buffer size refused
+- **WHEN** a client builder is given `tls_buffer_size` below `TLS_BUFFER_MIN` or above 1 GiB
+- **THEN** building fails with `BuildError::Setting`
+
+### Requirement: Reading a part through the client
+The shareable client SHALL provide `get_part`, which reads a part of a
+multipart upload, or one byte range of it, into a lent buffer within a
+budget of attempts and time, and returns the store's report and the buffer
+as `get` does. It SHALL go to the origin even on a client that reads
+through a cache. An upload stream SHALL give its upload id once begun, so
+that a writer can tell a reader which upload to follow.
+
+#### Scenario: Following an upload part by part
+- **WHEN** one thread uploads an object through an upload stream, hands its upload id to another thread, and the other calls `get_part` for parts 1, 2, … in turn
+- **THEN** each stored part is answered with its bytes and the upload in progress, a part not stored yet is answered `NoSuchPart`, and once the upload is completed every part is answered with the upload completed and the number after the last with `NoSuchPart`
+
+#### Scenario: An upload aborted while followed
+- **WHEN** the writer aborts the upload while a reader follows it
+- **THEN** the reader's next `get_part` is answered `NoSuchUpload`
+
+#### Scenario: Not routed through a cache
+- **WHEN** a client built with a cache calls `get_part`
+- **THEN** the request goes to the origin and no shard of the cache receives it
+

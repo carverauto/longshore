@@ -149,6 +149,7 @@ impl SimDisk {
         {
             let dst = pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s);
             data.commit(self, ii, dst, len);
+            self.misdirected_write(dst, len as u64);
             ctx.counters.misdirected_write += 1;
             return count_result(len);
         }
@@ -168,7 +169,7 @@ impl SimDisk {
         let len = data.total();
         let s = u64::from(self.sector_size);
         match pf {
-            PlacedFault::Fail => {
+            PlacedFault::Fail | PlacedFault::MisdirectedRead => {
                 ctx.counters.placed_fail += 1;
                 -EIO
             }
@@ -201,6 +202,7 @@ impl SimDisk {
                 if other > 0 {
                     let dst = pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s);
                     data.commit(self, ii, dst, len);
+                    self.misdirected_write(dst, len as u64);
                     ctx.counters.misdirected_write += 1;
                 } else {
                     data.commit(self, ii, file_off, len);

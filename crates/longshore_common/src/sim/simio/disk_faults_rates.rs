@@ -21,6 +21,7 @@ impl DiskFaults {
         sync_fail: 0,
         reserve_refused: 0,
         punch_refused: 0,
+        any_sectors: false,
     };
 
     /// A write writes fewer bytes than asked, cut at a sector boundary.
@@ -176,6 +177,24 @@ impl DiskFaults {
     #[inline]
     pub const fn with_punch_refused(mut self, punch_refused: u32) -> Self {
         self.punch_refused = punch_refused;
+        self
+    }
+
+    /// Whether a power loss may keep any of the sectors of a write no sync
+    /// covered, each on its own, rather than a prefix of them: a drive that
+    /// writes the sectors of a request in any order, or in parallel, can
+    /// be left with the first and the third and not the second. Off by
+    /// default, so that a seed gives the same runs as before; a write that
+    /// lies within one sector is kept whole or not at all either way.
+    #[inline]
+    pub const fn any_sectors(self) -> bool {
+        self.any_sectors
+    }
+
+    /// This value with [`DiskFaults::any_sectors`] set to `any_sectors`.
+    #[inline]
+    pub const fn with_any_sectors(mut self, any_sectors: bool) -> Self {
+        self.any_sectors = any_sectors;
         self
     }
 }

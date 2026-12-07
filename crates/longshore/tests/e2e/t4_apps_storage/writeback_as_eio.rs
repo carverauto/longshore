@@ -206,10 +206,14 @@ fn t4_11_writeback_eviction_as_eio_poison_and_crc_sector_repair() {
         "CRC must catch bit flip"
     );
 
-    // Inject persistent read_error on sector 1 via DiskFaults, observe -EIO, then repair via full-sector write.
+    // The poisoned writes are gone with the power: the file ends after
+    // sector 0, and sector 1 reads nothing.
+    assert_eq!(rig.read_sector_result(Token::new(33), 1), 0);
+
+    // Inject persistent read_error on sector 0 via DiskFaults, observe -EIO, then repair via full-sector write.
     rig.sim
         .set_disk_faults(DiskFaults::NONE.with_read_error(1_000_000));
-    assert_eq!(rig.read_sector_result(Token::new(33), 1), -EIO);
+    assert_eq!(rig.read_sector_result(Token::new(34), 0), -EIO);
 
     rig.sim.set_disk_faults(DiskFaults::default());
     // Repair sector 0 and sector 1 with clean full-sector writes + sync.

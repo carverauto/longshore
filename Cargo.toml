@@ -14,6 +14,8 @@ members = [
     "crates/longshore_stream",
     "crates/longshore_tcp",
     "crates/longshore_tls",
+    "crates/longshore_wal",
+    "crates/longshore_statechart",
     "crates/longshore-bench",
 ]
 
@@ -25,25 +27,28 @@ edition = "2021"
 # dev-dependencies. The loom model checks (`--cfg longshore_model`) need
 # 1.95, for loom's `generator`.
 rust-version = "1.89"
-version = "0.4.0"
+version = "0.5.0"
 license = "Apache-2.0"
 
 [workspace.dependencies]
 # Internal Dependencies. The crates are released together all with the same version number.
-longshore = { path = "crates/longshore", version = "=0.4.0", default-features = false }
-longshore_common = { path = "crates/longshore_common", version = "=0.4.0", default-features = false }
-longshore_crc = { path = "crates/longshore_crc", version = "=0.4.0", default-features = false }
-longshore_dns = { path = "crates/longshore_dns", version = "=0.4.0", default-features = false }
-longshore_file = { path = "crates/longshore_file", version = "=0.4.0", default-features = false }
-longshore_http_client = { path = "crates/longshore_http_client", version = "=0.4.0", default-features = false }
-longshore_mailbox = { path = "crates/longshore_mailbox", version = "=0.4.0", default-features = false }
-longshore_s3 = { path = "crates/longshore_s3", version = "=0.4.0", default-features = false }
+longshore = { path = "crates/longshore", version = "=0.5.0", default-features = false }
+longshore_common = { path = "crates/longshore_common", version = "=0.5.0", default-features = false }
+longshore_crc = { path = "crates/longshore_crc", version = "=0.5.0", default-features = false }
+longshore_dns = { path = "crates/longshore_dns", version = "=0.5.0", default-features = false }
+longshore_file = { path = "crates/longshore_file", version = "=0.5.0", default-features = false }
+longshore_http_client = { path = "crates/longshore_http_client", version = "=0.5.0", default-features = false }
+longshore_mailbox = { path = "crates/longshore_mailbox", version = "=0.5.0", default-features = false }
+longshore_s3 = { path = "crates/longshore_s3", version = "=0.5.0", default-features = false }
 # Not published until `verify-s3-cache` is done: a dependency of the
 # check programs only.
 longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = false }
-longshore_stream = { path = "crates/longshore_stream", version = "=0.4.0", default-features = false }
-longshore_tcp = { path = "crates/longshore_tcp", version = "=0.4.0", default-features = false }
-longshore_tls = { path = "crates/longshore_tls", version = "=0.4.0", default-features = false }
+longshore_wal = { path = "crates/longshore_wal", default-features = false }
+# Not published: a dependency of what is not published either.
+longshore_statechart = { path = "crates/longshore_statechart" }
+longshore_stream = { path = "crates/longshore_stream", version = "=0.5.0", default-features = false }
+longshore_tcp = { path = "crates/longshore_tcp", version = "=0.5.0", default-features = false }
+longshore_tls = { path = "crates/longshore_tls", version = "=0.5.0", default-features = false }
 
 # External Dependencies
 aws-lc-sys = "0.47"

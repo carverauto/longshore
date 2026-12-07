@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model format="qmodel-1" framework="qpc">
+    <doc><![CDATA[
+The machine Log, exported from its declaration in Rust (longshore_statechart)
+to be drawn. The framework named is not the machine's: the format allows only
+QP's. Guards and actions are their names, as comments, and no code; the file is
+not for validation against QP and not for generating code.
+    ]]></doc>
+
+<package name="SMs">
+
+<class name="Log" super="QHsm">
+
+<statechart>
+    <initial target="closed"/>
+
+<state name="closed">
+    <tran trig="OPEN" target="scanning">
+    <action><![CDATA[
+// read record
+    ]]></action>
+    </tran>
+</state>
+
+<state name="open">
+    <entry><![CDATA[
+// count open
+    ]]></entry>
+    <initial target="writing"/>
+    <tran trig="FAIL" target="closed"/>
+</state>
+
+<state name="scanning" super="open">
+    <tran trig="ENTRY_READ">
+    <choice>
+    <guard><![CDATA[
+// chain holds
+    ]]></guard>
+    <action><![CDATA[
+// take entry
+    ]]></action>
+    </choice>
+    <else target="writing"/>
+    </tran>
+</state>
+
+<state name="writing" super="open">
+    <tran trig="SYNCED">
+    <action><![CDATA[
+// raise flushed
+    ]]></action>
+    </tran>
+    <tran trig="CLOSE" target="closed"/>
+</state>
+</statechart>
+</class>
+</package>
+
+</model>

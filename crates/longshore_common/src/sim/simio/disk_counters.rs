@@ -44,6 +44,13 @@ impl DiskFaultCounters {
         self.misdirected_write.get()
     }
 
+    /// Placed `PlacedFault::MisdirectedRead` faults that read from
+    /// another place so far.
+    #[inline]
+    pub const fn misdirected_read(self) -> u64 {
+        self.misdirected_read.get()
+    }
+
     /// Faults of kind `read_error` injected so far.
     #[inline]
     pub const fn read_error(self) -> u64 {

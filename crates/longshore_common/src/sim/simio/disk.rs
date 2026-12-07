@@ -58,7 +58,7 @@ mod types;
 mod write;
 
 pub use types::{DiskConfig, DiskFaultCounters, DiskFaults, PlacedFault};
-pub(in crate::sim::simio) use types::{DiskFaultCtx, PlacedEntry};
+pub(in crate::sim::simio) use types::{DiskFaultCtx, Misplaced, PlacedEntry};
 
 use dirs::DirChange;
 use faults::ReadErrorSector;
@@ -147,6 +147,11 @@ pub(in crate::sim::simio) struct SimDisk {
     dir_arena_used: Box<[bool]>,
     dir_name_arena: Box<[u8]>,
     read_errors: Box<[ReadErrorSector]>,
+    /// Where the last misdirected writes landed, and where the last
+    /// misdirected reads read from, each kind apart. For a test to judge
+    /// what they damaged or brought.
+    pub(super) misdirected_writes: Misplaced,
+    pub(super) misdirected_reads: Misplaced,
     pub(super) scratch_a: Box<[u8]>,
     pub(super) scratch_b: Box<[u8]>,
     pub(super) durable_scratch_a: Box<[u8]>,
@@ -191,6 +196,8 @@ impl SimDisk {
             dir_name_arena: vec![0u8; dir_cap * 2 * cfg.max_name_len].into_boxed_slice(),
             read_errors: vec![ReadErrorSector::EMPTY; cfg.read_error_sectors as usize]
                 .into_boxed_slice(),
+            misdirected_writes: Misplaced::NONE,
+            misdirected_reads: Misplaced::NONE,
             scratch_a: vec![0u8; cfg.max_name_len].into_boxed_slice(),
             scratch_b: vec![0u8; cfg.max_name_len].into_boxed_slice(),
             durable_scratch_a: vec![0u8; cfg.max_name_len].into_boxed_slice(),
@@ -236,12 +243,24 @@ impl SimDisk {
         }
     }
 
-    pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Chooser) {
+    /// A write misdirected to `at`, of `len` bytes.
+    pub(super) fn misdirected_write(&mut self, at: u64, len: u64) {
+        self.misdirected_writes.note(at, len);
+    }
+
+    /// A read misdirected to `at`, of `len` bytes.
+    pub(super) fn misdirected_read(&mut self, at: u64, len: u64) {
+        self.misdirected_reads.note(at, len);
+    }
+
+    /// The power is lost: what no sync covered is settled by `rng`, with
+    /// any of a write's sectors kept if `any_sectors`, else a prefix.
+    pub(in crate::sim::simio) fn power_loss(&mut self, rng: &mut Chooser, any_sectors: bool) {
         self.open_slots.fill(None);
         for ino in self.inodes.iter_mut() {
             ino.opens = 0;
         }
-        self.settle_write_log(rng);
+        self.settle_write_log(rng, any_sectors);
         self.settle_dir_log(rng);
         self.names.copy_from_slice(&self.durable_names);
         self.name_bytes.copy_from_slice(&self.durable_name_bytes);

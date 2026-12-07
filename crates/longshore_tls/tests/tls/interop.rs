@@ -17,6 +17,10 @@ use longshore_tls::record::{
 #[cfg(feature = "aws-lc")]
 use rustls::crypto::aws_lc_rs::default_provider;
 #[cfg(not(feature = "aws-lc"))]
+#[expect(
+    deprecated,
+    reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; longshore keeps ring as a selectable provider"
+)]
 use rustls::crypto::ring::default_provider;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{CipherSuite, ClientConfig, ClientConnection, Connection, RootCertStore};
@@ -34,6 +38,13 @@ fn identity() -> (Vec<u8>, Vec<u8>) {
 
 /// A rustls server that offers `suite` and nothing else.
 #[cfg(test)]
+#[cfg_attr(
+    not(feature = "aws-lc"),
+    expect(
+        deprecated,
+        reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; longshore keeps ring as a selectable provider"
+    )
+)]
 fn rustls_server(cert: &[u8], key: &[u8], suite: CipherSuite) -> Connection {
     let mut provider = default_provider();
     provider.cipher_suites.retain(|s| s.suite() == suite);
@@ -52,6 +63,13 @@ fn rustls_server(cert: &[u8], key: &[u8], suite: CipherSuite) -> Connection {
 
 /// A rustls client with its own defaults, trusting `cert`.
 #[cfg(test)]
+#[cfg_attr(
+    not(feature = "aws-lc"),
+    expect(
+        deprecated,
+        reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; longshore keeps ring as a selectable provider"
+    )
+)]
 fn rustls_client(cert: &[u8]) -> Connection {
     let mut roots = RootCertStore::empty();
     roots.add(CertificateDer::from(cert.to_vec())).unwrap();

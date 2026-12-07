@@ -6,7 +6,7 @@ with a portable POSIX readiness backend (`kqueue` on macOS, `epoll` on Linux
 hosts without `io_uring`). It moves large amounts of data with little CPU. It
 talks to Amazon S3, S3-compatible stores and Google Cloud Storage, and carries
 protocols that run straight over TCP, and does file I/O for programs that
-keep their own data on disk. It is eleven small crates, and a twelfth,
+keep their own data on disk. It is thirteen small crates, and a fourteenth,
 `longshore`, that gathers them under one name.
 
 ## Tech Stack
@@ -64,7 +64,7 @@ either redesigned or left out.
 - Every source file carries the Apache 2.0 header (`scripts/license-headers.py`)
 
 ### Architecture Patterns
-- Twelve workspace crates: `longshore_common` (`io`, `sim`), `longshore_crc`
+- Fourteen workspace crates: `longshore_common` (`io`, `sim`), `longshore_crc`
   (`checksum`), `longshore_dns` (`dns`), `longshore_stream` (`stream`),
   `longshore_http_client` (`http`), `longshore_tls` (`tls`, behind the
   default-on `tls` Cargo feature), `longshore_mailbox` (`mailbox`),
@@ -79,7 +79,20 @@ either redesigned or left out.
   documented in `crates/longshore_s3_cache/docs/`; built by `add-s3-cache`,
   and neither re-exported nor published, `publish = false`, until
   `verify-s3-cache` has measured it on Amazon S3 and run its full mutation
-  run),
+  run), `longshore_wal` (`Logs`, a write-ahead log planned and driven
+  like `Files`: logs of entries in a format their user declares, in
+  chunks of one pool file, with one sync for every log, a table that is
+  the authority on each log's extent, an opening that reports what
+  it found and holds what it cannot vouch for, and a log's life a
+  machine declared with `statechart!`; built by `add-wal`, and
+  neither re-exported nor published, `publish = false`, until its
+  explorations pass and it has been measured on a real drive),
+  `longshore_statechart` (`statechart!`, a hierarchical state machine
+  declared once: static dispatch, a constant graph of its rows whose
+  rules are checked when the crate is compiled, counters of what a run
+  took; no dependency; built by `add-statechart`, and neither
+  re-exported nor published, `publish = false`, until a published crate
+  needs it),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across

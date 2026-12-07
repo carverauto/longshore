@@ -163,39 +163,41 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "longshore_common",
+ "longshore_file",
  "longshore_http_client",
  "longshore_s3",
  "longshore_s3_cache",
  "longshore_tcp",
  "longshore_tls",
+ "longshore_wal",
  "rustls",
 ]
 
 [[package]]
 name = "longshore_common"
-version = "0.4.0"
+version = "0.5.0"
 
 [[package]]
 name = "longshore_crc"
-version = "0.4.0"
+version = "0.5.0"
 
 [[package]]
 name = "longshore_dns"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
 ]
 
 [[package]]
 name = "longshore_file"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
 ]
 
 [[package]]
 name = "longshore_http_client"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
  "longshore_stream",
@@ -203,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_mailbox"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
  "loom",
@@ -211,7 +213,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_s3"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
  "longshore_crc",
@@ -225,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "longshore_s3_cache"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
  "longshore_crc",
@@ -239,15 +241,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "longshore_statechart"
+version = "0.5.0"
+
+[[package]]
 name = "longshore_stream"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
 ]
 
 [[package]]
 name = "longshore_tcp"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "longshore_common",
  "longshore_stream",
@@ -255,13 +261,23 @@ dependencies = [
 
 [[package]]
 name = "longshore_tls"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "aws-lc-sys",
  "longshore_common",
  "ring",
  "rustls",
  "webpki-roots",
+]
+
+[[package]]
+name = "longshore_wal"
+version = "0.5.0"
+dependencies = [
+ "longshore_common",
+ "longshore_crc",
+ "longshore_file",
+ "longshore_statechart",
 ]
 
 [[package]]
