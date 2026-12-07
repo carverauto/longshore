@@ -1,0 +1,24 @@
+bench/spikes/wal/batch.sh
+  s_a375535e65b4f9::t_f3462ded6ac5b9 16-17,125-137
+  s_a375535e65b4f9::t_0e2d89f89fe9d0 138
+bench/results/wal-batch-size.md
+  s_a375535e65b4f9::t_fdfd0090384db7 126-151
+bench/results/wal-dgx-spark-batch.jsonl
+  s_a375535e65b4f9::t_0cd6500ed86fd6 52-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e59b33243c569db5c8c3e3494d09397fca39af1a",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
