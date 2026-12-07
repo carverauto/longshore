@@ -86,7 +86,7 @@ impl SimDisk {
 
     /// A read that the disk takes from another place of the file, whole
     /// sectors away, and reports done: where it read from is noted with
-    /// the misdirected writes.
+    /// the misdirected reads.
     fn read_elsewhere(
         &mut self,
         ii: usize,
@@ -106,9 +106,7 @@ impl SimDisk {
             file_off
         };
         self.read_overlay(ii, dst, from);
-        let kept = self.misdirected.len() as u64;
-        self.misdirected[(self.misdirected_count % kept) as usize] = (from, n as u64);
-        self.misdirected_count += 1;
+        self.misdirected_read(from, n as u64);
         count_result(n)
     }
 
@@ -129,6 +127,8 @@ impl SimDisk {
                     ctx.counters.placed_fail_after += 1;
                     -EIO
                 }
+                // A failed sync, as the `sync_fail` rate's: what it would
+                // have covered is never made durable.
                 PlacedFault::Fail
                 | PlacedFault::ShortWrite
                 | PlacedFault::TornReported
@@ -137,6 +137,7 @@ impl SimDisk {
                 | PlacedFault::LostSilent
                 | PlacedFault::MisdirectedWrite
                 | PlacedFault::MisdirectedRead => {
+                    self.poison_inode(ii);
                     ctx.counters.placed_fail += 1;
                     -EIO
                 }

@@ -19,6 +19,7 @@ use std::sync::Arc;
 mod area;
 mod digest;
 mod disk;
+mod disk_api;
 mod faults;
 pub use disk::{DiskConfig, DiskFaultCounters, DiskFaults, PlacedFault};
 mod ops;
@@ -216,7 +217,7 @@ impl Virtual {
     pub(super) fn power_loss(&mut self) {
         self.drop_process();
         if let Some(disk) = self.disk.as_mut() {
-            disk.power_loss(&mut self.rng);
+            disk.power_loss(&mut self.rng, self.disk_faults.any_sectors());
         }
     }
 
@@ -297,77 +298,10 @@ impl SimIo {
         self.world_mut().packets.last(into)
     }
 
-    /// Preallocate the virtual disk tables. Test setup, so it allocates once.
-    pub fn setup_disk(&mut self, cfg: DiskConfig) {
-        let files_max = self.limits.files_max;
-        self.world_mut().disk = Some(disk::SimDisk::new(cfg, files_max));
-    }
-
     /// Replace the network fault rates given at construction, from now on:
     /// for a test that wants a clean set-up and faults after it.
     pub fn set_faults(&mut self, faults: Faults) {
         self.world_mut().faults = faults;
-    }
-
-    /// Set probabilistic disk fault rates in parts per million.
-    pub fn set_disk_faults(&mut self, faults: DiskFaults) {
-        self.world_mut().disk_faults = faults;
-    }
-
-    /// Place a fault on the `op_num`-th accepted file operation (1-based).
-    /// Test setup, so it may allocate.
-    pub fn place_disk_fault(&mut self, op_num: u64, fault: PlacedFault) {
-        assert!(op_num > 0, "file op_num must be 1-based");
-        let placed = &mut self.world_mut().placed_faults;
-        if let Some(existing) = placed.iter_mut().find(|e| !e.used && e.op_num == op_num) {
-            existing.fault = fault;
-            return;
-        }
-        if let Some(reuse) = placed.iter_mut().find(|e| e.used) {
-            *reuse = disk::PlacedEntry {
-                op_num,
-                fault,
-                used: false,
-            };
-            return;
-        }
-        placed.push(disk::PlacedEntry {
-            op_num,
-            fault,
-            used: false,
-        });
-    }
-
-    /// Return counts of injected disk faults.
-    pub fn disk_fault_counters(&self) -> DiskFaultCounters {
-        self.world().disk_counters
-    }
-
-    /// How many writes and reads the disk has misdirected.
-    pub fn misdirected_count(&self) -> u64 {
-        self.world()
-            .disk
-            .as_ref()
-            .map_or(0, |disk| disk.misdirected_count)
-    }
-
-    /// Where misdirected write `n` (from 0) landed in its file, or where
-    /// misdirected read `n` read from, and how many bytes, while it is
-    /// among the last eight. For a test that judges what they did.
-    pub fn misdirected(&self, n: u64) -> Option<(u64, u64)> {
-        let disk = self.world().disk.as_ref()?;
-        let kept = disk.misdirected.len() as u64;
-        let recent = n < disk.misdirected_count && disk.misdirected_count - n <= kept;
-        recent.then(|| disk.misdirected[(n % kept) as usize])
-    }
-
-    /// Flip bit `bit` (`0..8`) at `file_off` on the medium itself (durable bytes
-    /// and write log alike).
-    pub fn corrupt_medium_bit(&mut self, path: &str, file_off: u64, bit: u8) -> Result<(), i32> {
-        let Some(disk) = self.world_mut().disk.as_mut() else {
-            return Err(-ENOENT);
-        };
-        disk.corrupt_medium_bit(path.as_bytes(), file_off, bit)
     }
 
     /// Simulate whole-machine power loss: drop all in-flight socket and file

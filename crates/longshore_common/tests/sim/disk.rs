@@ -27,6 +27,8 @@ mod dsync;
 mod faults;
 #[path = "disk/faults_placed.rs"]
 mod faults_placed;
+#[path = "disk/faults_review.rs"]
+mod faults_review;
 #[path = "disk/faults_sync.rs"]
 mod faults_sync;
 #[path = "disk/power_loss.rs"]

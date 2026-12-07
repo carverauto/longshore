@@ -149,6 +149,7 @@ impl SimDisk {
         {
             let dst = pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s);
             data.commit(self, ii, dst, len);
+            self.misdirected_write(dst, len as u64);
             ctx.counters.misdirected_write += 1;
             return count_result(len);
         }
@@ -201,9 +202,7 @@ impl SimDisk {
                 if other > 0 {
                     let dst = pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s);
                     data.commit(self, ii, dst, len);
-                    let kept = self.misdirected.len() as u64;
-                    self.misdirected[(self.misdirected_count % kept) as usize] = (dst, len as u64);
-                    self.misdirected_count += 1;
+                    self.misdirected_write(dst, len as u64);
                     ctx.counters.misdirected_write += 1;
                 } else {
                     data.commit(self, ii, file_off, len);
