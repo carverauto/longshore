@@ -9,7 +9,7 @@
 //! the same effects, and in the end the same counts.
 
 use super::interp::Interp;
-use super::worlds::{Every, Lamp, Log, Pelican, QHsmTst, Subject, Toaster};
+use super::worlds::{Deep, Every, Lamp, Log, Pelican, QHsmTst, Subject, Toaster};
 use hegel::generators as gs;
 use hegel::TestCase;
 use longshore_statechart::Tran;
@@ -103,4 +103,9 @@ fn the_pelican_crossing_does_what_its_rows_say(tc: TestCase) {
 #[hegel::test(derandomize = true, database = None::<String>, test_cases = 600)]
 fn qhsmtst_does_what_its_rows_say(tc: TestCase) {
     held::<QHsmTst>(&tc);
+}
+
+#[hegel::test(derandomize = true, database = None::<String>, test_cases = 200)]
+fn the_machine_at_the_limits_does_what_its_rows_say(tc: TestCase) {
+    held::<Deep>(&tc);
 }

@@ -165,5 +165,11 @@ statechart! {
         // Into the histories.
         I -> s1 history;
         J -> s history / act;
+        // Rows of two signals: a choice, and an internal transition.
+        A, B {
+            [holds] / act;
+            [else];
+        }
+        C, D / act;
     }
 }

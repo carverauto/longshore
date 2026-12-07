@@ -54,14 +54,17 @@ macro_rules! __statechart_rows {
         $crate::__statechart_rows!(@rows $g; $($rest)*);
     };
     (@rows $g:ident; initial -> $t:ident $(/ $a:ident)?; $($rest:tt)*) => {
+        let _: State = State::$t;
         $g = $g.begin(stringify!($t), $crate::__statechart_rows!(@name $($a)?));
         $crate::__statechart_rows!(@rows $g; $($rest)*);
     };
     (@rows $g:ident; history shallow -> $t:ident; $($rest:tt)*) => {
+        let _: State = State::$t;
         $g = $g.recall($crate::Memory::Shallow, stringify!($t));
         $crate::__statechart_rows!(@rows $g; $($rest)*);
     };
     (@rows $g:ident; history deep -> $t:ident; $($rest:tt)*) => {
+        let _: State = State::$t;
         $g = $g.recall($crate::Memory::Deep, stringify!($t));
         $crate::__statechart_rows!(@rows $g; $($rest)*);
     };

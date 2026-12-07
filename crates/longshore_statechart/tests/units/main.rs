@@ -8,6 +8,10 @@
 #[path = "../charts/every.rs"]
 mod chart;
 #[cfg(test)]
+mod deep;
+#[path = "../charts/deep.rs"]
+mod deep_chart;
+#[cfg(test)]
 mod draw;
 #[cfg(test)]
 mod every;

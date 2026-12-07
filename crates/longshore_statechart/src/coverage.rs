@@ -95,7 +95,17 @@ impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
         let counts = self.cover.read(self.graph);
         self.cover.reset();
         for &tran in named {
-            if counts.taken(tran) == 0 {
+            let counted = self
+                .graph
+                .rows()
+                .get(tran.row() as usize)
+                .is_some_and(crate::Row::counted);
+            if !counted {
+                // A choice's head, an entry or an exit: never counted.
+                let label = self.graph.label(tran);
+                self.failed
+                    .push_str(&format!("{model}: `{label}` has no counter\n"));
+            } else if counts.taken(tran) == 0 {
                 let label = self.graph.label(tran);
                 self.failed
                     .push_str(&format!("{model}: `{label}` was not taken\n"));

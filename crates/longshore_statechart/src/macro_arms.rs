@@ -79,7 +79,7 @@ macro_rules! __statechart_arms {
             <$Sig as $crate::Signal>::index($sig),
             <$Sig as $crate::Signal>::COUNT,
         );
-        return None;
+        return ::core::option::Option::None;
     }};
     (@up [$m:ident $sig:ident $st:ident ($Sig:ty)] $parent:ident) => {{
         $st = State::$parent;
@@ -105,13 +105,13 @@ macro_rules! __statechart_arms {
         let () = $cx.$a($ev);
         let tran: $crate::Tran = $crate::__statechart_arms!(@row $name $s0 $path);
         COVER.hit(tran.row());
-        return Some(tran);
+        return ::core::option::Option::Some(tran);
     }};
     (@out [$m:ident $cx:ident $ev:ident $sig:ident $st:ident ($Cx:ty) ($Sig:ty) $name:ident $p:tt]
         $s0:ident $path:tt ;) => {{
         let tran: $crate::Tran = $crate::__statechart_arms!(@row $name $s0 $path);
         COVER.hit(tran.row());
-        return Some(tran);
+        return ::core::option::Option::Some(tran);
     }};
     (@out [$m:ident $cx:ident $ev:ident $sig:ident $st:ident ($Cx:ty) ($Sig:ty) $name:ident ($($parent:ident)?)]
         $s0:ident $path:tt pass;) => {{
@@ -158,7 +158,7 @@ macro_rules! __statechart_arms {
             },
         );
         $m.leaf = ALL[leaf as usize];
-        return Some(tran);
+        return ::core::option::Option::Some(tran);
     }};
 
     // ---- a choice: its branches in order, the last `[else]`
@@ -213,9 +213,15 @@ macro_rules! __statechart_arms {
             $crate::__statechart_arms!(@choice [$m $cx $ev $sig $st ($Cx) ($Sig) $name $p] $s0 [$($path)*] $($rest)+);
         }
     };
-    (@choice $c:tt $s0:ident $path:tt $($other:tt)*) => {
-        $crate::__statechart_arms!(@late $c $s0);
-    };
+    // A choice whose last branch has a guard, or that has no branch: what
+    // is no branch at all is left to the compiler's own message.
+    (@choice $c:tt $s0:ident $path:tt) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@choice $c:tt $s0:ident $path:tt [$g:ident] -> $t:ident history $(/ $a:ident)?;) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@choice $c:tt $s0:ident $path:tt [$g:ident] -> $t:ident $(/ $a:ident)?;) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@choice $c:tt $s0:ident $path:tt [$g:ident] / $a:ident;) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@choice $c:tt $s0:ident $path:tt [$g:ident] pass;) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@choice $c:tt $s0:ident $path:tt [$g:ident] ;) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@choice $c:tt $s0:ident $path:tt [$g:ident] $(/ $a:ident)? { $($br:tt)* }) => { $crate::__statechart_arms!(@late $c $s0); };
 
     // ---- a choice whose last branch is not its `[else]`
     (@late [$m:ident $cx:ident $ev:ident $sig:ident $st:ident ($Cx:ty) ($Sig:ty) $name:ident $p:tt] $s0:ident) => {

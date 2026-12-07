@@ -14,18 +14,112 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The fixtures that keep every rule, the limits among them: they
+/// compile.
+const ACCEPTED: &[&str] = &["choices_most", "good", "levels_most", "states_most"];
+
 /// A fixture, and what the compiler prints for it: the error's code, or
 /// its text where it has none, and the names it gives. A place
 /// (`file.rs:line:column`) is that of the name in the declaration, where
-/// the contract has the error reported at the name.
+/// the contract has the error reported at the name. What begins with
+/// `!` is what it must not print: the error of another rule.
 const REFUSED: &[(&str, &[&str])] = &[
+    (
+        "top_unknown",
+        &["error[E0599]", "`nowhere`", "top_unknown.rs:12:16"],
+    ),
+    (
+        "initial_unknown",
+        &["error[E0599]", "`nowhere`", "initial_unknown.rs:13:26"],
+    ),
+    (
+        "history_unknown",
+        &["error[E0599]", "`nowhere`", "history_unknown.rs:13:45"],
+    ),
+    (
+        "choice_empty",
+        &[
+            "error: a choice ends in `[else]`: state `a`, signal `A`",
+            "!error[E0080]",
+        ],
+    ),
+    (
+        "choice_malformed",
+        &["error: no rules expected", "!a choice ends in"],
+    ),
+    (
+        "choice_too_deep",
+        &[
+            "error[E0080]",
+            "state `a` has a choice nested more than 15 deep",
+        ],
+    ),
+    (
+        "exit_twice",
+        &[
+            "error[E0080]",
+            "state `a` has two entry, exit, initial or history items",
+        ],
+    ),
+    (
+        "initial_twice",
+        &[
+            "error[E0080]",
+            "state `a` has two entry, exit, initial or history items",
+        ],
+    ),
+    (
+        "history_twice",
+        &[
+            "error[E0080]",
+            "state `a` has two entry, exit, initial or history items",
+        ],
+    ),
+    (
+        "pass_plain",
+        &[
+            "error[E0080]",
+            "state `b` leaves `A` to its parent as all it does with it",
+        ],
+    ),
+    (
+        "initial_to_itself",
+        &[
+            "error[E0080]",
+            "the initial transition of `a` does not lead below it",
+        ],
+    ),
+    (
+        "unreachable_island",
+        &["error[E0080]", "state `b` cannot be reached"],
+    ),
+    (
+        "history_undeclared_in_a_branch",
+        &[
+            "error[E0080]",
+            "state `c` enters the history of `a`, which declares none",
+        ],
+    ),
+    (
+        "word_as_a_guard",
+        &["error[E0080]", "`pass` is one of the notation's words"],
+    ),
+    (
+        "word_as_an_entry_action",
+        &["error[E0080]", "`exit` is one of the notation's words"],
+    ),
     (
         "target_unknown",
         &["error[E0599]", "`nowhere`", "target_unknown.rs:13:20"],
     ),
     (
         "parent_unknown",
-        &["error[E0599]", "`nowhere`", "parent_unknown.rs:13:14"],
+        &[
+            "error[E0599]",
+            "`nowhere`",
+            "parent_unknown.rs:13:14",
+            "state `a` has a parent that is no state: `nowhere`",
+        ],
     ),
     (
         "action_unknown",
@@ -282,7 +376,7 @@ fn every_rule_broken_is_refused_with_its_code_and_its_names() {
     package(&package_dir, &dir, &names);
     // Every fixture is listed here, and everything listed is a fixture.
     let mut listed: Vec<&str> = REFUSED.iter().map(|(name, _)| *name).collect();
-    listed.push("good");
+    listed.extend(ACCEPTED);
     listed.sort_unstable();
     assert_eq!(names, listed);
 
@@ -293,15 +387,24 @@ fn every_rule_broken_is_refused_with_its_code_and_its_names() {
 
     let (all, printed) = check(&package_dir, &["--bins", "--keep-going"]);
     assert!(!all, "{printed}");
-    assert!(printed_for(&printed, "good").is_none(), "{printed}");
+    for name in ACCEPTED {
+        assert!(
+            printed_for(&printed, name).is_none(),
+            "`{name}`:\n{printed}"
+        );
+    }
     for (name, needles) in REFUSED {
         let Some(part) = printed_for(&printed, name) else {
             panic!("`{name}` compiled:\n{printed}");
         };
         for needle in *needles {
-            assert!(
-                part.contains(needle),
-                "`{name}`: `{needle}` is not in what the compiler printed:\n{part}"
+            let (wanted, text) = needle
+                .strip_prefix('!')
+                .map_or((true, *needle), |rest| (false, rest));
+            assert_eq!(
+                part.contains(text),
+                wanted,
+                "`{name}`: `{needle}`, in what the compiler printed:\n{part}"
             );
         }
     }

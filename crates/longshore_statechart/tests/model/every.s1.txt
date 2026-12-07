@@ -16,7 +16,11 @@ s ═══════════════════▼══════
 │ │   exit / s21 out     │ │ │
 │ │   F / act ─■         │ │ │
 t ═══════════════════════▼═│═│
-  entry / t in             │ │
-  exit / t out             │ │
-  I                 ───────┘ │
-  J / act           ─────────┘
+│ entry / t in             │ │
+│ exit / t out             │ │
+│ I                 ───────┘ │
+│ J / act           ─────────┘
+│ A, B
+│   [holds] / act ─■
+│   [else] ─■
+│ C, D / act ─■

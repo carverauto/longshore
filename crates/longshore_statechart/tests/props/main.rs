@@ -10,6 +10,8 @@
 
 #[path = "../charts/every.rs"]
 mod chart;
+#[path = "../charts/deep.rs"]
+mod deep_chart;
 #[cfg(test)]
 mod interp;
 #[path = "../charts/lamp.rs"]

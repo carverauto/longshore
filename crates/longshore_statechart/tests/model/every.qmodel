@@ -175,6 +175,22 @@ not for validation against QP and not for generating code.
 // act
     ]]></action>
     </tran>
+    <tran trig="A, B">
+    <choice>
+    <guard><![CDATA[
+// holds
+    ]]></guard>
+    <action><![CDATA[
+// act
+    ]]></action>
+    </choice>
+    <else/>
+    </tran>
+    <tran trig="C, D">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
 </state>
 </statechart>
 </class>

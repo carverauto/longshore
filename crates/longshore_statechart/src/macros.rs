@@ -71,6 +71,9 @@ macro_rules! statechart {
         /// The machine as data: its rows in model order, every name
         /// resolved, the notation's rules kept.
         pub const GRAPH: $crate::Graph<ROWS> = {
+            // An initial transition's target that is no state is reported
+            // at its name.
+            let _: State = State::$init;
             let mut g = $crate::Graph::new().top(
                 stringify!($init),
                 $crate::__statechart_rows!(@name $($ia)?),
@@ -160,7 +163,7 @@ macro_rules! statechart {
 
             /// Run one event to completion: the identity of the outcome
             /// that ended it, or none if no state handled its signal.
-            pub fn dispatch<$($($gen)*)?>(&mut self, cx: &mut $Cx, ev: &$Ev) -> Option<$crate::Tran> {
+            pub fn dispatch<$($($gen)*)?>(&mut self, cx: &mut $Cx, ev: &$Ev) -> ::core::option::Option<$crate::Tran> {
                 let sig = <$Ev as $crate::Event>::signal(ev);
                 let mut state = self.leaf;
                 loop {

@@ -119,8 +119,10 @@ outcome  = "->" Ident [ "history" ] [ "/" Ident ] ";"     a transition
   parent, and a state's substates follow it before any state that is not
   below it, so the declaration reads as the outline the drawing shows,
   and a row's index (S2) is its place in the text. A declaration out of
-  that order is refused (S3). Within a state, items stand in any order;
-  a state has at most one `entry`, `exit`, `initial` and `history`.
+  that order is refused (S3). Within a state, items stand in their
+  order: `entry`, `exit`, `initial`, `history`, then its transitions as
+  the modeler orders them; a state has at most one of each of the first
+  four.
 - A chart is declared in a module of its own: it gives that module the
   machine's type under the name the header gives, and `State`, `Tran`,
   `GRAPH` and `COVER`, all public and documented.
@@ -139,7 +141,9 @@ outcome  = "->" Ident [ "history" ] [ "/" Ident ] ";"     a transition
   pub trait Event { type Signal: Signal; fn signal(&self) -> Self::Signal; }
   ```
   `signals! { pub enum Sig { OPEN, FAIL } }` declares an enum and its
-  `Signal`, with the lint attributes names in capitals need.
+  `Signal`, with the lint attributes names in capitals need, and with
+  `Clone`, `Copy`, `PartialEq`, `Eq`, `Hash` and `Debug` derived, which
+  a user must not derive again.
 - Guards are `fn(&self, &Ev) -> bool` and are called through a shared
   borrow, so a guard cannot change the context. Actions of transitions
   and branches are `fn(&mut self, &Ev)` and return nothing; entry, exit
@@ -186,7 +190,8 @@ outcome  = "->" Ident [ "history" ] [ "/" Ident ] ";"     a transition
 - **History.** A state that declares history remembers, each time one of
   its substates is entered, which: the direct substate (shallow) or the
   leaf (deep). While it has entered none it remembers none.
-  `-> T history` enters `T` if it is not active, then: with nothing
+  `-> T history` exits and enters by the table above as any transition
+  to `T` does, and then, with `T` active: with nothing
   remembered, the history's default as an initial transition; shallow,
   the remembered substate and from there its initial transitions; deep,
   the states down to the remembered leaf, running their entry actions
@@ -215,8 +220,9 @@ expansion needs none of the three:
   first. The builder ends with `checked()`, which runs the checks of S3
   that need the whole graph. The drawing, the exports and coverage are
   read through `GRAPH.rows()`, which is not generic.
-- `struct` named by the header: the current leaf and one remembered
-  substate for each state that declares history; `Copy`, `Hash`, `Eq`,
+- `struct` named by the header: the current leaf and a byte for each
+  state, the substate it remembers if it declares history; `Copy`,
+  `Hash`, `Eq`,
   with `leaf()` to read it, so a protocol state that holds it stays a
   value stateright can clone and hash. A context that keeps its machine
   in a field copies it out, dispatches, and puts it back.
@@ -227,8 +233,8 @@ expansion needs none of the three:
   returns `None`. Guards are called as `<Cx>::guard(&*cx, ev)` and
   actions as `let () = cx.action(ev);`, so a guard that takes
   `&mut self`, and a guard written where an action belongs, do not
-  compile. A transition's arm calls `self.go(…)`, which walks `GRAPH`'s
-  parents for the exits and entries of S1; entry, exit and initial
+  compile. A transition's arm calls the library's `transit`, which
+  walks the tables made of `GRAPH` for the exits and entries of S1; entry, exit and initial
   actions are called through generated `match`es on the state. Nothing
   allocates, nothing is a function pointer.
 - **A row's index at its arm**: `const { GRAPH.find(…) }`, searched when
@@ -239,9 +245,13 @@ expansion needs none of the three:
   workspace's lints from a crate that uses it, which is how it is always
   used: the crate's own tests are integration tests.
 
-**Limits**, each refused with its own message: 255 states, 65,535 rows,
-and some 120 items in one state (the compiler's recursion limit, which
-the declaring crate may raise). The compiler's own bound on `const`
+**Limits**: 255 states, 65,535 rows, a state 15 levels below a top
+state and a branch 15 choices deep, each refused with its own message;
+and some 120 items in one state, which is the compiler's recursion
+limit, reported by the compiler, and which the declaring crate may
+raise. The module of a chart also holds the private `TABLES` and `ALL`,
+and re-exports `Tran`, so a `use` of `longshore_statechart::Tran`
+beside a chart names it twice. The compiler's own bound on `const`
 evaluation was met at some 1,800 rows in the review's measurements, far
 above the replica's size; the bench records the time to compile (task
 4.2).
@@ -304,8 +314,8 @@ in is the macro's.
 initial transition and history row (times followed); each transition,
 internal transition, `pass` and branch that ends an event or leaves it
 to the parent (times taken); and each pair of a leaf state and a signal
-that no state handled. Taking one calls `mark`, whose body is compiled
-only with `longshore_statechart`'s `cover` feature. A user turns it on in
+that no state handled. Taking one calls the table's `hit`, or `miss`
+for a pair, whose bodies are compiled only with `longshore_statechart`'s `cover` feature. A user turns it on in
 its development dependencies; `longshore_statechart::COVER_ON` says
 whether it is on, and the bench asserts that it is off, since one cargo
 invocation that builds a user's tests and the bench together would turn
@@ -333,7 +343,10 @@ with a counter that were never taken. `COVER.reset()` clears the table.
   writes `model/<machine>.<model>.cover.txt` and their union
   `model/<machine>.cover.txt` as build output, not committed; what it
   holds to is which rows were never taken.
-- A coverage run fails when a row it names (`GRAPH.find`) was not taken.
+- A coverage run fails when a row it names (`GRAPH.find`) was not taken,
+  and when it names a row that has no counter: `find` with a path that
+  stops at a choice gives the choice's head, which no dispatch returns
+  and nothing counts.
   `Coverage::new(machine, &GRAPH, &COVER, dir)` is the run: `model(name,
   &[rows], || ..)` clears the table, runs the model, reads and clears
   again, writes the model's file and notes each named row not taken;
@@ -527,8 +540,9 @@ where the two differ.
    `generics [F: Format]`, placed on the generated functions; the
    context is then written with it, `context Core<'_, F>`. The machine,
    `GRAPH` and `COVER` stay without parameters. A context's lifetime is
-   written `'_`. Guards and actions are methods of the context type
-   itself, not ones reached through `Deref`. A machine lives beside its
+   written `'_`. Guards are functions of the context type itself, not
+   ones reached through `Deref`; actions are called as methods, and so
+   may be. A machine lives beside its
    context, or in it as an `Option`, since `start` needs the context.
 4. **The property test** runs random signals and random guard outcomes
    through the machines declared for the tests (the paper's three, the
@@ -570,6 +584,23 @@ where the two differ.
     `concat!` and `stringify!`. The recursion limit is the compiler's
     message, not the crate's. Only the toaster's lane count is held to
     the paper's.
+
+### What the review of the first group found
+An independent reviewer wrote S1 a second time as an interpreter, ran
+`qhsmtst` against QP's log, probed thirty-three declarations and made
+twenty-five changes to the code by hand. It found no divergence of the
+dispatch, the histories, `pass`, the choices, the identities or the
+counters from S1, S2 and S4. What it found, and what was done:
+
+| Found | Done |
+|---|---|
+| With `cover` off, the library failed the workspace's lints, unseen: the crate's tests turn the feature on for every target | Fixed; the library is linted alone, without its tests' features |
+| `GRAPH.label` dropped the trigger of a row 16 or more choices deep | A branch more than 15 choices deep is refused (S3), and one 15 deep is tested |
+| A target that is no state was reported at the name only for a transition and a parent | Also for the machine's and a state's initial transition and a history's default |
+| A parent that is no state was said to be declared later | It is said to be no state |
+| A choice without a branch was reported twice, once by the rule for `pass`; a branch that is no branch was reported as a choice that does not end in `[else]` | Each is reported once, by its own rule; fixtures hold what must not be printed, too |
+| The expansion's `Some`, `None` and `Option` were a chart module's own if it had any | Written by their paths |
+| Twenty-one of the twenty-five changes passed the crate's tests | The property tests against an interpreter (task 3.2) fail for the twelve that change what a machine does or counts; fixtures and tests were added for the rest: two exits, initials or histories, `SIG pass;`, an initial transition to its own state, states that only lead to each other, a branch into a history not declared, the notation's words as a guard and as an entry action, a graph of fewer rows than counted, 255 states, 15 levels and 15 choices kept and run, and rows of two signals that are a choice and an internal transition |
 
 ## The checks of this change
 - **The paper's examples** declared as test machines (toaster, PELICAN,

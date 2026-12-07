@@ -41,8 +41,8 @@ fn counters() {
     }
     assert_eq!(COVER.count(GRAPH.initial("s")), 1);
     assert_eq!(COVER.count(GRAPH.initial("s1")), 0);
-    // A choice: its head, the branch whose guard held, and the branch
-    // within it that ended the event; not the others.
+    // A choice: the branch that ended the event is counted, and not the
+    // others; the choice's head and the branch above it have no counter.
     assert!(m.dispatch(&mut cx, &Ev(Sig::F, true)).is_some());
     assert_eq!(taken("s11", "F", &["holds", "else"]), 1);
     assert_eq!(taken("s11", "F", &["never"]), 0);
@@ -123,7 +123,9 @@ fn models(dir: &Path) {
 /// A run fails when a model did not take a row the run names for it.
 fn a_named_row_not_taken(dir: &Path) {
     let mut run = Coverage::new("every_gap", &GRAPH, &COVER, dir);
-    let named = [GRAPH.state("s"), GRAPH.find("t", "I", &[])];
+    // A choice's head has no counter: naming it fails the run too.
+    let head = GRAPH.find("s11", "F", &[]);
+    let named = [GRAPH.state("s"), GRAPH.find("t", "I", &[]), head];
     let counts = run.model("start", &named, || {
         let mut cx = Core::default();
         let m = Every::start(&mut cx);
@@ -132,7 +134,9 @@ fn a_named_row_not_taken(dir: &Path) {
     assert_eq!(counts.map(|c| c.taken(GRAPH.state("s"))), Some(1));
     assert_eq!(
         run.finish(),
-        Err(String::from("start: `t.I` was not taken\n"))
+        Err(String::from(
+            "start: `t.I` was not taken\nstart: `s11.F` has no counter\n"
+        ))
     );
 }
 

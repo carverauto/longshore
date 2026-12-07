@@ -45,7 +45,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
             let _: u32 = count.fetch_add(1, Ordering::Relaxed);
         }
         #[cfg(not(feature = "cover"))]
-        let _ = row;
+        let _: u16 = row;
     }
 
     /// No state handled the signal of index `signal`, of `signals`, that
@@ -57,7 +57,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
             let _: u32 = count.fetch_add(1, Ordering::Relaxed);
         }
         #[cfg(not(feature = "cover"))]
-        let _ = (leaf, signal, signals);
+        let _: (u8, usize, usize) = (leaf, signal, signals);
     }
 
     /// How often the row `tran` names was taken.

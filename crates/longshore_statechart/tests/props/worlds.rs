@@ -8,7 +8,9 @@
 //! methods by name, for the interpreter.
 
 use super::interp::World;
-use super::{chart, lamp_chart, log_chart, pelican_chart, qhsmtst_chart, toaster_chart};
+use super::{
+    chart, deep_chart, lamp_chart, log_chart, pelican_chart, qhsmtst_chart, toaster_chart,
+};
 use longshore_statechart::{Counts, Row, Tran};
 
 /// A machine made by `statechart!`, to be held to the interpreter.
@@ -175,4 +177,14 @@ subject! {
     guards [foo no_foo];
     acts [s_e terminate s1_i s1_a s1_b s1_f s1_c s11_h s11_g s2_f s2_c s21_g s21_a s21_b s211_h s211_d s_i s1_d s11_d s2_i];
     edges [top_init s_entry s_exit s1_entry s1_exit s11_entry s11_exit s2_entry s2_exit s21_entry s21_exit s211_entry s211_exit s_init s1_init s2_init s21_init];
+}
+
+subject! {
+    Deep, deep_chart, Deep, deep_chart::Depth;
+    signals [A B C];
+    event |s, bit| deep_chart::Ev(s);
+    shake |cx, bits| {};
+    guards [ok];
+    acts [count];
+    edges [down up];
 }

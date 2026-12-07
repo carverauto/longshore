@@ -148,14 +148,16 @@ impl<const N: usize> Graph<N> {
     /// Whether every outcome of the row at `head`, a signal's, leaves the
     /// signal to the parent: what leaving the signal out says.
     const fn only_passes(&self, head: usize) -> bool {
+        let mut passes = false;
         let mut i = head;
         while i < N && (i == head || self.rows[i].depth > 0) {
             if !matches!(self.rows[i].outcome, Outcome::Pass | Outcome::Choice) {
                 return false;
             }
+            passes = passes || matches!(self.rows[i].outcome, Outcome::Pass);
             i += 1;
         }
-        true
+        passes
     }
 
     /// The rules of the choice whose head is at row `head`, in the state

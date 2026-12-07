@@ -121,6 +121,15 @@ impl<const N: usize> Graph<N> {
                 matches!(row.kind, Kind::Branch | Kind::Choice) && row.depth > 0,
             );
             not_a_word(row.action, false);
+            if row.depth > LEVELS_MOST && owner != NO_ROW {
+                fail([
+                    "state `",
+                    self.rows[owner as usize].name,
+                    "` has a choice nested more than 15 deep",
+                    "",
+                    "",
+                ]);
+            }
             if matches!(row.kind, Kind::State) {
                 if states == STATES_MOST {
                     fail(["a machine has at most 255 states", "", "", "", ""]);
@@ -170,10 +179,15 @@ impl<const N: usize> Graph<N> {
             j += 1;
         }
         if up == NO_ROW {
+            let declared = self.state_row(row.parent) != NO_ROW;
             fail([
                 "state `",
                 row.name,
-                "` is declared before its parent `",
+                if declared {
+                    "` is declared before its parent `"
+                } else {
+                    "` has a parent that is no state: `"
+                },
                 row.parent,
                 "`",
             ]);
