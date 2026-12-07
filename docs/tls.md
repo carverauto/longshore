@@ -37,28 +37,28 @@ AWS-LC, the default:
 
 ```toml
 [dependencies]
-longshore = "0.4"
+longshore = "0.5"
 ```
 
 ring only, with no AWS-LC in the build:
 
 ```toml
 [dependencies]
-longshore = { version = "0.4", default-features = false, features = ["ring"] }
+longshore = { version = "0.5", default-features = false, features = ["ring"] }
 ```
 
 rustls for everything:
 
 ```toml
 [dependencies]
-longshore = { version = "0.4", default-features = false, features = ["rustls"] }
+longshore = { version = "0.5", default-features = false, features = ["rustls"] }
 ```
 
 No TLS at all (plain HTTP; `ring` stays in the build for request signing):
 
 ```toml
 [dependencies]
-longshore = { version = "0.4", default-features = false }
+longshore = { version = "0.5", default-features = false }
 ```
 
 Then turn HTTPS on in the client with `.tls(true)`. Asking for TLS in a

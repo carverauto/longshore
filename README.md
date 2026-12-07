@@ -64,7 +64,7 @@ design follows the TigerBeetle talk
 
 ```toml
 [dependencies]
-longshore = "0.4"
+longshore = "0.5"
 ```
 
 You need Rust 1.89 or later and a C compiler (GCC or Clang; on macOS, the
