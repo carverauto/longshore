@@ -1,0 +1,38 @@
+crates/longshore_wal/model/log.txt
+  s_4b4ec7b27d9124::t_9573efd300f0da 1-14
+crates/longshore_wal/tests/model/cover.rs
+  s_4b4ec7b27d9124::t_6dec4ecce49a0c 83-86
+  s_4b4ec7b27d9124::t_9573efd300f0da 1-82
+crates/longshore_wal/src/lib.rs
+  s_4b4ec7b27d9124::t_9573efd300f0da 50-55
+crates/longshore_wal/tests/model/campaigns.rs
+  s_4b4ec7b27d9124::t_9573efd300f0da 127-129
+crates/longshore_wal/tests/units/main.rs
+  s_4b4ec7b27d9124::t_9573efd300f0da 13
+crates/longshore_wal/tests/model/main.rs
+  s_4b4ec7b27d9124::t_9573efd300f0da 49-50
+crates/longshore_wal/tests/units/life.rs
+  s_4b4ec7b27d9124::t_9573efd300f0da 1-18
+openspec/changes/add-statechart/design.md
+  s_4b4ec7b27d9124::t_8815fd234e09df 559-564
+openspec/changes/add-statechart/tasks.md
+  s_4b4ec7b27d9124::t_98f565f7b1ed91 30
+openspec/project.md
+  s_4b4ec7b27d9124::t_800b71a5de1b36 85-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "350d5f62c3cf004c83d8ce4c50f0e3011fdf4e08",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
