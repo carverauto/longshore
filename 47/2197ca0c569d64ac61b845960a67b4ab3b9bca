@@ -1,0 +1,24 @@
+README.md
+  s_a375535e65b4f9::t_b5e172bf8b6eca 43
+  s_a375535e65b4f9::t_fb469bd2adf51e 27-34,37-42,44-63,70-72,74-76,90-91,101-105,107-109,117,119-121,123,125-129,131-135,137,139-143,145-148,150,152-154,156-168,170,172-177,179,181-192,194,196,198-202,204-207,209-211,215,225-226,228-231,239,243
+docs/tls.md
+  s_a375535e65b4f9::t_ad09f68646f448 1-110
+crates/longshore_wal/README.md
+  s_a375535e65b4f9::t_c891cdf3926e7d 3-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "472197ca0c569d64ac61b845960a67b4ab3b9bca",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
