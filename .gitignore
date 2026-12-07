@@ -16,6 +16,7 @@ __pycache__/
 
 # Hegel's database of failing examples, left by property tests
 .hegel/
+.ephyra/
 
 # cargo-mutants, when run by hand outside scripts/test-mutants.sh
 mutants.out*/
