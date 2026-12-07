@@ -361,7 +361,7 @@ text, by the paper's section 2.11, with no search:
 6. rows, rails, lanes and their glyphs drawn in box-drawing characters.
 
 `View` holds: the states folded, by name; a level, every state at which
-or deeper is folded, a top state being at level 0; whether briefs of
+or deeper is folded, the top states being at level 1; whether briefs of
 actions are shown; and optionally counts. Choices are not folded. The text is deterministic: the same rows
 and view give the same bytes on every host, each line without trailing
 blanks and ended by a line feed, the last too.
@@ -382,7 +382,7 @@ its state.
 | Row | Label | To its right |
 |---|---|---|
 | The machine's initial transition, and a state's | `●`, then ` / brief` | A line to its lane |
-| A state | its name; ` …` after it if folded with rows hidden | Its rail, `═`, from one column after the label to the last lane |
+| A state | its name; ` …` after it if folded | Its rail, `═`, from one column after the label to the last lane |
 | `entry`, `exit` | `entry / brief`, `exit / brief` | – |
 | `history` | `H` (shallow), `H*` (deep) | A line to the lane of its default |
 | A transition | `SIG, SIG`, then ` / brief` | A line to its lane |
@@ -399,9 +399,9 @@ passes, a rail or another line giving way to it; on its target's rail
 `▼` where it arrives from above only, `▲` from below only, `◆` from
 both, and `H` in place of those for a net into history, shallow or deep.
 
-With counts, each row that has a counter (S4) ends, two columns after
-the last lane, in its count, right-aligned in eight columns or as wide
-as it is, and ` !` after a count of zero; after the drawing, one line
+With counts, each row that has a counter (S4) ends in its count, in a
+field that starts two columns after the last lane's, right-aligned in
+eight columns or as wide as it is, and ` !` after a count of zero; after the drawing, one line
 for each unhandled pair that was met: `unhandled  leaf  SIGNAL  count`,
 in model order of the leaf, then the signal's index.
 
@@ -555,10 +555,16 @@ where the two differ.
    from 1, stands in column `W + 2k − 1`, columns from 0. A count's field
    starts two columns after the last lane's. A history row counts the
    times its default was taken.
-9. **Fixtures** are one package outside the workspace's members (an empty
-   `[workspace]` table of its own), a `src/bin/<rule>.rs` for each rule,
-   its lock file committed, checked with `cargo check --locked --offline
-   --bin <rule>` into a directory under the target directory.
+9. **Fixtures** are source files, one for each rule
+   (`tests/fixtures/bin/<rule>.rs`), beside a library they share. The
+   test makes them a package of its own in a directory under the target
+   directory, with an empty `[workspace]` table and the crate as its
+   one dependency, and runs `cargo check --offline --bins --keep-going`
+   on it once, one compiler at a time. As first settled, the package and
+   its lock file were kept with the sources and each rule checked by a
+   run of its own with `--locked`; building it showed that the lock
+   file names the crate's version, so that a change of the workspace's
+   version would fail every fixture, and that one run is enough.
 10. The grammar's error for a choice names its state and trigger, by
     `concat!` and `stringify!`. The recursion limit is the compiler's
     message, not the crate's. Only the toaster's lane count is held to

@@ -25,7 +25,18 @@ pub struct Coverage<'a, const R: usize, const U: usize> {
     dir: PathBuf,
     all: Counts,
     failed: String,
+    only: Vec<String>,
 }
+
+/// The options of the test harness that take a value of their own.
+const VALUED: [&str; 6] = [
+    "--test-threads",
+    "--skip",
+    "--color",
+    "--format",
+    "--logfile",
+    "-Z",
+];
 
 impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
     /// A run of `machine`, the name its files bear, with its `graph` and
@@ -49,15 +60,36 @@ impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
             dir: dir.into(),
             all: Counts::default(),
             failed,
+            only: Vec::new(),
         }
     }
 
-    /// Run the model `model`: the counters cleared, `run` to its end,
-    /// with every thread of its checker joined, the counters read and
-    /// cleared again. What it took is written to
-    /// `<machine>.<model>.cover.txt` and returned; each row of `named`
-    /// that it did not take fails the run.
-    pub fn model(&mut self, model: &str, named: &[Tran], run: impl FnOnce()) -> Counts {
+    /// With the run's own arguments (`std::env::args().skip(1)`): the
+    /// models named are the only ones run, and every model with none
+    /// named. The options a test harness takes are passed over, so that
+    /// `cargo test` may hand the run what it hands every test target.
+    #[must_use]
+    pub fn only(mut self, args: impl IntoIterator<Item = String>) -> Self {
+        let mut valued = false;
+        for arg in args {
+            let named = !valued && !arg.starts_with('-');
+            valued = VALUED.contains(&arg.as_str());
+            if named {
+                self.only.push(arg);
+            }
+        }
+        self
+    }
+
+    /// Run the model `model`, unless the run's arguments name others:
+    /// the counters cleared, `run` to its end, with every thread of its
+    /// checker joined, the counters read and cleared again. What it took
+    /// is written to `<machine>.<model>.cover.txt` and returned; each
+    /// row of `named` that it did not take fails the run.
+    pub fn model(&mut self, model: &str, named: &[Tran], run: impl FnOnce()) -> Option<Counts> {
+        if !self.only.is_empty() && !self.only.iter().any(|m| m == model) {
+            return None;
+        }
         self.cover.reset();
         run();
         let counts = self.cover.read(self.graph);
@@ -71,7 +103,7 @@ impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
         }
         self.write(&format!("{}.{model}.cover.txt", self.machine), &counts);
         self.all.add(&counts);
-        counts
+        Some(counts)
     }
 
     /// Write the machine's drawing with `counts` to the file `name`.

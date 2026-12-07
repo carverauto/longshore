@@ -144,10 +144,10 @@ pub(crate) fn lines(rows: &[Row], view: &View<'_>) -> (Vec<Line>, Vec<Option<usi
         if i < hidden_to {
             continue;
         }
-        let mut folded = false;
-        if row.kind == Kind::State && view.folds(row) {
+        // A folded state is marked so whether or not it hides a row.
+        let folded = row.kind == Kind::State && view.folds(row);
+        if folded {
             hidden_to = end_of(rows, i);
-            folded = hidden_to > i + 1;
         }
         let right = match (row.kind, row.outcome) {
             (Kind::State, _) => Right::Rail,

@@ -25,6 +25,7 @@ fn main() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("chart_cover");
     models(&dir);
     a_named_row_not_taken(&dir);
+    models_by_name(&dir);
     println!("chart_cover: ok");
 }
 
@@ -80,6 +81,7 @@ fn models(dir: &Path) {
         let mut m = Every::start(&mut cx);
         assert!(m.dispatch(&mut cx, &Ev(Sig::F, true)).is_some());
     });
+    let choices = choices.unwrap_or_default();
     assert_eq!(choices.taken(chosen), 1);
     assert_eq!(choices.unhandled, []);
     let stray = run.model("stray", &[], || {
@@ -89,6 +91,7 @@ fn models(dir: &Path) {
         assert!(m.dispatch(&mut cx, &Ev(Sig::J, true)).is_none());
     });
     // The first model's counts were cleared before the second ran.
+    let stray = stray.unwrap_or_default();
     assert_eq!(stray.taken(chosen), 0);
     let pair = Unhandled::new("s11", "J", (State::s11 as usize, Sig::J.index()), 2);
     assert_eq!(stray.unhandled, [pair]);
@@ -126,9 +129,24 @@ fn a_named_row_not_taken(dir: &Path) {
         let m = Every::start(&mut cx);
         assert_eq!(m.leaf(), State::s11);
     });
-    assert_eq!(counts.taken(GRAPH.state("s")), 1);
+    assert_eq!(counts.map(|c| c.taken(GRAPH.state("s"))), Some(1));
     assert_eq!(
         run.finish(),
         Err(String::from("start: `t.I` was not taken\n"))
     );
+}
+
+/// A run handed model names runs those models only, and passes over
+/// what a test harness would be handed.
+fn models_by_name(dir: &Path) {
+    let args = ["--test-threads", "4", "second", "--nocapture"].map(String::from);
+    let mut run = Coverage::new("every_named", &GRAPH, &COVER, dir).only(args);
+    let mut ran = Vec::new();
+    for model in ["first", "second", "4"] {
+        if run.model(model, &[], || ran.push(model)).is_some() {
+            assert_eq!(model, "second");
+        }
+    }
+    assert_eq!(ran, ["second"]);
+    assert!(run.finish().is_ok());
 }

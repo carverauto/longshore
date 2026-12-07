@@ -38,11 +38,17 @@ fn folded_states_hide_their_rows_and_take_the_lines_into_them() {
     let rows = chart::GRAPH.rows();
     let named = View::new().fold(&["s1"]);
     assert_eq!(check_drawing(rows, &named, &kept("every.s1.txt")), Ok(()));
-    let top = View::new().level(0);
-    assert_eq!(check_drawing(rows, &top, &kept("every.level0.txt")), Ok(()));
-    let below = View::new().level(1);
+    let top = View::new().level(1);
+    assert_eq!(check_drawing(rows, &top, &kept("every.level1.txt")), Ok(()));
+    let below = View::new().level(2);
     assert_eq!(
-        check_drawing(rows, &below, &kept("every.level1.txt")),
+        check_drawing(rows, &below, &kept("every.level2.txt")),
+        Ok(())
+    );
+    // A folded state without a row to hide is marked as any other.
+    let leaves = View::new().fold(&["s21", "t"]).level(3);
+    assert_eq!(
+        check_drawing(rows, &leaves, &kept("every.leaves.txt")),
         Ok(())
     );
 }
@@ -78,7 +84,7 @@ fn counts_stand_after_the_lanes_and_unhandled_pairs_after_the_drawing() {
 
 #[test]
 fn a_drawing_is_lines_without_trailing_blanks_each_ended_by_a_line_feed() {
-    for view in [View::new(), View::new().level(1), View::new().briefs(false)] {
+    for view in [View::new(), View::new().level(2), View::new().briefs(false)] {
         let drawn = draw(chart::GRAPH.rows(), &view);
         assert!(drawn.ends_with('\n'));
         assert!(drawn.lines().all(|line| line == line.trim_end()), "{drawn}");

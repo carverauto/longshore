@@ -49,9 +49,9 @@ impl<'a> View<'a> {
         self
     }
 
-    /// With every state at `level` or deeper folded, a top state at 0:
-    /// `level(1)` shows the top states' own rows and their substates
-    /// folded.
+    /// With every state at `level` or deeper folded, the top states
+    /// being at level 1: `level(2)` shows the top states' own rows and
+    /// their substates folded.
     #[must_use]
     pub const fn level(mut self, level: u8) -> Self {
         self.level = Some(level);
@@ -75,7 +75,7 @@ impl<'a> View<'a> {
 
     /// Whether the state of `row` is folded.
     pub(crate) fn folds(&self, row: &Row) -> bool {
-        self.folded.contains(&row.name) || self.level.is_some_and(|l| row.level >= l)
+        self.folded.contains(&row.name) || self.level.is_some_and(|l| row.level + 1 >= l)
     }
 }
 
@@ -140,7 +140,7 @@ pub fn draw(rows: &[Row], view: &View<'_>) -> String {
             Some(counts) if rows[row].counted() => {
                 let count = counts.rows.get(row).copied().unwrap_or(0);
                 let zero = if count == 0 { " !" } else { "" };
-                line.push_str(&format!("  {count:>8}{zero}"));
+                line.push_str(&format!(" {count:>8}{zero}"));
             }
             Some(_) | None => line.truncate(line.trim_end().len()),
         }
