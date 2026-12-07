@@ -1,0 +1,27 @@
+docs/tls.md
+  s_a375535e65b4f9::t_d526f1e290d450 40,47,54,61
+Cargo.toml
+  s_a375535e65b4f9::t_d526f1e290d450 30,35-42,49-51
+README.md
+  s_a375535e65b4f9::t_d526f1e290d450 67
+Cargo.lock
+  s_a375535e65b4f9::t_70c48cff571579 838,856,878,887,895,903,914,927,937,958,978,986,996,1009,1023
+fuzz/Cargo.lock
+  s_a375535e65b4f9::t_f3f8c81156b08f 178,182,186,193,200,208,216,230,243-246,249,256,264,275,280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "345ddd9273ded1a8c328e02e6d24a8f61cbaec4b",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
