@@ -1,0 +1,32 @@
+crates/longshore-bench/src/bin/wal_bench.rs
+  s_a375535e65b4f9::t_2adf3f66dcaf55 48-60
+  s_a375535e65b4f9::t_745e03e47d38d8 12-14
+crates/longshore-bench/src/bin/wal_bench/opts.rs
+  s_a375535e65b4f9::t_60f61abc36ca8e 39-40,89,114,134-137
+  s_a375535e65b4f9::t_488ef60e7afaed 138
+crates/longshore-bench/src/bin/wal_bench/sample.rs
+  s_a375535e65b4f9::t_60f61abc36ca8e 133-135,140,142
+crates/longshore-bench/src/bin/wal_bench/bench.rs
+  s_a375535e65b4f9::t_60f61abc36ca8e 63-67,71-75,86-88,99,139,208,283,316-317,331
+crates/longshore-bench/src/bin/wal_bench/run.rs
+  s_a375535e65b4f9::t_fea0ce45673023 97,100
+  s_a375535e65b4f9::t_be5694cc716274 28-70,74-80,84-88
+  s_a375535e65b4f9::t_c14c3b641a135e 71-73
+  s_a375535e65b4f9::t_cb7d382330912b 169,171-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7a2de332f55786754652da83504c1892c7bc107",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
