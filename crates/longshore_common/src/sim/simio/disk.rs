@@ -147,9 +147,10 @@ pub(in crate::sim::simio) struct SimDisk {
     dir_arena_used: Box<[bool]>,
     dir_name_arena: Box<[u8]>,
     read_errors: Box<[ReadErrorSector]>,
-    /// Where the last misdirected writes landed, each its offset and its
-    /// length, and how many there have been in all: for a test to judge
-    /// what they damaged.
+    /// Where the last misdirected writes landed, and where the last
+    /// misdirected reads read from, each its offset and its length, and
+    /// how many there have been in all: for a test to judge what they
+    /// damaged or brought.
     pub(super) misdirected: [(u64, u64); 8],
     pub(super) misdirected_count: u64,
     pub(super) scratch_a: Box<[u8]>,

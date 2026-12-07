@@ -102,6 +102,11 @@ pub enum PlacedFault {
     LostSilent,
     /// Write to another sector-aligned offset in the file and return success. Models a misdirected write.
     MisdirectedWrite,
+    /// Read from another sector-aligned offset in the file and return
+    /// success: bytes that were written, and verify, but lie elsewhere.
+    /// Models a misdirected read. On an operation that is no read it is
+    /// [`PlacedFault::Fail`].
+    MisdirectedRead,
 }
 
 /// Zero-allocation counters of injected disk faults: diagnostics, each a

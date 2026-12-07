@@ -5,6 +5,7 @@
 
 //! Read, write, sync, space, status, and directory operations for [`SimDisk`].
 
+use super::faults::{misdirect_slot_count, pick_misdirected_off};
 use super::log::LogKind;
 use super::{DiskFaultCtx, Fault, Kind, PlacedFault, SimDisk};
 use crate::io::count_result;
@@ -46,6 +47,14 @@ impl SimDisk {
                 ctx.counters.placed_fail_after += 1;
                 return -EIO;
             }
+            if pf == PlacedFault::MisdirectedRead {
+                return self.read_elsewhere(
+                    ii,
+                    &mut pool[range.start..range.start + n],
+                    file_off,
+                    ctx,
+                );
+            }
             ctx.counters.placed_fail += 1;
             return -EIO;
         }
@@ -75,6 +84,34 @@ impl SimDisk {
         count_result(n)
     }
 
+    /// A read that the disk takes from another place of the file, whole
+    /// sectors away, and reports done: where it read from is noted with
+    /// the misdirected writes.
+    fn read_elsewhere(
+        &mut self,
+        ii: usize,
+        dst: &mut [u8],
+        file_off: u64,
+        ctx: &mut DiskFaultCtx<'_>,
+    ) -> i32 {
+        let n = dst.len();
+        if n == 0 {
+            return 0;
+        }
+        let s = u64::from(self.sector_size);
+        let (other, ov_start, ov_count) = misdirect_slot_count(self.live_size(ii), file_off, n, s);
+        let from = if other > 0 {
+            pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s)
+        } else {
+            file_off
+        };
+        self.read_overlay(ii, dst, from);
+        let kept = self.misdirected.len() as u64;
+        self.misdirected[(self.misdirected_count % kept) as usize] = (from, n as u64);
+        self.misdirected_count += 1;
+        count_result(n)
+    }
+
     pub(super) fn attempt_sync(
         &mut self,
         slot: FileSlot,
@@ -98,7 +135,8 @@ impl SimDisk {
                 | PlacedFault::TornSilent
                 | PlacedFault::LostReported
                 | PlacedFault::LostSilent
-                | PlacedFault::MisdirectedWrite => {
+                | PlacedFault::MisdirectedWrite
+                | PlacedFault::MisdirectedRead => {
                     ctx.counters.placed_fail += 1;
                     -EIO
                 }

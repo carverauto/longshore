@@ -168,7 +168,7 @@ impl SimDisk {
         let len = data.total();
         let s = u64::from(self.sector_size);
         match pf {
-            PlacedFault::Fail => {
+            PlacedFault::Fail | PlacedFault::MisdirectedRead => {
                 ctx.counters.placed_fail += 1;
                 -EIO
             }

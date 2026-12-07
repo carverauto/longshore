@@ -343,7 +343,7 @@ impl SimIo {
         self.world().disk_counters
     }
 
-    /// How many writes the disk has misdirected.
+    /// How many writes and reads the disk has misdirected.
     pub fn misdirected_count(&self) -> u64 {
         self.world()
             .disk
@@ -351,9 +351,9 @@ impl SimIo {
             .map_or(0, |disk| disk.misdirected_count)
     }
 
-    /// Where misdirected write `n` (from 0) landed in its file, and how
-    /// many bytes it wrote there, while it is among the last eight. For a
-    /// test that judges what such writes damaged.
+    /// Where misdirected write `n` (from 0) landed in its file, or where
+    /// misdirected read `n` read from, and how many bytes, while it is
+    /// among the last eight. For a test that judges what they did.
     pub fn misdirected(&self, n: u64) -> Option<(u64, u64)> {
         let disk = self.world().disk.as_ref()?;
         let kept = disk.misdirected.len() as u64;
