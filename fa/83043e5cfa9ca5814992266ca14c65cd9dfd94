@@ -1,0 +1,76 @@
+bench/spikes/wal/batch.sh
+  s_e8a688e5f9e1a9::t_0f127a5988ee43 23,31
+crates/longshore_common/src/sim/simio/disk_counters.rs
+  s_e8a688e5f9e1a9::t_aaf727432a9287 47-53
+crates/longshore_common/tests/sim/disk/faults_review.rs
+  s_e8a688e5f9e1a9::t_ce489c2fce8c3b 89-90,100-116
+  s_e8a688e5f9e1a9::t_6953131480aea7 117-118
+crates/longshore_wal/src/phase.rs
+  s_e8a688e5f9e1a9::t_71794c18d35ea2 45-46,49,58
+crates/longshore_wal/tests/units/create.rs
+  s_e8a688e5f9e1a9::t_b48882bc24f78e 171-174
+  s_e8a688e5f9e1a9::t_215a39a9902caf 145-164,166-167,169,181,183-184,186-188,190
+  s_e8a688e5f9e1a9::t_49e963cf80229f 9,144,165,168,170,175-180,182,185,189
+crates/longshore_wal/src/entry.rs
+  s_e8a688e5f9e1a9::t_61b4a86c2f2a9e 186-188,190
+crates/longshore_wal/src/make.rs
+  s_e8a688e5f9e1a9::t_71794c18d35ea2 82-87,98,138-159
+  s_e8a688e5f9e1a9::t_31ab872f850985 160-161
+crates/longshore_common/src/sim/simio/disk_ops.rs
+  s_e8a688e5f9e1a9::t_ce489c2fce8c3b 89-90
+  s_e8a688e5f9e1a9::t_aaf727432a9287 104-108,110-111
+crates/longshore-bench/src/bin/wal_bench/sample.rs
+  s_e8a688e5f9e1a9::t_26a273b5068c81 70,72
+bench/results/wal-batch-size.md
+  s_e8a688e5f9e1a9::t_aa29b4a09e7d85 17-21
+crates/longshore_wal/src/judge.rs
+  s_e8a688e5f9e1a9::t_451abc37bae9c9 166-171,173-174,176
+  s_e8a688e5f9e1a9::t_77b3e835de2b60 188-189,194-195,202-211
+  s_e8a688e5f9e1a9::t_35ba98ddc0eadc 212-214
+crates/longshore_wal/tests/units/review/conflicts.rs
+  s_e8a688e5f9e1a9::t_77b3e835de2b60 290
+  s_e8a688e5f9e1a9::t_b48882bc24f78e 291-295
+  s_e8a688e5f9e1a9::t_f286b31189b5f9 273-289,296-336
+crates/longshore_wal/tests/props/blocks.rs
+  s_e8a688e5f9e1a9::t_61b4a86c2f2a9e 280-283,286,296-298,301-303
+  s_e8a688e5f9e1a9::t_d564e63b29038c 294-295,299-300,304
+  s_e8a688e5f9e1a9::t_4c8510345cc592 305-307
+crates/longshore_statechart/src/rules.rs
+  s_e8a688e5f9e1a9::t_13eecbe7651391 265-271
+  s_e8a688e5f9e1a9::t_9ac262a713020a 264,273-281,283-284,291-315,328-338
+  s_e8a688e5f9e1a9::t_b4d21b745f33c0 339
+openspec/changes/add-statechart/specs/statecharts/spec.md
+  s_e8a688e5f9e1a9::t_7c2739c7311ce5 38-40
+  s_e8a688e5f9e1a9::t_13eecbe7651391 36-37
+crates/longshore_statechart/tests/fixtures/bin/unreachable_below_a_parent.rs
+  s_e8a688e5f9e1a9::t_13eecbe7651391 1-19
+.gitignore
+  s_e8a688e5f9e1a9::t_0f127a5988ee43 14-16
+crates/longshore_statechart/tests/units/fixtures.rs
+  s_e8a688e5f9e1a9::t_7c2739c7311ce5 252-254
+  s_e8a688e5f9e1a9::t_a386fa4d878965 251
+openspec/changes/add-statechart/design.md
+  s_e8a688e5f9e1a9::t_13eecbe7651391 287
+bench/results/wal-compared.md
+  s_e8a688e5f9e1a9::t_aa29b4a09e7d85 16-20
+crates/longshore_wal/tests/README.md
+  s_e8a688e5f9e1a9::t_d564e63b29038c 313
+crates/longshore_common/src/sim/simio/disk_types.rs
+  s_e8a688e5f9e1a9::t_aaf727432a9287 142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa83043e5cfa9ca5814992266ca14c65cd9dfd94",
+  "prompts": {},
+  "sessions": {
+    "s_e8a688e5f9e1a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "029a96e9-c2fc-42f9-bfaf-7726f4903bc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}

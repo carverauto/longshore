@@ -1,0 +1,120 @@
+crates/longshore_statechart/src/rules.rs
+  s_e8a688e5f9e1a9::t_125cf516fc708c 274-276,280
+crates/longshore_statechart/tests/fixtures/bin/initial_outside.rs
+  s_e8a688e5f9e1a9::t_82a88809b7b246 15
+crates/longshore_statechart/tests/fixtures/lib.rs
+  s_e8a688e5f9e1a9::t_2306f618a547c2 51-58
+crates/longshore_wal/tests/units/copies.rs
+  s_e8a688e5f9e1a9::t_27fb91e1573c15 179-180,183-184
+crates/longshore_wal/tests/README.md
+  s_e8a688e5f9e1a9::t_1b254e6b50ae7a 447-453,471-475,603-611
+  s_e8a688e5f9e1a9::t_b0a979cbc65dce 45,49
+  s_e8a688e5f9e1a9::t_4e098b441faf5e 52
+crates/longshore_wal/tests/model/explored/tests.rs
+  s_e8a688e5f9e1a9::t_809b576902e89c 15,27-29
+crates/longshore_statechart/tests/fixtures/bin/parent_interrupted.rs
+  s_e8a688e5f9e1a9::t_82a88809b7b246 15
+crates/longshore_wal/README.md
+  s_e8a688e5f9e1a9::t_b0a979cbc65dce 77
+  s_e8a688e5f9e1a9::t_49c9e594987bdf 78-79
+crates/longshore_statechart/src/macros.rs
+  s_e8a688e5f9e1a9::t_43e63d46a2483c 40-41
+crates/longshore_wal/src/disk.rs
+  s_e8a688e5f9e1a9::t_e128fbd80ef71c 59-65,147-150
+  s_e8a688e5f9e1a9::t_3b90d41d7605e7 115-116
+  s_e8a688e5f9e1a9::t_89cf0831c40309 151
+crates/longshore_wal/tests/units/misread.rs
+  s_e8a688e5f9e1a9::t_37a1c75f8fcc7b 100,105-109
+crates/longshore_wal/tests/model/world.rs
+  s_e8a688e5f9e1a9::t_bb2a5e7298bf7a 161
+bench/results/cache-dgx-spark-pair-hits.md
+  s_e8a688e5f9e1a9::t_cb860d0d378eb8 229-232
+  s_e8a688e5f9e1a9::t_ffa3eb9cbdd2c8 180,200-202,206-207,211-213,228
+crates/longshore_wal/tests/units/plan.rs
+  s_e8a688e5f9e1a9::t_91b22e4a9adbe9 125-126
+  s_e8a688e5f9e1a9::t_5b8dd4e4c3c928 117-124,127-132
+crates/longshore_wal/src/config.rs
+  s_e8a688e5f9e1a9::t_5f6e3a8e6e87be 99
+crates/longshore_statechart/tests/charts/every.rs
+  s_e8a688e5f9e1a9::t_1acf33f7e5e195 114-115
+openspec/specs/write-ahead-log/spec.md
+  s_e8a688e5f9e1a9::t_705683ef6dfe06 179-181,195-198,229-231,243-245
+  s_e8a688e5f9e1a9::t_7f7e9e4714d511 246
+openspec/changes/archive/2026-12-07-add-wal/design.md
+  s_e8a688e5f9e1a9::t_705683ef6dfe06 524-527,572-578
+bench/results/wal-first-measurements.md
+  s_e8a688e5f9e1a9::t_4e098b441faf5e 174-180
+crates/longshore_wal/tests/units/review/opening.rs
+  s_e8a688e5f9e1a9::t_37a1c75f8fcc7b 33-36
+crates/longshore_wal/Cargo.toml
+  s_e8a688e5f9e1a9::t_13f028db2bc1c6 11
+crates/longshore_wal/src/event.rs
+  s_e8a688e5f9e1a9::t_97aef3cf01dbe2 125-127
+crates/longshore_statechart/tests/units/paper.rs
+  s_e8a688e5f9e1a9::t_06911554ffc0ee 127-133,135-137
+crates/longshore_wal/tests/units/review/unread.rs
+  s_e8a688e5f9e1a9::t_3ac705ca32e682 1-56,58-74,76-116
+  s_e8a688e5f9e1a9::t_d1d1f7ed48df60 57,75
+bench/results/statechart-dispatch.md
+  s_e8a688e5f9e1a9::t_f32d9feeccb7fb 41-44
+  s_e8a688e5f9e1a9::t_984ef59b2df83f 38-40,70
+crates/longshore_wal/tests/units/review.rs
+  s_e8a688e5f9e1a9::t_3ac705ca32e682 24
+docs/wal.md
+  s_e8a688e5f9e1a9::t_705683ef6dfe06 361,447
+crates/longshore_wal/tests/model/creating.rs
+  s_e8a688e5f9e1a9::t_bd3d426019c00f 15,109,113
+  s_e8a688e5f9e1a9::t_bb2a5e7298bf7a 19-20,74,77-79,92-93,96-104,107-108,110-112,114-115,117
+  s_e8a688e5f9e1a9::t_2cb2fca1c6eab8 94-95,105-106
+  s_e8a688e5f9e1a9::t_3cb70e5b906659 116,118-119
+crates/longshore_statechart/tests/fixtures/bin/initial_unknown.rs
+  s_e8a688e5f9e1a9::t_5a1f7f67f877f0 13
+crates/longshore_wal/src/make.rs
+  s_e8a688e5f9e1a9::t_c4313bfd59d067 131-136
+crates/longshore_statechart/src/cover.rs
+  s_e8a688e5f9e1a9::t_5388c64ffa2ce0 14,23-24,34-35,45,57,65,74,89,99
+crates/longshore-bench/src/bin/wal_bench/run.rs
+  s_e8a688e5f9e1a9::t_3652cf3902b459 160,172
+crates/longshore_statechart/tests/cover/main.rs
+  s_e8a688e5f9e1a9::t_5388c64ffa2ce0 18
+openspec/changes/add-statechart/specs/statecharts/spec.md
+  s_e8a688e5f9e1a9::t_7475bba0b23fbc 95,100
+crates/longshore_wal/tests/props/blocks.rs
+  s_e8a688e5f9e1a9::t_cb058efc05a1c7 360-385
+crates/longshore_wal/src/raw.rs
+  s_e8a688e5f9e1a9::t_e128fbd80ef71c 13,65
+crates/longshore_wal/tests/units/review/repairs.rs
+  s_e8a688e5f9e1a9::t_5e01b368969b51 235-241
+crates/longshore_statechart/tests/fixtures/bin/initial_missing.rs
+  s_e8a688e5f9e1a9::t_82a88809b7b246 13-14
+crates/longshore_statechart/tests/units/fixtures.rs
+  s_e8a688e5f9e1a9::t_b05d4ed3b67cc1 105-109,113-117,283-287
+crates/longshore_wal/src/area.rs
+  s_e8a688e5f9e1a9::t_2bed8a5a58a4a6 7-8,47-49,55,73-82,84,88-104,106
+crates/longshore_wal/src/barrier.rs
+  s_e8a688e5f9e1a9::t_d31b3855764605 189-194,252-254,259-266
+crates/longshore_wal/src/judge/settle.rs
+  s_e8a688e5f9e1a9::t_35f3553f961099 102
+crates/longshore_wal/src/phase.rs
+  s_e8a688e5f9e1a9::t_d2200bd6d96ceb 103-104
+crates/longshore_wal/src/route.rs
+  s_e8a688e5f9e1a9::t_01422a40b3ac08 172,174
+crates/longshore_wal/src/state.rs
+  s_e8a688e5f9e1a9::t_8296f8c5bc500f 170-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "76788eaab5bed0dd390b414d67e42b162204da47",
+  "prompts": {},
+  "sessions": {
+    "s_e8a688e5f9e1a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "029a96e9-c2fc-42f9-bfaf-7726f4903bc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
