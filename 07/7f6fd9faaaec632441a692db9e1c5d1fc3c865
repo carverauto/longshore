@@ -1,0 +1,68 @@
+crates/longshore_wal/tests/model/world.rs
+  s_4b4ec7b27d9124::t_28f0f672f8e2e4 31-33
+crates/longshore_common/src/sim/simio/disk_digest.rs
+  s_a375535e65b4f9::t_494a1092ff07a4 61
+  s_a375535e65b4f9::t_dadde930cef710 59-60
+crates/longshore_wal/tests/model/bits.rs
+  s_a375535e65b4f9::t_709da3529d9efa 67
+openspec/changes/add-wal/design.md
+  s_a375535e65b4f9::t_c61d24d672292d 981-991
+crates/longshore_common/src/sim/simio.rs
+  s_a375535e65b4f9::t_494a1092ff07a4 346-361
+  s_a375535e65b4f9::t_dadde930cef710 362-363
+crates/longshore_common/src/sim/simio/disk.rs
+  s_a375535e65b4f9::t_494a1092ff07a4 150-154,199-200
+crates/longshore_wal/tests/model/model.rs
+  s_a375535e65b4f9::t_709da3529d9efa 114-117,134,276
+crates/longshore_wal/tests/model/checks.rs
+  s_a375535e65b4f9::t_709da3529d9efa 250-252,255
+crates/longshore_wal/tests/model/run.rs
+  s_a375535e65b4f9::t_f02f649be4f6cc 96-99,121
+  s_a375535e65b4f9::t_494a1092ff07a4 100-101,122
+docs/wal.md
+  s_a375535e65b4f9::t_c61d24d672292d 322-332
+crates/longshore_wal/tests/model/campaigns.rs
+  s_a375535e65b4f9::t_494a1092ff07a4 14,137-138,140-147,153
+  s_4b4ec7b27d9124::t_5ab2ba086cb533 90,119
+  s_a375535e65b4f9::t_f02f649be4f6cc 113,148,151-152,154
+  s_4b4ec7b27d9124::t_28f0f672f8e2e4 13,58-70,78-79,84-89,91-97,99-112,114-118,120-121,125-133,155-156,180,182-183,186,192-197,234-235,241-243,262,264-266,308-311
+  s_a375535e65b4f9::t_441f6db5316c1d 134-136,139,149-150,181,258
+  s_a375535e65b4f9::t_b820c978568826 15-16,157-179,184-185,187-191,198,236-240,263
+  s_4b4ec7b27d9124::t_773750ae0a10fa 122-124
+  s_a375535e65b4f9::t_8a360621eb21e7 312
+crates/longshore_wal/tests/model/state_digest.rs
+  s_4b4ec7b27d9124::t_7253a1f93478ca 31
+  s_a375535e65b4f9::t_f02f649be4f6cc 32
+  s_a375535e65b4f9::t_d5ac059d9b2cc3 33
+crates/longshore_common/src/sim/simio/disk_write.rs
+  s_a375535e65b4f9::t_494a1092ff07a4 204-206
+crates/longshore_wal/src/raw.rs
+  s_a375535e65b4f9::t_b820c978568826 209-249
+crates/longshore_wal/tests/model/drive.rs
+  s_a375535e65b4f9::t_f02f649be4f6cc 179
+  s_a375535e65b4f9::t_494a1092ff07a4 180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "077f6fd9faaaec632441a692db9e1c5d1fc3c865",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    },
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
