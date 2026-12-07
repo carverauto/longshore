@@ -1,0 +1,46 @@
+crates/longshore_wal/tests/README.md
+  s_a375535e65b4f9::t_35f2f9573f8fd8 43-44
+  s_a375535e65b4f9::t_71b32983a3f2c0 435-437
+  s_a375535e65b4f9::t_aa42fa7173b7f4 242
+  s_a375535e65b4f9::t_5d27296e51f7f3 233
+  s_a375535e65b4f9::t_8e224dc1ccd090 197
+  s_a375535e65b4f9::t_710a96ae27a2ec 245
+  s_a375535e65b4f9::t_63a4aa1ede2f39 240
+  s_a375535e65b4f9::t_3d395f0da9acfa 475-478
+  s_a375535e65b4f9::t_d325d5707b3012 161
+  s_a375535e65b4f9::t_0869705f39936b 237
+  s_a375535e65b4f9::t_75c2db0a64eab4 716-739
+  s_a375535e65b4f9::t_7a32e86bde9fca 285
+  s_a375535e65b4f9::t_df89acc41cecae 196
+  s_a375535e65b4f9::t_88582ea7cfb57a 105-109,111-132
+  s_a375535e65b4f9::t_21011de94b67b4 199
+  s_a375535e65b4f9::t_fcf995e8e2e2df 265
+  s_a375535e65b4f9::t_3c9a2b57b2cb4b 147-152
+  s_a375535e65b4f9::t_f32d92dde6f938 51
+  s_a375535e65b4f9::t_894a8936031630 139
+  s_a375535e65b4f9::t_aa25263f24321e 459-461
+  s_a375535e65b4f9::t_c8ec3c05c3a30d 190
+  s_a375535e65b4f9::t_5d684d7bfcc04c 193
+  s_a375535e65b4f9::t_c7e167aed5f693 46
+  s_a375535e65b4f9::t_0b9e85a5793271 194
+  s_a375535e65b4f9::t_41c685209c15dd 289
+  s_a375535e65b4f9::t_d71c0b35147010 189
+  s_a375535e65b4f9::t_13444851fb7c03 343-348
+  s_a375535e65b4f9::t_6d5681fb94da2b 166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7ac1fab94fa0ad47804b975446cb38b26a9c9c1",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
