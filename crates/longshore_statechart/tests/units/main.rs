@@ -10,6 +10,8 @@ mod chart;
 #[cfg(test)]
 mod every;
 #[cfg(test)]
+mod fixtures;
+#[cfg(test)]
 mod lamp;
 #[path = "../charts/lamp.rs"]
 mod lamp_chart;

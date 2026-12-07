@@ -268,15 +268,16 @@ are not in the spike, and are what task group 1 builds first.
 | A signal named twice in one state, in one row or in two | `checked()` | `E0080`: state `open` handles `POISON` twice |
 | Two guards of one name in a choice | `checked()` | `E0080`, naming the state and the guard |
 | Two `entry`, `exit`, `initial` or `history` items in a state | `checked()` | `E0080`, naming the state |
+| A state's items out of their order: entry, exit, initial, history, then its transitions | `checked()` | `E0080`, naming the state |
 | A state declared before its parent, or after a state that is not below its parent | `checked()` | `E0080`, naming the state |
 | An initial transition whose target is not below its state; a shallow history's default that is not a direct substate, or a deep one's that is not below | `checked()` | `E0080`, naming the state |
 | A state with substates and no initial transition | `checked()` | `E0080`, naming the state |
 | `initial` or `history` in a state without substates | `checked()` | `E0080`, naming the state |
 | `-> state history` to a state that declares none | `checked()` | `E0080`, naming both |
 | A state not reachable from the top initial transition: by targets, initial transitions and history defaults of reachable states, and the states above them | `checked()` | `E0080`, naming the state |
-| `pass` in a choice that an action precedes, or as a choice's only outcome | `checked()` | `E0080`, naming the state and the signal |
+| `pass` with an action anywhere on the path from its trigger, or as every outcome of a signal (`SIG pass;`, `SIG { [else] pass; }`) | `checked()` | `E0080`, naming the state and the signal |
 | A name that is one of the notation's words | `checked()` | `E0080`, naming it |
-| More than 255 states or 65,535 rows | `checked()` | `E0080` |
+| More than 255 states or 65,535 rows; a state more than 15 levels below a top state | `checked()` | `E0080`, naming the state that lies too deep |
 
 `checked()` panics in a `const` context with a message made there from
 the names; the compiler prints it with `E0080`, at the declaration as a
@@ -284,10 +285,19 @@ whole. A cycle among parents cannot be written: a parent comes first.
 
 **How the checks are tested.** A doctest's `compile_fail,E0599` does not
 check the code on a stable toolchain, and a `compile_error!` or a lint
-has no code. So each rule has a fixture, a small crate that declares one
-wrong chart, and one test runs `cargo check` on each and looks in what
-the compiler printed for the code and the names the table gives. No
-dependency is needed for that.
+has no code. So each rule has a fixture, a source file that declares one
+wrong chart (`tests/fixtures/bin`), beside one that keeps every rule.
+One test makes them a package in the target directory, each a binary
+with the crate as its one dependency, runs `cargo check` on it once,
+offline and one compiler at a time, and looks in what the compiler
+printed for each fixture for the code and the names the table gives,
+and, where the table has the error at the name, for the name's place.
+The chart that keeps every rule must compile, and a fixture the test
+does not list fails it. No dependency is needed for that, and no
+manifest or lock file is kept beside the sources, which a change of the
+workspace's version would otherwise make stale. A mismatch of types
+(`E0308`) is reported at the declaration as a whole: the call it stands
+in is the macro's.
 
 ### S4 Coverage
 `static COVER` holds a counter for: each state (times entered); each

@@ -89,11 +89,11 @@ impl<const N: usize> Graph<N> {
     /// keeps the notation's rules; the build stops otherwise.
     #[must_use]
     pub const fn checked(self) -> Self {
-        if self.len != N {
-            fail(["the rows counted and the rows built differ", "", "", "", ""]);
-        }
         if N > NO_ROW as usize {
             fail(["a machine has at most 65,535 rows", "", "", "", ""]);
+        }
+        if self.len != N {
+            fail(["the rows counted and the rows built differ", "", "", "", ""]);
         }
         let named = self.states_placed().targets_found();
         let mut i = 0;

@@ -15,6 +15,38 @@ impl<const N: usize> Graph<N> {
     /// The rules of one state, at row `s`.
     pub(crate) const fn state_keeps_rules(&self, s: usize) {
         let name = self.rows[s].name;
+        let seen = self.items_keep_rules(s);
+        let composite = self.has_substates(s);
+        if composite && seen[3] == 0 {
+            fail([
+                "state `",
+                name,
+                "` has substates and no initial transition",
+                "",
+                "",
+            ]);
+        }
+        if !composite && (seen[3] > 0 || seen[4] > 0) {
+            fail([
+                "state `",
+                name,
+                "` has an initial transition or a history and no substates",
+                "",
+                "",
+            ]);
+        }
+        let mut i = s + 1;
+        while i < N && !matches!(self.rows[i].kind, Kind::State) {
+            self.outcome_keeps_rules(s, i);
+            i += 1;
+        }
+    }
+
+    /// The items of the state at row `s`, each kind counted: in their
+    /// order, no entry, exit, initial or history twice, and each signal's
+    /// rules kept.
+    const fn items_keep_rules(&self, s: usize) -> [u8; 6] {
+        let name = self.rows[s].name;
         let mut seen = [0u8; 6];
         let mut last = 0u8;
         let mut i = s + 1;
@@ -43,30 +75,20 @@ impl<const N: usize> Graph<N> {
             }
             if row.depth == 0 && r == 5 {
                 self.signals_once(s, i);
-                self.choice_keeps_rules(s, i, !row.action.is_empty());
+                if self.only_passes(i) {
+                    fail([
+                        "state `",
+                        name,
+                        "` leaves `",
+                        row.name,
+                        "` to its parent as all it does with it",
+                    ]);
+                }
+                self.choice_keeps_rules(s, i, row.name, false);
             }
-            self.outcome_keeps_rules(s, i);
             i += 1;
         }
-        let composite = self.has_substates(s);
-        if composite && seen[3] == 0 {
-            fail([
-                "state `",
-                name,
-                "` has substates and no initial transition",
-                "",
-                "",
-            ]);
-        }
-        if !composite && (seen[3] > 0 || seen[4] > 0) {
-            fail([
-                "state `",
-                name,
-                "` has an initial transition or a history and no substates",
-                "",
-                "",
-            ]);
-        }
+        seen
     }
 
     /// Whether a state stands directly below the state at row `s`.
@@ -123,20 +145,34 @@ impl<const N: usize> Graph<N> {
         }
     }
 
+    /// Whether every outcome of the row at `head`, a signal's, leaves the
+    /// signal to the parent: what leaving the signal out says.
+    const fn only_passes(&self, head: usize) -> bool {
+        let mut i = head;
+        while i < N && (i == head || self.rows[i].depth > 0) {
+            if !matches!(self.rows[i].outcome, Outcome::Pass | Outcome::Choice) {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+
     /// The rules of the choice whose head is at row `head`, in the state
-    /// at `s`: no guard twice among its branches, and no `pass` after an
-    /// action, or as all a signal does.
-    const fn choice_keeps_rules(&self, s: usize, head: usize, acted: bool) {
+    /// at `s`, for `signal`: no guard twice among its branches, and no
+    /// `pass` after an action, `acted` telling whether one came before
+    /// this row.
+    const fn choice_keeps_rules(&self, s: usize, head: usize, signal: &str, acted: bool) {
         let state = self.rows[s].name;
         let row = &self.rows[head];
-        let signal = if row.depth == 0 { row.name } else { "a choice" };
-        if matches!(row.outcome, Outcome::Pass) && (acted || row.depth == 0) {
+        let acted = acted || !row.action.is_empty();
+        if matches!(row.outcome, Outcome::Pass) && acted {
             fail([
                 "state `",
                 state,
                 "` leaves `",
                 signal,
-                "` to its parent after an action, or as all it does",
+                "` to its parent after an action",
             ]);
         }
         if !matches!(row.kind, Kind::Choice) {
@@ -163,7 +199,7 @@ impl<const N: usize> Graph<N> {
                     }
                     j += 1;
                 }
-                self.choice_keeps_rules(s, i, acted || !row.action.is_empty());
+                self.choice_keeps_rules(s, i, signal, acted);
             }
             i += 1;
         }

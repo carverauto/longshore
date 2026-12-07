@@ -127,6 +127,13 @@ macro_rules! __statechart_arms {
     (@out $c:tt $s0:ident $path:tt { $($br:tt)* }) => {
         $crate::__statechart_arms!(@choice $c $s0 $path $($br)*);
     };
+    // An outcome with a branch after it: only `[else]`'s comes here so.
+    (@out $c:tt $s0:ident $path:tt -> $t:ident history $(/ $a:ident)?; [$g:ident] $($more:tt)*) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@out $c:tt $s0:ident $path:tt -> $t:ident $(/ $a:ident)?; [$g:ident] $($more:tt)*) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@out $c:tt $s0:ident $path:tt / $a:ident; [$g:ident] $($more:tt)*) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@out $c:tt $s0:ident $path:tt pass; [$g:ident] $($more:tt)*) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@out $c:tt $s0:ident $path:tt ; [$g:ident] $($more:tt)*) => { $crate::__statechart_arms!(@late $c $s0); };
+    (@out $c:tt $s0:ident $path:tt $(/ $a:ident)? { $($br:tt)* } [$g:ident] $($more:tt)*) => { $crate::__statechart_arms!(@late $c $s0); };
 
     // ---- a transition carried out
     (@go [$m:ident $cx:ident $ev:ident ($Cx:ty) $name:ident] $s0:ident $path:tt $t:ident $history:tt $($a:ident)?) => {{
@@ -206,8 +213,12 @@ macro_rules! __statechart_arms {
             $crate::__statechart_arms!(@choice [$m $cx $ev $sig $st ($Cx) ($Sig) $name $p] $s0 [$($path)*] $($rest)+);
         }
     };
-    (@choice [$m:ident $cx:ident $ev:ident $sig:ident $st:ident ($Cx:ty) ($Sig:ty) $name:ident $p:tt]
-        $s0:ident $path:tt $($other:tt)*) => {
+    (@choice $c:tt $s0:ident $path:tt $($other:tt)*) => {
+        $crate::__statechart_arms!(@late $c $s0);
+    };
+
+    // ---- a choice whose last branch is not its `[else]`
+    (@late [$m:ident $cx:ident $ev:ident $sig:ident $st:ident ($Cx:ty) ($Sig:ty) $name:ident $p:tt] $s0:ident) => {
         compile_error!(concat!(
             "a choice ends in `[else]`: state `",
             stringify!($name),
