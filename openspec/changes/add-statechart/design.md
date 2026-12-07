@@ -284,7 +284,7 @@ are not in the spike, and are what task group 1 builds first.
 | A state with substates and no initial transition | `checked()` | `E0080`, naming the state |
 | `initial` or `history` in a state without substates | `checked()` | `E0080`, naming the state |
 | `-> state history` to a state that declares none | `checked()` | `E0080`, naming both |
-| A state not reachable from the top initial transition: by targets, initial transitions and history defaults of reachable states, and the states above them | `checked()` | `E0080`, naming the state |
+| A state not reachable from the top initial transition: by the targets of the transitions of reachable states, the initial transition of a state a transition comes to rest at, the history default of a state entered through its history (or, shallow, the initial transition of a reachable substate it remembers), and the states above them; a state entered only on the way to a target runs neither its initial transition nor its history | `checked()` | `E0080`, naming the state |
 | `pass` with an action anywhere on the path from its trigger, or as every outcome of a signal (`SIG pass;`, `SIG { [else] pass; }`) | `checked()` | `E0080`, naming the state and the signal |
 | A name that is one of the notation's words | `checked()` | `E0080`, naming it |
 | More than 255 states or 65,535 rows; a state more than 15 levels below a top state | `checked()` | `E0080`, naming the state that lies too deep |

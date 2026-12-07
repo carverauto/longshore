@@ -86,7 +86,8 @@ impl SimDisk {
 
     /// A read that the disk takes from another place of the file, whole
     /// sectors away, and reports done: where it read from is noted with
-    /// the misdirected reads.
+    /// the misdirected reads. With no other place the read fits in, it
+    /// reads its own.
     fn read_elsewhere(
         &mut self,
         ii: usize,
@@ -100,13 +101,14 @@ impl SimDisk {
         }
         let s = u64::from(self.sector_size);
         let (other, ov_start, ov_count) = misdirect_slot_count(self.live_size(ii), file_off, n, s);
-        let from = if other > 0 {
-            pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s)
+        if other > 0 {
+            let from = pick_misdirected_off(ctx.rng, other, ov_start, ov_count, s);
+            self.read_overlay(ii, dst, from);
+            self.misdirected_read(from, n as u64);
+            ctx.counters.misdirected_read += 1;
         } else {
-            file_off
-        };
-        self.read_overlay(ii, dst, from);
-        self.misdirected_read(from, n as u64);
+            self.read_overlay(ii, dst, file_off);
+        }
         count_result(n)
     }
 

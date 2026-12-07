@@ -86,6 +86,8 @@ fn misdirected_writes_and_reads_are_noted_apart() {
     assert_eq!(read_at(&mut sim, &mut out, 8, slot, 0, 512), 512);
     assert_eq!(sim.misdirected_write_count(), 1);
     assert_eq!(sim.misdirected_read_count(), 1);
+    assert_eq!(sim.disk_fault_counters().misdirected_read(), 1);
+    assert_eq!(sim.disk_fault_counters().misdirected_write(), 1);
     let (from, read) = sim.misdirected_read(0).unwrap_or((0, 0));
     assert!(from > 0 && from % 512 == 0 && read == 512, "{from} {read}");
     assert_eq!(sim.misdirected_read(1), None);
@@ -93,6 +95,25 @@ fn misdirected_writes_and_reads_are_noted_apart() {
     assert_eq!(sim.misdirected_count(), 1);
     assert_eq!(sim.misdirected(0), Some((at, 512)));
     assert_eq!(sim.misdirected(1), None);
+}
+
+/// A placed misdirected read of the whole file has no other place to read
+/// from: it reads its own bytes, and is neither noted nor counted.
+#[test]
+fn a_misdirected_read_with_no_other_place_reads_its_own() {
+    let mut sim = make_sim(3, 512, 16, 16 * 1024);
+    let mut out = Completions::new(16);
+    let slot = FileSlot::new(0);
+    synced_file(&mut sim, &mut out, 4);
+    assert_eq!(write_fill(&mut sim, &mut out, 7, slot, 0, 512, 0x22), 512);
+    sim.place_disk_fault(8, PlacedFault::MisdirectedRead);
+    assert_eq!(read_at(&mut sim, &mut out, 8, slot, 0, 2048), 2048);
+    let bytes = &sim.buf(BufId::new(2))[..2048];
+    assert!(bytes[..512].iter().all(|&b| b == 0x22));
+    assert!(bytes[512..].iter().all(|&b| b == 0x11));
+    assert_eq!(sim.misdirected_read_count(), 0);
+    assert_eq!(sim.misdirected_read(0), None);
+    assert_eq!(sim.disk_fault_counters().misdirected_read(), 0);
 }
 
 /// What a power loss leaves of an unsynced write of four sectors of

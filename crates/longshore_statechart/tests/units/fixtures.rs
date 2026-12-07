@@ -249,6 +249,10 @@ const REFUSED: &[(&str, &[&str])] = &[
         &["error[E0080]", "state `b` cannot be reached"],
     ),
     (
+        "unreachable_below_a_parent",
+        &["error[E0080]", "state `a2` cannot be reached"],
+    ),
+    (
         "pass_after_action",
         &[
             "error[E0080]",

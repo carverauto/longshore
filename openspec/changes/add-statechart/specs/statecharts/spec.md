@@ -33,10 +33,11 @@ two entry, exit, initial or history items in a state; has an initial
 transition or a history default whose target is not below its state, a
 state with substates and no initial transition, or either item in a state
 without substates; enters a state's history that it does not declare;
-has a state not reachable from the top initial transition; uses one of
-the notation's words as a name; or exceeds the stated limits. Each check
-SHALL have a fixture that the tests compile, expecting the error code or
-message and the names it gives.
+has a state not reachable from the top initial transition, where a state
+entered only on the way to a target runs neither its initial transition
+nor its history; uses one of the notation's words as a name; or exceeds
+the stated limits. Each check SHALL have a fixture that the tests
+compile, expecting the error code or message and the names it gives.
 
 #### Scenario: An unknown target
 - **WHEN** a transition names a state the declaration does not declare

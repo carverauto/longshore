@@ -261,23 +261,58 @@ impl<const N: usize> Graph<N> {
         }
     }
 
-    /// Every state is reached from the machine's initial transition: by
-    /// targets, initial transitions and history defaults of states that
-    /// are, and the states above them.
+    /// Every state is reached from the machine's initial transition. A
+    /// state is reached once the machine's initial transition, or a
+    /// transition of a reached state, leads to it or below it. A state
+    /// such a transition comes to rest at runs its initial transition; one
+    /// it enters through its history runs the history's default or,
+    /// shallow, the initial transition of the substate it remembers, which
+    /// was reached. A state entered only on the way to another runs
+    /// neither.
     pub(crate) const fn all_reached(&self) {
+        let mut shallow = [false; N];
+        let mut i = 0;
+        while i < N {
+            let row = &self.rows[i];
+            if matches!(row.kind, Kind::History) && matches!(row.memory, Memory::Shallow) {
+                shallow[row.owner as usize] = true;
+            }
+            i += 1;
+        }
         let mut reached = [false; N];
+        let mut rests = [false; N];
+        let mut recalled = [false; N];
         let mut changed = true;
         while changed {
             changed = false;
             let mut i = 0;
             while i < N {
                 let row = &self.rows[i];
-                let live = row.owner == NO_ROW || reached[row.owner as usize];
-                let mut at = if live { row.to } else { NO_ROW };
-                while at != NO_ROW && !reached[at as usize] {
-                    reached[at as usize] = true;
-                    changed = true;
-                    at = self.rows[at as usize].up;
+                let live = match row.kind {
+                    Kind::Initial => row.owner == NO_ROW || rests[row.owner as usize],
+                    Kind::History => recalled[row.owner as usize],
+                    Kind::Transition | Kind::Branch => reached[row.owner as usize],
+                    Kind::State => {
+                        let up = row.up as usize;
+                        let remembered = row.up != NO_ROW && recalled[up] && shallow[up];
+                        if remembered && reached[i] && !rests[i] {
+                            rests[i] = true;
+                            changed = true;
+                        }
+                        false
+                    }
+                    Kind::Entry | Kind::Exit | Kind::Choice => false,
+                };
+                if live && row.to != NO_ROW {
+                    let to = row.to as usize;
+                    if matches!(row.outcome, Outcome::History) {
+                        changed |= !recalled[to];
+                        recalled[to] = true;
+                    } else {
+                        changed |= !rests[to];
+                        rests[to] = true;
+                    }
+                    changed |= self.enter(&mut reached, row.to);
                 }
                 i += 1;
             }
@@ -289,5 +324,17 @@ impl<const N: usize> Graph<N> {
             }
             i += 1;
         }
+    }
+
+    /// Mark the state at row `at` reached, and the states above it;
+    /// whether any was not.
+    const fn enter(&self, reached: &mut [bool; N], mut at: u16) -> bool {
+        let mut changed = false;
+        while at != NO_ROW && !reached[at as usize] {
+            reached[at as usize] = true;
+            changed = true;
+            at = self.rows[at as usize].up;
+        }
+        changed
     }
 }

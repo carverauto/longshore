@@ -139,6 +139,7 @@ pub struct DiskFaultCounters {
     pub(crate) lost_reported: Count,
     pub(crate) lost_silent: Count,
     pub(crate) misdirected_write: Count,
+    pub(crate) misdirected_read: Count,
     pub(crate) read_error: Count,
     pub(crate) bit_flip: Count,
     pub(crate) sync_fail: Count,
