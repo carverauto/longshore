@@ -1,0 +1,25 @@
+crates/longshore_wal/tests/units/review/unread.rs
+  s_a375535e65b4f9::t_3b79bea32733e0 14,47
+crates/longshore_wal/src/make.rs
+  s_a375535e65b4f9::t_3ff77fa31e42e1 82-83,86
+crates/longshore_wal/tests/README.md
+  s_a375535e65b4f9::t_c20aa3f6435003 43,622-623
+crates/longshore_wal/src/ops.rs
+  s_a375535e65b4f9::t_f72912392d285d 200-204,206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db29301e79dcc9108e63f280f3add3d59e0d0769",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
