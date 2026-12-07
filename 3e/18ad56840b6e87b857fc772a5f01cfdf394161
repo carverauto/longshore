@@ -1,0 +1,30 @@
+crates/longshore_wal/tests/model/acts.rs
+  s_a375535e65b4f9::t_3115819a11094b 360-365
+  s_a375535e65b4f9::t_ebb834a3515c7f 359,366-368
+crates/longshore_wal/tests/model/explored/tests.rs
+  s_a375535e65b4f9::t_840f559877233b 52,100-122
+  s_a375535e65b4f9::t_4b4da9fc8e27e9 39,238
+  s_a375535e65b4f9::t_a8c69560703103 154-158
+  s_a375535e65b4f9::t_dc839312b6f9f6 48,50
+  s_a375535e65b4f9::t_80d84e746e41fe 123-124
+crates/longshore_wal/tests/model/explored/scenarios.rs
+  s_a375535e65b4f9::t_4b4da9fc8e27e9 16,76-99,127-128,134-136
+crates/longshore_wal/tests/model/drive.rs
+  s_a375535e65b4f9::t_bc9821e610738d 63-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e18ad56840b6e87b857fc772a5f01cfdf394161",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
