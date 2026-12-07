@@ -1,0 +1,62 @@
+crates/longshore_statechart/tests/model/nets.ties.q.txt
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-9
+crates/longshore_statechart/tests/props/random.rs
+  s_4b4ec7b27d9124::t_393bc44843dcfe 434
+  s_4b4ec7b27d9124::t_6f6b53f5a18ba4 435-439
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 432
+crates/longshore_statechart/src/counts.rs
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 61-62,64-65
+crates/longshore_statechart/tests/cover/main.rs
+  s_4b4ec7b27d9124::t_b2594f20ee149e 26-29,83-84,92,94-95,165-167
+crates/longshore_statechart/tests/units/main.rs
+  s_4b4ec7b27d9124::t_b2594f20ee149e 11-12,29-32
+crates/longshore_statechart/src/draw_plan.rs
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 185
+crates/longshore_statechart/tests/units/draw.rs
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 98,106-107,143
+crates/longshore_statechart/tests/units/counts.rs
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-41
+crates/longshore_statechart/tests/units/paper.rs
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 267
+crates/longshore_statechart/src/qmodel.rs
+  s_4b4ec7b27d9124::t_e129cf644d1cd3 12-15,19-32,35-61,64-77,84-93,96-102,105-119,123-130,133-134,136,138-141,143-150,152,159,162-165,167,169-192,201-209,222,224-243,247
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 78-83,135
+  s_4b4ec7b27d9124::t_e7a08f1936c66e 137
+crates/longshore_statechart/src/coverage.rs
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 29,65,95,137-140,142-144
+crates/longshore_statechart/tests/charts/nets.rs
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-162
+crates/longshore_statechart/tests/model/nets.touching.txt
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-11
+crates/longshore_statechart/src/draw.rs
+  s_4b4ec7b27d9124::t_a4ba97d7858c30 233-244,246
+crates/longshore_statechart/tests/units/nets.rs
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-101,106-140
+  s_4b4ec7b27d9124::t_52690b167d3b28 102-105
+crates/longshore_statechart/tests/model/nets.hidden.txt
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-5
+crates/longshore_statechart/tests/model/nets.shapes.qmodel
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-57
+crates/longshore_statechart/tests/model/nets.ties.txt
+  s_4b4ec7b27d9124::t_b2594f20ee149e 1-9
+openspec/changes/add-statechart/design.md
+  s_4b4ec7b27d9124::t_b0c2cb5531dacd 391-395,479-495,612-632
+openspec/changes/add-statechart/tasks.md
+  s_4b4ec7b27d9124::t_87b25289625fbe 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0684f6add6da867e0cc2df7ee1260d7897bfd537",
+  "prompts": {},
+  "sessions": {
+    "s_4b4ec7b27d9124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c57baba9-7ff3-453c-abd5-65cb8c917480",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
