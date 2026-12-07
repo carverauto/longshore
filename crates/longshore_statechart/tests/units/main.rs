@@ -26,6 +26,8 @@ mod lamp_chart;
 #[path = "../charts/log.rs"]
 mod log_chart;
 #[cfg(test)]
+mod messages;
+#[cfg(test)]
 mod nets;
 #[path = "../charts/nets.rs"]
 mod nets_chart;
@@ -35,5 +37,7 @@ mod paper;
 mod pelican_chart;
 #[path = "../charts/qhsmtst.rs"]
 mod qhsmtst_chart;
+#[cfg(test)]
+mod rows;
 #[path = "../charts/toaster.rs"]
 mod toaster_chart;

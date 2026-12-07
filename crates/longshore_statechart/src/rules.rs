@@ -44,10 +44,11 @@ impl<const N: usize> Graph<N> {
 
     /// The items of the state at row `s`, each kind counted: in their
     /// order, no entry, exit, initial or history twice, and each signal's
-    /// rules kept.
-    const fn items_keep_rules(&self, s: usize) -> [u8; 6] {
+    /// rules kept. A machine has at most 65,535 rows, so a count cannot
+    /// overflow.
+    const fn items_keep_rules(&self, s: usize) -> [u16; 6] {
         let name = self.rows[s].name;
-        let mut seen = [0u8; 6];
+        let mut seen = [0u16; 6];
         let mut last = 0u8;
         let mut i = s + 1;
         while i < N && !matches!(self.rows[i].kind, Kind::State) {

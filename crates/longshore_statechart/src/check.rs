@@ -39,6 +39,12 @@ pub(crate) const fn fail(parts: [&str; 5]) -> ! {
         p += 1;
     }
     let (head, _) = text.split_at(n);
+    // A cut inside a character keeps what stands before it.
+    let valid = match core::str::from_utf8(head) {
+        Ok(_) => n,
+        Err(e) => e.valid_up_to(),
+    };
+    let (head, _) = head.split_at(valid);
     match core::str::from_utf8(head) {
         Ok(message) => panic!("{}", message),
         Err(_) => panic!("statechart: a rule is broken"),
