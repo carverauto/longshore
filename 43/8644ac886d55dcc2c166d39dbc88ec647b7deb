@@ -1,0 +1,24 @@
+crates/longshore_wal/tests/props/walk.rs
+  s_a375535e65b4f9::t_93ce2f962ee3be 1-17,19-144,148,155-156,162-235
+  s_a375535e65b4f9::t_c7ff90377c1beb 18,145-147,149-154,157-161
+crates/longshore_wal/tests/props/main.rs
+  s_a375535e65b4f9::t_93ce2f962ee3be 14-24
+openspec/changes/add-wal/tasks.md
+  s_a375535e65b4f9::t_8adae848badbaa 41,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "438644ac886d55dcc2c166d39dbc88ec647b7deb",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
