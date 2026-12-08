@@ -13,10 +13,12 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 fn addr(tc: &TestCase) -> IpAddr {
     match tc.draw(gs::integers::<u8>().max_value(2)) {
         0 => IpAddr::V4(Ipv4Addr::from(tc.draw(gs::integers::<u32>()))),
-        // Link-local now and then, which is left out.
+        // Link-local now and then, which is left out: anywhere in
+        // fe80::/10 (RFC 4291), not only under fe80::/16.
         1 => {
-            let low = tc.draw(gs::integers::<u128>()) >> 64;
-            IpAddr::V6(Ipv6Addr::from(0xfe80_u128 << 112 | low))
+            let first = 0xfe80_u16 | tc.draw(gs::integers::<u16>().max_value(0x3f));
+            let low = tc.draw(gs::integers::<u128>()) >> 16;
+            IpAddr::V6(Ipv6Addr::from(u128::from(first) << 112 | low))
         }
         _ => IpAddr::V6(Ipv6Addr::from(tc.draw(gs::integers::<u128>()))),
     }
@@ -49,7 +51,8 @@ fn the_nameservers_of_a_file_are_read_in_order(tc: TestCase) {
             3 => format!("nameserver{}not-an-address", blanks(&tc, 1)),
             _ => {
                 let ip = addr(&tc);
-                if !matches!(ip, IpAddr::V6(a) if a.segments()[0] == 0xfe80) {
+                // Link-local is fe80::/10 (RFC 4291 section 2.5.6).
+                if !matches!(ip, IpAddr::V6(a) if a.segments()[0] & 0xffc0 == 0xfe80) {
                     want.push(ip);
                 }
                 let after = if tc.draw(gs::booleans()) {

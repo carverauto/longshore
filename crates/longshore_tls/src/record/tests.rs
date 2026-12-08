@@ -37,6 +37,9 @@ fn clearing_wipes_the_key_schedule_not_just_the_flag() {
 /// and not before it has carried any record.
 #[test]
 fn retirement_comes_before_the_limit_of_records_and_after_none() {
+    // RFC 8446 section 5.5: AES-GCM keys protect at most 2^24.5 records;
+    // the design stops at 2^24 and retires the connection at 2^23.
+    assert_eq!(KEY_RECORDS_MAX, 1 << 24);
+    assert_eq!(KEY_RECORDS_RETIRE, 1 << 23);
     assert!((1..KEY_RECORDS_MAX).contains(&KEY_RECORDS_RETIRE));
-    assert_eq!(KEY_RECORDS_RETIRE, KEY_RECORDS_MAX / 2);
 }
