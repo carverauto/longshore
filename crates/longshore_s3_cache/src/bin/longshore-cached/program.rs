@@ -386,11 +386,12 @@ impl Reading {
                 servers: self.servers,
             };
         }
-        // Long enough for every other node to have asked once.
+        // Long enough for every other node to have asked once; each may
+        // be as long as a duration can be.
         program.leave_ns = match (self.leave, &program.members) {
             (Some(ns), _) => ns,
             (None, Members::Alone) => 0,
-            (None, _) => program.every_ns + program.round_ns,
+            (None, _) => program.every_ns.saturating_add(program.round_ns),
         };
         program.origins = self
             .origins

@@ -15,7 +15,10 @@ pub fn blocks(text: &str) -> Option<Vec<Vec<u8>>> {
     let mut body: Option<String> = None;
     for line in text.lines().map(str::trim) {
         if line.starts_with("-----BEGIN ") {
-            body = Some(String::new());
+            // A block that begins inside another: the other never ends.
+            if body.replace(String::new()).is_some() {
+                return None;
+            }
         } else if line.starts_with("-----END ") {
             out.push(base64(&body.take()?)?);
         } else if let Some(b) = body.as_mut() {

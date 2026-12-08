@@ -143,6 +143,16 @@ fn a_node_alone_of_one_core_is_no_shard() {
 }
 
 #[test]
+fn a_wait_to_leave_of_the_longest_rounds_is_the_longest_wait() {
+    let file = "cached.nodes = 10.0.0.5:9000\n\
+                cached.cluster_every = 18446744073709ms\n\
+                cached.cluster_round = 18446744073709ms\n";
+    let (p, _) = Program::read(file.as_bytes()).unwrap();
+    assert_eq!(p.every_ns, 18_446_744_073_709 * 1_000_000);
+    assert_eq!(p.leave_ns, u64::MAX);
+}
+
+#[test]
 fn durations_read_as_the_settings_read_them() {
     assert_eq!(duration("250ms"), Some(250_000_000));
     assert_eq!(duration("20s"), Some(20 * SEC));
