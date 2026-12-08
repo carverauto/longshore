@@ -1,0 +1,31 @@
+fuzz/fuzz_targets/wal_open.rs
+  s_a375535e65b4f9::t_f43c423519a3d0 265
+  s_a375535e65b4f9::t_194e3566892d61 244-250,252
+  s_a375535e65b4f9::t_36bd710a0ae4b6 199-207
+  s_a375535e65b4f9::t_5aab70ab0cd4f3 14-17
+  s_a375535e65b4f9::t_c178a84f8f09ea 24
+crates/longshore_wal/src/report.rs
+  s_a375535e65b4f9::t_fb42538c3baf18 121-130
+crates/longshore_wal/tests/units/pr83_report.rs
+  s_a375535e65b4f9::t_b6cf66ce2c55f4 1-33,36-41,43-50
+  s_a375535e65b4f9::t_6317bc972bb679 42
+  s_a375535e65b4f9::t_1e8e3d16e33f36 34-35
+fuzz/Cargo.lock
+  s_a375535e65b4f9::t_2a2c07e410df4b 395,397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c89dd6c407cf722d7443e391a9341c80214a1265",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
