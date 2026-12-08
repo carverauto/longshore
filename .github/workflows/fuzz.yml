@@ -3,8 +3,9 @@
 # Licensed under the Apache License, Version 2.0 (the "License").
 # SPDX-License-Identifier: Apache-2.0
 
-# Coverage-guided fuzzing of the parsers and of the TCP connection set
-# (fuzz/, scripts/fuzz.sh).
+# Coverage-guided fuzzing of every target in fuzz/ (scripts/fuzz.sh): the
+# parsers, the TCP connection set, the cache, the write-ahead log, the
+# in-tree object server and the TLS handshake.
 # A pull request fuzzes each target for a minute, a push to main and the
 # nightly run for ten. The corpus of each target is kept in the Actions
 # cache between runs, so later runs start from what earlier ones found.
@@ -36,30 +37,52 @@ env:
   NIGHTLY: nightly-2026-11-01
 
 jobs:
+  # The targets are what `cargo fuzz list` gives, the binaries of
+  # fuzz/Cargo.toml: a target added there is fuzzed here, with no list
+  # of them to keep in step.
+  targets:
+    name: Fuzz targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: rustup toolchain install "${NIGHTLY}" --profile minimal
+
+      - name: Cache cargo-fuzz
+        id: cargo-fuzz
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ runner.os }}-${{ env.NIGHTLY }}
+
+      - name: Install cargo-fuzz
+        if: steps.cargo-fuzz.outputs.cache-hit != 'true'
+        run: cargo install --locked cargo-fuzz
+
+      - name: List the targets
+        id: list
+        working-directory: fuzz
+        run: |
+          targets=$(cargo fuzz list | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          if [ "$targets" = "[]" ]; then
+            echo "fuzz: cargo fuzz list gave no targets" >&2
+            exit 1
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
   fuzz:
     name: Fuzz ${{ matrix.target }}
+    needs: targets
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - dns_response
-          - http_head
-          - list_response
-          - multipart_response
-          - tls_record
-          - tcp_framing
-          - tcp_model_steps
-          - http_chunked
-          - s3_fields
-          - s3_files
-          - sigv4_verify
-          - erase_response
-          - dns_resolv_conf
-          - crc_kernels
-          - cache_log
-          - cache_config
+        target: ${{ fromJSON(needs.targets.outputs.targets) }}
     steps:
       - uses: actions/checkout@v4
 

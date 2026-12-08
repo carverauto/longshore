@@ -142,8 +142,22 @@ around it, evictions, restarts and faults, each answer checked against the
 origin's history for the version its mode allows; the same harness runs
 seeded in `tests/sim/equiv.rs`), `cache_log` (the disk tier's log
 headers, owner pages, records and entries, each read written back byte
-for byte) and `cache_config` (settings, key and mode files; settings
-read are written back by `describe` and read the same). The other
+for byte), `cache_config` (settings, key and mode files; settings
+read are written back by `describe` and read the same) and
+`cache_program` (what `longshore-cached` reads of its own: its lines of
+the file, each program read described back as lines that read the same,
+and its PEM certificates and keys, one block for each that begins, each
+exactly its base64). The in-tree object server has `http_server`: the
+server on the simulator sent requests the fuzzer writes, with queries,
+conditional and range headers and the XML bodies it reads (a batch
+delete, tags, a multipart completion), each answer an HTTP status the
+server gives, each refusal a document whose code goes with its status,
+and each value read back one the request sent; its readers of XML text
+and dates are fed the input directly too, and read back what its writer
+escapes. The TLS handshake has `tls_handshake`: any bytes as the peer's
+half of the handshake, to a server and to a client, with each provider,
+which fails with a typed error or keeps waiting, never completes, and
+takes and writes only records of the size TLS allows. The other
 readers of outside bytes have one each: `http_chunked` (the chunked
 decoder, however its bytes are split, against a plain reading of RFC
 9112), `s3_fields` (dates, `Content-Range` and SigV4 `Authorization`
@@ -155,9 +169,12 @@ values, each read again the same from the form its writer writes),
 reference, at any alignment and from any state). They are run with `cargo fuzz` through `scripts/fuzz.sh` (or `make fuzz`):
 every target for 60 seconds by default, `--seconds N` and target names as
 parameters to change that, `--seconds 0` to only build them. It needs a nightly toolchain
-and `cargo install --locked cargo-fuzz`. The Fuzz workflow runs each target
-for a minute on a pull request and for ten on `main` and every night, keeping
-each target's corpus between runs and the crashing input when one fails.
+and `cargo install --locked cargo-fuzz`. The Fuzz workflow runs every
+target `cargo fuzz list` gives, its list made from `fuzz/Cargo.toml` by a
+first job, so a target added there is fuzzed with nothing else to
+change; each for a minute on a pull request and for ten on `main` and
+every night, keeping each target's corpus between runs and the crashing
+input when one fails.
 
 ## Trying it against a store
 
