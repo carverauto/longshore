@@ -238,8 +238,11 @@ Element by element:
   - `KNOCK / answer;` is an internal transition: the action runs and no
     state changes. `KNOCK;` is an internal transition that does nothing:
     the signal is consumed.
-  - `pass` leaves the event to the parent (see *Semantics*). It is
-    allowed only as a branch of a choice.
+  - `pass` leaves the event to the parent (see *Semantics*). The
+    grammar takes `KNOCK pass;`, but a rule refuses it, since a state
+    that leaves a signal to its parent as all it does with it need not
+    name the signal (*The checks*): `pass` is of use only as a branch of
+    a choice whose other branches handle the event.
   - `Turn, Tap -> dim;` is one row for either signal.
 - **A choice** is a block of branches, tried in order: `[guard]` and an
   outcome, then `[else]` and an outcome. Every choice ends in `[else]`,
@@ -404,18 +407,20 @@ Mistakes in names and types are caught by the compiler itself, at the
 name where it can. Mistakes of the macro's grammar are the macro's own
 messages. The rules that need the whole graph are checked by
 `GRAPH`'s `checked()`, which runs in a `const` block and stops the build
-with `E0080` and a message made of the declaration's names. With `shut`'s
-`KNOCK / answer;` changed to `KNOCK pass;`, the compiler says (trimmed of
-the notes that follow, which point into the crate):
+with `E0080` and a message made of the declaration's names. With the
+door above as a crate's `src/lib.rs`, and `shut`'s `KNOCK / answer;`
+changed to `KNOCK pass;`, the compiler says (trimmed of the notes that
+follow, which point into `longshore_statechart`):
 
 ```text
 error[E0080]: evaluation panicked: state `shut` leaves `KNOCK` to its parent as all it does with it
-   --> src/door.rs:5:5
+   --> src/lib.rs:68:5
     |
-  5 | /     longshore_statechart::statechart! {
-  6 | |         machine Machine, context Door, event Ev, signal Sig;
+ 68 | /     statechart! {
+ 69 | |         machine Machine, context Door, event Ev, signal Sig;
+ 70 | |         initial -> shut;
 ...   |
- 25 | |     }
+ 95 | |     }
     | |_____^ evaluation of `door::GRAPH` failed inside this call
 ```
 
@@ -462,9 +467,12 @@ transition of a remembered substate), and the states above all of
 these. A state entered only on the way to a deeper target runs neither
 its initial transition nor its history.
 
-Each rule has a fixture, a source file that breaks it, in
+Each rule but the last has a fixture, a source file that breaks it, in
 `crates/longshore_statechart/tests/fixtures/bin/`, beside `good.rs`,
 which keeps every rule, and three that sit exactly at the limits. The
+last is the compiler's own, and was measured, not fixed in a fixture: a
+state of 110 internal transitions compiles, one of 125 reaches the
+recursion limit. The
 test `fixtures` of `chart_units` makes them a package under the target
 directory, runs `cargo check` on it once, offline, and holds what the
 compiler printed for each fixture to the code and the names in the table
@@ -778,7 +786,11 @@ with the others, started by one that is (see below).
 
 A log in `longshore_wal` is free, being added, open, or held from an
 opening until its user resolves it. That life is a machine,
-`crates/longshore_wal/src/life.rs`:
+`crates/longshore_wal/src/life.rs`. A log the table keeps, open or held,
+is in `kept`, which holds what the two have in common: a truncation or
+a reset (`CUT`) leaves either open, and a removal (`REMOVED`) frees the
+slot of either. `kept` itself is never the leaf; its initial transition
+makes a log that is added or found open.
 
 ```rust
 statechart! {
@@ -819,8 +831,11 @@ pub(crate) fn life(&mut self, ev: Ev) -> bool {
 }
 ```
 
-What the rest of the crate reads of a log's life is `life.leaf()`.
-Nothing else writes the state.
+What the rest of the crate reads of a log's life is a view of
+`life.leaf()`, `LogState::slot()`, which gives the four states the
+crate's contract names. Nothing else writes the state. While an event
+runs, the machine is out of its field, so an action that read the state
+would see the one before the event; no action does.
 
 Its drawing, `crates/longshore_wal/model/log.txt`, held by the unit test
 `life::a_logs_life_is_drawn_as_its_file_has_it`:
@@ -842,14 +857,21 @@ kept ═══════════════════▼═│
 │   REPAIRED / whole ───┘
 ```
 
-Its coverage run, `crates/longshore_wal/tests/model/cover.rs`, takes the
-log's fault campaigns as models. Each campaign must take a log added,
-removed and cut (`free.ADD`, `adding.ADDED`, `kept.CUT`,
-`kept.REMOVED`) and a log found again (`free.FOUND`); `Power` and `Bits`
-must also find a log held (`open.HELD`). After the run, the rows no
-campaign took are held to a list: one, `held.REPAIRED`, which the
-exploration of holds reaches instead. The graph showed that row; no
-hand-written list of cases had it.
+Its coverage run, `crates/longshore_wal/tests/model/cover.rs`, takes
+each of the log's nine campaigns as a model, at its seeds (40 unless
+`WAL_MODEL_SEEDS` says otherwise), and one model more. Each campaign
+must take a log added, removed and cut (`free.ADD`, `adding.ADDED`,
+`kept.CUT`, `kept.REMOVED`) and a log found again (`free.FOUND`); `Power`, `Bits`, `Silent`, `Opening` and `Sectors`,
+whose faults hold a log, must also find one held (`open.HELD`). No
+campaign repairs a log, so none takes `held.REPAIRED`: the graph showed
+that row, and no hand-written list of cases had it (the explorations'
+case `repaired` is any repair reported, of which a partial one leaves
+the log held). The model `repairs` takes it: a log that lost one of its
+five entries on the medium is found held and given the entry again, for
+each of ops 2 to 5, and the repair makes it whole. After the run, the
+rows no model took must be none, and the signals no state took must be
+none: each signal is sent where the set has done what it names, so one
+the machine does not take is a state the set did not expect.
 
 `wal_model`'s tests run side by side in one process, which shares one
 table of counts. So the run, `cover::the_coverage_run`, is `#[ignore]`d,
@@ -861,9 +883,10 @@ process of its own:
 cargo test -p longshore_wal --test wal_model cover::
 ```
 
-It writes `log.clean.cover.txt`, `log.power.cover.txt`,
-`log.syncs.cover.txt`, `log.bits.cover.txt` and their union
-`log.cover.txt` under `target/tmp/model/`.
+It writes a file for each model, `log.clean.cover.txt` to
+`log.sectors.cover.txt` and `log.repairs.cover.txt`, and their union
+`log.cover.txt`, under `target/tmp/model/`; the run takes some six
+seconds.
 
 ## The QModel export
 
@@ -924,10 +947,13 @@ Dispatch through `statechart!` was measured against the same machine
 written by hand in the same shape and against one flattened by leaf
 (`QHsmTst`, 4,096 events, medians of five runs, Apple M3 Max): 7.4 ns an
 event declared, 11.0 ns by hand, 4.1 ns flattened. The declared machine
-is a third faster than the hand-written one of its shape, since it reads
-each parent from a table made at compile time, and 1.8 times slower than
-the flattened `match`. Compiling a declaration of 40 states and 377 rows
-takes 1.37 s (`cargo build`); 120 states take 9.23 s.
+is a third faster than the hand-written one of its shape, for a reason
+not found: the two walk the parents by the same steps, and the
+hand-written one given a table of parents in place of its `match` is no
+faster. So "not slower than the hand-written machine" is weaker evidence
+than it looks; the flattened `match`, 1.8 times faster than the declared
+machine, is the honest floor. Compiling a declaration of 40 states and
+377 rows takes 1.37 s (`cargo build`); 120 states take 9.23 s.
 [`bench/results/statechart-dispatch.md`](../bench/results/statechart-dispatch.md)
 has the method and every number.
 
