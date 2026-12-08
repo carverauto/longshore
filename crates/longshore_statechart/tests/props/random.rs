@@ -14,7 +14,7 @@ use longshore_statechart::{draw, to_qmodel, Counts, Graph, Kind, Memory, Outcome
 use std::cell::Cell;
 
 /// The rows of a graph made here: exactly.
-const ROWS: usize = 64;
+pub(super) const ROWS: usize = 64;
 /// The most states of one.
 const STATES_MOST: usize = 8;
 const SIGNALS: [&str; 5] = ["A", "B", "C", "D", "E"];
@@ -169,7 +169,7 @@ impl Making {
 
 /// A graph of `ROWS` rows that keeps every rule, and how many states it
 /// has.
-fn graph(tc: &TestCase) -> (Graph<ROWS>, usize) {
+pub(super) fn graph(tc: &TestCase) -> (Graph<ROWS>, usize) {
     let tree = Tree::random(tc);
     let states = tree.parent.len();
     let first = below(tc, states);

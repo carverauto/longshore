@@ -22,6 +22,10 @@ name = "dns_codec_props"
 path = "tests/dns/codec_props.rs"
 
 [[test]]
+name = "dns_resolv_props"
+path = "tests/dns/resolv_props.rs"
+
+[[test]]
 name = "dns_resolver"
 path = "tests/dns/resolver.rs"
 
