@@ -119,7 +119,19 @@ chooses, its books checked after every call) and `cache_equiv` (reads
 through the cache under every consistency mode, with writes through and
 around it, evictions, restarts and faults, each answer checked against the
 origin's history for the version its mode allows; the same harness runs
-seeded in `tests/sim/equiv.rs`). They are run with `cargo fuzz` through `scripts/fuzz.sh` (or `make fuzz`):
+seeded in `tests/sim/equiv.rs`), `cache_log` (the disk tier's log
+headers, owner pages, records and entries, each read written back byte
+for byte) and `cache_config` (settings, key and mode files; settings
+read are written back by `describe` and read the same). The other
+readers of outside bytes have one each: `http_chunked` (the chunked
+decoder, however its bytes are split, against a plain reading of RFC
+9112), `s3_fields` (dates, `Content-Range` and SigV4 `Authorization`
+values, each read again the same from the form its writer writes),
+`s3_files` (credentials and token files, account keys, shard maps),
+`sigv4_verify` (a request verified as a server verifies it),
+`erase_response` (a batch erase's answer), `dns_resolv_conf` and
+`crc_kernels` (every CRC kernel the machine runs against the bit-at-a-time
+reference, at any alignment and from any state). They are run with `cargo fuzz` through `scripts/fuzz.sh` (or `make fuzz`):
 every target for 60 seconds by default, `--seconds N` and target names as
 parameters to change that, `--seconds 0` to only build them. It needs a nightly toolchain
 and `cargo install --locked cargo-fuzz`. The Fuzz workflow runs each target
