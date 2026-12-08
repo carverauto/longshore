@@ -38,7 +38,7 @@ longshore_tls = { workspace = true, optional = true }
 
 [dev-dependencies]
 # Its own digests, for the explorations.
-longshore_tcp = { path = ".", features = ["sim"] }
+longshore_tcp = { path = ".", default-features = false, features = ["sim"] }
 # The model checker the explorations run on (a git fork; left out of the
 # published manifest).
 stateright.workspace = true

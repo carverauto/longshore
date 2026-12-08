@@ -41,7 +41,7 @@ longshore_common = { workspace = true, features = ["sim"] }
 # By path only, with no version, as cargo leaves such a development
 # dependency out of the published crate: this crate's own `sim` feature,
 # for the exploration's digests.
-longshore_http_client = { path = ".", features = ["sim"] }
+longshore_http_client = { path = ".", default-features = false, features = ["sim"] }
 # The model checker of the exploration (tests/http/explore.rs).
 stateright.workspace = true
 hegeltest.workspace = true

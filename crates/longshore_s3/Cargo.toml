@@ -54,7 +54,7 @@ workspace = true
 
 [dev-dependencies]
 # Its own digests, for the explorations.
-longshore_s3 = { path = ".", features = ["sim"] }
+longshore_s3 = { path = ".", default-features = false, features = ["sim"] }
 # The linearizability tester the loom tests' histories are judged by.
 stateright.workspace = true
 # Turns the simulator on for this crate's own tests.
