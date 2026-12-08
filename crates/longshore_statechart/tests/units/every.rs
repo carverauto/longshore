@@ -166,6 +166,28 @@ fn a_history_takes_what_it_remembers() {
 }
 
 #[test]
+fn a_history_into_an_active_state_takes_what_the_leaf_says() {
+    let (mut m, mut cx) = started();
+    assert_eq!(ran(&mut m, &mut cx, Sig::B, true).last(), Some(&"s12_in"));
+    // From `s12` into the shallow history of `s1`, which is above it and
+    // is not exited: `s12` is left, and entered again, since it is what
+    // `s1` remembers; not `s11`, where its initial transition leads.
+    assert_eq!(
+        ran(&mut m, &mut cx, Sig::L, true),
+        ["s12_out", "act", "s12_in"]
+    );
+    assert_eq!(m.leaf(), State::s12);
+    assert_eq!(ran(&mut m, &mut cx, Sig::D, true).last(), Some(&"s21_in"));
+    // From `s21` into the deep history of `s`, two levels above: the leaf
+    // `s21`, not `s11`, where the initial transitions of `s` lead.
+    assert_eq!(
+        ran(&mut m, &mut cx, Sig::L, true),
+        ["s21_out", "s2_out", "act", "s2_in", "s21_in"]
+    );
+    assert_eq!(m.leaf(), State::s21);
+}
+
+#[test]
 fn a_row_has_a_label() {
     let label = |tran: Tran| GRAPH.label(tran).to_string();
     assert_eq!(

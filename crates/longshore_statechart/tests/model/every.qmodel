@@ -136,6 +136,11 @@ not for validation against QP and not for generating code.
 // s12 out
     ]]></exit>
     <tran trig="I" target="s11"/>
+    <tran trig="L" target="s1" via="history">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
 </state>
 
 <state name="s2" super="s">
@@ -156,6 +161,11 @@ not for validation against QP and not for generating code.
 // s21 out
     ]]></exit>
     <tran trig="F">
+    <action><![CDATA[
+// act
+    ]]></action>
+    </tran>
+    <tran trig="L" target="s" via="history">
     <action><![CDATA[
 // act
     ]]></action>

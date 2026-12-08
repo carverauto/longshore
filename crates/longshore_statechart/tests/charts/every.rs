@@ -11,7 +11,7 @@ use longshore_statechart::{signals, statechart, Event};
 
 signals! {
     /// The machine's signals.
-    pub enum Sig { A, B, C, D, E, F, G, H, I, J, K }
+    pub enum Sig { A, B, C, D, E, F, G, H, I, J, K, L }
 }
 
 /// An event: a signal, and whether guards hold.
@@ -148,6 +148,8 @@ statechart! {
         entry / s12_in;
         exit / s12_out;
         I -> s11;
+        // Into the history of a state above, which stays active.
+        L -> s1 history / act;
     }
     state s2 : s {
         entry / s2_in;
@@ -158,6 +160,8 @@ statechart! {
         entry / s21_in;
         exit / s21_out;
         F / act;
+        // Into the deep history of a state above, which stays active.
+        L -> s history / act;
     }
     state t {
         entry / t_in;

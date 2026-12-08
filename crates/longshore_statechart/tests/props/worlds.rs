@@ -121,7 +121,7 @@ macro_rules! subject {
 
 subject! {
     Every, chart, Every, chart::Core;
-    signals [A B C D E F G H I J K];
+    signals [A B C D E F G H I J K L];
     event |s, bit| chart::Ev(s, bit);
     shake |cx, bits| {  };
     guards [holds never];
