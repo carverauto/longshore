@@ -231,7 +231,9 @@ exclude_re = [
     # tried again (`heal_step`, `cursor -= 1` to `+=` or `/=`), and the
     # sync's gate with a heal not yet sent (`settle_step`, `||` to `&&`:
     # it differs only when the heal loop ended on a refusal, with nothing
-    # in flight and slots left). `Files` refuses for room only when the
+    # in flight and slots left, or at `Open::Sync` with nothing in flight,
+    # which `settle_done` leaves for `Open::Marks` as the sync completes).
+    # `Files` refuses for room only when the
     # pool's file has the plan's operations out (`take_op`); the plan
     # gives it one for each entry write, read, record and table block and
     # two more (`plan_files`), and opening, which runs alone, has at most
@@ -242,6 +244,18 @@ exclude_re = [
     "crates/longshore_wal/src/open\\.rs:305:32: replace == with != in Logs<F>::read_again",
     "crates/longshore_wal/src/judge/settle\\.rs:117:61: replace -= with (\\+=|/=) in Logs<F>::heal_step",
     "crates/longshore_wal/src/judge/settle\\.rs:62:13: replace \\|\\| with && in Logs<F>::settle_step",
+    # A walk's read refused, kept for a later turn only while the set has
+    # its pool and is not poisoned (`walk_next`, `&&` to `||` and the `!`
+    # deleted). Refused for room: never, in opening (above) or in a
+    # repair's walk on a ready set, whose every operation after the
+    # repair's write is submitted in the turn that routes the completion
+    # of the one before it, and takes the slot that completion gave back
+    # before anything else in the turn submits (`turn`: routing, then
+    # `records_step`, then `repair_step`). Refused otherwise: never, for
+    # an aligned read within the pool of its open file; and after a write
+    # fails, the set's walks go no further (`route`: a failing or poisoned
+    # set routes nothing of theirs).
+    "crates/longshore_wal/src/walk\\.rs:161:(36|39): (replace && with \\|\\||delete !) in Logs<F>::walk_next",
     # A walk's write in place reported short, the guard `got == expected`
     # to `true`: `Files` reports a write whole or with an error, resuming
     # a short one itself (`advance`), so `Ok` is always the whole length.
