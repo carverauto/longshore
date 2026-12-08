@@ -48,8 +48,9 @@ file and the coverage map are derived from it.
   - **Export**: a QModel file for the notation's reference
     implementation, for its interactive view.
 - **Proven on** the paper's examples, the toaster's lane count the paper's,
-  and on `longshore_wal`'s log machine, whose exploration reports coverage
-  from its graph.
+  and on `longshore_wal`'s log machine, whose coverage run, its
+  campaigns as models, reports coverage from its graph; its explorations
+  keep their cases listed by hand.
 - `add-vsr` and the design notes name the crate where they named a module
   of `longshore_common`.
 - **Not in this change:** orthogonal regions, which the notation does not
@@ -61,6 +62,6 @@ file and the coverage map are derived from it.
   from a statechart).
 - Affected code: new `crates/longshore_statechart`; the workspace
   `Cargo.toml`; `crates/longshore_wal` (its log machine declared, its
-  exploration's coverage); `crates/longshore-bench`;
+  coverage run); `crates/longshore-bench`;
   `docs/statechart.md`; `openspec/project.md` (the crate list).
 - Depends on `add-wal` for the pilot; `add-vsr` depends on this change.

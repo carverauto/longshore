@@ -107,9 +107,11 @@ state handled by the leaf it arrived in, safe across threads, with a
 call to read it and one to reset it. Counting SHALL be compiled only with the
 crate's `cover` feature, which users turn on for their tests, and SHALL
 cost no instruction otherwise; the crate SHALL say whether it is on.
-Counts SHALL be read only by coverage runs, test targets of their own
-that run their models one after another, since the table is one a machine
-type in a process.
+Counts SHALL be read only by coverage runs, processes of their own that
+run their models one after another, since the table is one a machine
+type in a process: a test target of its own, or, where the models are
+written for a harnessed test binary, a test of it not run with the others
+that another test runs the binary again to run alone.
 
 #### Scenario: Counted in a checked build
 - **WHEN** a machine dispatches in a build with the `cover` feature
@@ -117,7 +119,7 @@ type in a process.
 
 #### Scenario: Nothing in production
 - **WHEN** a machine is built without the `cover` feature
-- **THEN** its dispatch is the same code as without marks, and the bench asserts the feature is off
+- **THEN** its dispatch's code has no reference to the counters, and the bench refuses to measure with the feature on
 
 ### Requirement: The drawing as text
 The crate SHALL draw a graph as text in the Linear Statechart Notation by
@@ -146,8 +148,12 @@ with a file and rewrite it on request.
 ### Requirement: The export
 The crate SHALL give a graph as a QModel file, laid out as the reference
 implementation's own, with guards and actions as briefs, for that
-implementation's interactive view.
+implementation's interactive view. The export SHALL be checked by
+script, not in the reference implementation's editor: it validates
+against the reference implementation's schema, and without its blocks'
+texts and its documentation it is, element for element, the model a
+machine was transcribed from.
 
-#### Scenario: Opened in the reference implementation
-- **WHEN** the QModel export of the toaster is opened in the reference implementation
-- **THEN** it is drawn with the same rows as the text drawing
+#### Scenario: The paper's machines exported
+- **WHEN** the toaster, PELICAN and `qhsmtst`, transcribed from the reference implementation's models, are exported
+- **THEN** each export validates against `qmodel-1.xsd`, and without block texts and documentation is the model it came from, element for element and attribute for attribute

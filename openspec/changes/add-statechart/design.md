@@ -664,6 +664,30 @@ and what was done:
 | The export wrote a signal named `CATCH_ALL`, which in the format is the trigger of any signal; no test gave a signal's name the format does not take, nor a guard whose choice passes on every branch | `CATCH_ALL` refused (S6); tests of both names; that guard in the export's snapshot |
 | The models' MIT notice was cited, not kept; `random.rs` and `fixtures.rs` were over 400 lines | `tests/LICENSE-ai-statechart`, the notice verbatim, pointed to by the chart files; the files split |
 
+### What the review of the fourth group found
+An independent reviewer compared the log's machine with the seven
+assignments it replaced, at every place a signal is sent and against the
+preconditions there, and the actions with what went with the
+assignments, field for field and in order; it found them the same. It
+ran the bench and the compile-time script (the ratios and times within a
+few percent of those recorded), compiled and ran every example of
+`docs/statechart.md` in a scratch crate (drawings, trace, messages and
+counted file the code's to the byte), held the page's table of S3 to the
+fixtures, and made seven changes to the code by hand, of which one, a
+redundant clearing of a hold in `begin`, went unnoticed and changes
+nothing. What it found, and what was done:
+
+| Found | Done |
+|---|---|
+| `held.REPAIRED` was said to be reached by the exploration of holds, through its case `repaired`; that case is any repair reported, a partial one among them, and `held` can never take the row, its log being held for its table block too. No campaign repairs, yet the units reach the row | A model of the coverage run of its own, `repairs`: a log that lost one of five entries found held and repaired whole, for each of ops 2 to 5, which must take `held.REPAIRED`. No row is left untaken; dropping the model fails the run |
+| The run took four of the nine campaigns, and the page said it took the campaigns | All nine, each some 0.6 to 1 s at 40 seeds in a debug build, `repairs` 13 ms, the run some 6.5 s; `Silent`, `Opening` and `Sectors` also held to finding a log held |
+| Unhandled signals were counted and written, never held to: an event the machine did not take, where the assignments had set the state regardless, passed unseen | The run holds its unhandled pairs to a list, empty; an `ADDED` planted before an opening's `FOUND` fails it, naming `free` and `ADDED` |
+| The declared machine's lead over the hand-written one was put down to its table of parents; the hand-written machine given such a table is no faster (46.53 µs against 45.32 µs) | The explanation removed from the results and the page: the reason is not found, the comparison is weaker evidence than it looks, and the flattened `match` is the floor |
+| The search of the assembly for `COVER` had no positive control | With `cover` on, the same search finds 115 references; recorded, and the spec's scenario says what was checked, not "the same code as without marks" |
+| The spec's export scenario still opened the export in the reference editor; the proposal and the `model-checking` delta had the explorations report coverage from the graph and a coverage run be a target of its own; 4.1's title had the hand-written cases retired | Each made what the owner decided on 2026-12-08 and item 5 of *Settled after the second review* allow |
+| The page called `pass` allowed only in a choice though the grammar takes `SIG pass;`; its `E0080` excerpt was of another file than its door; it said every rule had a fixture, the recursion limit having none; `kept` went unexplained; the crate's README said it was being built | Each corrected; the limit measured, 110 items compiling and 125 not |
+| `slot()` read `kept` as free, and an action would see the state before its event; both harmless today, neither said | Comments in `life.rs`, no change of behaviour |
+
 ## The checks of this change
 - **The paper's examples** declared as test machines (toaster, PELICAN,
   `qhsmtst`), `qhsmtst` with `pass` where QP leaves an event to the
@@ -682,7 +706,8 @@ and what was done:
 - **Compile-time checks**: a fixture for each row of S3, checked by the
   code and the names the compiler prints (S3).
 - **Coverage**: marks counted with `cover`; without it, the dispatch's
-  code is the same as without marks (checked by the bench); unhandled
+  code has no reference to the counters (the bench's assembly, searched
+  by hand, with the search's positive control recorded); unhandled
   signals counted by leaf; a coverage run that fails when a row it names
   is not taken.
 - **The pilot**: `longshore_wal`'s log machine declared with `statechart!`,
@@ -747,7 +772,7 @@ open.
    rows would put each in a process of its own, in
    `scripts/test-explore.sh` and in CI's shards, for no case the lists
    miss: the coverage run (`wal_model`'s `cover::`) reports from `GRAPH`
-   every row no campaign takes. The lists stay.
+   every row no model of it takes. The lists stay.
 
 3. **Is the export opened in the reference implementation's editor? No
    (the owner, 2026-12-08).** The script's check stands for it: the
