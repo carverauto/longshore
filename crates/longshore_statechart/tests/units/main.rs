@@ -16,6 +16,8 @@ mod deep_chart;
 #[cfg(test)]
 mod draw;
 #[cfg(test)]
+mod edges;
+#[cfg(test)]
 mod every;
 #[cfg(test)]
 mod fixtures;

@@ -8,7 +8,7 @@
 //! every name to a row and stops the build, naming the state, where a
 //! rule is broken.
 
-use crate::graph::{same, Graph, Kind, Row, NO_ROW};
+use crate::graph::{same, Graph, Kind, Outcome, Row, NO_ROW};
 
 /// The most states of a machine, and the deepest a state may lie.
 pub const STATES_MOST: usize = 255;
@@ -160,6 +160,15 @@ impl<const N: usize> Graph<N> {
                 owner = i as u16;
                 states += 1;
             }
+            if owner == NO_ROW && !matches!(row.kind, Kind::Initial) {
+                fail([
+                    "only the machine's initial transition may stand before its first state",
+                    "",
+                    "",
+                    "",
+                    "",
+                ]);
+            }
             self.rows[i].owner = owner;
             if owner != NO_ROW {
                 self.rows[i].ordinal = self.rows[owner as usize].ordinal;
@@ -226,6 +235,24 @@ impl<const N: usize> Graph<N> {
                     fail(["there is no state `", target, "`", "", ""]);
                 }
                 self.rows[i].to = to;
+            } else if matches!(self.rows[i].outcome, Outcome::Target | Outcome::History) {
+                let owner = self.rows[i].owner;
+                if owner == NO_ROW {
+                    fail([
+                        "the machine's initial transition leads to no state",
+                        "",
+                        "",
+                        "",
+                        "",
+                    ]);
+                }
+                fail([
+                    "state `",
+                    self.rows[owner as usize].name,
+                    "` has a row that names no state to lead to",
+                    "",
+                    "",
+                ]);
             }
             i += 1;
         }
