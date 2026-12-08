@@ -392,5 +392,8 @@ impl<'a> Entry<'a> {
 }
 
 #[cfg(test)]
+#[path = "format_props_tests.rs"]
+mod props;
+#[cfg(test)]
 #[path = "format_tests.rs"]
 mod tests;

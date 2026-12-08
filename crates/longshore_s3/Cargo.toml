@@ -159,6 +159,10 @@ name = "store_codec_props"
 path = "tests/store/codec_props.rs"
 
 [[test]]
+name = "store_fields_props"
+path = "tests/store/fields_props.rs"
+
+[[test]]
 name = "store_doc_props"
 path = "tests/store/doc_props.rs"
 

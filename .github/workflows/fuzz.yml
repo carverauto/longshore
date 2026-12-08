@@ -51,6 +51,15 @@ jobs:
           - tls_record
           - tcp_framing
           - tcp_model_steps
+          - http_chunked
+          - s3_fields
+          - s3_files
+          - sigv4_verify
+          - erase_response
+          - dns_resolv_conf
+          - crc_kernels
+          - cache_log
+          - cache_config
     steps:
       - uses: actions/checkout@v4
 
