@@ -1,0 +1,38 @@
+docs/wal.md
+  s_a375535e65b4f9::t_0c6b258c9dc725 12-13
+  s_a375535e65b4f9::t_d6a1bda5b13df7 547
+  s_a375535e65b4f9::t_69ab7303035024 6
+  s_a375535e65b4f9::t_be77d49815162b 545
+  s_a375535e65b4f9::t_502e8a76cacf64 352
+crates/longshore_wal/tests/README.md
+  s_a375535e65b4f9::t_e7250db5ca5883 203
+  s_a375535e65b4f9::t_1ef324a7914513 196
+  s_a375535e65b4f9::t_97dc48a98f1b2f 330-331
+  s_a375535e65b4f9::t_722fb7c3510293 221
+  s_a375535e65b4f9::t_fb9493c91ca498 43,45
+  s_a375535e65b4f9::t_3f39692559494f 483-485
+  s_a375535e65b4f9::t_2195fca59a3230 226
+  s_a375535e65b4f9::t_1c44ba0f019410 177-180
+  s_a375535e65b4f9::t_3abf4f67c9d8f0 67
+  s_a375535e65b4f9::t_f2a2f426cf9c07 595-597
+  s_a375535e65b4f9::t_8e7a5621214db9 240
+  s_a375535e65b4f9::t_822d2295947f6f 284
+  s_a375535e65b4f9::t_0aac72829caddc 192
+  s_a375535e65b4f9::t_0684b648dd7de6 285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "363dcb11947d8e69297455b672b1d305a88998b1",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
