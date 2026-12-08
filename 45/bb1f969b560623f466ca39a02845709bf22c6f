@@ -1,0 +1,58 @@
+crates/longshore_s3/Cargo.toml
+  s_a375535e65b4f9::t_c4c6c5782cf7f7 162-164
+  s_a375535e65b4f9::t_861883f149e353 161
+crates/longshore_s3/tests/store/fields_props.rs
+  s_a375535e65b4f9::t_1e365cd61b2843 106-109
+  s_a375535e65b4f9::t_f4265c935d8545 1-65,67-89,92-95,97-105,110-117
+  s_a375535e65b4f9::t_f3bb34fccdc192 66,90-91,96
+crates/longshore_dns/tests/dns/resolv_props.rs
+  s_a375535e65b4f9::t_33144d692a7bed 1-39,45-54,60-81,86-87
+  s_a375535e65b4f9::t_1e365cd61b2843 40-44,55-59,82-85
+crates/longshore_statechart/tests/props/main.rs
+  s_a375535e65b4f9::t_8bde0d62e1620f 9-10,30-31
+crates/longshore_s3_cache/src/store/format.rs
+  s_a375535e65b4f9::t_8a82c91063cc2c 395-396
+  s_a375535e65b4f9::t_90f8ef81521e58 394
+crates/longshore_dns/Cargo.toml
+  s_a375535e65b4f9::t_88b81c9e4dae3d 25-27
+  s_a375535e65b4f9::t_45739121b83233 24
+crates/longshore_statechart/tests/props/refusals.rs
+  s_a375535e65b4f9::t_e128648346548e 210,214
+  s_a375535e65b4f9::t_099668465d973d 112
+  s_a375535e65b4f9::t_491962859eda8a 186
+  s_a375535e65b4f9::t_3c9f308e2ae768 130-141
+  s_a375535e65b4f9::t_95171079bc5707 192-194
+  s_a375535e65b4f9::t_c53b575eb7772a 1-5,17,19-20,22-25,27-73,87-88,115,127-129,142-151,153-170,175-178,181,205-208,213,215-217,220-223
+  s_a375535e65b4f9::t_1e365cd61b2843 171-174
+  s_a375535e65b4f9::t_3909d6a1327667 187-191,196-201
+  s_a375535e65b4f9::t_929d936d98958b 74-82
+  s_a375535e65b4f9::t_483507676067ce 6-13,18,21,83-85,89-111,113-114,116-125,152,179-180,182-185,204,209,211-212
+  s_a375535e65b4f9::t_980e31e90d40b0 26,86,126
+  s_a375535e65b4f9::t_693662ba107c34 195,202-203
+  s_a375535e65b4f9::t_82015a3c9ec8c3 218-219
+  s_a375535e65b4f9::t_32483cf2834f80 14-16
+crates/longshore_statechart/tests/props/random.rs
+  s_a375535e65b4f9::t_d82f56a4cd3960 17,172
+crates/longshore_s3_cache/src/store/format_props_tests.rs
+  s_a375535e65b4f9::t_50ad2f5eaf3b02 1-127
+crates/longshore_crc/tests/checksum/props.rs
+  s_a375535e65b4f9::t_95cfa111d6ed0e 13,16,37-44,49-60,66-68,133-136,141,146-147
+  s_a375535e65b4f9::t_1e365cd61b2843 14-15,45-48,61-65,137-140,142-145
+  s_a375535e65b4f9::t_e196df65a2b09a 148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45bb1f969b560623f466ca39a02845709bf22c6f",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
