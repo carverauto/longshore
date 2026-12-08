@@ -1,0 +1,32 @@
+crates/longshore_wal/tests/units/review/repairs.rs
+  s_a375535e65b4f9::t_b9012585742239 276-282
+  s_a375535e65b4f9::t_c80844fb726c65 294-306
+crates/longshore_wal/tests/units/review/opening.rs
+  s_a375535e65b4f9::t_c9307d93dd7171 287-290
+crates/longshore_wal/tests/units/rig.rs
+  s_a375535e65b4f9::t_e5da56488f9a6e 224-225,227
+crates/longshore_wal/tests/model/campaigns.rs
+  s_a375535e65b4f9::t_2cb192a254857c 242,244-245,249-275
+  s_a375535e65b4f9::t_7debe746ec6f35 202-204
+  s_a375535e65b4f9::t_2aeaecf61f9141 276
+crates/longshore_wal/tests/units/spied.rs
+  s_a375535e65b4f9::t_a55330e22cf363 1-30
+crates/longshore_wal/tests/units/main.rs
+  s_a375535e65b4f9::t_8ea04b6626833f 29,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c6ed0a46a5f5ec0d9435c01bc6b767de74d8cc44",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
