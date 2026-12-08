@@ -72,6 +72,14 @@ examine_globs = [
 timeout_multiplier = 5.0
 minimum_test_timeout = 20
 
+# Lints are warnings in a mutant's build (rustc `--cap-lints=warn`, added
+# to whatever RUSTFLAGS the run has). A mutant that replaces a body
+# leaves its arguments unused and the helpers only it called dead; under
+# CI's `RUSTFLAGS=-D warnings`, or a lint the workspace denies, that is an
+# error, and the mutant was reported unviable without its tests being
+# run. A lint is no test: what a mutant changes is judged by the tests.
+cap_lints = true
+
 # Exclusions. Each is one pattern, matched against the names
 # `cargo mutants --list` prints, naming one function or one kind of mutant
 # of one function, with the reason no test can tell the mutant from the
