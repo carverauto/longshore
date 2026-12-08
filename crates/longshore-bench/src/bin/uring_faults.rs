@@ -67,6 +67,49 @@ fn check_connect_ring_lost() {
     );
 }
 
+/// A connect that sets socket options opens its socket with a descriptor
+/// of the process's own. When the ring is lost before the connect reaches
+/// the kernel, nothing ever reaps it, and dropping the ring must still
+/// close that descriptor.
+#[cfg(target_os = "linux")]
+fn check_connect_in_flight_ring_lost() {
+    use longshore::io::uring::{Fault, UringIo};
+    use longshore::io::{Completions, Io, Limits, Op, Sock, Token};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
+
+    let descriptors = || std::fs::read_dir("/proc/self/fd").map_or(0, |d| d.count());
+    let listener =
+        TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)).or_die("bind");
+    let addr = listener.local_addr().or_die("local_addr");
+    let before = descriptors();
+    let mut io = UringIo::new(
+        Limits::BASE
+            .with_sockets_max(2)
+            .with_buffers(1)
+            .with_buffer_size(64)
+            .with_ops_max(4),
+    )
+    .or_die("UringIo::new");
+    io.no_delay(true);
+    io.submit(
+        Token::new(1),
+        Op::Connect {
+            sock: Sock::new(0),
+            addr,
+        },
+    )
+    .or_die("submit");
+    io.inject(Fault::RingLost);
+    let mut out = Completions::new(4);
+    assert!(io.tick(false, &mut out).is_err(), "a lost ring ticked");
+    drop(io);
+    assert_eq!(
+        descriptors(),
+        before,
+        "descriptors outlive a ring lost with a connect in flight"
+    );
+}
+
 #[cfg(target_os = "linux")]
 fn check_armed_accept_empty_range() {
     use longshore::io::alloc_guard::sealed;
@@ -106,6 +149,7 @@ fn check_armed_accept_empty_range() {
 #[cfg(target_os = "linux")]
 fn main() {
     check_connect_ring_lost();
+    check_connect_in_flight_ring_lost();
     check_armed_accept_empty_range();
     println!("ok uring_faults");
 }

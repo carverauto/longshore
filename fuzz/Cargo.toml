@@ -18,10 +18,11 @@ cargo-fuzz = true
 [workspace]
 
 # The model test's source, compiled into `tcp_model_steps`, asks whether
-# TLS is compiled in. It is not, here, and cannot be turned on: this only
-# says that the question is expected.
+# TLS is compiled in (`tls-core`) and, in a `#[cfg(test)]` item, whether
+# its handshakes are seeded (`seeded-tls`). Neither is, here, and neither
+# can be turned on: this only says that the questions are expected.
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("tls-core"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("tls-core", "seeded-tls"))'] }
 
 [dependencies]
 libfuzzer-sys = "0.4"

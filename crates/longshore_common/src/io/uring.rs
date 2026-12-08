@@ -259,6 +259,7 @@ impl Drop for UringIo {
         if self.wake_fd >= 0 {
             let _: i32 = unsafe { close(self.wake_fd) };
         }
+        self.close_probes();
         if !quiet {
             self.leak();
         }
@@ -266,6 +267,23 @@ impl Drop for UringIo {
 }
 
 impl UringIo {
+    /// Close the descriptors of connects that never ended: a ring that
+    /// failed could not reap them, so `end_measure` never ran. They are the
+    /// process's own; the kernel uses the registered table's reference to
+    /// the socket, never these, so closing them is safe with the connect
+    /// still in flight.
+    fn close_probes(&mut self) {
+        for s in self.slots.iter_mut() {
+            let fd = core::mem::replace(&mut s.probe_fd, -1);
+            if fd >= 0 {
+                // SAFETY: `fd` came from `socket` in `connect_with_fd` and
+                // is closed only here or in `end_measure`, which reset
+                // `probe_fd` to -1 as this does.
+                let _: i32 = unsafe { close(fd) };
+            }
+        }
+    }
+
     /// Everything the kernel may still read or write, given up for good
     /// because it may still be in use.
     fn leak(&mut self) {

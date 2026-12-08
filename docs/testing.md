@@ -100,7 +100,13 @@ and `unviable.txt` (mutants that do not compile, which count for nothing).
 - After a full run, what was fixed is checked again without another full
   run: the mutants on the lines changed since (`cargo mutants -p
   longshore_s3_cache --in-diff <diff>`), and the ones that survived or hung,
-  by name with their line numbers left out (`--re`). A pass of a few
+  by name with their line numbers left out (`--re`). `--re` and the
+  exclusions do not reach a mutant that deletes a field of a struct
+  expression (cargo-mutants 27.1.0): a run narrowed with `--re` runs every
+  such mutant of the crate as well, so narrow it with `--in-diff` too, a
+  diff of the lines in question. A mutant's build caps lints at warnings
+  (`cap_lints`), so CI's `RUSTFLAGS=-D warnings` does not make a mutant
+  that leaves an argument unused unviable. A pass of a few
   hundred mutants takes minutes; the full run of the cache, 6,424 mutants
   at about 80 s each on an Apple M-series machine (2026-12-03), takes a
   day and a half on one machine, so it is cut into shares

@@ -65,7 +65,11 @@ real kernel path. It is not published.
 `deploy/seccomp/` has a seccomp profile that allows `io_uring` in a
 container.
 
-`fuzz/` has fuzz targets for the parsers and for the TCP connection
-set (its framing, and its model test driven by the fuzzer). `bench/results/` has every
+`fuzz/` has a fuzz target for every reader of bytes from outside the
+process: the HTTP, DNS, TLS and S3 parsers, the in-tree S3 server's
+requests, the cache's requests, files and program, the write-ahead log's
+blocks and openings, the CRC kernels, TLS handshakes, and the TCP
+connection set (its framing, and its model test driven by the fuzzer).
+CI fuzzes every target `cargo fuzz list` names. `bench/results/` has every
 measurement with the conditions it was taken under, and `bench/README.md`
 explains how to run the benchmarks and summarise repeated runs.
