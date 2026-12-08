@@ -13,7 +13,10 @@
 //! implementation, <https://github.com/QuantumLeaps/ai-statechart>
 //! (Copyright (c) 2026 Quantum Leaps, LLC; MIT License): its states,
 //! transitions and their order, with a method named for what each action
-//! and guard does in place of its code in C.
+//! and guard does in place of its code in C. The model's license, its
+//! notice as it stands there, is `tests/LICENSE-ai-statechart`; it covers
+//! this transcription and the machine's snapshots in `tests/model/`, its
+//! drawings and its QModel export.
 
 use longshore_statechart::{signals, statechart, Event};
 

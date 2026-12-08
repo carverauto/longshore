@@ -29,6 +29,15 @@ fn sixteen_states_one_in_another_are_entered_and_left_whole() {
         Some(GRAPH.find("out", "C", &[]))
     );
     assert_eq!((m.leaf(), cx.active, cx.entered), (State::l15, 16, 47));
+    // Out again, and straight to the deepest state: the sixteen states on
+    // the way are entered by one transition, none left out.
+    assert!(m.dispatch(&mut cx, &Ev(Sig::C)).is_some());
+    assert_eq!((m.leaf(), cx.active), (State::out, 0));
+    assert_eq!(
+        m.dispatch(&mut cx, &Ev(Sig::D)),
+        Some(GRAPH.find("out", "D", &[]))
+    );
+    assert_eq!((m.leaf(), cx.active, cx.entered), (State::l15, 16, 63));
 }
 
 #[test]

@@ -268,11 +268,11 @@ are not in the spike, and are what task group 1 builds first.
 ### S3 Checks at compile time
 | Rule | How | Reported as |
 |---|---|---|
-| Unknown state as target or parent | An unknown variant of `State` | `E0599`, at the name |
+| Unknown state as target or parent | An unknown variant of `State` | `E0599`, at the name; for a parent also `E0080`, "state `a` has a parent that is no state: `x`" |
 | Unknown guard or action | A method call | `E0599`, at the name |
 | A guard or action with the wrong arguments or result; a guard taking `&mut self`; a guard where an action belongs or the reverse | The calls of S2 | `E0061` or `E0308` |
 | Unknown signal | An unknown variant of the signal type | `E0599`, at the name |
-| A choice that does not end in `[else]`, or with a branch after it | The grammar's rules for it | `compile_error!`: "a choice ends in `[else]`" |
+| A choice that does not end in `[else]`, or with a branch after it | The grammar's rules for it | `compile_error!`: "a choice ends in `[else]`: state `a`, signal `A`" |
 | A fragment that is no item | No rule takes it | The compiler's "no rules expected", at the token |
 | A state declared twice | Two variants of one name | `E0428` |
 | A signal named twice in one state, in one row or in two | `checked()` | `E0080`: state `open` handles `POISON` twice |
@@ -478,7 +478,8 @@ example does not show.
   `models/` files are, the machine a class of the name given, with
   guards and actions as their briefs in comments and no code; or the
   first name the format does not take, which takes letters of ASCII,
-  digits and `_` (a raw identifier is written without its `r#`). A
+  digits and `_` (a raw identifier is written without its `r#`), and
+  takes no signal named `CATCH_ALL`, its trigger of any signal. A
   signal's outcomes are put in the format's terms, which has no `pass`
   and no choice of `[else]` alone:
   - a choice of `[else]` alone is its `[else]`'s outcome, the actions of
@@ -562,10 +563,13 @@ where the two differ.
    not run with the others, run by a test that is: it starts the binary
    again with that one test alone, which is the process of its own S4
    asks for. The rest holds for the first form. It takes model names as arguments and runs all with none,
-   ignores the arguments libtest would take, prints that it is skipped
-   without `--cfg longshore_explore`, is called from
-   `scripts/test-explore.sh`, and writes its cover files under the
-   target directory. The explorations of a machine move into it.
+   ignores the arguments libtest would take, and writes its cover files
+   under the target directory. As built, both coverage runs
+   (`chart_cover` and `longshore_wal`'s `cover::`) run under a plain
+   `cargo test`, not only under `--cfg longshore_explore` nor from
+   `scripts/test-explore.sh`: they are quick enough, and a row no model
+   takes fails where it is changed. The explorations of a machine keep
+   their own cases (*Questions settled*, 2).
 6. **`pass`** is refused with an action anywhere on the path from the
    trigger, and as a signal's whole outcome (`SIG pass;`), which says
    what leaving the signal out says. Its row is counted, and the
@@ -635,6 +639,55 @@ it found, and what was done:
 | Tests: two nets that meet on a rail, ties by first row, a history transition into a hidden state, a folded state with nothing to hide, rows of several signals, sums of pairs, what was never taken, the two clearings of a coverage run, files of an earlier run taken for this one's | A machine and a snapshot for each of the first four (`tests/charts/nets.rs`), and a test for each of the rest |
 | A rule on nets of one length and one first row, which cannot occur | Taken out of S5 |
 
+### What the review of the third group found
+An independent reviewer wrote a machine of thirteen states and held the
+crate and the interpreter to its own reading of S1, event by event:
+transitions to the source, to a state one and two above it, to a
+sibling, to a state two below it and to an active one; shallow and deep
+history from outside, into an active state above the source and below
+it, and a deep default with substates, before and after it remembers;
+`pass` through three levels to no state; actions before nested choices.
+Both did what S1 says, and agreed over 2,000 random walks. It ran
+`qhsmtst` against QP 8.1.5's own log in its order, compared the
+transcriptions and their exports with the reference implementation's
+models, and made forty-seven changes to the code by hand. What it found,
+and what was done:
+
+| Found | Done |
+|---|---|
+| A transition into the history of an active state, the source or a state above it, was in no test machine: ignoring the history there passed every test | `L` in `s12` and `s21` of the machine of every kind, into the shallow history of `s1` and the deep history of `s`, held by a unit test and run beside the interpreter |
+| The log `qhsmtst` was held to was QP's lines in an order of the test's own, and its comment spoke of topologies the log does not reach, of which there were none | QP's file (`posix-win32/qhsmtst/log.txt` of `qpc-examples`, QP 8.1.5), verbatim and in its order, then the `D` sequence as before |
+| No net took the innermost of two free lanes, so taking the outermost passed every test | A machine and its snapshot where it matters (`nets.inner.txt`); and the property that a net in lane `k` meets, in each lane inside it, a net over its range placed before it |
+| No drawing had a net into a history from above: the random graphs entered only histories declared before the source | A machine and its snapshots, whole and folded (`nets.above.txt`, `nets.above.p.txt`); histories decided before the rows, so a transition enters any of them |
+| No transition entered sixteen states at once, so a path cut one short passed | `D -> l15` from `out` in the machine at the limits |
+| Graphs at random were at most four levels deep, of one signal a row, with no `[else]` that leaves the event to the parent, and their walks drew mostly the padding signals, which do nothing | One graph in eight tall, half of those a chain to the deepest level; rows of two signals; `[else] pass` once some outcome does not pass; walks drawing the states' signals and one padding signal; at the same run time |
+| The export wrote a signal named `CATCH_ALL`, which in the format is the trigger of any signal; no test gave a signal's name the format does not take, nor a guard whose choice passes on every branch | `CATCH_ALL` refused (S6); tests of both names; that guard in the export's snapshot |
+| The models' MIT notice was cited, not kept; `random.rs` and `fixtures.rs` were over 400 lines | `tests/LICENSE-ai-statechart`, the notice verbatim, pointed to by the chart files; the files split |
+
+### What the review of the fourth group found
+An independent reviewer compared the log's machine with the seven
+assignments it replaced, at every place a signal is sent and against the
+preconditions there, and the actions with what went with the
+assignments, field for field and in order; it found them the same. It
+ran the bench and the compile-time script (the ratios and times within a
+few percent of those recorded), compiled and ran every example of
+`docs/statechart.md` in a scratch crate (drawings, trace, messages and
+counted file the code's to the byte), held the page's table of S3 to the
+fixtures, and made seven changes to the code by hand, of which one, a
+redundant clearing of a hold in `begin`, went unnoticed and changes
+nothing. What it found, and what was done:
+
+| Found | Done |
+|---|---|
+| `held.REPAIRED` was said to be reached by the exploration of holds, through its case `repaired`; that case is any repair reported, a partial one among them, and `held` can never take the row, its log being held for its table block too. No campaign repairs, yet the units reach the row | A model of the coverage run of its own, `repairs`: a log that lost one of five entries found held and repaired whole, for each of ops 2 to 5, which must take `held.REPAIRED`. No row is left untaken; dropping the model fails the run |
+| The run took four of the nine campaigns, and the page said it took the campaigns | All nine, each some 0.6 to 1 s at 40 seeds in a debug build, `repairs` 13 ms, the run some 6.5 s; `Silent`, `Opening` and `Sectors` also held to finding a log held |
+| Unhandled signals were counted and written, never held to: an event the machine did not take, where the assignments had set the state regardless, passed unseen | The run holds its unhandled pairs to a list, empty; an `ADDED` planted before an opening's `FOUND` fails it, naming `free` and `ADDED` |
+| The declared machine's lead over the hand-written one was put down to its table of parents; the hand-written machine given such a table is no faster (46.53 µs against 45.32 µs) | The explanation removed from the results and the page: the reason is not found, the comparison is weaker evidence than it looks, and the flattened `match` is the floor |
+| The search of the assembly for `COVER` had no positive control | With `cover` on, the same search finds 115 references; recorded, and the spec's scenario says what was checked, not "the same code as without marks" |
+| The spec's export scenario still opened the export in the reference editor; the proposal and the `model-checking` delta had the explorations report coverage from the graph and a coverage run be a target of its own; 4.1's title had the hand-written cases retired | Each made what the owner decided on 2026-12-08 and item 5 of *Settled after the second review* allow |
+| The page called `pass` allowed only in a choice though the grammar takes `SIG pass;`; its `E0080` excerpt was of another file than its door; it said every rule had a fixture, the recursion limit having none; `kept` went unexplained; the crate's README said it was being built | Each corrected; the limit measured, 110 items compiling and 125 not |
+| `slot()` read `kept` as free, and an action would see the state before its event; both harmless today, neither said | Comments in `life.rs`, no change of behaviour |
+
 ## The checks of this change
 - **The paper's examples** declared as test machines (toaster, PELICAN,
   `qhsmtst`), `qhsmtst` with `pass` where QP leaves an event to the
@@ -653,12 +706,14 @@ it found, and what was done:
 - **Compile-time checks**: a fixture for each row of S3, checked by the
   code and the names the compiler prints (S3).
 - **Coverage**: marks counted with `cover`; without it, the dispatch's
-  code is the same as without marks (checked by the bench); unhandled
+  code has no reference to the counters (the bench's assembly, searched
+  by hand, with the search's positive control recorded); unhandled
   signals counted by leaf; a coverage run that fails when a row it names
   is not taken.
 - **The pilot**: `longshore_wal`'s log machine declared with `statechart!`,
   its coverage run reporting from `GRAPH` and writing its observed
-  drawing, the explorer's hand-listed cases for it retired.
+  drawing; the explorations keep their cases listed by hand (*Questions
+  settled*, 2).
 - **Speed**: dispatch through `statechart!` against the same machine
   written by hand in the same shape, a `match` a state that falls through
   to its parent and calls exits and entries itself, in `longshore-bench`:
@@ -681,11 +736,13 @@ it found, and what was done:
   macro in a published crate.
 - The notation has no regions, so orthogonal concerns nest as products
   (`primary_fast`, `primary_guarded`).
-- The QModel export cannot validate against the published schema until it
-  accepts a Rust framework.
+- The QModel export names the framework `qpc`, since the published schema
+  takes no Rust framework, and says in the file's `doc` element that it
+  is not the machine's; with that, the exports validate (S6).
 
 ## Questions settled
-The question this design left open, answered. None is open.
+The questions this design and its building left open, answered. None is
+open.
 
 1. **Should the other machines longshore explores (`Net`'s connections,
    `Files`, the cache) move to `statechart!`? Not in this change, and not
@@ -707,6 +764,20 @@ The question this design left open, answered. None is open.
    only then are its cases listed by hand retired for coverage from its
    graph. Nothing in this change moves another machine; the order is
    recorded for the changes that follow.
+
+2. **Do the log's explorations retire the cases they list by hand for
+   rows of `GRAPH`? No (the owner, 2026-12-08).** The thirteen explorations
+   run side by side in one process, where the machine's counts are one
+   table, so a row taken by one would count for all. Holding each to its
+   rows would put each in a process of its own, in
+   `scripts/test-explore.sh` and in CI's shards, for no case the lists
+   miss: the coverage run (`wal_model`'s `cover::`) reports from `GRAPH`
+   every row no model of it takes. The lists stay.
+
+3. **Is the export opened in the reference implementation's editor? No
+   (the owner, 2026-12-08).** The script's check stands for it: the
+   exports validate against `qmodel-1.xsd` and are, without block texts
+   and documentation, element for element the models they came from.
 
 ## Evaluation against the Miniature Guide to Critical Thinking
 

@@ -7,8 +7,8 @@
 //! not show (contract S5, S6), each on a machine made for it; and a
 //! snapshot's refusal when the file is longer, shorter or ends otherwise.
 
-use super::nets_chart::{hidden, shapes, ties, touching, Cx, Ev, Sig};
-use longshore_statechart::{check_drawing, draw, to_qmodel, View};
+use super::nets_chart::{above, hidden, inner, shapes, ties, touching, Cx, Ev, Sig};
+use longshore_statechart::{check_drawing, draw, to_qmodel, Graph, Outcome, View};
 use std::path::PathBuf;
 
 fn kept(name: &str) -> PathBuf {
@@ -86,6 +86,47 @@ fn what_the_format_has_no_like_for_is_exported_in_its_terms() {
     let mut again = shapes::Shapes::start(&mut cx);
     assert!(again.dispatch(&mut cx, &Ev(Sig::W)).is_some());
     assert_eq!(cx.ran, ["first", "second"]);
+    // `K` with the guard holding: the choice under it leaves the event to
+    // the parent on both branches, and no state above names it.
+    let mut third = shapes::Shapes::start(&mut cx);
+    assert_eq!(third.dispatch(&mut cx, &Ev(Sig::K)), None);
+    cx.holds = false;
+    assert!(third.dispatch(&mut cx, &Ev(Sig::K)).is_some());
+    assert_eq!(third.leaf(), shapes::State::b);
+}
+
+#[test]
+fn a_net_takes_the_innermost_lane_free_over_its_range() {
+    // The net into `c` (rows 5 to 10) fits in lane 1, beside the net into
+    // `a`, and in lane 0, below the net into `b`: it takes lane 0.
+    let rows = inner::GRAPH.rows();
+    assert_eq!(
+        check_drawing(rows, &View::new(), &kept("nets.inner.txt")),
+        Ok(())
+    );
+    let mut cx = Cx::default();
+    let mut m = inner::Inner::start(&mut cx);
+    assert!(m.dispatch(&mut cx, &Ev(Sig::X)).is_some());
+    assert!(m.dispatch(&mut cx, &Ev(Sig::Z)).is_some());
+    assert_eq!(m.leaf(), inner::State::c);
+}
+
+#[test]
+fn a_net_into_a_history_bears_an_h_from_above_and_from_below() {
+    let rows = above::GRAPH.rows();
+    assert_eq!(
+        check_drawing(rows, &View::new(), &kept("nets.above.txt")),
+        Ok(())
+    );
+    let folded = View::new().fold(&["p"]);
+    assert_eq!(
+        check_drawing(rows, &folded, &kept("nets.above.p.txt")),
+        Ok(())
+    );
+    let mut cx = Cx::default();
+    let mut m = above::Above::start(&mut cx);
+    assert!(m.dispatch(&mut cx, &Ev(Sig::X)).is_some());
+    assert_eq!(m.leaf(), above::State::q);
 }
 
 #[test]
@@ -95,6 +136,27 @@ fn a_name_the_format_does_not_take_is_refused() {
     assert!(said.contains("is no name of the QModel format"), "{said}");
     assert!(to_qmodel("9lives", rows).is_err());
     assert!(to_qmodel("_ok9", rows).is_ok());
+    // A signal's name: one the format does not take, and the format's own
+    // trigger of any signal, alone or beside another.
+    let signalled = |triggers: &'static [&'static str]| {
+        let graph = Graph::<3>::new()
+            .top("a", "")
+            .place("a", "")
+            .on(triggers, Outcome::Internal, "", "")
+            .checked();
+        to_qmodel("M", graph.rows())
+    };
+    assert_eq!(signalled(&["OK_1"]).map(|_| ()), Ok(()));
+    let unicode = signalled(&["ÉTÉ"]).unwrap_err();
+    assert!(unicode.contains("`ÉTÉ` is no name"), "{unicode}");
+    assert!(signalled(&["r#A-B"]).is_err());
+    for triggers in [&["CATCH_ALL"][..], &["X", "CATCH_ALL"], &["r#CATCH_ALL"]] {
+        let refused = signalled(triggers).unwrap_err();
+        assert!(
+            refused.contains("`CATCH_ALL` is the QModel format's trigger"),
+            "{refused}"
+        );
+    }
 }
 
 #[test]

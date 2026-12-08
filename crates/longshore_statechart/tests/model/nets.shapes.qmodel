@@ -47,6 +47,17 @@ not for validation against QP and not for generating code.
 // second
     ]]></action>
     </tran>
+    <tran trig="K">
+    <choice>
+    <guard><![CDATA[
+// g
+    ]]></guard>
+    <action><![CDATA[
+// pass: left to the superstate
+    ]]></action>
+    </choice>
+    <else target="b"/>
+    </tran>
 </state>
 
 <state name="b"/>

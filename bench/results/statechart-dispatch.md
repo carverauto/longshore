@@ -35,13 +35,35 @@ Criterion's median of each of five runs, for 4,096 events:
 | An event | 7.4 ns | 11.0 ns | 4.1 ns |
 
 The declared machine is not slower than the one written by hand in its
-shape: it takes a third less time. Both walk the parents to find a
-transition's exits and entries; the declared machine reads each parent
-from a table made when the crate is compiled, where the hand-written one
-finds it by a `match`. The design held the two to "within each other's
-ranges"; they are not, to the declared machine's side. The flattened
-`match` is 1.8 times faster than the declared machine, and is reported,
-not held to.
+shape: it takes a third less time. The design held the two to "within
+each other's ranges"; they are not, to the declared machine's side, and
+why was not found. Both find a transition's exits and entries by the
+same steps: the state that stays, from the source up, then the parents
+walked from the leaf and down to the target. That the declared machine
+reads each parent from a table where the hand-written one has a `match`
+is not the reason: given a table of its own,
+
+```rust
+const PARENTS: [Option<St>; 6] =
+    [None, Some(St::S), Some(St::S1), Some(St::S), Some(St::S2), Some(St::S21)];
+fn parent(st: St) -> Option<St> {
+    PARENTS[st as usize]
+}
+```
+
+the hand-written machine took 46.53 µs (`cargo bench -p longshore-bench
+--bench statechart -- by_hand`, one run, the review of task 4.4,
+2026-12-08), against 45.32 µs with its `match` in the same session: no
+faster. So the hand-written baseline is slower for a reason not found,
+and "not slower than the one written by hand" is weaker evidence than it
+looks: a hand-written machine of this shape could be faster than this
+one. The flattened `match`, 1.8 times faster than the declared machine,
+is the honest floor. It is reported, not held to.
+
+The review of task 4.4 ran the bench once on the same model of machine,
+rustc 1.100.1: declared 30.37 µs, by hand 45.32 µs, flat 16.75 µs; the
+ratios, 1.49 by hand to declared and 1.81 declared to flat, are those of
+the medians above.
 
 ## Counting is off
 
@@ -50,7 +72,13 @@ its feature `cover` (one build of the bench together with a crate's
 tests would turn it on). Built alone, the bench's assembly
 (`cargo rustc -p longshore-bench --bench statechart --release -- --emit
 asm`) has no reference to the machine's `COVER`: the marks compile to
-nothing.
+nothing. The search is one that would find them: built with the feature
+(`--features longshore_statechart/cover` added to the same command), the
+assembly names `COVER` 115 times, as in
+`adrp x8, __RNvNtCsdCjP572sB8l_10statechart8declared5COVER@PAGE+136`
+(`grep -c COVER` of the `.s` file; the review of task 4.4, 2026-12-08).
+This is a check by hand, of the bench's machine; it is not the
+comparison with a build without marks, which was not made.
 
 ## Compiling a declaration
 

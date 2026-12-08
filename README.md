@@ -187,7 +187,7 @@ Built in this repository but not yet published or part of `longshore`:
 - [TLS and crypto providers][tls]: choosing a provider, and what the build
   needs
 - [The I/O layer][io], [TCP connections][tcp], [Files][file], [The
-  write-ahead log][wal]
+  write-ahead log][wal], [State machines][statechart]
 - [Running in containers][containers]
 - [Measurements][benchmarks] and [how to run the benchmarks][bench]
 
@@ -226,6 +226,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 [wal]: https://github.com/carverauto/longshore/blob/main/docs/wal.md
 [limits]: https://github.com/carverauto/longshore/blob/main/docs/limits.md
 [results]: https://github.com/carverauto/longshore/tree/main/bench/results
+[statechart]: https://github.com/carverauto/longshore/blob/main/docs/statechart.md
 [status]: https://github.com/carverauto/longshore/blob/main/docs/status.md
 [testing]: https://github.com/carverauto/longshore/blob/main/docs/testing.md
 [c-cache]: https://github.com/carverauto/longshore/blob/main/crates/longshore_s3_cache/README.md

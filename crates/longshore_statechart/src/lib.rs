@@ -10,7 +10,7 @@
 //! [`Graph`] of its rows, counters of what a run took ([`Cover`]), and,
 //! with the feature `draw`, its drawing as text in the Linear Statechart
 //! Notation. The contract it keeps is in
-//! `openspec/changes/add-statechart/design.md` ("The contract").
+//! `openspec/changes/archive/2026-12-08-add-statechart/design.md` ("The contract").
 
 mod check;
 mod counts;

@@ -24,7 +24,7 @@ impl Event for Ev {
     }
 }
 
-/// A context with one guard and two actions.
+/// A context with two guards and two actions.
 #[derive(Debug, Default)]
 pub struct Cx {
     /// What its guard answers.
@@ -40,6 +40,9 @@ pub struct Cx {
 impl Cx {
     pub fn g(&self, _ev: &Ev) -> bool {
         self.holds
+    }
+    pub fn h(&self, _ev: &Ev) -> bool {
+        !self.holds
     }
     pub fn first(&mut self, _ev: &Ev) {
         self.ran.push("first");
@@ -125,7 +128,8 @@ pub mod hidden {
 }
 
 /// What the export's format has no like for: a guard and an `[else]`
-/// whose whole outcome is `pass`, a choice of `[else]` alone, with an
+/// whose whole outcome is `pass`, a guard whose choice leaves the event
+/// to the parent on every branch, a choice of `[else]` alone, with an
 /// action before it too, a state without a row, and a raw name.
 pub mod shapes {
     use super::{Cx, Ev, Sig};
@@ -155,8 +159,63 @@ pub mod shapes {
             W / first {
                 [else] / second;
             }
+            K {
+                [g] {
+                    [h] pass;
+                    [else] pass;
+                }
+                [else] -> b;
+            }
         }
         state b {
+        }
+    }
+}
+
+/// Two lanes free over the range of the net into `c`: it takes the
+/// innermost, beside the net into `a`, which is longer.
+pub mod inner {
+    use super::{Cx, Ev, Sig};
+    use longshore_statechart::statechart;
+
+    statechart! {
+        machine Inner, context Cx, event Ev, signal Sig;
+        initial -> a;
+        state a {
+            X -> b;
+        }
+        state b {
+            Y -> a;
+            Z -> c;
+        }
+        state c {
+            K;
+            K2;
+            K3;
+            W -> c;
+        }
+    }
+}
+
+/// Into the history of `p` from above and from below: its rail bears an
+/// `H` either way, and so does `p` folded.
+pub mod above {
+    use super::{Cx, Ev, Sig};
+    use longshore_statechart::statechart;
+
+    statechart! {
+        machine Above, context Cx, event Ev, signal Sig;
+        initial -> a;
+        state a {
+            X -> p history;
+        }
+        state p {
+            initial -> q;
+            history shallow -> q;
+            Z -> a;
+        }
+        state q : p {
+            Y -> p history;
         }
     }
 }

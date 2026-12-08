@@ -40,6 +40,8 @@ mod pelican_chart;
 #[path = "../charts/qhsmtst.rs"]
 mod qhsmtst_chart;
 #[cfg(test)]
+mod refused;
+#[cfg(test)]
 mod rows;
 #[path = "../charts/toaster.rs"]
 mod toaster_chart;

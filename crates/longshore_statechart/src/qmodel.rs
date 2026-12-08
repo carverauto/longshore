@@ -192,6 +192,9 @@ fn not_a_name<'a>(name: &'a str, rows: &'a [Row]) -> Option<&'a str> {
         .find(|n| !is_name(n))
 }
 
+/// The format's trigger that stands for any signal: no signal's name.
+const CATCH_ALL: &str = "CATCH_ALL";
+
 /// The machine named `name`, whose rows are `rows`, as a QModel file.
 ///
 /// The format's schema allows only QP's frameworks, so the file names
@@ -202,10 +205,17 @@ fn not_a_name<'a>(name: &'a str, rows: &'a [Row]) -> Option<&'a str> {
 /// # Errors
 /// The first name, of the machine, a state or a signal, that the format
 /// does not take: it takes letters of ASCII, digits and `_`. A raw
-/// identifier is written without its `r#`.
+/// identifier is written without its `r#`. A signal named `CATCH_ALL`,
+/// which in the format is the trigger of any signal.
 pub fn to_qmodel(name: &str, rows: &[Row]) -> Result<String, String> {
     if let Some(bad) = not_a_name(name, rows) {
         return Err(format!("`{bad}` is no name of the QModel format"));
+    }
+    let triggers = rows.iter().flat_map(|r| r.triggers.iter());
+    if triggers.map(|t| plain(t)).any(|t| t == CATCH_ALL) {
+        return Err(format!(
+            "`{CATCH_ALL}` is the QModel format's trigger of any signal, and no signal's name"
+        ));
     }
     let name = plain(name);
     let mut out = format!(
