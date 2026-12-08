@@ -34,8 +34,10 @@ const OUTCOMES: [Outcome; 6] = [
     Outcome::None,
 ];
 /// How a rule's refusal starts: what the checker's `fail` is given first.
-const REFUSALS: [&str; 9] = [
+const REFUSALS: [&str; 11] = [
     "state `",
+    "only the machine's initial transition may stand before its first state",
+    "the machine's initial transition leads to no state",
     "`",
     "there is no state `",
     "the rows counted",
@@ -185,22 +187,9 @@ fn a_graph_is_refused_by_a_rule_or_accepted_whole(tc: TestCase) {
         spoil(&tc, &mut rows);
     }
     // A row before the first state other than the machine's initial
-    // transition belongs to no state. The checker names no rule for that
-    // yet: it accepts an entry or an exit there, and stops on an index
-    // out of bounds for a transition or a history (`rules.rs`, reading
-    // `reached[row.owner]` and `recalled[row.owner]`). Until it refuses
-    // them by a rule, such graphs are left out here; so are empty
-    // targets (`NAMES` has none), which it reads as a row's `to` of
-    // `NO_ROW`. Neither can a `statechart!` declaration make.
-    let first = rows.iter().position(|r| r.kind == Kind::State);
-    let ownerless = match first {
-        Some(0) => false,
-        Some(1) => rows[0].kind != Kind::Initial,
-        _ => true,
-    };
-    if ownerless {
-        return;
-    }
+    // transition belongs to no state, and an outcome with an empty target
+    // names none: the checker refuses both by a rule (`check.rs`,
+    // `states_placed` and `targets_found`), so they are drawn too.
     let g = built(&rows);
     QUIET.with(|q| q.set(true));
     let checked = panic::catch_unwind(AssertUnwindSafe(|| g.checked()));
