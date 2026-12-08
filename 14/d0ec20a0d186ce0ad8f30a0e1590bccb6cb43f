@@ -1,0 +1,31 @@
+.no-mistakes.yaml
+  s_a375535e65b4f9::t_7b9a6c6a8b9271 3-7
+scripts/changed.py
+  s_a375535e65b4f9::t_1a4b75f7df2510 287
+  s_a375535e65b4f9::t_342e649b401bfc 1-50,52-120,122-162,167-286,288-296
+  s_a375535e65b4f9::t_764c06e91ab2fc 51
+  s_a375535e65b4f9::t_919ec6b89e3859 163-166
+  s_a375535e65b4f9::t_fd821464a4836e 121
+scripts/changed_test.py
+  s_a375535e65b4f9::t_2bc666ca177731 1-149
+docs/testing.md
+  s_a375535e65b4f9::t_4f5dc8787c096b 25
+scripts/test-changed.sh
+  s_a375535e65b4f9::t_f2789a17e42cb5 7-8,14-28,46,56-84,86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "14d0ec20a0d186ce0ad8f30a0e1590bccb6cb43f",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
