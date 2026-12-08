@@ -134,13 +134,27 @@ features() {
     esac
 }
 
+# The test targets a crate's mutants are run against, where not all of
+# them: the write-ahead log's fast ones, wal_model in debug (its seeded
+# campaigns; the explorations are ignored there), never the explorations
+# in release.
+tests() {
+    case "$1" in
+        longshore_wal)
+            for t in wal_units wal_props wal_contract wal_alloc wal_model; do
+                echo "--cargo-test-arg=--test --cargo-test-arg=$t"
+            done
+            ;;
+    esac
+}
+
 # cargo mutants for crate $1, with the arguments after it. Each crate is
-# a run of its own, with its own features.
+# a run of its own, with its own features and tests.
 mutants() {
     crate=$1
     shift
     # shellcheck disable=SC2046
-    cargo mutants --package "$crate" $(features "$crate") "$@"
+    cargo mutants --package "$crate" $(features "$crate") $(tests "$crate") "$@"
 }
 
 # The lines this branch changed, uncommitted ones included. A file not
