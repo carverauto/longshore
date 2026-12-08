@@ -168,7 +168,6 @@ dependencies = [
  "longshore_http_client",
  "longshore_s3",
  "longshore_s3_cache",
- "longshore_statechart",
  "longshore_tcp",
  "longshore_tls",
  "longshore_wal",
