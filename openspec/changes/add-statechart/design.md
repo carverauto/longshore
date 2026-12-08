@@ -478,7 +478,8 @@ example does not show.
   `models/` files are, the machine a class of the name given, with
   guards and actions as their briefs in comments and no code; or the
   first name the format does not take, which takes letters of ASCII,
-  digits and `_` (a raw identifier is written without its `r#`). A
+  digits and `_` (a raw identifier is written without its `r#`), and
+  takes no signal named `CATCH_ALL`, its trigger of any signal. A
   signal's outcomes are put in the format's terms, which has no `pass`
   and no choice of `[else]` alone:
   - a choice of `[else]` alone is its `[else]`'s outcome, the actions of
@@ -634,6 +635,31 @@ it found, and what was done:
 | `draw` of a slice that is no machine could index out of it | It cannot |
 | Tests: two nets that meet on a rail, ties by first row, a history transition into a hidden state, a folded state with nothing to hide, rows of several signals, sums of pairs, what was never taken, the two clearings of a coverage run, files of an earlier run taken for this one's | A machine and a snapshot for each of the first four (`tests/charts/nets.rs`), and a test for each of the rest |
 | A rule on nets of one length and one first row, which cannot occur | Taken out of S5 |
+
+### What the review of the third group found
+An independent reviewer wrote a machine of thirteen states and held the
+crate and the interpreter to its own reading of S1, event by event:
+transitions to the source, to a state one and two above it, to a
+sibling, to a state two below it and to an active one; shallow and deep
+history from outside, into an active state above the source and below
+it, and a deep default with substates, before and after it remembers;
+`pass` through three levels to no state; actions before nested choices.
+Both did what S1 says, and agreed over 2,000 random walks. It ran
+`qhsmtst` against QP 8.1.5's own log in its order, compared the
+transcriptions and their exports with the reference implementation's
+models, and made forty-seven changes to the code by hand. What it found,
+and what was done:
+
+| Found | Done |
+|---|---|
+| A transition into the history of an active state, the source or a state above it, was in no test machine: ignoring the history there passed every test | `L` in `s12` and `s21` of the machine of every kind, into the shallow history of `s1` and the deep history of `s`, held by a unit test and run beside the interpreter |
+| The log `qhsmtst` was held to was QP's lines in an order of the test's own, and its comment spoke of topologies the log does not reach, of which there were none | QP's file (`posix-win32/qhsmtst/log.txt` of `qpc-examples`, QP 8.1.5), verbatim and in its order, then the `D` sequence as before |
+| No net took the innermost of two free lanes, so taking the outermost passed every test | A machine and its snapshot where it matters (`nets.inner.txt`); and the property that a net in lane `k` meets, in each lane inside it, a net over its range placed before it |
+| No drawing had a net into a history from above: the random graphs entered only histories declared before the source | A machine and its snapshots, whole and folded (`nets.above.txt`, `nets.above.p.txt`); histories decided before the rows, so a transition enters any of them |
+| No transition entered sixteen states at once, so a path cut one short passed | `D -> l15` from `out` in the machine at the limits |
+| Graphs at random were at most four levels deep, of one signal a row, with no `[else]` that leaves the event to the parent, and their walks drew mostly the padding signals, which do nothing | One graph in eight tall, half of those a chain to the deepest level; rows of two signals; `[else] pass` once some outcome does not pass; walks drawing the states' signals and one padding signal; at the same run time |
+| The export wrote a signal named `CATCH_ALL`, which in the format is the trigger of any signal; no test gave a signal's name the format does not take, nor a guard whose choice passes on every branch | `CATCH_ALL` refused (S6); tests of both names; that guard in the export's snapshot |
+| The models' MIT notice was cited, not kept; `random.rs` and `fixtures.rs` were over 400 lines | `tests/LICENSE-ai-statechart`, the notice verbatim, pointed to by the chart files; the files split |
 
 ## The checks of this change
 - **The paper's examples** declared as test machines (toaster, PELICAN,
