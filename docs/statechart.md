@@ -925,7 +925,9 @@ alone:
 A name the format does not take (letters of ASCII, digits and `_`, not a
 digit first) is refused: `to_qmodel` returns the first such name, of the
 machine, a state or a signal. A raw identifier is written without its
-`r#`.
+`r#`. A signal named `CATCH_ALL`, plain or as `r#CATCH_ALL`, is refused
+too: the reference implementation reads that name as its catch-all
+trigger, which means something else.
 
 **How the export was checked.** By script, not in the editor. The
 exports of the paper's three machines, the toaster, PELICAN and
