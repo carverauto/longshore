@@ -159,3 +159,118 @@ the worst of the four.
   resolver takes two). A client that hung up while its request waited
   was not noticed until the answer was due, so its connection stayed in
   CLOSE-WAIT until then.
+
+## Estimates beyond what was measured (2026-12-04)
+
+Not measured: extrapolated from the one cache core above, to say where
+the limits lie on a whole Spark and on faster hardware. Each figure that
+rests on an assumption says so.
+
+### The cost of a hit on one core
+
+From the eight sizes, a core's time a hit is its busy share over its
+hits a second:
+
+| size | core time a hit | GB/s a core at 100% |
+|---|---|---|
+| 4 KiB | 6.8 µs | 0.6 |
+| 32 KiB | 6.7 µs | 4.9 |
+| 64 KiB | 9.0 µs | 7.3 |
+| 128 KiB | 11.4 µs | 11.5 |
+| 256 KiB | 18.0 µs | 14.5 |
+| 1 MiB | 48.5 µs | 21.6 |
+
+About 6.7 µs a hit whatever its size (the request read, the key looked
+up, the head written, the send posted and completed), and from 128 KiB
+about 0.04 µs more a KiB (pages pinned and segments built for a
+zero-copy send). Hits a second and size are therefore inversely related
+in three ways: flat while the fixed cost dominates (up to 32 KiB),
+falling slowly while the cost a byte joins it (64 and 128 KiB), and
+halving with each doubling once the link is full (from 256 KiB). Where
+the 6.7 µs goes between the cache and the kernel needs a profile
+(`perf`); it is the one place where software would raise a ceiling.
+
+### A whole Spark
+
+10 Cortex-X925 cores (CPUs 5 to 9, 15 to 19) and 10 Cortex-A725; the
+port's two interfaces 198 Gb/s together (24.7 GB/s, measured
+2026-11-26); one NVMe drive at 14.9 GB/s (milestone 26); LPDDR5x at
+about 273 GB/s by specification, shared with the GPU. Assumed: an A725
+does half an X925's work, and about two X925 cores go to the kernel's
+networking. Ten X925 and ten A725 are then 15 X925 cores, 13 serving; at
+about 147,000 hits a second each (6.8 µs a hit) that is about 1.9 million
+hits a second, whatever the size up to 32 KiB.
+
+| size | limit | estimated maximum, all hits from memory |
+|---|---|---|
+| 4 KiB | the CPU | about 1.9 million hits a second (7.8 GB/s) |
+| 16 KiB | the link, the CPU near it | about 1.5 million hits a second (24 GB/s) |
+| 64 KiB and up | the link (both interfaces) | about 24 GB/s |
+| 1 MiB | the link | about 24 GB/s, from two cores |
+
+Below about 12 KiB the CPU is the limit with every core serving; above
+it the link is. At 4 KiB that is about 63 Gb/s, so the link is
+two-thirds empty. The k3s firewall's cost a packet (milestone 35)
+weighs most there.
+
+For large reads (training shards, row groups, ranges of MiBs) the limits
+come in this order: the card's PCIe lanes (each interface about 110
+Gb/s, the rate of a PCIe Gen5 x4 link; inferred, not checked on the
+board), the drive once the set outgrows memory (about 15 GB/s), memory
+bandwidth, then the CPU. With the first interface left to the cluster,
+as now, a node serves 12 to 13 GB/s.
+
+### The link that would fill a Spark's CPU
+
+At 1 MiB an X925 core sends about 21.6 GB/s at 100% busy; ten of them
+and ten A725 at half that are about 324 GB/s, about 280 GB/s with two
+cores kept for the kernel: **about 2.2 to 2.6 Tb/s** (2.3 to 3.5 Tb/s
+with every core serving, for an A725 between a third and the whole of an
+X925). The memory reaches its limit first: about 273 GB/s by
+specification (2.2 Tb/s), 200 to 230 GB/s in practice even with the GPU
+idle (1.6 to 1.8 Tb/s), since the card reads every byte sent from memory
+once.
+
+### On PCIe Gen6
+
+Gen6 carries 64 GT/s a lane (8 GB/s raw), about 7 to 7.5 GB/s of data
+after its framing and the transaction headers.
+
+| card link | data each way | fastest Ethernet it fills |
+|---|---|---|
+| Gen6 x4 | about 28 to 30 GB/s | 200 GbE |
+| two Gen6 x4 (a Spark's lanes today) | about 56 to 60 GB/s | 400 GbE |
+| Gen6 x16 | about 112 to 120 GB/s | 800 GbE |
+| two Gen6 x16 | about 225 to 240 GB/s | two 800 GbE, 1.6 Tb/s |
+
+A Spark on Gen6 with today's lanes would carry 400 GbE, about 50 GB/s,
+from three X925 cores. Two 800 GbE ports would bring it to its memory's
+limit and near its CPU's: 32 lanes for networking, more than such a
+chip has.
+
+### A server with PCIe Gen6: AMD EPYC 9006 (Venice, Zen 6)
+
+As announced: up to 256 cores a socket, 96 or 128 lanes of PCIe Gen6
+(the sources differ), 16 memory channels with about 1.0 TB/s on RDIMMs
+and 1.6 TB/s on MRDIMMs. One socket with 96 lanes could take four 800
+GbE cards (64 lanes, 3.2 Tb/s, about 400 GB/s) and eight Gen6 NVMe
+drives (32 lanes, about 220 GB/s).
+
+- Memory: 400 GB/s of hits from memory is 25% to 40% of it; hits from
+  disk move each byte twice and still fit.
+- CPU: assuming a Zen 6 core sends at least what an X925 does (no Zen
+  core has been measured), 400 GB/s needs about 20 cores and a few for
+  the kernel. A 32- or 64-core part is enough for large objects.
+- Small objects: 147,000 hits a second a core over 200 cores is about
+  30 million 4 KiB hits a second, about 120 GB/s: under the 3.2 Tb/s of
+  the cards, so at 4 KiB the CPU stays the limit even there.
+
+For large objects, then, the hardware's lanes and cards are the limit
+long before the cache's software: the cache splits keys over cores with
+nothing shared between them, so it grows with the cores, and about 20
+fill 3.2 Tb/s. One 400 GbE card, about 50 GB/s, needs two or three.
+
+To replace the assumptions with measurements: the cache on 4, 8 and 16
+cores of a Spark at 4 KiB and 1 MiB over both interfaces (the first is
+the cluster's: only with the user's agreement), and the same on a Zen
+host.

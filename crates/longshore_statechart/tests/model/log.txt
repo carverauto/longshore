@@ -1,0 +1,14 @@
+●                                  ─────┐
+closed ═════════════════════════════════◆
+  OPEN / read record               ─┐   │
+open ═══════════════════════════════│═══│
+│ entry / count open                │   │
+│ ●                                ─│─┐ │
+│ FAIL                             ─│─│─┤
+│ scanning ═════════════════════════▼═│═│
+│ │ ENTRY_READ                        │ │
+│ │   [chain holds] / take entry ─■   │ │
+│ │   [else]                       ───┤ │
+│ writing ════════════════════════════▼═│
+│   SYNCED / raise flushed ─■           │
+│   CLOSE                          ─────┘

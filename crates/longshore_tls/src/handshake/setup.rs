@@ -27,6 +27,10 @@ fn aws_lc() -> Option<CryptoProvider> {
 }
 
 #[cfg(any(feature = "ring", feature = "rustls"))]
+#[expect(
+    deprecated,
+    reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; longshore keeps ring as a selectable provider"
+)]
 fn ring() -> Option<CryptoProvider> {
     Some(rustls::crypto::ring::default_provider())
 }

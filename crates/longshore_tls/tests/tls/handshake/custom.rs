@@ -46,6 +46,13 @@ fn signed_pki(ca_name: &str, name: &str) -> (Vec<u8>, Identity) {
     )
 }
 
+#[cfg_attr(
+    not(feature = "aws-lc"),
+    expect(
+        deprecated,
+        reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; longshore keeps ring as a selectable provider"
+    )
+)]
 fn default_rustls_provider() -> rustls::crypto::CryptoProvider {
     #[cfg(feature = "aws-lc")]
     {

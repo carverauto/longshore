@@ -220,7 +220,11 @@ impl SimDisk {
         Ok(())
     }
 
-    pub(super) fn settle_write_log(&mut self, rng: &mut Chooser) {
+    /// What a power loss leaves of the writes and changes no sync covered:
+    /// each change kept or not, and of each write nothing, all of it, or a
+    /// prefix of whole sectors; with `any_sectors`, each of its sectors
+    /// kept or not on its own.
+    pub(super) fn settle_write_log(&mut self, rng: &mut Chooser, any_sectors: bool) {
         let s = u64::from(self.sector_size);
         for idx in 0..self.log_len {
             let entry = self.log_entries[idx];
@@ -234,9 +238,12 @@ impl SimDisk {
                     if len == 0 {
                         continue;
                     }
-                    let keep_len = if let Some((first_b, num_cuts)) =
-                        sector_cut_bounds(file_off, len as usize, s)
-                    {
+                    let cuts = sector_cut_bounds(file_off, len as usize, s);
+                    if any_sectors && cuts.is_some() {
+                        self.keep_any_sectors(ii, (file_off, len, buf_off), rng);
+                        continue;
+                    }
+                    let keep_len = if let Some((first_b, num_cuts)) = cuts {
                         match rng.below(Kind::Pick, 3) {
                             0 => 0,
                             1 => len as usize,
@@ -274,5 +281,26 @@ impl SimDisk {
         self.poisoned_mask.fill(0);
         self.poisoned_eof.fill(None);
         self.stale_all();
+    }
+
+    /// Keep each sector of an unsynced write of inode `ii`, or not, on its
+    /// own: a drive may write a request's sectors in any order.
+    fn keep_any_sectors(&mut self, ii: usize, write: (u64, u32, usize), rng: &mut Chooser) {
+        let (file_off, len, buf_off) = write;
+        let s = u64::from(self.sector_size);
+        let end = file_off + u64::from(len);
+        let mut at = file_off;
+        while at < end {
+            let next = ((at / s + 1) * s).min(end);
+            if rng.below(Kind::Pick, 2) == 1 {
+                let piece = LogKind::Write {
+                    file_off: at,
+                    len: (next - at) as u32,
+                    buf_off: buf_off + (at - file_off) as usize,
+                };
+                self.apply_kind_to_durable(ii, piece);
+            }
+            at = next;
+        }
     }
 }

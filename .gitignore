@@ -11,6 +11,9 @@ ctx/
 .idea/
 .code/
 
+# Python's bytecode caches, left by bench/spikes scripts
+__pycache__/
+
 # Hegel's database of failing examples, left by property tests
 .hegel/
 

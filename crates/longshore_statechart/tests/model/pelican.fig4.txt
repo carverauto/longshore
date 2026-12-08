@@ -1,0 +1,24 @@
+● / subscribe                    ─┐
+operational ══════════════════════▼═════H
+│ entry / cars red peds dont walk       │
+│ ●                              ─────┐ │
+│ H*                             ─────┤ │
+│ OFF                            ───┐ │ │
+│ carsEnabled … ════════════════════│═◆═│
+│ pedsEnabled ══════════════════════│═│═│
+│ │ exit / peds dont walk           │ │ │
+│ │ ●                            ─┐ │ │ │
+│ │ pedsWalk … ═══════════════════▼═│═│═│
+│ │ pedsFlash ══════════════════════│═│═│
+│ │ │ entry / start flashing        │ │ │
+│ │ │ exit / disarm                 │ │ │
+│ │ │ TIMEOUT                       │ │ │
+│ │ │   [more] / count down         │ │ │
+│ │ │     [on] / dont walk ─■       │ │ │
+│ │ │     [else] / blank ─■         │ │ │
+│ │ │   [else]                   ───│─┘ │
+offline ════════════════════════════▼═══│
+  entry / offline                       │
+  exit / disarm                         │
+  TIMEOUT / flash ─■                    │
+  ON                             ───────┘
