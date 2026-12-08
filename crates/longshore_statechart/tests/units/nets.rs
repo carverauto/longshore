@@ -151,8 +151,11 @@ fn a_name_the_format_does_not_take_is_refused() {
     assert!(unicode.contains("`ÉTÉ` is no name"), "{unicode}");
     assert!(signalled(&["r#A-B"]).is_err());
     for triggers in [&["CATCH_ALL"][..], &["X", "CATCH_ALL"], &["r#CATCH_ALL"]] {
-        let said = signalled(triggers).unwrap_err();
-        assert!(said.contains("`CATCH_ALL` is the QModel format's trigger"), "{said}");
+        let refused = signalled(triggers).unwrap_err();
+        assert!(
+            refused.contains("`CATCH_ALL` is the QModel format's trigger"),
+            "{refused}"
+        );
     }
 }
 
