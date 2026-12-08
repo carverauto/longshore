@@ -542,28 +542,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
-name = "ephyra"
-version = "0.0.1"
-source = "git+https://github.com/datadog-labs/ephyra.git?rev=28159097507ef770f1273020985460d2886969a1#28159097507ef770f1273020985460d2886969a1"
-dependencies = [
- "ephyra-macros",
- "rand_chacha",
- "rand_core 0.9.5",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "ephyra-macros"
-version = "0.0.1"
-source = "git+https://github.com/datadog-labs/ephyra.git?rev=28159097507ef770f1273020985460d2886969a1#28159097507ef770f1273020985460d2886969a1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "errno"
 version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1044,7 +1022,6 @@ dependencies = [
 name = "longshore_wal"
 version = "0.5.0"
 dependencies = [
- "ephyra",
  "hegeltest",
  "longshore_common",
  "longshore_crc",

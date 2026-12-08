@@ -58,9 +58,6 @@ webpki-roots = "1"
 
 # Test and benchmark Dependencies.
 hegeltest = "0.54"
-# Property-based testing for `longshore_wal` (`wal_ephyra`). Named only under
-# `[dev-dependencies]` of an unpublished crate.
-ephyra = { git = "https://github.com/datadog-labs/ephyra.git", rev = "28159097507ef770f1273020985460d2886969a1" }
 loom = "0.7"
 # The model checker of the explorations (`scripts/test-explore.sh`), from the
 # fork of stateright 0.31.0 that fixes its timeout and `is_done()` (see the
