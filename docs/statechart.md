@@ -12,7 +12,7 @@ This page describes the declaration, what a machine does with an event,
 what the compiler refuses, how to read and review the drawing, coverage,
 the QModel export, the cost, and what the crate does not do. Its contract
 is the "The contract" section of
-`openspec/changes/add-statechart/design.md`.
+`openspec/changes/archive/2026-12-08-add-statechart/design.md`.
 
 The crate is built and tested, and `longshore_wal` uses it for a log's
 life. It is not published and not part of the `longshore` facade; it
