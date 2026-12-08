@@ -1,0 +1,37 @@
+crates/longshore_tcp/tests/tcp/model/baseline.rs
+  s_a375535e65b4f9::t_b7a795a64c3cc7 35
+  s_a375535e65b4f9::t_860d3e4eecaf85 30-34,36,42,71-77
+  s_a375535e65b4f9::t_3dd3113d9c5bae 78
+crates/longshore_statechart/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 23
+crates/longshore_tcp/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 41
+crates/longshore_mailbox/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 30
+crates/longshore_http_client/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 44
+crates/longshore_wal/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 27
+crates/longshore_file/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 22
+crates/longshore_s3/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 57
+crates/longshore_common/Cargo.toml
+  s_a375535e65b4f9::t_f4b0ee91d65546 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a102e5567dfbd761506c06b4f48c7a68d2cdc02",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
