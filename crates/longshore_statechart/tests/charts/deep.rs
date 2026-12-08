@@ -11,7 +11,7 @@ use longshore_statechart::{signals, statechart, Event};
 
 signals! {
     /// The machine's signals.
-    pub enum Sig { A, B, C }
+    pub enum Sig { A, B, C, D }
 }
 
 /// An event that is its signal.
@@ -145,5 +145,7 @@ statechart! {
     }
     state out {
         C -> l00 history;
+        // Into the deepest state at once: sixteen entered by one path.
+        D -> l15;
     }
 }

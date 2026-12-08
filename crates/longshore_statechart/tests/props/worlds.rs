@@ -181,7 +181,7 @@ subject! {
 
 subject! {
     Deep, deep_chart, Deep, deep_chart::Depth;
-    signals [A B C];
+    signals [A B C D];
     event |s, bit| deep_chart::Ev(s);
     shake |cx, bits| {};
     guards [ok];
