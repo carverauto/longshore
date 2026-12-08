@@ -18,14 +18,25 @@ fn clearing_wipes_the_key_schedule_not_just_the_flag() {
         ] {
             let mut d = Direction::new();
             assert!(!d.holds_key_material());
+            assert_eq!(d.provider(), None);
             d.set_keys_with(provider, suite, key, &[7; 12], 0).unwrap();
             assert!(d.holds_key_material());
+            assert_eq!(d.provider(), Some(provider));
             d.clear();
             assert!(
                 !d.holds_key_material(),
                 "{provider:?} {suite:?}: key material left behind"
             );
+            assert_eq!(d.provider(), None);
             assert_eq!(d.seal(23, b"x", &mut [0u8; 64]), Err(RecordError::BadKey));
         }
     }
+}
+
+/// A connection is retired well before its keys reach the hard limit,
+/// and not before it has carried any record.
+#[test]
+fn retirement_comes_before_the_limit_of_records_and_after_none() {
+    assert!((1..KEY_RECORDS_MAX).contains(&KEY_RECORDS_RETIRE));
+    assert_eq!(KEY_RECORDS_RETIRE, KEY_RECORDS_MAX / 2);
 }

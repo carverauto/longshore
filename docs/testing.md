@@ -82,7 +82,7 @@ cargo test -p longshore_s3_cache                 # simulation, units, the alloca
 **Reading a mutation run.** `cargo-mutants` makes one small change at a time
 (a comparison turned round, a function's body replaced by a constant),
 builds, and runs the crate's tests. Its results are in
-`target/mutants/mutants.out/`: `caught.txt`, `missed.txt`, `timeout.txt`
+`target/mutants/<crate>/mutants.out/`: `caught.txt`, `missed.txt`, `timeout.txt`
 and `unviable.txt` (mutants that do not compile, which count for nothing).
 
 - A mutant in `missed.txt` survived: every test passed with the change in
@@ -92,6 +92,9 @@ and `unviable.txt` (mutants that do not compile, which count for nothing).
   module.
 - A mutant in `timeout.txt` hung. Everything in the cache is bounded, so the
   change removed a bound no test asserts: add the assertion, or the bound.
+  In a reader of bytes, a mutant that keeps a loop from moving forward
+  (`+= 1` to `*= 1`) hangs every test that reaches the loop: the hang is
+  the only thing that can show it, and it is listed with that reason.
 - `cargo mutants --list -p longshore_s3_cache` names every mutant; the name is
   what an exclusion's pattern is matched against.
 - After a full run, what was fixed is checked again without another full
@@ -108,6 +111,24 @@ and `unviable.txt` (mutants that do not compile, which count for nothing).
 The tool is installed where it runs (`cargo install --locked
 cargo-mutants`, 27.1 or later) and no crate depends on it; nothing in the
 sources is there for its sake.
+
+Beyond the cache, the same run mutates the readers and validators of
+bytes from outside the process, where a mutant is most likely to live
+on unseen: HTTP heads and chunked bodies (`longshore_http_client`), DNS
+messages (`longshore_dns`), the checksums (`longshore_crc`, but for the
+kernels of one architecture), TLS records (`longshore_tls`), the S3
+store's answers, header values, files and signature checks
+(`longshore_s3`), the statechart notation's checker
+(`longshore_statechart`) and what the write-ahead log reads back from
+its pool (`longshore_wal`). `.cargo/mutants.toml` names the files. Each
+mutant runs against its own crate's tests. A pull request checks the
+mutants of the lines it changed in any of them; a full run is asked for
+by crate, and narrowed by a pattern after `--`:
+
+```sh
+./scripts/test-mutants.sh --full --crate longshore_dns --jobs 6
+./scripts/test-mutants.sh --full --crate longshore_http_client --jobs 6 -- --re 'src/chunked'
+```
 
 Property tests use [Hegel](https://hegel.dev). The parsers have fuzz targets
 in `fuzz/`, and so has the TCP connection set: `tcp_framing`, and

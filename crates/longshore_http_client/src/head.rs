@@ -215,16 +215,17 @@ fn header_line(buf: &[u8], at: usize, end: usize) -> Result<(usize, Span, Span),
         .iter()
         .position(|b| *b == b':')
         .ok_or(HttpError::BadHeader)?;
+    let value_at = colon + 1;
     // No whitespace before the colon, no folded lines, no control bytes.
     if colon == 0
         || !line[..colon].iter().all(|b| is_token(*b))
-        || line[colon + 1..]
+        || line[value_at..]
             .iter()
             .any(|b| *b < 0x20 && *b != b'\t' || *b == 0x7f)
     {
         return Err(HttpError::BadHeader);
     }
-    let mut v0 = colon + 1;
+    let mut v0 = value_at;
     let mut v1 = line.len();
     while v0 < v1 && matches!(line[v0], b' ' | b'\t') {
         v0 += 1;
