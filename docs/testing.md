@@ -119,9 +119,14 @@ messages (`longshore_dns`), the checksums (`longshore_crc`, but for the
 kernels of one architecture), TLS records (`longshore_tls`), the S3
 store's answers, header values, files and signature checks
 (`longshore_s3`), the statechart notation's checker
-(`longshore_statechart`) and what the write-ahead log reads back from
-its pool (`longshore_wal`). `.cargo/mutants.toml` names the files. Each
-mutant runs against its own crate's tests. A pull request checks the
+(`longshore_statechart`) and the write-ahead log's opening of its pool:
+reading it, choosing between copies, walking each log, judging it, and
+the codecs of its entries and header (`longshore_wal`).
+`.cargo/mutants.toml` names the files. Each mutant runs against its own
+crate's tests; the write-ahead log's against its fast targets alone
+(`wal_units`, `wal_props`, `wal_contract`, `wal_alloc`, and `wal_model`
+in debug, where its explorations are ignored), which take some twenty
+seconds a mutant with eight run at once. A pull request checks the
 mutants of the lines it changed in any of them; a full run is asked for
 by crate, and narrowed by a pattern after `--`:
 
