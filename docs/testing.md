@@ -22,7 +22,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo clippy --workspace --exclude longshore-bench --exclude longshore_tls --all-targets --no-default-features -- -D warnings
 ./scripts/test-model.sh         # the client's hand-offs, model checked
 ./scripts/test.sh               # the tests and the model, then the real-kernel checks
-./scripts/test-changed.sh       # only what the branch changed (the gate's test command); --list to see the plan
+./scripts/test-changed.sh       # only what the branch's changes can affect (the gate's test command); --list to see the plan
 cargo bench -p longshore-bench --bench <name>   # criterion microbenchmarks (see bench/README.md)
 ```
 
