@@ -85,8 +85,8 @@ either redesigned or left out.
   the authority on each log's extent, an opening that reports what
   it found and holds what it cannot vouch for, and a log's life a
   machine declared with `statechart!`; built by `add-wal`, and
-  neither re-exported nor published, `publish = false`, until its
-  explorations pass and it has been measured on a real drive),
+  neither re-exported nor published yet, `publish = false`, though
+  its explorations pass and it has been measured on a real drive),
   `longshore_statechart` (`statechart!`, a hierarchical state machine
   declared once: static dispatch, a constant graph of its rows whose
   rules are checked when the crate is compiled, counters of what a run
