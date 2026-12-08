@@ -10,7 +10,10 @@ mod reference;
 use hegel::generators as gs;
 use hegel::TestCase;
 use longshore_common::io::alloc_guard::{sealed, Guard};
-use longshore_crc::{base64, crc32c, crc64_nvme, Crc32c, Crc64Nvme};
+use longshore_crc::{
+    base64, crc32c, crc32c_header_value, crc64_azure_header_value, crc64_header_value, crc64_nvme,
+    kernels, Crc32c, Crc64Nvme,
+};
 use reference::{crc32c as crc32c_reference, crc64_nvme as crc64_nvme_reference};
 
 #[global_allocator]
@@ -29,6 +32,38 @@ fn accelerated_matches_bitwise_reference(tc: TestCase) {
     let slice = &data[skip..];
     assert_eq!(crc64_nvme(slice), crc64_nvme_reference(slice));
     assert_eq!(crc32c(slice), crc32c_reference(slice));
+}
+
+/// Every kernel this machine runs, not only the one selected, gives what
+/// the reference gives from any starting state, at any alignment, for
+/// lengths across the 4 KiB where some change method, however the bytes
+/// are split between two calls.
+#[hegel::test]
+fn every_kernel_matches_the_reference_from_any_state(tc: TestCase) {
+    let data = tc.draw(gs::binary().max_size(9000));
+    let align = tc.draw(gs::integers::<usize>().min_value(0).max_value(63));
+    let (s64, s32) = (
+        tc.draw(gs::integers::<u64>()),
+        tc.draw(gs::integers::<u32>()),
+    );
+    let cut = tc.draw(gs::integers::<usize>().min_value(0).max_value(data.len()));
+    let mut room = vec![0u8; align + data.len()];
+    room[align..].copy_from_slice(&data);
+    let bytes = &room[align..];
+    let (a, b) = bytes.split_at(cut);
+    let want64 = reference::crc64_update(s64, bytes);
+    let want32 = reference::crc32c_update(s32, bytes);
+    for k in kernels::all().iter().filter(|k| k.supported()) {
+        let name = k.name();
+        assert_eq!(k.crc64_update(s64, bytes), want64, "{name}");
+        assert_eq!(k.crc32c_update(s32, bytes), want32, "{name}");
+        assert_eq!(k.crc64_update(k.crc64_update(s64, a), b), want64, "{name}");
+        assert_eq!(
+            k.crc32c_update(k.crc32c_update(s32, a), b),
+            want32,
+            "{name}"
+        );
+    }
 }
 
 /// Splitting the input anywhere does not change the result.
@@ -93,6 +128,22 @@ fn base64_round_trips(tc: TestCase) {
     let pad = out[..want].iter().filter(|c| **c == b'=').count();
     assert_eq!(pad, (3 - data.len() % 3) % 3);
     assert_eq!(base64_decode(&out[..want]), data);
+}
+
+/// Each header value is the checksum's bytes in base64, in the order its
+/// store reads them.
+#[hegel::test]
+fn header_values_decode_to_the_checksum(tc: TestCase) {
+    let (c64, c32) = (
+        tc.draw(gs::integers::<u64>()),
+        tc.draw(gs::integers::<u32>()),
+    );
+    assert_eq!(base64_decode(&crc64_header_value(c64)), c64.to_be_bytes());
+    assert_eq!(
+        base64_decode(&crc64_azure_header_value(c64)),
+        c64.to_le_bytes()
+    );
+    assert_eq!(base64_decode(&crc32c_header_value(c32)), c32.to_be_bytes());
 }
 
 #[test]

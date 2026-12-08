@@ -4,8 +4,9 @@
 # Licensed under the Apache License, Version 2.0 (the "License").
 # SPDX-License-Identifier: Apache-2.0
 
-# Coverage-guided fuzzing with cargo-fuzz (libFuzzer): the parsers, and
-# the TCP connection set's framing and model.
+# Coverage-guided fuzzing with cargo-fuzz (libFuzzer): every target in
+# fuzz/, as `cargo fuzz list` gives them (the Fuzz workflow runs the same
+# list).
 #
 #   scripts/fuzz.sh                             # every target for 60 s each
 #   scripts/fuzz.sh --seconds 600               # longer runs

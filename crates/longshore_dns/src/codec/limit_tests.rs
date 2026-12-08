@@ -246,3 +246,40 @@ fn resolv_conf_edges() {
         [IpAddr::from([169, 254, 1, 1]), v6("::1")]
     );
 }
+
+#[test]
+fn a_pointer_to_an_offset_past_255_is_followed() {
+    // A pointer's offset has fourteen bits: the low six of its first byte
+    // count too. The name lies in an unrelated record's data past byte
+    // 255, and the answer's owner points there.
+    let q = query("x.io", 7);
+    let mut r = response(&q, 0x8180, &[]);
+    let data_at = r.len() + 12;
+    let mut data = vec![0u8; 300 - data_at];
+    let name_at = data_at + data.len();
+    data.extend_from_slice(&[1, b'x', 2, b'i', b'o', 0]);
+    record(&mut r, &pointer(12), 16, &data);
+    let owner = pointer(name_at);
+    assert_eq!(owner[0], 0xc1);
+    record(&mut r, &owner, 1, &[192, 0, 2, 9]);
+    r[7] = 2;
+    let a = parse_response(&r, 7, "x.io").unwrap();
+    assert_eq!(a.as_slice(), [Ipv4Addr::new(192, 0, 2, 9)]);
+}
+
+#[test]
+fn a_message_shorter_than_a_header_is_truncated_whatever_its_id() {
+    // Shorter than twelve bytes, nothing of it is read: not even the id.
+    for len in [0, 1, 2, 11] {
+        assert_eq!(
+            parse_response(&vec![0xffu8; len], 7, "x.io"),
+            Err(DnsError::Truncated),
+            "{len} bytes"
+        );
+    }
+    // A whole header is read, and an id not the query's is said to be so.
+    assert_eq!(
+        parse_response(&[0xffu8; 12], 7, "x.io"),
+        Err(DnsError::IdMismatch)
+    );
+}

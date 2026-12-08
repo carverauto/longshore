@@ -4,24 +4,28 @@
 # Licensed under the Apache License, Version 2.0 (the "License").
 # SPDX-License-Identifier: Apache-2.0
 
-# Tests what a branch changed, and nothing it did not: the no-mistakes
-# gate's test command. `scripts/test.sh` stays the whole battery.
+# Tests what a branch's changes can affect, and nothing else: the
+# no-mistakes gate's test command. `scripts/test.sh` stays the whole battery.
 #
 #   scripts/test-changed.sh [--list] [<base>]
 #
 # With --list it prints what it would run, and runs nothing.
 # The changes are those since the merge base of HEAD and <base>
-# (`origin/main` by default, else `main`), committed or not.
-# - Each crate under `crates/` with a changed file: `cargo test -p` it.
-# - `Cargo.toml` or `Cargo.lock` at the root: the workspace is built,
-#   every target, but not tested.
-# - The loom model checks (`scripts/test-model.sh`) when one of the crates
-#   they check changed: `longshore_mailbox`, `longshore_s3`,
-#   `longshore_s3_cache`.
-# - The real-kernel checks (`scripts/test-linux.sh`) when the backends or
-#   the check programs changed: `crates/longshore_common/src/io/`,
-#   `crates/longshore-bench/src/bin/`, or the scripts that run them.
-# Nothing else changed: it says so and passes.
+# (`origin/main` by default, else `main`), committed or not, and new files
+# git does not ignore. `scripts/changed.py` says what they affect:
+# - each crate with a changed file, every crate that builds on it, and
+#   every crate that tests with one of those (its dev-dependencies);
+# - the crates that compile in, or name, a changed file of another crate
+#   or of the repository;
+# - the crates that build a package whose `Cargo.lock` entry changed, and
+#   those naming a changed entry of the root manifest's
+#   `[workspace.dependencies]`; any other change of the root `Cargo.toml`,
+#   or of `.cargo/config.toml`, tests the whole workspace;
+# - the loom model checks (`scripts/test-model.sh`) when a crate they check
+#   is tested, and the real-kernel checks (`scripts/test-linux.sh`) when
+#   the check programs or the facade's e2e tests are, or their scripts
+#   changed.
+# Nothing affected: it says so and passes.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -39,17 +43,8 @@ if [ -z "$base" ]; then
     fi
 fi
 from=$(git merge-base HEAD "$base")
-changed=$( (git diff --name-only "$from" HEAD; git diff --name-only HEAD) | sort -u)
+plan=$(python3 scripts/changed.py "$from")
 
-crates=""
-for dir in $(echo "$changed" | sed -n 's#^crates/\([^/]*\)/.*#\1#p' | sort -u); do
-    manifest="crates/$dir/Cargo.toml"
-    [ -f "$manifest" ] || continue
-    name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1)
-    [ -n "$name" ] && crates="$crates $name"
-done
-
-ran=0
 # Run "$@", or with --list only say it.
 step() {
     if [ "$list" -eq 1 ]; then
@@ -58,26 +53,36 @@ step() {
         "$@"
     fi
 }
-if echo "$changed" | grep -qxE 'Cargo\.(toml|lock)'; then
-    echo "== the workspace's manifest or lock changed: building every target"
-    step cargo build --workspace --all-targets --quiet
-    ran=1
-fi
-for crate in $crates; do
-    echo "== cargo test -p $crate"
-    step cargo test -p "$crate" --quiet
-    ran=1
+# Each line of the plan is a word, or `test` and a crate: no spaces within.
+for line in $(echo "$plan" | tr ' ' ':'); do
+    case "$line" in
+        test:*)
+            crate=${line#test:}
+            echo "== cargo test -p $crate"
+            step cargo test -p "$crate" --quiet
+            ;;
+        workspace)
+            echo "== cargo test --workspace"
+            step cargo test --workspace --quiet
+            ;;
+        model)
+            echo "== the loom model checks"
+            step ./scripts/test-model.sh
+            ;;
+        linux)
+            echo "== the real-kernel checks"
+            step ./scripts/test-linux.sh
+            ;;
+        selftest)
+            echo "== the tests of scripts/changed.py"
+            step python3 scripts/changed_test.py
+            ;;
+        *)
+            echo "test-changed.sh: scripts/changed.py planned '$line'" >&2
+            exit 1
+            ;;
+    esac
 done
-if echo "$crates" | grep -qwE 'longshore_mailbox|longshore_s3|longshore_s3_cache'; then
-    echo "== the loom model checks"
-    step ./scripts/test-model.sh
-    ran=1
-fi
-if echo "$changed" | grep -qE '^(crates/longshore_common/src/io/|crates/longshore-bench/src/bin/|scripts/(test-linux|linux-checks)\.sh$)'; then
-    echo "== the real-kernel checks"
-    step ./scripts/test-linux.sh
-    ran=1
-fi
-if [ "$ran" -eq 0 ]; then
-    echo "== no crate, manifest or backend changed since $base: nothing to test"
+if [ -z "$plan" ]; then
+    echo "== nothing a test checks changed since $base: nothing to test"
 fi

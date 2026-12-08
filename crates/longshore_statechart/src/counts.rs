@@ -76,9 +76,10 @@ impl Counts {
     /// model order.
     #[must_use]
     pub fn never<const N: usize>(&self, graph: &Graph<N>) -> Vec<Tran> {
-        (0..u16::try_from(N).unwrap_or(u16::MAX))
+        let rows = graph.rows();
+        (0..u16::try_from(rows.len()).unwrap_or(u16::MAX))
             .map(Tran::at)
-            .filter(|&t| graph.rows()[t.row() as usize].counted() && self.taken(t) == 0)
+            .filter(|&t| rows[t.row() as usize].counted() && self.taken(t) == 0)
             .collect()
     }
 

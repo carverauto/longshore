@@ -28,3 +28,10 @@ fn each_block_is_read_in_order() {
         "a block that does not end"
     );
 }
+
+#[test]
+fn a_block_that_begins_inside_another_is_refused() {
+    let text = "-----BEGIN CERTIFICATE-----\naGVs\n\
+                -----BEGIN PRIVATE KEY-----\naGk=\n-----END PRIVATE KEY-----\n";
+    assert_eq!(blocks(text), None, "the certificate never ends");
+}

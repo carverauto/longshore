@@ -76,6 +76,8 @@ fn rejects_malformed_framing() {
         b"g\r\n",
         b"5\nhello",
         b"5\r\nhelloXX",
+        // A chunk's data ends in CR LF: another byte and then LF is not.
+        b"5\r\nhelloX\n0\r\n\r\n",
         b"5\r\nhello\rX",
         b"3 \n",
         b"-1\r\n",

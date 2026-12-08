@@ -4,8 +4,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! XML character references, for the keys in a request body the server
-//! reads. The store's own decoder is in `longshore_s3::list`, which this
-//! crate cannot depend on.
+//! reads and the keys it names in a document. The store's own decoder is
+//! in `longshore_s3::list`, which this crate cannot depend on.
+
+/// The reference that stands for `b` in XML text, if `b` needs one.
+pub(super) const fn reference(b: u8) -> Option<&'static [u8]> {
+    match b {
+        b'&' => Some(b"&amp;"),
+        b'<' => Some(b"&lt;"),
+        b'>' => Some(b"&gt;"),
+        b'"' => Some(b"&quot;"),
+        b'\'' => Some(b"&apos;"),
+        _ => None,
+    }
+}
 
 /// Decode XML character references in `raw` into `out`. Returns the decoded
 /// length, or `None` if a reference is invalid or `out` is too small. The

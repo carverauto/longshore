@@ -6,7 +6,8 @@
 //! Properties (contract S1, S4, S5): the machines `statechart!` makes do
 //! what an interpreter of their rows does, event by event and counter by
 //! counter; and of graphs made at random, the interpreter keeps S1's
-//! invariants and the drawing keeps its own.
+//! invariants and the drawing keeps its own; and of graphs of any rows,
+//! the checker refuses each by a rule or accepts it whole (contract S3).
 
 #[path = "../charts/every.rs"]
 mod chart;
@@ -26,6 +27,8 @@ mod pelican_chart;
 mod qhsmtst_chart;
 #[cfg(test)]
 mod random;
+#[cfg(test)]
+mod refusals;
 #[path = "../charts/toaster.rs"]
 mod toaster_chart;
 #[cfg(test)]

@@ -16,6 +16,16 @@ use core::sync::atomic::{AtomicU64, Ordering};
 /// Whether counting is compiled in. A bench asserts that it is not.
 pub const COVER_ON: bool = cfg!(feature = "cover");
 
+/// The counter of the signal of index `signal`, of `signals`, in the leaf
+/// of number `leaf`: none for a signal past the last, whose place would
+/// be another leaf's, or past what `usize` holds.
+fn slot(leaf: u8, signal: usize, signals: usize) -> Option<usize> {
+    if signal >= signals {
+        return None;
+    }
+    usize::from(leaf).checked_mul(signals)?.checked_add(signal)
+}
+
 /// The counters of a machine of `R` rows, and `U` pairs of a state and a
 /// signal.
 #[derive(Debug)]
@@ -53,7 +63,7 @@ impl<const R: usize, const U: usize> Cover<R, U> {
     #[inline]
     pub fn miss(&self, leaf: u8, signal: usize, signals: usize) {
         #[cfg(feature = "cover")]
-        if let Some(count) = self.unhandled.get(leaf as usize * signals + signal) {
+        if let Some(count) = slot(leaf, signal, signals).and_then(|at| self.unhandled.get(at)) {
             let _: u64 = count.fetch_add(1, Ordering::Relaxed);
         }
         #[cfg(not(feature = "cover"))]
@@ -72,8 +82,8 @@ impl<const R: usize, const U: usize> Cover<R, U> {
     /// the leaf of number `leaf` and no state handled it.
     #[must_use]
     pub fn missed(&self, leaf: u8, signal: usize, signals: usize) -> u64 {
-        self.unhandled
-            .get(leaf as usize * signals + signal)
+        slot(leaf, signal, signals)
+            .and_then(|at| self.unhandled.get(at))
             .map_or(0, |c| c.load(Ordering::Relaxed))
     }
 
