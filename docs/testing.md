@@ -68,7 +68,7 @@ cargo test -p longshore_s3_cache                 # simulation, units, the alloca
 ./scripts/test-explore.sh --mutants           # every exploration, the cache's among them, and each deliberate bug
 ./scripts/test-model.sh                       # the loom models, the cache's among them
 ./scripts/test-mutants.sh                     # cargo-mutants over the lines this branch changed
-./scripts/test-mutants.sh --full --jobs 4     # over every mutant (shard it: --shard K/N on each machine)
+./scripts/test-mutants.sh --full --crate longshore_s3_cache --jobs 4   # over every mutant of the cache (shard it: --shard K/N on each machine)
 ```
 
 | Check | Where | What it finds |
