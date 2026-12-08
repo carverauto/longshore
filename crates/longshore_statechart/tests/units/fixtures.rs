@@ -341,13 +341,13 @@ fn package(package: &Path, dir: &Path, names: &[String]) {
 }
 
 /// `cargo check` on the package with `args`: whether it passed, and what
-/// it printed. One compiler at a time, so that what is printed for one
-/// fixture stands together; and with none of the flags this test's own
-/// build was given.
+/// it printed, its messages as JSON lines that each name the fixture they
+/// are of; with none of the flags this test's own build was given.
 fn check(package: &Path, args: &[&str]) -> (bool, String) {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| String::from("cargo"));
     let output = Command::new(cargo)
-        .args(["check", "--offline", "--jobs", "1", "--color", "never"])
+        .args(["check", "--offline", "--color", "never"])
+        .arg("--message-format=json")
         .args(args)
         .arg("--manifest-path")
         .arg(package.join("Cargo.toml"))
@@ -361,27 +361,25 @@ fn check(package: &Path, args: &[&str]) -> (bool, String) {
         .env_remove("CARGO_BUILD_TARGET")
         .output()
         .unwrap();
-    let printed = String::from_utf8_lossy(&output.stderr).into_owned();
+    let mut printed = String::from_utf8_lossy(&output.stdout).into_owned();
+    printed.push_str(&String::from_utf8_lossy(&output.stderr));
     (output.status.success(), printed)
 }
 
-/// What the compiler printed for the fixture `name`: the lines before the
-/// one that says it did not compile, back to the fixture before it.
-fn printed_for<'a>(printed: &'a str, name: &str) -> Option<&'a str> {
-    let ended = format!("(bin \"{name}\")");
-    let mut from = 0;
-    let mut at = 0;
-    for line in printed.split_inclusive('\n') {
-        let next = at + line.len();
-        if line.starts_with("error: could not compile") {
-            if line.contains(&ended) {
-                return Some(&printed[from..at]);
-            }
-            from = next;
-        }
-        at = next;
-    }
-    None
+/// What the compiler printed for the fixture `name`, if it refused it:
+/// every message cargo names as that fixture's, as JSON. Taken by the
+/// fixture each message names, not by where it falls among the others,
+/// which depends on the order cargo finishes them in.
+fn printed_for(printed: &str, name: &str) -> Option<String> {
+    let target = format!("\"name\":\"{name}\"");
+    let of_it: Vec<&str> = printed
+        .lines()
+        .filter(|l| l.contains("\"reason\":\"compiler-message\"") && l.contains(&target))
+        .collect();
+    of_it
+        .iter()
+        .any(|l| l.contains("\"level\":\"error\""))
+        .then(|| of_it.join("\n"))
 }
 
 #[test]
