@@ -14,6 +14,8 @@ mod chart;
 #[path = "../charts/deep.rs"]
 mod deep_chart;
 #[cfg(test)]
+mod drawn;
+#[cfg(test)]
 mod interp;
 #[path = "../charts/lamp.rs"]
 mod lamp_chart;
@@ -31,5 +33,7 @@ mod random;
 mod refusals;
 #[path = "../charts/toaster.rs"]
 mod toaster_chart;
+#[cfg(test)]
+mod walks;
 #[cfg(test)]
 mod worlds;
