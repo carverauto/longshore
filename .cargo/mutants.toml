@@ -139,7 +139,9 @@ exclude_re = [
     # Opening's first step: `Open::File` and `Open::Idle` are one to
     # every reader but the explorer's digest (`open_step` does nothing in
     # either), and `sent` is set again by `opened` before the first
-    # header read looks at it.
+    # header read looks at it. cargo-mutants 27.1 matches neither --re
+    # nor --exclude-re against a deleted field's mutant, so this pattern
+    # does not yet keep the two out: a full run reports them as missed.
     "crates/longshore_wal/src/open\\.rs:.*delete field (step|sent) from struct Opening expression in Logs<F>::open",
     # The `again` of a header's read: `header_done` goes by the cursor,
     # and nothing reads a header job's `again`.
