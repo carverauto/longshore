@@ -268,11 +268,11 @@ are not in the spike, and are what task group 1 builds first.
 ### S3 Checks at compile time
 | Rule | How | Reported as |
 |---|---|---|
-| Unknown state as target or parent | An unknown variant of `State` | `E0599`, at the name |
+| Unknown state as target or parent | An unknown variant of `State` | `E0599`, at the name; for a parent also `E0080`, "state `a` has a parent that is no state: `x`" |
 | Unknown guard or action | A method call | `E0599`, at the name |
 | A guard or action with the wrong arguments or result; a guard taking `&mut self`; a guard where an action belongs or the reverse | The calls of S2 | `E0061` or `E0308` |
 | Unknown signal | An unknown variant of the signal type | `E0599`, at the name |
-| A choice that does not end in `[else]`, or with a branch after it | The grammar's rules for it | `compile_error!`: "a choice ends in `[else]`" |
+| A choice that does not end in `[else]`, or with a branch after it | The grammar's rules for it | `compile_error!`: "a choice ends in `[else]`: state `a`, signal `A`" |
 | A fragment that is no item | No rule takes it | The compiler's "no rules expected", at the token |
 | A state declared twice | Two variants of one name | `E0428` |
 | A signal named twice in one state, in one row or in two | `checked()` | `E0080`: state `open` handles `POISON` twice |
@@ -563,10 +563,13 @@ where the two differ.
    not run with the others, run by a test that is: it starts the binary
    again with that one test alone, which is the process of its own S4
    asks for. The rest holds for the first form. It takes model names as arguments and runs all with none,
-   ignores the arguments libtest would take, prints that it is skipped
-   without `--cfg longshore_explore`, is called from
-   `scripts/test-explore.sh`, and writes its cover files under the
-   target directory. The explorations of a machine move into it.
+   ignores the arguments libtest would take, and writes its cover files
+   under the target directory. As built, both coverage runs
+   (`chart_cover` and `longshore_wal`'s `cover::`) run under a plain
+   `cargo test`, not only under `--cfg longshore_explore` nor from
+   `scripts/test-explore.sh`: they are quick enough, and a row no model
+   takes fails where it is changed. The explorations of a machine keep
+   their own cases (*Questions settled*, 2).
 6. **`pass`** is refused with an action anywhere on the path from the
    trigger, and as a signal's whole outcome (`SIG pass;`), which says
    what leaving the signal out says. Its row is counted, and the
@@ -708,8 +711,9 @@ and what was done:
   macro in a published crate.
 - The notation has no regions, so orthogonal concerns nest as products
   (`primary_fast`, `primary_guarded`).
-- The QModel export cannot validate against the published schema until it
-  accepts a Rust framework.
+- The QModel export names the framework `qpc`, since the published schema
+  takes no Rust framework, and says in the file's `doc` element that it
+  is not the machine's; with that, the exports validate (S6).
 
 ## Questions settled
 The questions this design and its building left open, answered. None is
