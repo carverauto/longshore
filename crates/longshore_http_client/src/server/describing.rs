@@ -205,7 +205,9 @@ impl Server {
             }
         }
         // Refused keys are set aside while the request is read, because the
-        // report is written over it. Eight are enough for the tests.
+        // report is written over it. Eight are enough for the tests. A key
+        // is kept decoded, which fits the room; as sent, its references
+        // may make it longer.
         let denied = self.erase_denied.as_bytes();
         let mut refused = [([0u8; TARGET_MAX], 0usize); 8];
         let mut refused_count = 0;
@@ -224,8 +226,8 @@ impl Server {
                 let key = &key[..key_len];
                 if !denied.is_empty() && key.starts_with(denied) {
                     if refused_count < refused.len() {
-                        refused[refused_count].0[..end].copy_from_slice(&text[..end]);
-                        refused[refused_count].1 = end;
+                        refused[refused_count].0[..key_len].copy_from_slice(key);
+                        refused[refused_count].1 = key_len;
                         refused_count += 1;
                     }
                 } else {
@@ -249,7 +251,12 @@ impl Server {
         put(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DeleteResult>");
         for (key, key_len) in &refused[..refused_count] {
             put(b"<Error><Key>");
-            put(&key[..*key_len]);
+            for b in &key[..*key_len] {
+                match super::xml::reference(*b) {
+                    Some(escaped) => put(escaped),
+                    None => put(&[*b]),
+                }
+            }
             put(b"</Key><Code>AccessDenied</Code><Message>Access Denied</Message></Error>");
         }
         put(b"</DeleteResult>");

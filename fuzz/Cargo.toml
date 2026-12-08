@@ -36,23 +36,37 @@ longshore_tls = { path = "../crates/longshore_tls", features = ["aws-lc", "ring"
 longshore_tcp = { path = "../crates/longshore_tcp", default-features = false }
 longshore_common = { path = "../crates/longshore_common", features = ["sim"] }
 # Request heads, which the cache's request, range and condition readers
-# take parsed; without TLS. Those readers are compiled from their source
-# files into `cache_request` and `cache_range`, as the cache crate brings
-# the store, the disk tier and the origin's client with it.
+# take parsed, the chunked decoder of `http_chunked`, and the in-tree
+# object server `http_server` sends requests to; without TLS. That
+# server's readers of XML text and dates are compiled from their source
+# files into `http_server` as well.
+# The cache's readers are compiled from their source files into
+# `cache_request` and `cache_range`, as the cache crate brings the
+# store, the disk tier and the origin's client with it.
 longshore_http_client = { path = "../crates/longshore_http_client", default-features = false }
 # The whole cache, without TLS, for `cache_client` and `cache_equiv`: a
 # cache on the simulator in front of the in-tree origin, which its
 # origin's store asks. `cache_equiv` compiles the cache's own equivalence
-# harness (`tests/common/equiv`) from its source files.
+# harness (`tests/common/equiv`) from its source files. Also the files
+# an operator writes for it, for `cache_config`; `cache_log` compiles
+# the disk tier's log format from its source files.
 longshore_s3_cache = { path = "../crates/longshore_s3_cache", default-features = false }
+# The store's readers of header values, files and answers, through its
+# public API, for `s3_fields`, `s3_files`, `sigv4_verify` and
+# `erase_response`.
 longshore_s3 = { path = "../crates/longshore_s3", default-features = false }
 # The write-ahead log's parsers of what it reads from its pool, through
 # the crate's hidden `raw` surface, for `wal_blocks`.
 longshore_wal = { path = "../crates/longshore_wal", features = ["sim"] }
 # The file set `wal_open` edits a pool's blocks through, on the simulator.
 longshore_file = { path = "../crates/longshore_file", features = ["sim"] }
+# The checksums, for `crc_kernels`: every kernel against the reference.
+longshore_crc = { path = "../crates/longshore_crc" }
 # rustls's key type, to key its record layer from fuzzer-chosen bytes.
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+# A certificate and key for the server and the client of `tls_handshake`,
+# made once when the target starts; the workspace's tests make theirs so.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 
 [[bin]]
 name = "dns_response"
@@ -141,6 +155,90 @@ bench = false
 [[bin]]
 name = "wal_open"
 path = "fuzz_targets/wal_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http_chunked"
+path = "fuzz_targets/http_chunked.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "s3_fields"
+path = "fuzz_targets/s3_fields.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "s3_files"
+path = "fuzz_targets/s3_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sigv4_verify"
+path = "fuzz_targets/sigv4_verify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "erase_response"
+path = "fuzz_targets/erase_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dns_resolv_conf"
+path = "fuzz_targets/dns_resolv_conf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "crc_kernels"
+path = "fuzz_targets/crc_kernels.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cache_log"
+path = "fuzz_targets/cache_log.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cache_config"
+path = "fuzz_targets/cache_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http_server"
+path = "fuzz_targets/http_server.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cache_program"
+path = "fuzz_targets/cache_program.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tls_handshake"
+path = "fuzz_targets/tls_handshake.rs"
 test = false
 doc = false
 bench = false

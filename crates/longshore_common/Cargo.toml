@@ -22,7 +22,7 @@ fault-injection = []
 [dev-dependencies]
 # By path only, with no version: cargo leaves such a development dependency
 # out of the published crate, and a crate cannot name itself on the registry.
-longshore_common = { path = ".", features = ["sim"] }
+longshore_common = { path = ".", default-features = false, features = ["sim"] }
 hegeltest.workspace = true
 # The model checker of the explorations (tests/explore), from the fork that
 # fixes its timeout and is_done(); left out of the published crate.

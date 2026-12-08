@@ -207,6 +207,7 @@ pub fn to_qmodel(name: &str, rows: &[Row]) -> Result<String, String> {
     if let Some(bad) = not_a_name(name, rows) {
         return Err(format!("`{bad}` is no name of the QModel format"));
     }
+    let name = plain(name);
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <model format=\"qmodel-1\" framework=\"qpc\">\n    <doc><![CDATA[\n\

@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Object queries: the parameters S3 serves on the object itself, in any
-//! order; the `response-*` overrides; `partNumber`; and the `NoSuchKey`
-//! document of a missing key.
+//! order; the `response-*` overrides; `partNumber`; the `NoSuchKey`
+//! document of a missing key; and the keys a batch erase refuses.
 
 use super::origin::*;
 
@@ -243,5 +243,34 @@ fn a_missing_key_is_named_in_s3s_document() {
     assert_eq!(
         (head.lines.as_slice(), head.body.len()),
         (&["Content-Length: 0".to_owned()][..], 0)
+    );
+}
+
+#[test]
+fn a_key_a_batch_erase_refuses_is_named_escaped_however_long_it_was_sent() {
+    let mut o = Origin::new(7);
+    o.server().deny_erase("deny/");
+    // Sixty references: three hundred bytes as sent, more than a key's
+    // room, and sixty-five decoded.
+    let sent = format!("deny/{}", "&#38;".repeat(60));
+    let doc = format!(
+        "<Delete><Object><Key>{sent}</Key></Object>\
+         <Object><Key>deny/&lt;b></Key></Object></Delete>"
+    );
+    let erased = o.exchange(&with_body("POST", "/?delete=", &[], doc.as_bytes()));
+    assert_eq!(erased.status, "HTTP/1.1 200 OK");
+    let named = |key: &str| {
+        format!(
+            "<Error><Key>{key}</Key><Code>AccessDenied</Code>\
+             <Message>Access Denied</Message></Error>"
+        )
+    };
+    assert_eq!(
+        erased.text(),
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DeleteResult>{}{}</DeleteResult>",
+            named(&format!("deny/{}", "&amp;".repeat(60))),
+            named("deny/&lt;b&gt;"),
+        )
     );
 }

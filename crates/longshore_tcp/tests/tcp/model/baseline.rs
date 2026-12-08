@@ -27,15 +27,19 @@ use super::world::Campaign;
 const SEEDS: usize = 8;
 const STEPS: usize = 3000;
 
-/// The first `SEEDS` seeds of `campaign` whose runs are over plain TCP.
-fn plain_seeds(campaign: Campaign) -> impl Iterator<Item = u64> {
-    (0..).filter(move |&s| !campaign.protected(s)).take(SEEDS)
+/// The first `SEEDS` seeds whose runs are over plain TCP in every build:
+/// those `Campaign::protected` leaves plain where TLS is compiled in. The
+/// rule is spelled out rather than asked of `protected`, which calls every
+/// seed plain where TLS is not, so that the same seeds, and so the same
+/// fingerprints, are run whichever features the crate is built with.
+fn plain_seeds() -> impl Iterator<Item = u64> {
+    (0..).filter(|&s| s % 3 != 1).take(SEEDS)
 }
 
 /// FNV-1a over each plain seed's trace, in seed order.
 fn fingerprint(campaign: Campaign) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for seed in plain_seeds(campaign) {
+    for seed in plain_seeds() {
         assert!(
             !campaign.protected(seed),
             "{campaign:?}, seed {seed}: a run over TLS would pin rustls's version"
@@ -63,4 +67,12 @@ fn seeded_runs_keep_their_fingerprints() {
     ];
     let got: Vec<(Campaign, u64)> = want.iter().map(|&(c, _)| (c, fingerprint(c))).collect();
     assert_eq!(got, want);
+}
+
+/// The fingerprinted seeds do not depend on whether TLS is compiled in:
+/// they are those a build with TLS runs plain, and nothing else.
+#[test]
+fn the_fingerprinted_seeds_are_the_same_in_every_build() {
+    let seeds: Vec<u64> = plain_seeds().collect();
+    assert_eq!(seeds, [0, 2, 3, 5, 6, 8, 9, 11]);
 }

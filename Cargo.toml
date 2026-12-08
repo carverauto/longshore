@@ -53,7 +53,10 @@ longshore_tls = { path = "crates/longshore_tls", version = "=0.5.0", default-fea
 # External Dependencies
 aws-lc-sys = "0.47"
 ring = { version = "0.17", default-features = false }
-rustls = { version = "0.23", default-features = false, features = ["std"] }
+# 0.23.48 at least: it deprecates the ring provider, which longshore_tls
+# keeps under `#[expect(deprecated)]`, an expectation an older 0.23 would
+# leave unfulfilled.
+rustls = { version = "0.23.48", default-features = false, features = ["std"] }
 webpki-roots = "1"
 
 # Test and benchmark Dependencies.

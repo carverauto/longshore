@@ -1,7 +1,9 @@
 # Read by the no-mistakes gate from the default branch.
 commands:
-  # Only what the branch changed (scripts/test-changed.sh): the tests of each
-  # crate it touched, the loom checks and the real io_uring checks only when
-  # what they check changed. ./scripts/test.sh stays the whole battery.
+  # Only what the branch's changes can affect (scripts/test-changed.sh): the
+  # tests of each crate it touched and of every crate building or testing
+  # with one, the crates a manifest or lock change reaches, the loom checks
+  # and the real io_uring checks only when what they check is among them.
+  # ./scripts/test.sh stays the whole battery.
   test: "./scripts/test-changed.sh"
   lint: "cargo clippy --workspace --all-targets -- -D warnings"

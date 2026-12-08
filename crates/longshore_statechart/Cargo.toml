@@ -20,7 +20,7 @@ cover = []
 draw = []
 
 [dev-dependencies]
-longshore_statechart = { path = ".", features = ["cover", "draw"] }
+longshore_statechart = { path = ".", default-features = false, features = ["cover", "draw"] }
 # The property tests: the machines against an interpreter of their rows.
 hegeltest.workspace = true
 

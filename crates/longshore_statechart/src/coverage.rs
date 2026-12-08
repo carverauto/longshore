@@ -30,12 +30,13 @@ pub struct Coverage<'a, const R: usize, const U: usize> {
 }
 
 /// The options of the test harness that take a value of their own.
-const VALUED: [&str; 6] = [
+const VALUED: [&str; 7] = [
     "--test-threads",
     "--skip",
     "--color",
     "--format",
     "--logfile",
+    "--shuffle-seed",
     "-Z",
 ];
 
@@ -75,7 +76,9 @@ impl<'a, const R: usize, const U: usize> Coverage<'a, R, U> {
         let mut valued = false;
         for arg in args {
             let named = !valued && !arg.starts_with('-');
-            valued = VALUED.contains(&arg.as_str());
+            // An option's value is no option, even one that reads as one
+            // (`--skip --format`): what follows it is not a value.
+            valued = !valued && VALUED.contains(&arg.as_str());
             if named {
                 self.only.push(arg);
             }

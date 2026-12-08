@@ -27,7 +27,7 @@ workspace = true
 longshore_common = { workspace = true, features = ["sim"] }
 # By path only, with no version, as cargo leaves such a development
 # dependency out of the published crate: this crate's own `sim` feature.
-longshore_mailbox = { path = ".", features = ["sim"] }
+longshore_mailbox = { path = ".", default-features = false, features = ["sim"] }
 # The model checker of the reference model and the explorations.
 stateright.workspace = true
 

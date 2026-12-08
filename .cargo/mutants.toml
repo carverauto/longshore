@@ -11,13 +11,57 @@
 # source carries its skip attribute. What it may leave alone is listed
 # here and nowhere else.
 
-# What is mutated: the code the cache adds. The crate's own check suites
-# and its tests are not mutated; they are what a mutant is run against.
-examine_globs = ["crates/longshore_s3_cache/src/**/*.rs"]
+# What is mutated: the code the cache adds, and in the other crates the
+# readers and validators of bytes from outside the process, where a
+# mutant is most likely to live on and most likely to matter: HTTP heads
+# and chunked bodies, DNS messages, the checksums, TLS records, the S3
+# store's answers, header values, files and signature checks, the
+# statechart notation's checker, and what the write-ahead log reads back
+# from its pool. Each crate's own check suites and its tests are not
+# mutated; they are what a mutant is run against. scripts/test-mutants.sh
+# names the crates (--crate), and a mutant is run against its own
+# crate's tests.
+examine_globs = [
+    "crates/longshore_s3_cache/src/**/*.rs",
+    "crates/longshore_http_client/src/head.rs",
+    "crates/longshore_http_client/src/head/writer.rs",
+    "crates/longshore_http_client/src/chunked.rs",
+    "crates/longshore_dns/src/codec.rs",
+    # Not the kernels of one architecture: on a machine of the other they
+    # are not compiled, and their mutants would live on unbuilt.
+    "crates/longshore_crc/src/lib.rs",
+    "crates/longshore_crc/src/kernels.rs",
+    "crates/longshore_crc/src/table.rs",
+    "crates/longshore_crc/src/fold.rs",
+    "crates/longshore_crc/src/keys.rs",
+    "crates/longshore_tls/src/record.rs",
+    "crates/longshore_tls/src/record/frame.rs",
+    "crates/longshore_s3/src/list.rs",
+    "crates/longshore_s3/src/erase.rs",
+    "crates/longshore_s3/src/multipart.rs",
+    "crates/longshore_s3/src/multipart/answer.rs",
+    "crates/longshore_s3/src/multipart/answer/scan.rs",
+    "crates/longshore_s3/src/report.rs",
+    "crates/longshore_s3/src/time.rs",
+    "crates/longshore_s3/src/stat.rs",
+    "crates/longshore_s3/src/creds.rs",
+    "crates/longshore_s3/src/sharedkey.rs",
+    "crates/longshore_s3/src/shards.rs",
+    "crates/longshore_s3/src/sigv4/verify.rs",
+    "crates/longshore_s3/src/sigv4/verify/*.rs",
+    "crates/longshore_statechart/src/check.rs",
+    "crates/longshore_statechart/src/rules.rs",
+    "crates/longshore_wal/src/disk.rs",
+    "crates/longshore_wal/src/entry.rs",
+    "crates/longshore_wal/src/format.rs",
+    "crates/longshore_wal/src/record.rs",
+    "crates/longshore_wal/src/table.rs",
+    "crates/longshore_wal/src/walk.rs",
+]
 
 # A mutant is run against its crate's ordinary tests on the simulator. A
 # test that runs five times as long as it does unmutated, and at least
-# twenty seconds, has hung: everything in the cache is bounded, so a mutant
+# twenty seconds, has hung: everything mutated is bounded, so a mutant
 # that hangs has removed a bound no test asserts, and fails the run as a
 # survivor does.
 timeout_multiplier = 5.0
@@ -28,4 +72,27 @@ minimum_test_timeout = 20
 # of one function, with the reason no test can tell the mutant from the
 # original. Never a file or a module wholesale.
 exclude_re = [
+    # skip_name, `+` to `-`, twice. `at + 2 <= m.len()` to `at - 2`: a
+    # pointer cut off by the message's end is let through to the next
+    # read, which refuses it as truncated all the same, so the answer is
+    # the one the original gives. `at += 1 + l` to `1 - l`: a label of
+    # one byte no longer moves the reader, which loops for ever; the tests
+    # hang on it, as they must, and nothing but that hang can show it.
+    "crates/longshore_dns/src/codec\\.rs:.*replace \\+ with - in skip_name",
+    # A chunk size's next digit, `value << 4 | digit` to `^`: the shift
+    # leaves the low four bits zero, so both make the same number.
+    "crates/longshore_http_client/src/chunked\\.rs:.*replace \\| with \\^ in size_byte",
+    # Moving a chunk's data: returning 0 moved, or taking a chunk whose
+    # data has all come for one with more to come, leaves the decoder on
+    # the same byte for ever. The tests hang on it, as they must.
+    "crates/longshore_http_client/src/chunked\\.rs:.*replace Chunked::take_data -> usize with 0",
+    "crates/longshore_http_client/src/chunked\\.rs:.*replace == with != in Chunked::take_data",
+    # Trimming a header's value, `+= 1` to `*= 1` and `-= 1` to `/= 1`:
+    # the trim no longer moves, and loops for ever on a value with a
+    # blank around it. The tests hang on it, as they must.
+    "crates/longshore_http_client/src/head\\.rs:.*replace \\+= with \\*= in header_line",
+    "crates/longshore_http_client/src/head\\.rs:.*replace -= with /= in header_line",
+    # Erasing a record direction's keys when it is dropped: once dropped,
+    # no safe code can read what is left, so no test can tell.
+    "crates/longshore_tls/src/record\\.rs:.*replace <impl Drop for Direction>::drop with \\(\\)",
 ]

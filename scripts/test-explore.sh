@@ -206,9 +206,11 @@ if [ "$mutants" -eq 1 ]; then
     mutant file_sync_reports_unsynced longshore_file file_model \
         explored::tests::a_failed_sync_reported_done_is_found
     # The write-ahead log's, as the requirement *Log explored* lists them.
-    while read -r bug found; do
+    # Read on descriptor 3, so that nothing the loop runs (cargo, the test)
+    # reads the list from its standard input.
+    while read -r bug found <&3; do
         mutant "$bug" longshore_wal wal_model "$found"
-    done <<'EOF'
+    done 3<<'EOF'
 wal_flushed_past_durable explored::bugs::flushed_raised_past_an_entry_not_durable_is_found
 wal_table_flushed_unsynced explored::bugs::a_table_entry_with_a_flushed_no_barrier_made_durable_is_found
 wal_sync_before_tables explored::bugs::a_sync_before_its_table_writes_completed_is_found
