@@ -1,0 +1,82 @@
+crates/longshore_wal/tests/props/set/formats.rs
+  s_a375535e65b4f9::t_45da95d87fdda3 244-247
+  s_a375535e65b4f9::t_897c9ad2d111ee 1-9,12-243,248-268
+  s_a375535e65b4f9::t_24402fa1b9e202 10-11
+crates/longshore_wal/tests/props/main.rs
+  s_a375535e65b4f9::t_5d32e15dd50ff7 6-7
+  s_a375535e65b4f9::t_e6415ab782c0bf 27-28
+  s_a375535e65b4f9::t_816d9ae4e7bcb9 26
+crates/longshore_wal/tests/props/set/lifecycle.rs
+  s_a375535e65b4f9::t_45da95d87fdda3 147-154,173-177
+  s_a375535e65b4f9::t_f9bbd43c9bb97a 18,24,65,109-110
+  s_a375535e65b4f9::t_103c0b3d2b51bc 27-28,30
+  s_a375535e65b4f9::t_ce4e49deb1b2e3 37-40,43,377-378
+  s_a375535e65b4f9::t_2da93524bfc7a9 56-57,376
+  s_a375535e65b4f9::t_f6d5b50027b1c7 1-17,19-23,25-26,29,31-36,41-42,44-55,58-64,66-108,111-146,155-172,178-375,379-387
+crates/longshore_wal/tests/props/set/model.rs
+  s_a375535e65b4f9::t_50674b355e99b7 173-174,190-192
+  s_a375535e65b4f9::t_24402fa1b9e202 11-12
+  s_a375535e65b4f9::t_3f91c24bf23899 205-223
+  s_a375535e65b4f9::t_eac0ceb9a844be 1-10,13-158,163-172,175-178,184-189,193-204
+  s_a375535e65b4f9::t_45da95d87fdda3 159-162,179-183
+crates/longshore_wal/tests/props/set/api.rs
+  s_a375535e65b4f9::t_45da95d87fdda3 78-81
+  s_a375535e65b4f9::t_0ddf4019eefe2b 1-10,13-77,82-183,186-188
+  s_a375535e65b4f9::t_24402fa1b9e202 11-12
+  s_a375535e65b4f9::t_8081c080f0aeca 184-185
+crates/longshore_wal/tests/props/set/chaos.rs
+  s_a375535e65b4f9::t_4a1d7a913fcfd0 19
+  s_a375535e65b4f9::t_1047066e2ca72d 1-11,15-18,20-90,92-93,95-98,100-105,107-111,113-162
+  s_a375535e65b4f9::t_b4890744948393 91,94,99
+  s_a375535e65b4f9::t_24402fa1b9e202 12-13
+  s_a375535e65b4f9::t_2251cdc5f21bff 14,106,112
+crates/longshore_wal/tests/props/set/corrupt.rs
+  s_a375535e65b4f9::t_24402fa1b9e202 13-14
+  s_a375535e65b4f9::t_80cb935d693bd1 15,18,71-74,109
+  s_a375535e65b4f9::t_1fc08db1e6c9a7 1-12,16-17,19-70,75-108,110-178
+crates/longshore_wal/tests/props/set/entries.rs
+  s_a375535e65b4f9::t_1bc8bcf6413378 1-124
+crates/longshore_wal/tests/props/set/rig.rs
+  s_a375535e65b4f9::t_24402fa1b9e202 15-16
+  s_a375535e65b4f9::t_174c8454086676 1-14,17-315
+crates/longshore_wal/tests/props/set/codecs.rs
+  s_a375535e65b4f9::t_11e630c7f6b4fb 11
+  s_a375535e65b4f9::t_1b4e2fe77c9184 1-10,12-55,58-177,179-180
+  s_a375535e65b4f9::t_6c64db0824566f 178
+  s_a375535e65b4f9::t_962303bdfee377 56-57
+crates/longshore_wal/tests/props/set.rs
+  s_a375535e65b4f9::t_63eb9be5051f4c 1-23,25-56,62-64,66-67
+  s_a375535e65b4f9::t_7982c5544ad255 24,57-61
+  s_a375535e65b4f9::t_4b2528b8e83cca 65
+crates/longshore_wal/tests/props/set/faults.rs
+  s_a375535e65b4f9::t_24402fa1b9e202 13-14
+  s_a375535e65b4f9::t_5110beb14f5e42 214-216
+  s_a375535e65b4f9::t_244c560d618039 334-338
+  s_a375535e65b4f9::t_45da95d87fdda3 83-87,203,208-211,306-309,318-321
+  s_a375535e65b4f9::t_946c7b24400b78 1-12,16-18,20-82,88-101,103-128,130-143,147-156,194-202,204-207,212-213,217-263,296,303-304,310-311,313-315,322-324,328,339-351
+  s_a375535e65b4f9::t_d1de329aed909e 264-295,297-302,305,312,316-317,325-327,330,332-333
+  s_a375535e65b4f9::t_9591caeb9c793f 129
+  s_a375535e65b4f9::t_47a41f71b68357 144-146,158-193
+  s_a375535e65b4f9::t_80cb935d693bd1 15,102,157
+  s_a375535e65b4f9::t_09ca1bcebb61da 329,331
+  s_a375535e65b4f9::t_48d3821e8d68af 19
+crates/longshore_wal/tests/props/set/edits.rs
+  s_a375535e65b4f9::t_a0becbac342c50 1-138,145-277
+  s_a375535e65b4f9::t_13df0f671b536a 139-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15664a1a92696ca09c4dd9edd737a79bdcb7e07c",
+  "prompts": {},
+  "sessions": {
+    "s_a375535e65b4f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a73345-0908-4f59-905a-c4f53cad35e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marvin Hansen <marvin.hansen@gmail.com>"
+    }
+  }
+}
