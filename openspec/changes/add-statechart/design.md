@@ -658,7 +658,8 @@ it found, and what was done:
   is not taken.
 - **The pilot**: `longshore_wal`'s log machine declared with `statechart!`,
   its coverage run reporting from `GRAPH` and writing its observed
-  drawing, the explorer's hand-listed cases for it retired.
+  drawing; the explorations keep their cases listed by hand (*Questions
+  settled*, 2).
 - **Speed**: dispatch through `statechart!` against the same machine
   written by hand in the same shape, a `match` a state that falls through
   to its parent and calls exits and entries itself, in `longshore-bench`:
@@ -685,7 +686,8 @@ it found, and what was done:
   accepts a Rust framework.
 
 ## Questions settled
-The question this design left open, answered. None is open.
+The questions this design and its building left open, answered. None is
+open.
 
 1. **Should the other machines longshore explores (`Net`'s connections,
    `Files`, the cache) move to `statechart!`? Not in this change, and not
@@ -707,6 +709,20 @@ The question this design left open, answered. None is open.
    only then are its cases listed by hand retired for coverage from its
    graph. Nothing in this change moves another machine; the order is
    recorded for the changes that follow.
+
+2. **Do the log's explorations retire the cases they list by hand for
+   rows of `GRAPH`? No (the owner, 2026-12-08).** The thirteen explorations
+   run side by side in one process, where the machine's counts are one
+   table, so a row taken by one would count for all. Holding each to its
+   rows would put each in a process of its own, in
+   `scripts/test-explore.sh` and in CI's shards, for no case the lists
+   miss: the coverage run (`wal_model`'s `cover::`) reports from `GRAPH`
+   every row no campaign takes. The lists stay.
+
+3. **Is the export opened in the reference implementation's editor? No
+   (the owner, 2026-12-08).** The script's check stands for it: the
+   exports validate against `qmodel-1.xsd` and are, without block texts
+   and documentation, element for element the models they came from.
 
 ## Evaluation against the Miniature Guide to Critical Thinking
 
