@@ -147,9 +147,14 @@ exclude_re = [
     # Opening's first step: `Open::File` and `Open::Idle` are one to
     # every reader but the explorer's digest (`open_step` does nothing in
     # either), and `sent` is set again by `opened` before the first
-    # header read looks at it. cargo-mutants 27.1 matches neither --re
-    # nor --exclude-re against a deleted field's mutant, so this pattern
-    # does not yet keep the two out: a full run reports them as missed.
+    # header read looks at it. cargo-mutants 27.1.0, the latest release,
+    # adds a deleted field's mutant (`visit_expr_struct`) without the
+    # name filter its other mutants pass (`Options::allows_mutant`), so
+    # neither this pattern nor --re reaches it, and no option turns the
+    # kind off; only a skip attribute on the expression would, and no
+    # source carries one. A full run reports these two as missed, and a
+    # run narrowed with --re runs every deleted field of the crate: narrow
+    # with --in-diff instead.
     "crates/longshore_wal/src/open\\.rs:.*delete field (step|sent) from struct Opening expression in Logs<F>::open",
     # The `again` of a header's read: `header_done` goes by the cursor,
     # and nothing reads a header job's `again`.
@@ -216,4 +221,29 @@ exclude_re = [
     # while walks are out, opening waits on its jobs (`walks_step`), not on
     # `flying`, which nothing reads until every walk has ended and it is 0.
     "crates/longshore_wal/src/walk\\.rs:355:37: replace \\+= with \\*= in Logs<F>::walk_write",
+    # Opening's writes in place of what it read counted in `busy`, `+= 1`
+    # to `*= 1`: nothing else of the set runs while it opens, so the count
+    # is the opening's alone, and it is read only by a failure, which
+    # closes the pool; `Files` holds that close until the writes report.
+    "crates/longshore_wal/src/judge/settle\\.rs:45:35: replace \\+= with \\*= in Logs<F>::settle_step",
+    # Opening refused for room (`FileError::Full`): the read of a copy
+    # once more kept for a later turn (`read_again`, `==` to `!=`), a heal
+    # tried again (`heal_step`, `cursor -= 1` to `+=` or `/=`), and the
+    # sync's gate with a heal not yet sent (`settle_step`, `||` to `&&`:
+    # it differs only when the heal loop ended on a refusal, with nothing
+    # in flight and slots left). `Files` refuses for room only when the
+    # pool's file has the plan's operations out (`take_op`); the plan
+    # gives it one for each entry write, read, record and table block and
+    # two more (`plan_files`), and opening, which runs alone, has at most
+    # its scan buffers' (`reads`) or its writes in place (`table_blocks +
+    # logs`) out. A backend short of room is no refusal: `Files` queues
+    # the operation (`launch`), as `room::a_pool_is_made_and_opened_with_
+    # room_for_one_operation_a_turn` shows.
+    "crates/longshore_wal/src/open\\.rs:305:32: replace == with != in Logs<F>::read_again",
+    "crates/longshore_wal/src/judge/settle\\.rs:117:61: replace -= with (\\+=|/=) in Logs<F>::heal_step",
+    "crates/longshore_wal/src/judge/settle\\.rs:62:13: replace \\|\\| with && in Logs<F>::settle_step",
+    # A walk's write in place reported short, the guard `got == expected`
+    # to `true`: `Files` reports a write whole or with an error, resuming
+    # a short one itself (`advance`), so `Ok` is always the whole length.
+    "crates/longshore_wal/src/walk\\.rs:225:28: replace match guard got == expected with true in Logs<F>::walk_done",
 ]
