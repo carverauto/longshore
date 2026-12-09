@@ -36,7 +36,6 @@ pub(super) struct CleanupGuard {
     region: String,
     ephemeral: bool,
     compliance_until: Option<u64>,
-    legal_holds: Vec<(String, String)>,
     cleaned: bool,
 }
 
@@ -47,7 +46,6 @@ impl CleanupGuard {
             region: cfg.region.clone(),
             ephemeral: cfg.ephemeral,
             compliance_until: None,
-            legal_holds: Vec::new(),
             cleaned: false,
         }
     }
@@ -59,27 +57,13 @@ impl CleanupGuard {
         self.compliance_until = Some(next);
     }
 
-    pub(super) fn track_legal_hold(&mut self, key: String, version_id: String) {
-        self.legal_holds.push((key, version_id));
-    }
-
-    pub(super) fn clear_legal_hold_tracked(&mut self, key: &str, version_id: &str) {
-        self.legal_holds
-            .retain(|(k, v)| !(k == key && v == version_id));
-    }
-
     pub(super) fn cleanup(&mut self) {
         if self.cleaned || !self.ephemeral {
             self.cleaned = true;
             return;
         }
         self.cleaned = true;
-        cleanup_ephemeral_bucket(
-            &self.bucket,
-            &self.region,
-            self.compliance_until,
-            &self.legal_holds,
-        );
+        cleanup_ephemeral_bucket(&self.bucket, &self.region, self.compliance_until);
     }
 }
 
@@ -271,12 +255,7 @@ fn delete_all_versions_in(bucket: &str, region: &str, items: &[(String, String)]
     }
 }
 
-fn cleanup_ephemeral_bucket(
-    bucket: &str,
-    region: &str,
-    compliance_until: Option<u64>,
-    legal_holds: &[(String, String)],
-) {
+fn cleanup_ephemeral_bucket(bucket: &str, region: &str, compliance_until: Option<u64>) {
     if let Some(until) = compliance_until {
         let now = unix_now();
         let target = until.saturating_add(3);
@@ -286,8 +265,9 @@ fn cleanup_ephemeral_bucket(
             std::thread::sleep(Duration::from_secs(wait_secs));
         }
     }
-    for (key, vid) in legal_holds {
-        if let Err(e) = run_aws(&[
+    let versions = list_versions_query(bucket, region, "Versions[].[Key,VersionId]");
+    for (key, vid) in &versions {
+        let _: Option<String> = run_aws(&[
             "s3api",
             "put-object-legal-hold",
             "--bucket",
@@ -300,11 +280,9 @@ fn cleanup_ephemeral_bucket(
             vid,
             "--legal-hold",
             "Status=OFF",
-        ]) {
-            eprintln!("cleanup legal hold warning ({key}): {e}");
-        }
+        ])
+        .ok();
     }
-    let versions = list_versions_query(bucket, region, "Versions[].[Key,VersionId]");
     delete_all_versions_in(bucket, region, &versions);
     let markers = list_versions_query(bucket, region, "DeleteMarkers[].[Key,VersionId]");
     delete_all_versions_in(bucket, region, &markers);

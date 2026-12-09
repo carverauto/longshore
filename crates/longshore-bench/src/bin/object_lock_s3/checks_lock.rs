@@ -67,10 +67,6 @@ fn clear_hold_and_erase(
             .wait();
         buf = next_buf;
         r.expect_code("step5 put_object_legal_hold(Off)", &lh_off, 200);
-        if let Some(v) = version {
-            r.guard
-                .clear_legal_hold_tracked(key, &String::from_utf8_lossy(v.as_bytes()));
-        }
     }
     {
         let (lh_get, next_buf) = r
@@ -118,12 +114,6 @@ pub(super) fn step5_governance_and_legal_hold(r: &mut Runner<'_>, mut buf: Buffe
                 a.version()
             })
     };
-    if let Some(ref v) = version {
-        r.guard.track_legal_hold(
-            key.clone(),
-            String::from_utf8_lossy(v.as_bytes()).into_owned(),
-        );
-    }
     buf = verify_hold_on_headers(r, &key, version.as_ref(), gov_until, buf);
 
     let del_blocked = r

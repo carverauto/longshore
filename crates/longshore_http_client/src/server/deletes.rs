@@ -130,6 +130,10 @@ impl Server {
     }
 
     /// Erase the keys the request body names and report the ones refused.
+    ///
+    /// With Object Lock enabled, more than 8 refusals fail closed with
+    /// `500 InternalError` (entries parsed earlier in the body have already
+    /// been applied).
     pub(super) fn erase_many<IO: Io>(&mut self, io: &mut IO, i: usize) {
         let c = self.conns[i];
         let len = c.request_len as usize;
@@ -150,11 +154,12 @@ impl Server {
                     return self.error_document(io, i, 400, "MalformedXML");
                 };
                 if !self.apply_delete_entry(now, &c, &entry) {
-                    if refused_count == refused.len() {
+                    if refused_count < refused.len() {
+                        refused[refused_count] = RefusedEntry::from_entry(&entry);
+                        refused_count += 1;
+                    } else if lock_enabled {
                         return self.error_document(io, i, 500, "InternalError");
                     }
-                    refused[refused_count] = RefusedEntry::from_entry(&entry);
-                    refused_count += 1;
                 }
                 rest = next;
             }

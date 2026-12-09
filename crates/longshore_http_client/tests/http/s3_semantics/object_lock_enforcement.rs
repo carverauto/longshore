@@ -365,6 +365,22 @@ fn batch_delete_handles_over_16_entries_and_preserves_disabled_legacy_behavior()
     let tagging_part = disabled.exchange(&request("GET", "/t?tagging&partNumber=1", &[]));
     assert_eq!(tagging_part.status, "HTTP/1.1 200 OK");
 
+    // Object Lock disabled: >8 erase_denied refusals keep legacy 200 with 8 <Error> entries.
+    disabled.server.deny_erase("deny/");
+    let mut denied_xml = String::from("<Delete>");
+    for idx in 0..10 {
+        denied_xml.push_str(&format!("<Object><Key>deny/{idx:02}</Key></Object>"));
+    }
+    denied_xml.push_str("</Delete>");
+    let del_denied = disabled.exchange(&with_body(
+        "POST",
+        "/?delete=",
+        &[CHECKSUM],
+        denied_xml.as_bytes(),
+    ));
+    assert_eq!(del_denied.status, "HTTP/1.1 200 OK");
+    assert_eq!(del_denied.text().matches("<Error>").count(), 8);
+
     // Object Lock enabled: >16 versioned entries in one DeleteObjects body are all erased.
     let mut enabled = LockWorld::new(111, 24);
     enabled.server.enable_object_lock(None);
