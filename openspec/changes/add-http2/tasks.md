@@ -18,21 +18,21 @@ before the next group starts. Work happens in a treehouse worktree on
 - [ ] 2.3 Review of group 2
 
 ## 3. The connection
-- [ ] 3.1 `H2Config` and `H2Config::plan`: every size of `design.md`, the receive-area invariant checked, typed refusals naming the setting
+- [ ] 3.1 `H2Config` and `H2Config::plan`: every size of `design.md` (including `lend_buffers_max` and `message_max`), the receive-buffer and window-sizing invariants checked, typed refusals naming the setting
 - [ ] 3.2 The connection's and the stream's statecharts with `statechart!`
 - [ ] 3.3 Preface and SETTINGS in both directions; acknowledgement and its timeout; the server's settings applied, a mid-stream `INITIAL_WINDOW_SIZE` change included
-- [ ] 3.4 Streams in fixed slots: `open`, `send`, `send_trailers`, `reset`; head validation in both directions; 1xx heads; trailers; `content-length`; closed and idle stream ids
-- [ ] 3.5 Receive: lending segments, `give_back`, buffer return to the ring; stream and connection windows credited as `design.md` says; the receive-area reset
+- [ ] 3.4 Streams in fixed slots: `open`, `send`, `send_trailers`, `reset`; head validation in both directions; 1xx heads; trailers; `content-length` (exempting responses to `HEAD`, `204` and `304` with no content); closed and idle stream ids
+- [ ] 3.5 Receive: lending segments, `give_back`, per-stream pinned-buffer accounting, buffer return to the ring, slot held until lent segments are given back; stream and connection windows credited as `design.md` says; the `lend_buffers_max` reset
 - [ ] 3.6 Send: the send area, batches in the order control, HEADERS, DATA in turn; payloads sent from the caller's registered buffers, and over TLS sealed from them
 - [ ] 3.7 Time: PING keepalive and timeout; stream deadlines; age and request limits; GOAWAY received (draining, `NotProcessed`, lower last ids) and sent; `REFUSED_STREAM`; `too_many_pings` backoff; stream ids exhausted
 - [ ] 3.8 The bounds table: every limit a setting with a default, counted in diagnostics, and its breach ending the connection with the code shown
 - [ ] 3.9 Endpoints and connections per endpoint: a stream opens on a connection with a free slot under the server's `MAX_CONCURRENT_STREAMS`, or a new connection is made, or `open` is refused with a reason
-- [ ] 3.10 Hegel properties: flow-control accounting; stream states against RFC 9113 §5.1
+- [ ] 3.10 Hegel properties: flow-control and pinned-buffer accounting; stream states against RFC 9113 §5.1
 - [ ] 3.11 Review of group 3
 
 ## 4. Test server and checks on the simulator
 - [ ] 4.1 The test server behind `sim`: a server connection over `Io`, plain and TLS with ALPN, scriptable responses, trailers and streaming both ways, and a misbehaving mode for every row of the bounds table and every protocol error
-- [ ] 4.2 Simulation tests on `SimIo` with seeded network faults and deterministic trace hashes: unary-shaped and long-lived streams; many streams on one connection; window starvation; a slow consumer and the receive-area reset; GOAWAY at every point of a stream; keepalive timeout; TLS and cleartext
+- [ ] 4.2 Simulation tests on `SimIo` with seeded network faults and deterministic trace hashes: unary-shaped and long-lived streams; many streams on one connection; window starvation; a slow consumer (isolated from other streams) and the `lend_buffers_max` reset (with PING and other streams continuing); GOAWAY at every point of a stream; keepalive timeout; TLS and cleartext
 - [ ] 4.3 Fuzz target `h2_connection`: a client fed arbitrary server bytes after a valid preface, ending in events or a connection error, within its bounds
 - [ ] 4.4 The exploration (`model-checking`, *HTTP/2 connection explored*) in `scripts/test-explore.sh`, with its deliberate bugs under `--cfg longshore_mutant`, each found; coverage of the stream statechart
 - [ ] 4.5 `alloc_guard`: the steady state with the heap sealed
@@ -45,12 +45,12 @@ before the next group starts. Work happens in a treehouse worktree on
 - [ ] 5.2 Real servers:
   - GETs over HTTP/2 from `storage.googleapis.com` (ALPN `h2`, bearer token, large and small objects, many streams)
   - hand-framed gRPC calls to Google Cloud Storage's gRPC endpoint: a unary `GetObject`, and a `ReadObject` of a large object read slowly, with its `grpc-status` trailer
-  - what frame sizes, windows and SETTINGS each server sent, recorded, and `data_frame_min`'s default set from them
+  - what frame sizes, windows and SETTINGS each server sent, recorded, and `lend_buffers_max`'s default set from them
 - [ ] 5.3 Results recorded in `bench/results/`
 - [ ] 5.4 Review of group 5
 
 ## 6. Documentation and close
-- [ ] 6.1 `docs/h2.md`: the API, planning and sizing, lending and giving back, flow control and the receive-area reset, timers, GOAWAY and what `NotProcessed` promises, the bounds and their defaults, where this client is stricter than the RFC, the `authorization` indexing choice, and what it does not do
+- [ ] 6.1 `docs/h2.md`: the API, planning and sizing, lending and giving back, flow control and the `lend_buffers_max` reset, timers, GOAWAY and what `NotProcessed` promises, the bounds and their defaults, where this client is stricter than the RFC, the `authorization` indexing choice, and what it does not do
 - [ ] 6.2 `openspec/project.md`: HTTP/2 moved out of *Not planned* to "the transport for gRPC; S3 and the XML API stay on HTTP/1.1"; the testing strategy gains the new targets
 - [ ] 6.3 `openspec validate add-http2 --strict`; the no-mistakes gate; pull request referencing #89 without closing it
 - [ ] 6.4 Review of group 6

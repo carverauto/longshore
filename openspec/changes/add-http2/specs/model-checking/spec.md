@@ -20,7 +20,9 @@ of completions, and steps. The exploration SHALL check that:
   stream id or refused with `REFUSED_STREAM`
 - no stream opens on a draining connection
 - every window agrees with the server's view of it
-- no window is advertised past the free receive area
+- no stream pins more than `lend_buffers_max` receive buffers, total
+  pinned buffers never exceed `streams_max × lend_buffers_max`, and the
+  control reserve is never consumed
 - every receive buffer returns to the ring once its segments are given
   back
 - a stream whose consumer gives back everything, on a server with data

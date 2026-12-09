@@ -27,21 +27,32 @@ owner's clock, and outcomes taken from `poll`.
 ### Requirement: Planned at build
 `H2Config::plan` SHALL fix, before the first connection:
 - endpoints, and connections per endpoint
-- streams per connection
+- streams per connection (`streams_max`)
 - the HPACK table sizes
 - the largest head accepted
-- the receive and send areas
-- the stream and connection windows
+- the receive buffer ring (buffer count and control reserve), the per-stream pinned-buffer cap (`lend_buffers_max`), and the send area
+- the largest message a caller holds lent whole (`message_max`), and the stream and connection windows (`stream_window`, `connection_window`)
 - every bound against a hostile server
 
-It SHALL refuse a plan whose receive area cannot hold the connection
-window. That covers the window itself, a reserve for control frames, and
-the frame headers of DATA frames at the planned smallest average size.
-The error SHALL name the setting.
+It SHALL refuse a plan with a typed error naming the offending setting
+when:
+- the connection's receive buffers hold fewer than
+  `streams_max × lend_buffers_max` buffers plus the control reserve, or
+  `lend_buffers_max` receive buffers cannot hold `stream_window`
+- `connection_window` is smaller than `streams_max × stream_window`
+- `stream_window` is smaller than `message_max`
 
-#### Scenario: Window larger than the area
-- **WHEN** a plan advertises a connection window larger than its receive area less the control reserve
-- **THEN** `plan` fails with an error naming the window and the area
+#### Scenario: Receive ring too small for streams and reserve
+- **WHEN** a plan's receive buffers hold fewer than `streams_max × lend_buffers_max` buffers plus the control reserve, or `lend_buffers_max` buffers cannot hold `stream_window`
+- **THEN** `plan` fails with a typed error naming the offending setting
+
+#### Scenario: Connection window too small for streams
+- **WHEN** a plan sets `connection_window` below `streams_max × stream_window`
+- **THEN** `plan` fails with a typed error naming `connection_window` and the stream settings
+
+#### Scenario: Stream window smaller than largest held message
+- **WHEN** a plan sets `stream_window` below `message_max`
+- **THEN** `plan` fails with a typed error naming `stream_window` and `message_max`
 
 #### Scenario: Sealed heap
 - **WHEN** streams are opened, data flows both ways, trailers arrive, PINGs are answered, a stream is reset and a GOAWAY drains a connection, with the allocation guard sealed after the TLS handshake
@@ -86,7 +97,7 @@ stream lives. It SHALL validate heads in both directions as RFC 9113
 - lowercase field names
 - no connection-specific fields
 - `te` only `trailers`
-- `content-length` equal to the DATA sent or received
+- `content-length` equal to the DATA sent or received, except on responses defined to have no content (responses to `HEAD`, `204` and `304`), which may carry a `content-length` with no DATA
 
 It SHALL skip 1xx response heads.
 
@@ -99,8 +110,12 @@ It SHALL skip 1xx response heads.
 - **THEN** the stream is reset with `PROTOCOL_ERROR` and reported as malformed, and other streams on the connection continue
 
 #### Scenario: Content length disagrees
-- **WHEN** the DATA received for a response differs from its `content-length`
+- **WHEN** the DATA received for a response that carries content differs from its `content-length`
 - **THEN** the stream is reset with `PROTOCOL_ERROR`
+
+#### Scenario: No-content response with content-length
+- **WHEN** a response to a `HEAD` request, or a `204` or `304` response, carries a non-zero `content-length` and no DATA
+- **THEN** the response is accepted and the stream ends normally
 
 #### Scenario: Head over the limit
 - **WHEN** a response head exceeds the planned largest head
@@ -137,20 +152,31 @@ SHALL emit a size update when the server's `HEADER_TABLE_SIZE` changes.
 
 ### Requirement: Lending receive and flow control
 The client SHALL lend received DATA payloads to the stream as segments of
-the buffers the connection received into, without copying them. It SHALL
-credit a stream's window only as that stream's segments are given back,
-and the connection's window as payload is given back or discarded. It
-SHALL send WINDOW_UPDATE frames only once half a window has accumulated.
-When free receive area falls below the control reserve, it SHALL reset
-the stream holding the most lent bytes and keep reading the connection.
+the receive buffers the connection received into, without copying them.
+It SHALL account receive pressure in whole pinned buffers, charging a
+buffer to every stream holding a segment in it, and returning a buffer to
+the ring once the parser is past it and every segment lent from it has
+been given back. Each stream SHALL be capped at `lend_buffers_max` pinned
+buffers. When lending a segment from another buffer would take a stream
+past its cap, the client SHALL discard that frame without pinning the
+buffer, reset that stream with `CANCEL`, and report
+`Reset { by: Local, why: ReceiveArea }`. Once reset, later frames for
+that stream SHALL be discarded and SHALL pin no buffers, and the stream's
+slot SHALL NOT be reused until all of its lent segments have been given
+back, so the control reserve is never consumed and the connection keeps
+reading. It SHALL credit a stream's window only as that stream's segments
+are given back, and the connection's window as payload is given back or
+discarded. It SHALL send WINDOW_UPDATE frames once half a stream window
+has accumulated, or sooner when the remaining stream or connection window
+falls below `message_max`.
 
 #### Scenario: Slow consumer
 - **WHEN** one stream's consumer does not give back its segments and the server keeps sending on another stream
 - **THEN** the slow stream stops receiving once its window is spent, and the other stream continues at full rate
 
-#### Scenario: Receive area exhausted
-- **WHEN** a server sends DATA frames far smaller than the planned average to a consumer that does not give them back, until the free area reaches the control reserve
-- **THEN** that stream is reset with `CANCEL` and reported `Reset { by: Local, why: ReceiveArea }`, PING and other streams keep working, and its buffers return to the ring as their segments are given back
+#### Scenario: Stream pinned-buffer cap reached
+- **WHEN** a server sends small DATA frames across separate receive buffers to a consumer that does not give them back, until lending another buffer would exceed the stream's `lend_buffers_max`
+- **THEN** that frame is discarded without pinning the buffer, the stream is reset with `CANCEL` and reported `Reset { by: Local, why: ReceiveArea }`, later frames for it are discarded and pin nothing, PING and other streams keep working even if the consumer never gives back, and its buffers return to the ring as their segments are given back
 
 #### Scenario: Window overflow
 - **WHEN** a WINDOW_UPDATE would raise a window past `2^31 - 1`

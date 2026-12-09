@@ -46,16 +46,20 @@ on it. Two later changes follow:
     constant table without allocation.
   - **Streams in fixed slots**, planned at build (`H2Config::plan`):
     connections per endpoint, streams per connection, header-block and
-    head sizes, and windows. They are bounded by the peer's
+    head sizes, the largest message a caller holds lent whole, per-stream
+    pinned-buffer caps, and windows. They are bounded by the peer's
     `SETTINGS_MAX_CONCURRENT_STREAMS` as well. Requests and responses
     carry headers, a body and trailers, and either side can stream for
     as long as the stream lives.
   - **Lending receive and gathered send.** DATA payloads are lent to the
-    caller as segments of the buffers the connection received into, and
-    their flow-control window is returned only when the caller gives
-    them back, so a slow reader slows its own stream and no other. Bodies
-    are sent from the caller's registered buffers, with frame headers
-    gathered around them.
+    caller as segments of the receive buffers the connection received
+    into, and their flow-control window is returned only when the caller
+    gives them back. Receive pressure is accounted in whole pinned
+    buffers with a per-stream cap, and the connection window is sized
+    for every stream's window, so a slow reader slows or resets only its
+    own stream and leaves the control reserve and other streams
+    untouched. Bodies are sent from the caller's registered buffers,
+    with frame headers gathered around them.
   - **Lifetimes on the client's clock**: SETTINGS acknowledgement,
     keepalive PING and its timeout, idle and age limits, and stream
     deadlines. A GOAWAY drains its connection. Streams the server never

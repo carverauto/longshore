@@ -84,13 +84,16 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   - the encoder and decoder table sizes
   - the largest head accepted (`head_max`, in HPACK's bytes per field:
     name + value + 32)
-  - the receive area per connection, and the stream and connection
-    windows advertised within it
+  - the receive buffers per connection (ring buffer count and control
+    reserve), the per-stream pinned-buffer cap (`lend_buffers_max`), the
+    largest message a caller holds lent whole (`message_max`), and the
+    stream and connection windows (`stream_window`, `connection_window`)
   - the send area for frame headers and header blocks
   - the bounds of the section on bounds against a hostile server below
 
-  A plan that cannot hold its own windows (see the section on flow
-  control) is refused with a typed error that names the setting.
+  A plan that breaks the receive-buffer or window-sizing invariants (see
+  the section on flow control) is refused with a typed error that names
+  the setting.
 - Decision: `H2` is driven like `Net` and `Files`. The owner routes `Io`
   completions to it and calls `tick` with its clock, and it reports
   outcomes from `poll`. Calls take a caller token:
@@ -146,13 +149,16 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   - lowercase names
   - none of the connection-specific fields (`connection`, `keep-alive`,
     `proxy-connection`, `transfer-encoding`, `upgrade`)
-  - `content-length`, when present, equal to the DATA received
+  - `content-length`, when present, equal to the DATA received, except
+    on responses defined to have no content (RFC 9110 §6.4.1: responses
+    to `HEAD`, `204`, and `304`), which may carry a `content-length`
+    with no DATA (RFC 9113 §8.1.1)
   - trailers with no pseudo-headers
   - 1xx heads skipped; 101 is an error
 
   A breach is a stream error (`PROTOCOL_ERROR`), as RFC 9113 §8.1.1
-  asks. Requests are checked the same way before they are sent, and `te`
-  may only be `trailers`.
+  asks. Requests are checked the same way before they are sent, without
+  the no-content exemption, and `te` may only be `trailers`.
 - A stream's states (idle, open, half-closed local and remote, closed)
   and a connection's life (connecting, handshaking, preface sent,
   settled, draining, closed) are declared with `statechart!`. The
@@ -193,26 +199,50 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
 - Received DATA payloads are not copied. A payload is lent to the stream
   as segments `(BufId, offset, len)` of the receive buffers the
   connection's `Stream` filled: the ring's own buffers in plain mode, or
-  the buffers TLS opened records into. A receive buffer goes back to the
-  ring (`Io::give_back`) once the parser is past it and every segment
-  lent from it has been given back.
+  the buffers TLS opened records into. Receive pressure is accounted in
+  whole pinned buffers, not bytes: a receive buffer is charged to every
+  stream holding a lent segment in it, and goes back to the ring
+  (`Io::give_back`, or the plaintext pool under TLS) once the parser is
+  past it and every segment lent from it has been given back.
 - A stream's window is credited only as its segments are given back. A
   connection's window is credited as payload is either given back or
-  discarded (closed streams, padding). Credits go out in WINDOW_UPDATE
-  frames once half a window has accumulated, so tiny updates are not
-  sent.
-- Invariant, which `H2Config::plan` checks: the receive area holds at
-  least the connection window, plus a reserve for control frames and the
-  frame headers between payloads, at the planned smallest average DATA
-  frame (`data_frame_min`). The client never advertises window that it
-  has nowhere to land.
-- A server can still fill the area with DATA frames smaller than
-  `data_frame_min` while a consumer is slow, because each frame's 9-byte
-  header pins buffer space beside it. When the free area falls below the
-  control reserve, the stream holding the most lent bytes is reset
-  (`CANCEL`) and reported as `Reset { by: Local, why: ReceiveArea }`.
-  The connection keeps reading, so a slow consumer costs its own stream
-  and not its neighbours.
+  discarded (closed or reset streams, padding). Credits go out in
+  WINDOW_UPDATE frames once half a stream window has accumulated, or
+  sooner when the remaining stream or connection window falls below
+  `message_max`, so tiny updates are avoided without stalling a stream
+  holding a full message.
+- Each stream has a planned cap on receive buffers it may pin
+  (`lend_buffers_max`). When lending a segment from a receive buffer not
+  already charged to a stream would take that stream past
+  `lend_buffers_max`, that frame is discarded (pinning nothing, its
+  payload credited back to the connection window), and the stream is
+  reset (`CANCEL`) and reported as
+  `Reset { by: Local, why: ReceiveArea }`. Once reset, the stream
+  receives nothing more: later frames for it are discarded and pin
+  nothing, so its pinned count cannot grow even if its consumer never
+  gives back. A stream's slot is not reused until the stream is closed
+  and all of its lent segments have been given back.
+- Invariants that `H2Config::plan` checks, refusing any breach with a
+  typed error that names the setting:
+  - **Receive buffers:** the connection's receive buffers hold at least
+    `streams_max × lend_buffers_max` buffers plus a control reserve, and
+    `lend_buffers_max` buffers hold at least `stream_window`. Because at
+    most `streams_max` slots hold lent segments at once and each pins at
+    most `lend_buffers_max` buffers, the control reserve is never
+    consumed, so PING and other streams keep working even if a reset
+    stream's consumer never gives back.
+  - **Connection window:** `connection_window >= streams_max × stream_window`,
+    so slow consumers holding their full stream windows cannot exhaust
+    the shared connection window and starve another stream.
+  - **Stream window:** `stream_window >= message_max`, where
+    `message_max` is the largest message a caller holds lent whole
+    before giving back (set by the gRPC layer: about 2 MiB plus framing
+    for Google Cloud Storage), so a stream cannot deadlock waiting for
+    the rest of a message while the server waits for window.
+
+  Together these mean receive memory per connection grows with
+  `streams_max × stream_window`. Callers trade that memory cost by
+  planning fewer streams per connection and more connections.
   - Alternatives considered:
     - Copy small payloads into a staging buffer. This breaks principle
       3, and it only moves the bound.
@@ -292,10 +322,11 @@ with a default.
     value or an error and never a panic.
   - Huffman round trips.
   - The HPACK integer codec and frame encode and decode round trip.
-  - Flow control: any sequence of sends, receives, give-backs, settings
-    changes and updates keeps every window within `[-2^31, 2^31 - 1]`,
-    keeps `advertised = received + window`, and never lends past a
-    window.
+  - Flow control and pinned buffers: any sequence of sends, receives,
+    give-backs, settings changes and updates keeps every window within
+    `[-2^31, 2^31 - 1]`, keeps `advertised = received + window`, never
+    lends past a window, keeps every stream within `lend_buffers_max`
+    pinned buffers, and never consumes the control reserve.
   - Stream states: any sequence of frames gives the state RFC 9113
     §5.1's table gives.
 - **Conformance**: RFC 7541 Appendix C, and a vendored copy of the
@@ -337,11 +368,15 @@ with a default.
   Mitigation: the differential test against `h2`, the runs against
   Google's front end (task 5.2), and the fuzz targets, all
   before `add-grpc` starts.
-- **Lending pins receive buffers.** A slow consumer holds its share of
-  the area. The reset rule keeps the cost on that stream, but a
-  connection whose consumers are all slow will reset streams. The
-  default sizing and `data_frame_min` are set from measurements against
-  Google and the `h2` server (tasks 5.1 and 5.2), and are not guessed.
+- **Lending pins receive buffers.** Each connection sizes its receive
+  buffers and connection window for `streams_max × stream_window` (with
+  `stream_window >= message_max`) plus a control reserve, so receive
+  memory per connection grows with `streams_max × stream_window`.
+  Callers trade that cost by planning fewer streams per connection and
+  more connections. The per-stream `lend_buffers_max` cap keeps a slow
+  consumer receiving small frames from consuming the control reserve or
+  affecting its neighbours; its default is set from measurements against
+  Google and the `h2` server (tasks 5.1 and 5.2), and is not guessed.
 - **Indexing `authorization`.** This is a deliberate reading of RFC 7541
   §7.1.3, documented in `docs/h2.md`, and overridable per field.
 - **One send in flight per connection** may limit a connection carrying
@@ -361,8 +396,9 @@ No published crate's API changes.
 - Does `Io` need a vectored send for a batch of frame headers and
   payload segments to go in one submission, or are consecutive sends on
   `SendZc` enough? Task 5.1 decides by measurement.
-- The default `data_frame_min`. gRPC servers write DATA frames per
-  message, and small messages make small frames. Task 5.2 measures what
-  Google's servers send.
+- The default `lend_buffers_max` and control reserve. gRPC servers write
+  DATA frames per message, and small messages arriving in separate
+  receives pin more buffers per byte. Task 5.2 measures what Google's
+  servers send.
 - Whether `hpack-test-case`'s licence allows vendoring. If it does not,
   Appendix C and the Hegel round trips stand alone.
