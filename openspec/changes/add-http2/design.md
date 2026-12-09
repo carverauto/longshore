@@ -429,7 +429,7 @@ every one of them remembered.
   HTTP/2: they deliver into shared backend buffers, and lending from
   those across ticks pins them as in the first alternative above, while
   copying out of them breaks principle 3.
-- Task 2.4 measures both and decides whether `Op::RecvSpans` is built in
+- Task 2.1 measures both and decides whether `Op::RecvSpans` is built in
   this change (see *Feasibility gate*).
 - The small-frame bound (see the bounds below) keeps a server from
   multiplying the per-frame cost with frames that do no work.
@@ -656,7 +656,7 @@ buffer, and nothing allocates once the connection is set up.
     principles 2 and 3 in `openspec/project.md` to name the exception.
     It would keep provider parity for HTTP/2, at the cost of two slow
     paths, their tests, and a written exception in the principles.
-- **Feasibility gate.** Task 2.4 runs two spikes before the connection
+- **Feasibility gate.** Task 2.1 runs two spikes before the connection
   is built, and records them in `bench/results/`:
   - **A, AWS-LC streaming GCM.** Allocation count, with `alloc_guard`
     and AWS-LC's `CRYPTO_set_mem_functions` hooked in a test binary of
@@ -807,7 +807,7 @@ with the client itself.
   Google's front end (task 5.2), and the fuzz targets, all before
   `add-grpc` starts.
 - **Streaming GCM is a path `longshore_tls` has not used.** Mitigation:
-  spike A in task 2.4, before the connection is built, with a stated
+  spike A in task 2.1, before the connection is built, with a stated
   bar; missing it stops the work for a decision instead of falling back
   to a copy.
 - **Per-frame receive cost on plain TCP.** Mitigation: spike B, and
@@ -841,7 +841,7 @@ HTTP/1.1 client and the cache are unchanged. `Io` gains `Op::RecvSpans`
 only if spike B adopts it. No published crate's API changes.
 
 ## Open Questions
-- Do spikes A and B pass (task 2.4)? A failure of A stops the change for
+- Do spikes A and B pass (task 2.1)? A failure of A stops the change for
   a decision.
 - Does `Io` need a vectored send for a batch of frame headers and
   payload segments on plain TCP, or are consecutive sends on `SendZc`
