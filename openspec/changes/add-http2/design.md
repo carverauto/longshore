@@ -222,7 +222,8 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
     when the padding is non-empty, and one more when its data wraps the
     ring), and other frames cost two (one when their payload is empty).
     Task 2.4 measures that cost, and the small-frame bound in the bounds
-    table keeps a server from multiplying it.
+    table keeps a server from multiplying it with tiny or unsolicited
+    frames that do not answer client traffic.
   - The sized receive into a stream's ring applies only
     once the frame header and (when `PADDED`) its `Pad Length` byte have
     been consumed via a separate 1-byte receive into the connection
@@ -357,13 +358,16 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   connection level as §6.9 places them.
 
 ### Time, keepalive and retirement (principle 6)
-- Every deadline is the client's, and is checked on `tick`:
+- Every deadline and rate-limit window is on the client's clock, and is
+  checked on `tick`:
   - the SETTINGS acknowledgement
   - a keepalive PING after `idle_ping` with no frames, and the connection
     closed if no ACK comes within `ping_timeout`
   - a stream's own deadline, reset with `CANCEL` when it passes
   - the connection's age and request count, after which it is retired as
     the HTTP/1.1 pool retires its connections
+  - the per-interval windows for the rate limits in the bounds table
+    below (so tick frequency remains the owner's choice)
 - A GOAWAY from the server marks its connection as draining. No new
   stream opens on it. Streams above its last stream id are reported
   `NotProcessed`, and the ones below it run to their end. A later
@@ -379,28 +383,52 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
 ### Bounds against a hostile server
 Each bound is counted in the connection's diagnostics, and a breach ends
 the connection with GOAWAY and the code shown. Each limit is a setting
-with a default.
+with a default, and every rate limit below is measured per planned
+interval on the client's clock rather than per `tick`, since tick
+frequency is the owner's choice.
 
 Receiving each frame with sized receives means the CPU a connection
 costs grows with the number of frames, not the number of bytes. A
-server that sends tiny frames — 1-byte DATA frames, 5-byte PRIORITY
-frames, zero-length frames of an unknown type, or small WINDOW_UPDATE
-frames — would otherwise multiply per-frame receive cost while staying
-inside every window and every per-type limit. The small-frame bound
-caps that by counting frames of any type whose payload is shorter than
-`data_frame_small`, per tick, while keeping the existing PING,
-SETTINGS, RST_STREAM and empty-DATA limits in place. Its defaults are
-set from what Google's servers send (task 5.2), so that ordinary small
-gRPC messages and control traffic stay well under it.
+server that sends tiny or unsolicited frames — 1-byte DATA frames,
+`PADDED` DATA frames with zero data bytes, 5-byte PRIORITY frames,
+zero-length frames of an unknown type, repeated `1xx` response heads,
+or `WINDOW_UPDATE` frames that push a window past its starting size —
+would otherwise multiply per-frame receive cost while staying inside
+every window and every per-type limit. The small-frame bound
+(`small_frames_max`, per interval on the client's clock) caps only
+frames that do not answer something the client did, while keeping the
+existing PING, SETTINGS, RST_STREAM and empty-DATA limits in place:
+- **Counted:** `PRIORITY`, unknown or ignored frame types, `DATA` frames
+  with fewer than `data_frame_small` data bytes (including `PADDED` DATA
+  with zero data bytes), `1xx` response heads (which a server can repeat
+  endlessly), and any `WINDOW_UPDATE` on a closed stream or that raises
+  a window above its starting/established size (each window's high-water
+  mark, initialized to 65,535 on stream 0 and the peer's
+  `INITIAL_WINDOW_SIZE` on each stream and shifted by any
+  `INITIAL_WINDOW_SIZE` change).
+- **Not counted:** a `WINDOW_UPDATE` on the connection or an open stream
+  that only restores credit for bytes the client actually sent (keeping
+  the window at or below its starting/established high-water mark, so a
+  server's one-time startup stream-0 `WINDOW_UPDATE` counts at most once
+  and subsequent upload credits are never counted), an ACK to the
+  client's own `PING` or `SETTINGS`, and a stream's final (non-1xx)
+  response head and its trailers.
+
+Because frames answering client uploads and completed streams are not
+counted, a healthy upload or many-stream workload cannot trip
+`small_frames_max`. Task 5.2 therefore measures `data_frame_small` and
+`small_frames_max` against Google's servers so ordinary small gRPC
+messages stay well under them, rather than calibrating them against
+upload traffic.
 
 | What | Limit | Code |
 |---|---|---|
 | CONTINUATION frames and bytes in one header block | `block_max` | `ENHANCE_YOUR_CALM` |
-| PING frames not yet answered | `ping_acks_max`, one per tick budget | `ENHANCE_YOUR_CALM` |
-| SETTINGS frames per tick | `settings_max` | `ENHANCE_YOUR_CALM` |
+| PING frames not yet answered | `ping_acks_max`, one per interval budget | `ENHANCE_YOUR_CALM` |
+| SETTINGS frames per interval | `settings_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
-| Frames of any type with payload shorter than `data_frame_small` bytes, per tick | `small_frames_max` | `ENHANCE_YOUR_CALM` |
-| RST_STREAM frames per tick | `resets_max` | `ENHANCE_YOUR_CALM` |
+| Small or unsolicited frames per interval (`PRIORITY`, unknown types, `1xx` heads, window-raising or closed-stream `WINDOW_UPDATE`, and `DATA` with fewer than `data_frame_small` data bytes) | `small_frames_max` | `ENHANCE_YOUR_CALM` |
+| RST_STREAM frames per interval | `resets_max` | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
 

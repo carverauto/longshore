@@ -292,12 +292,14 @@ again on its own.
 - **THEN** the connection is retired and new streams open on a new one
 
 ### Requirement: Bounded against a hostile server
-The client SHALL bound, count and enforce each of:
+The client SHALL bound, count and enforce each of (with rate limits
+measured per planned interval on the client's clock rather than per
+`tick`):
 - CONTINUATION frames and bytes per header block
-- PINGs awaiting an answer
-- SETTINGS and RST_STREAM frames per tick
+- PINGs awaiting an answer, and the rate at which PINGs are answered per interval on the client's clock
+- SETTINGS and RST_STREAM frames per interval on the client's clock
 - empty DATA frames without END_STREAM per stream
-- frames of any type (DATA, PRIORITY, unknown or ignored types, WINDOW_UPDATE, and any other frame) whose payload is shorter than the planned `data_frame_small` threshold, per tick (`small_frames_max`)
+- small or unsolicited frames per interval on the client's clock (`small_frames_max`): `PRIORITY`, unknown or ignored frame types, `DATA` frames with fewer than `data_frame_small` data bytes (including `PADDED` DATA with zero data bytes), `1xx` response heads, and any `WINDOW_UPDATE` on a closed stream or that raises a window above its starting/established size (high-water mark); frames that directly answer client activity — a `WINDOW_UPDATE` on the connection or an open stream that only restores credit for bytes the client actually sent (keeping the window at or below its starting/established high-water mark), an ACK to the client's own `PING` or `SETTINGS`, and a stream's final (non-1xx) response head and its trailers — SHALL NOT be counted
 - frames above its advertised `MAX_FRAME_SIZE`
 
 A breach SHALL end the connection with GOAWAY and the error code the
@@ -308,15 +310,19 @@ design names. Every limit SHALL be a planned setting with a default.
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and memory use stays within the plan
 
 #### Scenario: Small frames flood
-- **WHEN** a server sends frames of any type whose payload is shorter than `data_frame_small` — such as 1-byte DATA frames within every window, 5-byte PRIORITY frames, zero-length frames of an unknown type, or small WINDOW_UPDATE frames — faster than `small_frames_max` per tick allows
+- **WHEN** a server sends frames that do not answer client activity — such as 1-byte DATA frames within every window, `PADDED` DATA frames with zero data bytes, 5-byte PRIORITY frames, zero-length frames of an unknown type, repeated `1xx` response heads, or `WINDOW_UPDATE` frames that raise a window above its starting/established size — faster than `small_frames_max` per interval on the client's clock allows
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives they cost stay within the bound
+
+#### Scenario: Upload with many small WINDOW_UPDATEs
+- **WHEN** many concurrent streams upload data and the server sends many small `WINDOW_UPDATE` frames that only restore credit for bytes the client actually sent (keeping each window at or below its starting/established high-water mark), alongside final response heads, trailers, and ACKs to the client's own `PING` and `SETTINGS`
+- **THEN** none of those frames count toward `small_frames_max`, and the connection continues without `ENHANCE_YOUR_CALM`
 
 #### Scenario: Caller slow to poll
 - **WHEN** a server sends many DATA frames on a stream whose caller polls no events until the window is spent
 - **THEN** the stream holds a single `Data` event covering every byte received, the connection keeps reading frames for other streams, and no event is lost
 
 #### Scenario: PING flood
-- **WHEN** a server sends PINGs faster than the client may answer within its budget
+- **WHEN** a server sends PINGs faster than the client may answer within its per-interval budget
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM`
 
 #### Scenario: Arbitrary bytes
