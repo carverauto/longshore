@@ -399,3 +399,45 @@ fn batch_delete_handles_over_16_entries_and_preserves_disabled_legacy_behavior()
         );
     }
 }
+
+#[test]
+fn batch_delete_refusal_overflow_returns_internal_error_instead_of_omitting_entries() {
+    let mut w = LockWorld::new(112, 16);
+    w.server.enable_object_lock(None);
+    let mut lock_xml = String::from("<Delete>");
+    for idx in 0..10 {
+        let key = format!("c{idx:02}");
+        let put = w.exchange(&with_body(
+            "PUT",
+            &format!("/{key}"),
+            &[
+                CHECKSUM,
+                "x-amz-object-lock-mode: COMPLIANCE",
+                "x-amz-object-lock-retain-until-date: 2026-01-01T00:05:00Z",
+            ],
+            b"worm",
+        ));
+        assert_eq!(put.status, "HTTP/1.1 200 OK");
+        let vid = put.header("x-amz-version-id").unwrap();
+        lock_xml.push_str(&format!(
+            "<Object><Key>{key}</Key><VersionId>{vid}</VersionId></Object>"
+        ));
+    }
+    lock_xml.push_str("</Delete>");
+
+    let resp = w.exchange(&with_body(
+        "POST",
+        "/?delete=",
+        &[CHECKSUM],
+        lock_xml.as_bytes(),
+    ));
+    assert!(resp.status.starts_with("HTTP/1.1 500"), "{}", resp.status);
+    assert!(resp.text().contains("<Code>InternalError</Code>"));
+    for idx in 0..10 {
+        assert_eq!(
+            w.server.object(&format!("/c{idx:02}")),
+            Some(&b"worm"[..]),
+            "c{idx:02} must remain stored"
+        );
+    }
+}

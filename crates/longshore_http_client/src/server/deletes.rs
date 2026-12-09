@@ -149,15 +149,20 @@ impl Server {
                 let Ok((entry, next)) = parsed else {
                     return self.error_document(io, i, 400, "MalformedXML");
                 };
-                if !self.apply_delete_entry(now, &c, &entry) && refused_count < refused.len() {
+                if !self.apply_delete_entry(now, &c, &entry) {
+                    if refused_count == refused.len() {
+                        return self.error_document(io, i, 500, "InternalError");
+                    }
                     refused[refused_count] = RefusedEntry::from_entry(&entry);
                     refused_count += 1;
                 }
                 rest = next;
             }
         }
-        let body = io.buf(self.body_buf(i));
-        let n = write_delete_result(body, &refused[..refused_count]);
+        let Some(n) = write_delete_result(io.buf(self.body_buf(i)), &refused[..refused_count])
+        else {
+            return self.error_document(io, i, 500, "InternalError");
+        };
         self.status(io, i, 200, "OK", n as u64, n as u32, false)
     }
 
@@ -357,40 +362,43 @@ fn parse_entry_fields(scope: &[u8]) -> Result<DeleteEntry, ()> {
     Ok(entry)
 }
 
-fn write_delete_result(body: &mut [u8], refused: &[RefusedEntry]) -> usize {
+fn write_delete_result(body: &mut [u8], refused: &[RefusedEntry]) -> Option<usize> {
     let mut n = 0;
-    let put = |dst: &mut [u8], pos: &mut usize, bytes: &[u8]| {
-        dst[*pos..*pos + bytes.len()].copy_from_slice(bytes);
+    let put = |dst: &mut [u8], pos: &mut usize, bytes: &[u8]| -> Option<()> {
+        dst.get_mut(*pos..*pos + bytes.len())?
+            .copy_from_slice(bytes);
         *pos += bytes.len();
+        Some(())
     };
-    let put_escaped = |dst: &mut [u8], pos: &mut usize, raw: &[u8]| {
+    let put_escaped = |dst: &mut [u8], pos: &mut usize, raw: &[u8]| -> Option<()> {
         for b in raw {
             match super::xml::reference(*b) {
-                Some(escaped) => put(dst, pos, escaped),
-                None => put(dst, pos, &[*b]),
+                Some(escaped) => put(dst, pos, escaped)?,
+                None => put(dst, pos, &[*b])?,
             }
         }
+        Some(())
     };
     put(
         body,
         &mut n,
         b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DeleteResult>",
-    );
+    )?;
     for r in refused {
-        put(body, &mut n, b"<Error><Key>");
-        put_escaped(body, &mut n, &r.key[..r.key_len]);
-        put(body, &mut n, b"</Key>");
+        put(body, &mut n, b"<Error><Key>")?;
+        put_escaped(body, &mut n, &r.key[..r.key_len])?;
+        put(body, &mut n, b"</Key>")?;
         if r.version_len > 0 {
-            put(body, &mut n, b"<VersionId>");
-            put_escaped(body, &mut n, &r.version_raw[..r.version_len]);
-            put(body, &mut n, b"</VersionId>");
+            put(body, &mut n, b"<VersionId>")?;
+            put_escaped(body, &mut n, &r.version_raw[..r.version_len])?;
+            put(body, &mut n, b"</VersionId>")?;
         }
         put(
             body,
             &mut n,
             b"<Code>AccessDenied</Code><Message>Access Denied</Message></Error>",
-        );
+        )?;
     }
-    put(body, &mut n, b"</DeleteResult>");
-    n
+    put(body, &mut n, b"</DeleteResult>")?;
+    Some(n)
 }
