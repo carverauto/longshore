@@ -149,47 +149,61 @@ SHALL emit a size update when the server's `HEADER_TABLE_SIZE` changes.
 - **THEN** the decoded fields equal the encoded ones and the two dynamic tables are equal after every block
 
 ### Requirement: Lending receive and flow control
-The client SHALL receive frame headers, HEADERS/CONTINUATION blocks and
-control frames into a per-connection receive buffer (holding at least a
-full record's plaintext), and SHALL direct each DATA frame's payload
-straight into the owning stream's own receive ring (sized to
-`stream_window`): on plain TCP by a receive sized to the payload
-(bounded by the ring's writable free space, received in two parts when a
-payload crosses the end of the ring), and over TLS by the existing AEAD
-open when the current frame's remaining payload covers the record
-(assuming no padding) and fits in that destination's writable free space
-(with room for its type byte, padding and, on `rustls`, tag), or by TLS
-scatter open when the record may straddle destinations (such as an
-embedded frame header, a payload wrapping the end of a stream's ring, or
-trailing scratch overflowing into the connection buffer). Over TLS, on `aws-lc` scatter open SHALL choose destinations
-progressively assuming no padding and strictly bounded by each
-destination's writable free space (never past it and never over lent
-bytes): a frame header decrypted inside a record is parsed provisionally
-solely to pick subsequent destinations within writable free space, and a
-header whose parse fails or that names a stream without room sends the
-rest of the record to the connection buffer (tampered bytes can only
-steer where decrypted bytes land within writable free space, never over
-lent bytes, and nothing acts on them before verification). On `ring` and
-`rustls`, a straddling record SHALL be opened in place in the TLS
-staging buffer and its verified parts copied out to their destinations.
-On every provider, all protocol action (errors, state changes, window
-and lending accounting) SHALL wait until the tag verifies, and a failed
-tag SHALL discard every write and end the connection with a fatal TLS
-error. The inner content-type byte, padding (and with `rustls` the tag)
-may land as scratch in writable free space, and after the tag verifies
-any bytes past the real content SHALL NOT be lent or counted as payload. It
-SHALL lend received DATA payloads to the stream as ranges of that
-stream's ring (two ranges when a payload wraps). Segments may be given
-back in any order, but each stream's ring SHALL be reclaimed only from
-its oldest lent byte. The client SHALL credit a stream's window only by
-reclaimed bytes (not by out-of-order given-back bytes), SHALL credit the
-connection's window by reclaimed or discarded bytes, and SHALL NOT
-advertise any window past the writable free space of its stream's ring.
-A stream's slot and receive ring SHALL NOT be reused until the stream is
-closed and all of its lent segments have been given back. It SHALL send
-WINDOW_UPDATE frames once half a stream window has accumulated, or
-sooner when the remaining stream or connection window falls below
-`message_max`.
+The client SHALL receive frame headers, HEADERS/CONTINUATION blocks,
+control frames, HTTP/2 DATA `Pad Length` bytes and trailing HTTP/2 DATA
+padding into a per-connection receive buffer (holding at least a full
+record's plaintext), and SHALL direct only each DATA frame's data bytes
+(for a `PADDED` DATA frame, `frame length - 1 - Pad Length`, never the
+`Pad Length` byte or trailing HTTP/2 padding, and never DATA for a
+closed or reset stream) straight into the owning stream's own receive
+ring (sized to `stream_window`). On plain TCP, after parsing a DATA
+frame header (and, if `PADDED`, receiving its `Pad Length` byte into the
+connection buffer), the client SHALL issue a receive sized to the
+remaining data bytes (bounded by the ring's writable free space,
+received in two parts when crossing the end of the ring), and SHALL
+receive any trailing HTTP/2 padding into the connection buffer and
+discard it. Over TLS, the client SHALL use the existing AEAD open when
+the current frame's remaining data bytes (excluding any HTTP/2 padding)
+cover the record (assuming no TLS padding) and fit in that destination's
+writable free space (with room for its TLS 1.3 inner content-type byte,
+TLS padding and, on `rustls`, tag), or TLS scatter open when the record
+may straddle destinations (such as an embedded frame header, HTTP/2 DATA
+padding, a payload wrapping the end of a stream's ring, or trailing
+scratch overflowing into the connection buffer). Over TLS, on `aws-lc`
+scatter open SHALL choose destinations progressively assuming no TLS
+padding and strictly bounded by each destination's writable free space
+(never past it and never over lent bytes): a frame header decrypted
+inside a record — and, for a `PADDED` DATA frame, its `Pad Length` byte
+decrypted into the connection buffer — is parsed provisionally solely to
+pick subsequent destinations within writable free space, directing only
+the data bytes (`frame length - 1 - Pad Length`) to the stream's ring
+and trailing HTTP/2 padding to the connection buffer; a header or
+`Pad Length` whose parse fails, or that names a closed stream or a
+stream without room, sends the rest of the record to the connection
+buffer (tampered bytes can only steer where decrypted bytes land within
+writable free space, never over lent bytes, and nothing acts on them
+before verification). On `ring` and `rustls`, a straddling record SHALL
+be opened in place in the TLS staging buffer and its verified parts
+copied out to their destinations. On every provider, all protocol action
+(errors, state changes, window and lending accounting) SHALL wait until
+the tag verifies, and a failed tag SHALL discard every write and end the
+connection with a fatal TLS error. The TLS 1.3 inner content-type byte,
+TLS padding (and with `rustls` the tag) may land as scratch in writable
+free space, and after the tag verifies any bytes past the real content
+SHALL NOT be lent or counted as payload. It SHALL lend received DATA
+bytes to the stream as ranges of that stream's ring (two ranges when
+wrapping). Segments may be given back in any order, but each stream's
+ring SHALL be reclaimed only from its oldest lent byte. The client SHALL
+credit a stream's window only by reclaimed bytes or discarded HTTP/2
+DATA padding (`Pad Length` and trailing padding, not out-of-order
+given-back bytes), SHALL credit the connection's window by reclaimed or
+discarded bytes (including HTTP/2 DATA `Pad Length` and padding, and
+DATA for closed or reset streams), and SHALL NOT advertise any window
+past the writable free space of its stream's ring. A stream's slot and
+receive ring SHALL NOT be reused until the stream is closed and all of
+its lent segments have been given back. It SHALL send WINDOW_UPDATE
+frames once half a stream window has accumulated, or sooner when the
+remaining stream or connection window falls below `message_max`.
 
 #### Scenario: Slow consumer
 - **WHEN** one stream's consumer does not give back its segments and the server keeps sending on another stream
@@ -200,8 +214,12 @@ sooner when the remaining stream or connection window falls below
 - **THEN** no space is reclaimed and no window is credited while the older message is held (stalling only that stream while PING and other streams continue), both messages' space is reclaimed and credited once the older message is given back, and the wrapping payload is received or opened in two parts without overwriting lent bytes
 
 #### Scenario: Padded TLS record in the middle of a DATA payload
-- **WHEN** over TLS a server sends a padded TLS 1.3 record whose content is entirely the middle of a DATA payload (with more payload left in the frame than the record holds)
-- **THEN** destinations are chosen assuming no padding within writable free space, the inner content-type byte and zero padding (and tag on `rustls`) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real payload bytes are lent and counted against the stream and connection windows
+- **WHEN** over TLS a server sends a padded TLS 1.3 record whose content is entirely the middle of a DATA frame's data bytes (with more data bytes left in the frame than the record holds, not counting any HTTP/2 padding)
+- **THEN** destinations are chosen assuming no TLS padding within writable free space, the inner content-type byte and zero padding (and tag on `rustls`) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real data bytes are lent and counted against the stream and connection windows
+
+#### Scenario: Padded HTTP/2 DATA frame
+- **WHEN** a server sends a `PADDED` DATA frame (with `Pad Length` 200) on an open stream over plain TCP or over TLS (embedded in a record or spanning records)
+- **THEN** the `Pad Length` byte and the 200 trailing HTTP/2 padding bytes land in the connection buffer and never enter the stream's receive ring, only the `frame length - 1 - 200` data bytes enter the stream's ring and are lent, and the discarded `Pad Length` and padding bytes are credited back to the stream and connection windows
 
 #### Scenario: Window overflow
 - **WHEN** a WINDOW_UPDATE would raise a window past `2^31 - 1`

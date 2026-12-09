@@ -201,50 +201,62 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
 
 ### Flow control and the zero-copy rule
 - Received DATA payloads are not copied on plain TCP or on the default
-  `aws-lc` TLS provider. Frame headers, HEADERS/CONTINUATION blocks and
-  control frames land in a per-connection receive buffer holding at
-  least a full TLS record's plaintext. Each stream has its own receive
-  ring, sized to `stream_window`. After a DATA frame header is parsed,
-  its payload lands straight in that stream's ring, mirroring how the
-  HTTP/1.1 client receives bodies straight into the caller's buffer:
-  - On plain TCP, the connection issues a receive sized to the payload,
-    bounded by the writable free space in that stream's ring; a payload
-    that crosses the end of the ring is received in two parts (tail to
-    end of ring, then from offset 0).
+  `aws-lc` TLS provider. Frame headers, HEADERS/CONTINUATION blocks,
+  control frames, HTTP/2 DATA `Pad Length` bytes and trailing HTTP/2
+  padding land in a per-connection receive buffer holding at least a
+  full TLS record's plaintext. Each stream has its own receive ring,
+  sized to `stream_window`. After a DATA frame header (and, if `PADDED`,
+  its `Pad Length` byte) is parsed, only its data bytes (`frame length -
+  1 - Pad Length` when `PADDED`) land straight in that stream's ring,
+  mirroring how the HTTP/1.1 client receives bodies straight into the
+  caller's buffer:
+  - On plain TCP, for a `PADDED` DATA frame the 1-byte `Pad Length` is
+    received into the connection buffer first; the connection then
+    issues a receive sized to the remaining data bytes (not counting
+    HTTP/2 padding), bounded by the writable free space in that stream's
+    ring (received in two parts when crossing the end of the ring), and
+    receives any trailing HTTP/2 padding into the connection buffer to
+    discard it.
   - Over TLS, ciphertext is received into a per-connection TLS staging
     buffer (at least one maximum TLS record), and the per-connection
     receive buffer holds at least a full record's plaintext. When the
-    current frame's remaining payload covers the record (assuming no
-    padding) and fits in that destination's writable free space with
-    room for the TLS 1.3 inner content-type byte, padding and (on
-    `rustls`) tag, the connection keeps using the existing AEAD open.
-    Otherwise, when a record may straddle destinations — an embedded
-    frame header inside the record, a payload wrapping the end of a
-    stream's ring, or trailing bytes overflowing a stream ring's writable
-    free space into the connection buffer — `aws-lc` (the default
-    provider) opens it progressively with AWS-LC's streaming GCM through
-    the EVP cipher interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`):
-    one `EVP_DecryptUpdate` per destination, each writing to its own
-    output pointer within writable free space (never past it and never
-    over lent bytes), then `EVP_DecryptFinal` verifies the tag, with no
+    current frame's remaining data bytes (excluding any HTTP/2 padding)
+    cover the record (assuming no TLS padding) and fit in that
+    destination's writable free space with room for the TLS 1.3 inner
+    content-type byte, TLS padding and (on `rustls`) tag, the connection
+    keeps using the existing AEAD open. Otherwise, when a record may
+    straddle destinations — an embedded frame header inside the record,
+    HTTP/2 DATA padding, a payload wrapping the end of a stream's ring,
+    or trailing bytes overflowing a stream ring's writable free space
+    into the connection buffer — `aws-lc` (the default provider) opens
+    it progressively with AWS-LC's streaming GCM through the EVP cipher
+    interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one
+    `EVP_DecryptUpdate` per destination, each writing to its own output
+    pointer within writable free space (never past it and never over
+    lent bytes), then `EVP_DecryptFinal` verifies the tag, with no
     hand-written crypto.
   - Because TLS 1.3 padding length is known only after decryption,
-    destination lengths are chosen assuming no padding, and the inner
-    content-type byte, padding (and with `rustls` the tag) may land as
-    scratch in a destination's writable free space. On `aws-lc`, a frame
-    header decrypted inside a record is parsed provisionally, only to
-    choose subsequent destinations within writable free space; a header
-    whose provisional parse fails, or that names a stream without room
-    in its ring, sends the rest of the record to the connection buffer. All
-    protocol action — errors, state changes, window and lending
-    accounting — waits until `EVP_DecryptFinal` verifies the tag; a
-    failed tag discards every write and ends the connection with a fatal
-    TLS error. This is safe because tampered bytes can only steer where
-    decrypted bytes land within writable free space, never over lent
-    bytes, and nothing acts on them before verification. Once the tag
-    verifies, trailing padding and the content-type byte are stripped so
-    bytes past the real content are neither lent nor counted as payload.
-    Principle 3 holds fully on `aws-lc`.
+    destination lengths are chosen assuming no TLS padding, and the
+    inner content-type byte, TLS padding (and with `rustls` the tag) may
+    land as scratch in a destination's writable free space. On `aws-lc`,
+    a frame header decrypted inside a record — and, for a `PADDED` DATA
+    frame, its `Pad Length` byte decrypted into the connection buffer —
+    is parsed provisionally, only to choose subsequent destinations
+    within writable free space: only the data bytes (`frame length - 1 -
+    Pad Length`) are directed to the stream's ring, while trailing
+    HTTP/2 padding goes to the connection buffer; a header or
+    `Pad Length` whose provisional parse fails, or that names a closed
+    stream or a stream without room in its ring, sends the rest of the
+    record to the connection buffer. All protocol action — errors, state
+    changes, window and lending accounting — waits until
+    `EVP_DecryptFinal` verifies the tag; a failed tag discards every
+    write and ends the connection with a fatal TLS error. This is safe
+    because tampered bytes can only steer where decrypted bytes land
+    within writable free space, never over lent bytes, and nothing acts
+    on them before verification. Once the tag verifies, trailing TLS
+    padding and the content-type byte are stripped so bytes past the
+    real content are neither lent nor counted as payload. Principle 3
+    holds fully on `aws-lc`.
   - On `ring` and `rustls`, which decrypt only in place, every received
     TLS byte is copied once: the existing open copies ciphertext into
     the destination before opening in place, and a straddling record is
@@ -252,20 +264,23 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
     to their destinations, without allocating once keys are set. This is
     a documented provider exception, next to `rustls`'s existing
     per-record allocation; principle 3 holds fully on `aws-lc` only.
-  - Padding and DATA for closed or reset streams are discarded through
-    the connection buffer and never enter a stream's ring.
+  - HTTP/2 DATA padding (`Pad Length` and trailing padding) and DATA for
+    closed or reset streams are discarded through the connection buffer
+    and never enter a stream's ring.
 - Segments lent to the caller are ranges `(BufId, offset, len)` of the
   stream's own receive ring (a payload crossing the end of the ring is
   lent as two ranges). Segments may be given back in any order, but the
   ring is reclaimed only from its oldest lent byte: giving back a newer
   segment marks it returned without reclaiming space until older
   segments ahead of it are also given back. A stream's window is
-  credited only by reclaimed bytes, not by out-of-order given-back
+  credited only by reclaimed bytes or discarded HTTP/2 DATA padding
+  (`Pad Length` and trailing padding), not by out-of-order given-back
   bytes. A connection's window is credited by bytes reclaimed from
-  stream rings or discarded (closed or reset streams, padding). No
-  window is ever advertised past the writable free space of its stream's
-  ring. A stream's slot and receive ring are not reused until the stream
-  is closed and all of its lent segments have been given back.
+  stream rings or discarded (closed or reset streams, HTTP/2 DATA
+  `Pad Length` and padding). No window is ever advertised past the
+  writable free space of its stream's ring. A stream's slot and receive
+  ring are not reused until the stream is closed and all of its lent
+  segments have been given back.
 - Credits go out in WINDOW_UPDATE frames once half a stream window has
   accumulated, or sooner when the remaining stream or connection window
   falls below `message_max`, so tiny updates are avoided without
@@ -368,29 +383,34 @@ with a default.
 - `ServerSetup` gains the same, for the test server. The HTTP/1.1 client
   offers nothing and is unchanged.
 - `longshore_tls` gains scatter open across `aws-lc`, `ring` and
-  `rustls`, while keeping the existing AEAD open when a record is known
-  to fit in one destination's writable free space (with room for the
-  type byte, padding and, on `rustls`, tag). The connection buffer holds
-  at least a full record's plaintext:
+  `rustls`, while keeping the existing AEAD open when the current
+  frame's remaining data bytes (excluding any HTTP/2 padding) cover the
+  record (assuming no TLS padding) and fit in one destination's writable
+  free space (with room for the type byte, TLS padding and, on `rustls`,
+  tag). The connection buffer holds at least a full record's plaintext:
   - On `aws-lc`, a straddling record is opened progressively with
     AWS-LC's streaming GCM through the EVP cipher interface
     (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per
-    destination within writable free space (assuming no padding), then
-    `EVP_DecryptFinal` to verify the tag (no hand-written crypto). A
-    frame header decrypted inside a record is parsed provisionally, only
-    to choose destinations within writable free space; a header whose
-    parse fails, or that names a stream without room in its ring, sends
-    the rest of the record to the connection buffer. The TLS 1.3 inner
-    content-type byte and padding may land as scratch in a destination's
-    writable free space, never past it and never over lent bytes. All
-    protocol action (errors, state changes, window and lending
-    accounting) waits until the tag verifies; a failed tag discards
-    every write and ends the connection with a fatal TLS error. This is
-    safe because tampered bytes can only steer where decrypted bytes
-    land within writable free space, never over lent bytes, and nothing
-    acts on them before verification. After the tag verifies, trailing
-    padding and the type byte are stripped so bytes past the real
-    content are not lent and not counted as payload.
+    destination within writable free space (assuming no TLS padding),
+    then `EVP_DecryptFinal` to verify the tag (no hand-written crypto).
+    A frame header decrypted inside a record — and, for a `PADDED` DATA
+    frame, its `Pad Length` byte decrypted into the connection buffer —
+    is parsed provisionally, only to choose destinations within writable
+    free space (directing only `frame length - 1 - Pad Length` data
+    bytes to the stream's ring and trailing HTTP/2 padding to the
+    connection buffer); a header or `Pad Length` whose parse fails, or
+    that names a closed stream or a stream without room in its ring,
+    sends the rest of the record to the connection buffer. The TLS 1.3
+    inner content-type byte and TLS padding may land as scratch in a
+    destination's writable free space, never past it and never over lent
+    bytes. All protocol action (errors, state changes, window and
+    lending accounting) waits until the tag verifies; a failed tag
+    discards every write and ends the connection with a fatal TLS error.
+    This is safe because tampered bytes can only steer where decrypted
+    bytes land within writable free space, never over lent bytes, and
+    nothing acts on them before verification. After the tag verifies,
+    trailing TLS padding and the type byte are stripped so bytes past
+    the real content are not lent and not counted as payload.
   - On `ring` and `rustls`, every received TLS byte is copied once (the
     existing open copies ciphertext into the destination before opening
     in place, and a straddling record is opened in place in the TLS

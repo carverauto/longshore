@@ -29,21 +29,26 @@ without ALPN.
 straddles destinations can be opened into split destination slices
 across `aws-lc`, `ring` and `rustls`, and `longshore_stream::Stream`
 SHALL expose it to its owner. The connection buffer SHALL hold at least
-a full record's plaintext. When the current frame's remaining payload
-covers the record (assuming no padding) and fits in one destination's
-writable free space (with room for the type byte, padding and, on
-`rustls`, tag), opening SHALL keep using the existing AEAD open. With
-`aws-lc`, a record that may straddle destinations SHALL be opened
-progressively with AWS-LC's streaming GCM through the EVP cipher
-interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`), with one
+a full record's plaintext. When the current frame's remaining data bytes
+(excluding any HTTP/2 padding) cover the record (assuming no TLS
+padding) and fit in one destination's writable free space (with room for
+the type byte, TLS padding and, on `rustls`, tag), opening SHALL keep
+using the existing AEAD open. With `aws-lc`, a record that may straddle
+destinations (including an embedded frame header or HTTP/2 DATA padding)
+SHALL be opened progressively with AWS-LC's streaming GCM through the
+EVP cipher interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`), with one
 `EVP_DecryptUpdate` per destination writing to its own output pointer
 strictly within writable free space (never past it and never over lent
-bytes, sized assuming no padding) and `EVP_DecryptFinal` verifying the
-tag, with no hand-written crypto and no post-decryption copy. A frame
-header decrypted inside a record MAY be parsed provisionally solely to
-choose subsequent destinations within writable free space; a header
-whose provisional parse fails, or that names a stream without room in
-its ring, SHALL send the rest of the record to the connection buffer.
+bytes, sized assuming no TLS padding) and `EVP_DecryptFinal` verifying
+the tag, with no hand-written crypto and no post-decryption copy. A
+frame header decrypted inside a record — and, for a `PADDED` DATA frame,
+its `Pad Length` byte decrypted into the connection buffer — MAY be
+parsed provisionally solely to choose subsequent destinations within
+writable free space, directing only the data bytes (`frame length - 1 -
+Pad Length`) to the stream's ring and trailing HTTP/2 padding to the
+connection buffer; a header or `Pad Length` whose provisional parse
+fails, or that names a closed stream or a stream without room in its
+ring, SHALL send the rest of the record to the connection buffer.
 All protocol action (errors, state changes, window and lending
 accounting) SHALL wait until the tag verifies, and a failed tag SHALL
 discard every write and end the connection with a fatal TLS error
@@ -68,12 +73,16 @@ if authentication fails.
 - **THEN** `EVP_DecryptUpdate` writes the first stream's tail into its ring and the embedded header into the connection buffer, provisional parsing selects the second stream's ring within writable free space (or falls back to the connection buffer if the header fails to parse or that ring lacks room), `EVP_DecryptFinal` verifies the tag before any protocol action (errors, state changes, window or lending accounting) occurs, trailing padding and the content-type byte are stripped so bytes past the real content are not lent or counted, and no allocation is attempted
 
 #### Scenario: Single-destination record keeps AEAD open
-- **WHEN** a sealed TLS 1.3 record's expected payload covers the record (assuming no padding) and fits in one destination's writable free space with room for the type byte, padding and (on `rustls`) tag
+- **WHEN** a sealed TLS 1.3 record's expected data bytes (excluding any HTTP/2 padding) cover the record (assuming no TLS padding) and fit in one destination's writable free space with room for the type byte, TLS padding and (on `rustls`) tag
 - **THEN** it is opened with the existing AEAD open rather than the streaming scatter path
 
 #### Scenario: Padded record in the middle of a DATA payload
-- **WHEN** a sealed TLS 1.3 record carrying zero padding has content that is entirely the middle of a DATA payload (with more payload remaining in the frame than the record holds)
-- **THEN** destinations are chosen assuming no padding within writable free space, the inner content-type byte, padding (and with `rustls` the tag) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real content bytes are returned as payload
+- **WHEN** a sealed TLS 1.3 record carrying zero padding has content that is entirely the middle of a DATA frame's data bytes (with more data bytes remaining in the frame than the record holds, not counting any HTTP/2 padding)
+- **THEN** destinations are chosen assuming no TLS padding within writable free space, the inner content-type byte, TLS padding (and with `rustls` the tag) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real data bytes are returned as payload
+
+#### Scenario: Padded HTTP/2 DATA frame over TLS
+- **WHEN** a sealed TLS 1.3 record holds a `PADDED` HTTP/2 DATA frame (or the end of its data bytes followed by its trailing HTTP/2 padding) and is opened with any provider under `alloc_guard` after keys are set
+- **THEN** the `Pad Length` byte (read provisionally on `aws-lc`) and trailing HTTP/2 padding land in the connection buffer and never enter the stream's ring, only the `frame length - 1 - Pad Length` data bytes land in the stream's ring, and no allocation is attempted
 
 #### Scenario: Ring and rustls straddling record
 - **WHEN** a sealed straddling TLS 1.3 record is opened with `ring` or `rustls` under `alloc_guard` after keys are set

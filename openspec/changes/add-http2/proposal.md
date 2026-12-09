@@ -32,14 +32,16 @@ on it. Two later changes follow:
   server does not select `h2`. Server setups can select from the
   protocols a client offers, so the in-tree test server can speak HTTP/2.
   `longshore_tls` also gains scatter open for records that straddle
-  destinations at frame boundaries (frame headers to the connection
-  buffer, DATA payloads to the owning stream's ring, with the TLS 1.3
-  inner content-type byte and padding landing as scratch within
-  writable free space): on `aws-lc` via AWS-LC's streaming GCM EVP
-  cipher interface with no post-decryption copy (parsing any in-record
-  frame header provisionally solely to pick destinations within writable
-  free space, falling back to the connection buffer on parse failure or
-  lack of room, with all protocol action waiting until the tag verifies),
+  destinations at frame boundaries (frame headers, `PADDED` DATA
+  `Pad Length` bytes and HTTP/2 padding to the connection buffer, DATA
+  bytes to the owning stream's ring, with the TLS 1.3 inner content-type
+  byte and TLS padding landing as scratch within writable free space):
+  on `aws-lc` via AWS-LC's streaming GCM EVP cipher interface with no
+  post-decryption copy (parsing any in-record frame header and `PADDED`
+  DATA `Pad Length` provisionally solely to pick destinations within
+  writable free space, falling back to the connection buffer on parse
+  failure or lack of room, with all protocol action waiting until the
+  tag verifies),
   and on `ring` and `rustls` by opening in place in the TLS staging
   buffer and copying parts out to their destinations (on `ring` and
   `rustls`, every received TLS byte is copied once).
@@ -65,14 +67,15 @@ on it. Two later changes follow:
     as long as the stream lives.
   - **Directed lending receive and gathered send.** Each stream has its
     own receive ring sized to its window, and frame headers, header
-    blocks and control frames land in a per-connection receive buffer
-    holding at least a full TLS record's plaintext.
-    After a DATA frame header is parsed, its payload lands straight in
-    that stream's ring (by a sized receive on plain TCP, split into two
-    parts when wrapping, or by TLS scatter open), and is lent to the
-    caller as ranges of that ring. A stream's ring is reclaimed only
-    from its oldest lent byte, flow-control windows are credited by
-    reclaimed bytes rather than out-of-order give-backs, and the
+    blocks, control frames and HTTP/2 DATA padding land in a
+    per-connection receive buffer holding at least a full TLS record's
+    plaintext. After a DATA frame header (and, if `PADDED`, its
+    `Pad Length` byte) is parsed, its data bytes land straight in that
+    stream's ring (by a sized receive on plain TCP, split into two parts
+    when wrapping, or by TLS scatter open), and are lent to the caller
+    as ranges of that ring. A stream's ring is reclaimed only from its
+    oldest lent byte, flow-control windows are credited by reclaimed (or
+    discarded) bytes rather than out-of-order give-backs, and the
     connection window is sized for every stream's window, so a slow
     reader or one holding an old segment fills only its own ring and
     stalls only its own stream. Bodies are sent from the caller's
