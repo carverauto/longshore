@@ -88,12 +88,13 @@ on it. Two later changes follow:
   - **Bounds against a hostile server**, each counted and named, with
     rate limits measured per interval on the client's clock: floods of
     CONTINUATION, PING, SETTINGS, RST_STREAM, empty DATA frames, and
-    small or unsolicited frames that do not answer client activity
-    (`PRIORITY`, unknown types, `1xx` heads, window-raising or
-    closed-stream `WINDOW_UPDATE`s, and `DATA` frames with fewer than
-    `data_frame_small` data bytes, capped at `small_frames_max` per
-    interval), oversized header lists, window overflow, and table-size
-    changes outside what was advertised.
+    every other received frame except the exact exemptions (`DATA` with
+    at least `data_frame_small` data bytes, credit-restoring
+    `WINDOW_UPDATE`s, ACKs matching the client's own outstanding `PING`
+    or `SETTINGS`, and a stream's final response head and trailers),
+    capped at `small_frames_max` per interval, plus oversized header
+    lists, window overflow, and table-size changes outside what was
+    advertised.
   - **Statecharts**: a connection's life and a stream's states are
     declared with `statechart!`.
   - **A test server** behind `sim`: an HTTP/2 server connection driven

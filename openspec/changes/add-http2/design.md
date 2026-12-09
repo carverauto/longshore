@@ -392,34 +392,41 @@ costs grows with the number of frames, not the number of bytes. A
 server that sends tiny or unsolicited frames — 1-byte DATA frames,
 `PADDED` DATA frames with zero data bytes, 5-byte PRIORITY frames,
 zero-length frames of an unknown type, repeated `1xx` response heads,
-or `WINDOW_UPDATE` frames that push a window past its starting size —
+unsolicited `PING` or `SETTINGS` ACKs, repeated `GOAWAY` frames, or
+`WINDOW_UPDATE` frames that raise a window above its high-water mark —
 would otherwise multiply per-frame receive cost while staying inside
 every window and every per-type limit. The small-frame bound
-(`small_frames_max`, per interval on the client's clock) caps only
-frames that do not answer something the client did, while keeping the
-existing PING, SETTINGS, RST_STREAM and empty-DATA limits in place:
-- **Counted:** `PRIORITY`, unknown or ignored frame types, `DATA` frames
-  with fewer than `data_frame_small` data bytes (including `PADDED` DATA
-  with zero data bytes), `1xx` response heads (which a server can repeat
-  endlessly), and any `WINDOW_UPDATE` on a closed stream or that raises
-  a window above its starting/established size (each window's high-water
-  mark, initialized to 65,535 on stream 0 and the peer's
-  `INITIAL_WINDOW_SIZE` on each stream and shifted by any
-  `INITIAL_WINDOW_SIZE` change).
-- **Not counted:** a `WINDOW_UPDATE` on the connection or an open stream
-  that only restores credit for bytes the client actually sent (keeping
-  the window at or below its starting/established high-water mark, so a
-  server's one-time startup stream-0 `WINDOW_UPDATE` counts at most once
-  and subsequent upload credits are never counted), an ACK to the
-  client's own `PING` or `SETTINGS`, and a stream's final (non-1xx)
-  response head and its trailers.
+(`small_frames_max`, per interval on the client's clock) counts every
+received frame **except** this exact list of exemptions (while keeping
+the existing PING, SETTINGS, RST_STREAM and empty-DATA limits in place):
+- a `DATA` frame carrying at least `data_frame_small` data bytes (not
+  counting HTTP/2 padding, so `PADDED` DATA with fewer than
+  `data_frame_small` data bytes — including zero data bytes — is
+  counted)
+- a `WINDOW_UPDATE` that only restores credit for bytes the client
+  actually sent: on stream 0 or an open stream, one that keeps that
+  window at or below its high-water mark; on a stream the client reset,
+  one that credits only uncredited bytes the client sent before the
+  reset (in-flight credit). Each send window's high-water mark is
+  initialized to 65,535 on stream 0 and to the peer's
+  `INITIAL_WINDOW_SIZE` on each stream, shifted by any
+  `INITIAL_WINDOW_SIZE` change, and moved up to the new window size
+  whenever a counted window-raising `WINDOW_UPDATE` raises the window
+  above it (so a server's one-time startup `WINDOW_UPDATE` counts once
+  and later credits up to that high-water mark are exempt; any credit
+  beyond that counts)
+- an ACK matching the client's own outstanding `PING` or `SETTINGS`
+  (unsolicited ACKs are counted)
+- a stream's final (non-1xx) response head and its trailers (including
+  any `CONTINUATION` frames completing them, already bounded by
+  `block_max`)
 
-Because frames answering client uploads and completed streams are not
-counted, a healthy upload or many-stream workload cannot trip
-`small_frames_max`. Task 5.2 therefore measures `data_frame_small` and
-`small_frames_max` against Google's servers so ordinary small gRPC
-messages stay well under them, rather than calibrating them against
-upload traffic.
+Because credit-restoring `WINDOW_UPDATE`s are exempt, healthy uploads
+cannot trip `small_frames_max`. Bursts of many small unary calls (each
+carrying a `DATA` frame shorter than `data_frame_small`) and
+cancellations do count frames, so task 5.2 calibrates
+`data_frame_small` and `small_frames_max` against downloads, bursts of
+many small unary calls, and cancellations.
 
 | What | Limit | Code |
 |---|---|---|
@@ -427,7 +434,7 @@ upload traffic.
 | PING frames not yet answered | `ping_acks_max`, one per interval budget | `ENHANCE_YOUR_CALM` |
 | SETTINGS frames per interval | `settings_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
-| Small or unsolicited frames per interval (`PRIORITY`, unknown types, `1xx` heads, window-raising or closed-stream `WINDOW_UPDATE`, and `DATA` with fewer than `data_frame_small` data bytes) | `small_frames_max` | `ENHANCE_YOUR_CALM` |
+| Every received frame per interval except the exact exemptions above (`DATA` >= `data_frame_small` data bytes, credit-restoring `WINDOW_UPDATE` at or below high-water mark / pre-reset sent bytes, matching `PING`/`SETTINGS` ACK, final non-1xx head and trailers) | `small_frames_max` | `ENHANCE_YOUR_CALM` |
 | RST_STREAM frames per interval | `resets_max` | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
