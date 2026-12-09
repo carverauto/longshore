@@ -27,7 +27,7 @@ owner's clock, and outcomes taken from `poll`.
 ### Requirement: Planned at build
 `H2Config::plan` SHALL fix, before the first connection:
 - endpoints, and connections per endpoint
-- streams per connection (`streams_max`) and a fixed ring of recently locally-reset stream ids (`reset_ids_max`, each entry holding the stream id and its remaining uncredited sent bytes)
+- streams per connection (`streams_max`) and a fixed ring of recently locally-reset stream ids (`reset_ids_max`, entry added when the client sends `RST_STREAM`, each entry holding the stream id and its remaining uncredited sent bytes)
 - the HPACK table sizes
 - the largest head accepted
 - the per-connection receive buffer (holding at least a full record's plaintext), the TLS ciphertext staging buffer (at least one maximum TLS record over TLS), the send area, and each stream's receive ring sized to `stream_window`
@@ -39,6 +39,7 @@ when:
 - `connection_window` is smaller than `streams_max × stream_window`
 - `stream_window` is smaller than `message_max`
 - `stream_window` is smaller than 65,535 (the RFC 9113 default)
+- `reset_ids_max` is smaller than `streams_max`
 
 #### Scenario: Connection window too small for streams
 - **WHEN** a plan sets `connection_window` below `streams_max × stream_window`
@@ -51,6 +52,10 @@ when:
 #### Scenario: Stream window below RFC default
 - **WHEN** a plan sets `stream_window` below 65,535
 - **THEN** `plan` fails with a typed error naming `stream_window`
+
+#### Scenario: Reset ring smaller than streams_max
+- **WHEN** a plan sets `reset_ids_max` below `streams_max`
+- **THEN** `plan` fails with a typed error naming `reset_ids_max` and `streams_max`
 
 #### Scenario: Sealed heap
 - **WHEN** streams are opened, data flows both ways, trailers arrive, PINGs are answered, a stream is reset and a GOAWAY drains a connection, with the allocation guard sealed after the TLS handshake
@@ -100,7 +105,15 @@ because a caller is slow to poll. It SHALL validate heads in both directions as 
 - `te` only `trailers`
 - `content-length` equal to the DATA sent or received, except on responses defined to have no content (responses to `HEAD`, `204` and `304`), which may carry a `content-length` with no DATA
 
-It SHALL skip 1xx response heads.
+It SHALL skip 1xx response heads. On any closed stream — whether it
+still holds its slot, has an entry in the `reset_ids_max` ring (added
+when the client sends `RST_STREAM`), was evicted from that ring, or
+closed after the server's `END_STREAM` or peer `RST_STREAM` — the client
+SHALL tolerate late frames: `HEADERS` and `CONTINUATION` SHALL still be
+HPACK-decoded (RFC 9113 §4.3) and dropped so the dynamic table stays in
+step, `DATA` SHALL be discarded through the connection buffer and
+credited back to the connection window, and those closed-stream frames
+SHALL count toward `small_frames_max`.
 
 #### Scenario: Trailers after a body
 - **WHEN** a response sends a head, three DATA frames, and a HEADERS frame with END_STREAM and no pseudo-headers
@@ -125,6 +138,10 @@ It SHALL skip 1xx response heads.
 #### Scenario: Request refused locally
 - **WHEN** a request head would exceed the server's `MAX_HEADER_LIST_SIZE`, or names a connection-specific field
 - **THEN** `open` refuses it and nothing is sent
+
+#### Scenario: Cancellation burst past reset_ids_max
+- **WHEN** a caller resets more streams than `reset_ids_max` (evicting the oldest reset entries) and late `HEADERS` frames for the evicted streams then arrive within `small_frames_max`
+- **THEN** the late `HEADERS` are still HPACK-decoded and dropped (counting toward `small_frames_max`), the HPACK dynamic table stays in step so subsequent heads on new streams decode cleanly, and the connection stays healthy
 
 ### Requirement: HPACK with bounded tables
 The client SHALL decode header blocks as RFC 7541 specifies with a
@@ -205,7 +222,8 @@ credit a stream's window only by reclaimed bytes or discarded HTTP/2
 DATA padding (`Pad Length` and trailing padding, not out-of-order
 given-back bytes), SHALL credit the connection's window by reclaimed or
 discarded bytes (including HTTP/2 DATA `Pad Length` and padding, and
-DATA for closed or reset streams), and SHALL NOT advertise any window
+DATA for closed or reset streams whether or not covered by the
+`reset_ids_max` ring, which also counts toward `small_frames_max`), and SHALL NOT advertise any window
 past the writable free space of its stream's ring. A stream's slot and
 receive ring SHALL NOT be reused until the stream is closed and all of
 its lent segments have been given back. It SHALL send WINDOW_UPDATE
@@ -299,7 +317,7 @@ measured per planned interval on the client's clock rather than per
 - PINGs awaiting an answer, and the rate at which PINGs are answered per interval on the client's clock
 - SETTINGS and RST_STREAM frames per interval on the client's clock
 - empty DATA frames without END_STREAM per stream
-- every received frame per interval on the client's clock (`small_frames_max`) except the exact exemptions: a `DATA` frame carrying at least `data_frame_small` data bytes (not counting HTTP/2 padding, so `PADDED` DATA with fewer than `data_frame_small` data bytes, including zero data bytes, is counted); a `WINDOW_UPDATE` that only restores credit for uncredited bytes the client actually sent — on stream 0 or on any stream still holding its slot (open, half-closed local, half-closed remote, or closed, keeping that window at or below its high-water mark, where any credit beyond uncredited sent bytes counts and a counted window-raising `WINDOW_UPDATE` moves that window's high-water mark up to the new window size so later credits up to it are exempt), or on a locally-reset stream after slot release while its entry remains in the planned `reset_ids_max` ring and only up to that entry's remaining uncredited sent bytes (once evicted, for credit beyond those bytes, or for late `WINDOW_UPDATE` frames on a server-ended stream after its slot is released, the frame counts); an ACK matching the client's own outstanding `PING` or `SETTINGS`; and a stream's final (non-1xx) response head and its trailers (including any `CONTINUATION` frames completing them, bounded by `block_max`)
+- every received frame per interval on the client's clock (`small_frames_max`) except the exact exemptions: a `DATA` frame on a non-closed stream carrying at least `data_frame_small` data bytes (not counting HTTP/2 padding, so `PADDED` DATA with fewer than `data_frame_small` data bytes, including zero data bytes, and `DATA` on a closed stream are counted); a `WINDOW_UPDATE` that only restores credit for uncredited bytes the client actually sent — on stream 0 or on any stream still holding its slot (open, half-closed local, half-closed remote, or closed, keeping that window at or below its high-water mark, where any credit beyond uncredited sent bytes counts and a counted window-raising `WINDOW_UPDATE` moves that window's high-water mark up to the new window size so later credits up to it are exempt), or on a locally-reset stream (entry added to the planned `reset_ids_max` ring when the client sends `RST_STREAM`) while its entry remains in the ring and only up to that entry's remaining uncredited sent bytes (once evicted, for credit beyond those bytes, or for late `WINDOW_UPDATE` frames on a stream not locally reset after its slot is released — which RFC 9113 §5.1 permits only briefly after `END_STREAM`, while a server may still credit during an upload in `half-closed (remote)` while the slot is held — the frame counts); an ACK matching the client's own outstanding `PING` or `SETTINGS`; and an active stream's final (non-1xx) response head and its trailers (including any `CONTINUATION` frames completing them, bounded by `block_max`; late `HEADERS`/`CONTINUATION` on a closed stream are still HPACK-decoded and dropped and count toward `small_frames_max`)
 - frames above its advertised `MAX_FRAME_SIZE`
 
 A breach SHALL end the connection with GOAWAY and the error code the

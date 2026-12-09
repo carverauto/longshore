@@ -89,13 +89,13 @@ on it. Two later changes follow:
   - **Bounds against a hostile server**, each counted and named, with
     rate limits measured per interval on the client's clock: floods of
     CONTINUATION, PING, SETTINGS, RST_STREAM, empty DATA frames, and
-    every other received frame except the exact exemptions (`DATA` with
-    at least `data_frame_small` data bytes, credit-restoring
-    `WINDOW_UPDATE`s for uncredited sent bytes on stream 0, on any
-    stream holding its slot, or on a locally-reset stream while in the
-    fixed `reset_ids_max` ring, ACKs matching the client's own
-    outstanding `PING` or `SETTINGS`, and a stream's final response head
-    and trailers),
+    every other received frame except the exact exemptions (`DATA` on a
+    non-closed stream with at least `data_frame_small` data bytes,
+    credit-restoring `WINDOW_UPDATE`s for uncredited sent bytes on
+    stream 0, on any stream holding its slot, or on a locally-reset
+    stream while in the fixed `reset_ids_max` ring, ACKs matching the
+    client's own outstanding `PING` or `SETTINGS`, and an active
+    stream's final response head and trailers),
     capped at `small_frames_max` per interval, plus oversized header
     lists, window overflow, and table-size changes outside what was
     advertised.
