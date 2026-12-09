@@ -530,13 +530,17 @@ received in that interval on streams holding their slots or on reset
 streams in the ring. Real servers send short DATA frames whenever their
 upstream hands them a short piece: Google's front end, serving the JSON
 API at about 35 MB/s, sent up to 144 DATA frames under 1 KiB in one
-second, and one per 374 KiB over a 767 MB read; over gRPC ReadObject it
-sent at most 12 in a second (*Evidence from real servers*). A fixed
-count per interval that fits one link speed would cut off a faster
-link. An allowance per byte keeps the work per byte bounded at any
-speed, since a flood of tiny frames earns allowance only by carrying
-real data. The default `small_frame_bytes` of 64 KiB leaves about six
-times the worst rate measured.
+second (one per 383.6 KiB over the 767 MB read) and up to 425 under
+16 KiB in one second (one per 108.6 KiB over the read); over gRPC
+ReadObject it sent at most 12 under 1 KiB in a second (*Evidence from
+real servers*). A fixed count per interval that fits one link speed
+would cut off a faster link. An allowance per byte keeps the work per
+byte bounded at any speed, since a flood of tiny frames earns allowance
+only by carrying real data. At ~35 MB/s the default `small_frame_bytes`
+of 64 KiB earns about 534 per second, so its margin over the measured
+peak depends on `data_frame_small` (set by task 5.2): about 3.7× the
+144/s peak under 1 KiB, and about 1.26× the 425/s peak under 16 KiB; a
+`data_frame_small` near 1 KiB keeps several times the peak.
 
 Everything else counts: small DATA, frames on forgotten closed streams,
 WINDOW_UPDATEs that raise a window above its high-water mark or credit
@@ -718,7 +722,7 @@ with the client itself.
   of plaintext. A 767 MB read took 70,826 to 88,198 records, and 4 GiB
   from S3 on one connection (TLS 1.3, `TLS_AES_128_GCM_SHA256`) took
   263,821, far below `tls_records_retire`'s default of 2^23.
-- **KeyUpdate**: none, from Google's front end over six 767 MB
+- **KeyUpdate**: none, from Google's front end over seven 767 MB
   connections and the slow reads, or from S3 over 4 GiB on one
   connection. The only post-handshake messages were Google's two
   NewSessionTickets at the end of the handshake. #91 stays open.

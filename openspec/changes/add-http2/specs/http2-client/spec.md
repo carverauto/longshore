@@ -247,7 +247,7 @@ credited all it is owed.
 
 #### Scenario: Credits in whole frames
 - **WHEN** a consumer gives back messages of odd lengths and the server fills every window it is given with frames of at most `MAX_FRAME_SIZE`
-- **THEN** every WINDOW_UPDATE leaves its window a whole multiple of `MAX_FRAME_SIZE`, and the server, sending full frames, never has to send a frame shorter than `MAX_FRAME_SIZE` to fill a residual window
+- **THEN** every WINDOW_UPDATE leaves its window a whole multiple of `MAX_FRAME_SIZE` except a spent window credited less than one frame, and outside that exception a server sending full frames never has to send a frame shorter than `MAX_FRAME_SIZE` to fill a residual window
 
 #### Scenario: Record holding parts of several frames
 - **WHEN** over TLS a record holds the tail of one stream's DATA, a frame header, and the start of another stream's DATA
@@ -375,7 +375,7 @@ names. Every limit SHALL be a planned setting with a default.
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives they cost stay within the bound
 
 #### Scenario: Short frames from a real download
-- **WHEN** a server sends a long download at line rate in frames of `MAX_FRAME_SIZE` mixed with short DATA frames at the worst rate measured from Google's front end (144 under 1 KiB in one second, one per 374 KiB overall)
+- **WHEN** a server sends a long download at line rate in frames of `MAX_FRAME_SIZE` mixed with short DATA frames at the worst rate measured from Google's front end (144 under 1 KiB in one second, one per 383.6 KiB overall)
 - **THEN** the allowance grows with the data received, the short frames stay within it, and the connection continues
 
 #### Scenario: Credit one byte at a time

@@ -1,0 +1,156 @@
+{
+ "info": {
+  "alpn": "h2",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "version": "TLSv1.3"
+ },
+ "seconds": 32.1,
+ "data_bytes": 767474330,
+ "frames": {
+  "SETTINGS": 1,
+  "WINDOW_UPDATE": 1,
+  "SETTINGS/ack": 1,
+  "HEADERS": 2,
+  "DATA": 46850,
+  "PING": 1
+ },
+ "data_frame_lengths_top": [
+  [
+   16384,
+   46710
+  ],
+  [
+   16366,
+   129
+  ],
+  [
+   36,
+   3
+  ],
+  [
+   108,
+   2
+  ],
+  [
+   16099,
+   1
+  ],
+  [
+   16353,
+   1
+  ],
+  [
+   72,
+   1
+  ],
+  [
+   16357,
+   1
+  ],
+  [
+   8715,
+   1
+  ],
+  [
+   8556,
+   1
+  ]
+ ],
+ "data_frames_under_1024": 6,
+ "data_frames_under_16384": 140,
+ "small_seq_first": [
+  108,
+  72,
+  36,
+  36,
+  108,
+  36
+ ],
+ "tls_app_record_lengths_top": [
+  [
+   16401,
+   46777
+  ],
+  [
+   35,
+   23266
+  ],
+  [
+   1395,
+   736
+  ],
+  [
+   1109,
+   23
+  ],
+  [
+   1091,
+   7
+  ],
+  [
+   62,
+   3
+  ],
+  [
+   134,
+   2
+  ],
+  [
+   2666,
+   1
+  ],
+  [
+   583,
+   1
+  ],
+  [
+   57,
+   1
+  ]
+ ],
+ "tls_app_records": 70826,
+ "tls_records_over_16k_plus_256": 0,
+ "post_handshake_tls": [
+  {
+   "t": 0.092,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  },
+  {
+   "t": 0.092,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  }
+ ],
+ "post_handshake_tls_count": 2,
+ "events": [
+  {
+   "settings": [
+    [
+     3,
+     100
+    ],
+    [
+     4,
+     1048576
+    ],
+    [
+     6,
+     65536
+    ]
+   ]
+  },
+  {
+   "window_update": [
+    0,
+    983041
+   ]
+  },
+  {
+   "t": 32.136,
+   "ping": "000000000000026d"
+  }
+ ]
+}
