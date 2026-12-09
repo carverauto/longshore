@@ -1,0 +1,56 @@
+Each group ends with a review of its own diff. Its findings are fixed
+before the next group starts. Work happens in a treehouse worktree on
+`/Volumes/Build`, and every pull request goes through the no-mistakes gate.
+
+## 1. Codecs
+- [ ] 1.1 `crates/longshore_h2`: Apache headers, workspace lints, `publish = false`, not in the facade; `tls` and the provider features as `longshore_http_client` has them; the `sim` feature; `openspec/project.md`'s crate list
+- [ ] 1.2 Frames: a reader of one frame header and payload bounds from borrowed bytes; writers for every frame type into the send area; padding; every size and flag rule of RFC 9113 §6, each failing with the code the RFC names
+- [ ] 1.3 HPACK: the integer and string codecs; Huffman encoding, and decoding from a constant table; the dynamic table as fixed rings; a streaming decoder with bounded memory; an encoder with `Repeat` and `Sensitive` fields and size updates
+- [ ] 1.4 Conformance: RFC 7541 Appendix C; `hpack-test-case` if its licence allows vendoring it, with the licence recorded, otherwise noted in `design.md`
+- [ ] 1.5 Hegel properties: HPACK round trips with evictions and size updates and the tables equal after every block; a decoder that takes any bytes within its bound; Huffman, integer and frame round trips
+- [ ] 1.6 Fuzz targets `h2_frames` and `hpack_decode`
+- [ ] 1.7 Criterion: HPACK encoding of a gRPC-shaped head, cold and warm; decoding a head and trailers; Huffman decoding; parsing and emitting a 16 KiB DATA frame
+- [ ] 1.8 Review of group 1
+
+## 2. TLS: ALPN
+- [ ] 2.1 `ClientSetup::with_alpn` and `ServerSetup::with_alpn` (and the `_using` forms where they exist); the selected protocol reported by the handshake and passed through `Stream`
+- [ ] 2.2 Tests: `h2` selected; no protocol selected; the HTTP/1.1 client unchanged when it offers nothing; each provider feature
+- [ ] 2.3 Review of group 2
+
+## 3. The connection
+- [ ] 3.1 `H2Config` and `H2Config::plan`: every size of `design.md`, the receive-area invariant checked, typed refusals naming the setting
+- [ ] 3.2 The connection's and the stream's statecharts with `statechart!`
+- [ ] 3.3 Preface and SETTINGS in both directions; acknowledgement and its timeout; the server's settings applied, a mid-stream `INITIAL_WINDOW_SIZE` change included
+- [ ] 3.4 Streams in fixed slots: `open`, `send`, `send_trailers`, `reset`; head validation in both directions; 1xx heads; trailers; `content-length`; closed and idle stream ids
+- [ ] 3.5 Receive: lending segments, `give_back`, buffer return to the ring; stream and connection windows credited as `design.md` says; the receive-area reset
+- [ ] 3.6 Send: the send area, batches in the order control, HEADERS, DATA in turn; payloads sent from the caller's registered buffers, and over TLS sealed from them
+- [ ] 3.7 Time: PING keepalive and timeout; stream deadlines; age and request limits; GOAWAY received (draining, `NotProcessed`, lower last ids) and sent; `REFUSED_STREAM`; `too_many_pings` backoff; stream ids exhausted
+- [ ] 3.8 The bounds table: every limit a setting with a default, counted in diagnostics, and its breach ending the connection with the code shown
+- [ ] 3.9 Endpoints and connections per endpoint: a stream opens on a connection with a free slot under the server's `MAX_CONCURRENT_STREAMS`, or a new connection is made, or `open` is refused with a reason
+- [ ] 3.10 Hegel properties: flow-control accounting; stream states against RFC 9113 §5.1
+- [ ] 3.11 Review of group 3
+
+## 4. Test server and checks on the simulator
+- [ ] 4.1 The test server behind `sim`: a server connection over `Io`, plain and TLS with ALPN, scriptable responses, trailers and streaming both ways, and a misbehaving mode for every row of the bounds table and every protocol error
+- [ ] 4.2 Simulation tests on `SimIo` with seeded network faults and deterministic trace hashes: unary-shaped and long-lived streams; many streams on one connection; window starvation; a slow consumer and the receive-area reset; GOAWAY at every point of a stream; keepalive timeout; TLS and cleartext
+- [ ] 4.3 Fuzz target `h2_connection`: a client fed arbitrary server bytes after a valid preface, ending in events or a connection error, within its bounds
+- [ ] 4.4 The exploration (`model-checking`, *HTTP/2 connection explored*) in `scripts/test-explore.sh`, with its deliberate bugs under `--cfg longshore_mutant`, each found; coverage of the stream statechart
+- [ ] 4.5 `alloc_guard`: the steady state with the heap sealed
+- [ ] 4.6 `cargo-mutants` over `longshore_h2` in `scripts/test-mutants.sh`, with survivors fixed or listed in `.cargo/mutants.toml` with a reason
+- [ ] 4.7 `h2_uring` in `scripts/test-linux.sh`: the client against the test server on `io_uring` and `epoll`, plain and TLS
+- [ ] 4.8 Review of group 4
+
+## 5. Against real servers, and measured
+- [ ] 5.1 `longshore-bench`: the differential test against an `h2` server; CPU per GiB and throughput against `h2`'s client, on one stream and on many; gathered against consecutive sends (`design.md`, *Open Questions*), decided and recorded
+- [ ] 5.2 Real servers:
+  - GETs over HTTP/2 from `storage.googleapis.com` (ALPN `h2`, bearer token, large and small objects, many streams)
+  - hand-framed gRPC calls to Google Cloud Storage's gRPC endpoint: a unary `GetObject`, and a `ReadObject` of a large object read slowly, with its `grpc-status` trailer
+  - what frame sizes, windows and SETTINGS each server sent, recorded, and `data_frame_min`'s default set from them
+- [ ] 5.3 Results recorded in `bench/results/`
+- [ ] 5.4 Review of group 5
+
+## 6. Documentation and close
+- [ ] 6.1 `docs/h2.md`: the API, planning and sizing, lending and giving back, flow control and the receive-area reset, timers, GOAWAY and what `NotProcessed` promises, the bounds and their defaults, where this client is stricter than the RFC, the `authorization` indexing choice, and what it does not do
+- [ ] 6.2 `openspec/project.md`: HTTP/2 moved out of *Not planned* to "the transport for gRPC; S3 and the XML API stay on HTTP/1.1"; the testing strategy gains the new targets
+- [ ] 6.3 `openspec validate add-http2 --strict`; the no-mistakes gate; pull request referencing #89 without closing it
+- [ ] 6.4 Review of group 6

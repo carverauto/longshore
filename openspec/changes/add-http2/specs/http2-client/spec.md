@@ -1,0 +1,269 @@
+## ADDED Requirements
+
+### Requirement: HTTP/2 client without I/O
+`longshore_h2` SHALL provide an HTTP/2 client (RFC 9113). The client SHALL
+be a state machine that does no I/O itself. It SHALL run over a
+`longshore_stream::Stream` through the `Io` trait, so the same code runs
+on `UringIo`, `PosixIo` and `SimIo`. It SHALL be driven from one thread
+like `Net` and `Files`: completions routed to it, `tick` called with the
+owner's clock, and outcomes taken from `poll`.
+
+#### Scenario: Same code in the simulator
+- **WHEN** a stream is opened, sent and received on `SimIo` and again on `UringIo` against the test server
+- **THEN** both report the same events for it
+
+#### Scenario: Over TLS
+- **WHEN** a connection is made to an endpoint configured for TLS
+- **THEN** the client offers ALPN `h2` and sends its preface only after the server has selected `h2`
+
+#### Scenario: Server does not select h2
+- **WHEN** a TLS server completes the handshake without selecting `h2`
+- **THEN** the connection is closed and the streams waiting on it are refused with `NoAlpn`
+
+#### Scenario: Cleartext with prior knowledge
+- **WHEN** a connection is made to an endpoint configured for cleartext HTTP/2
+- **THEN** the client sends the preface at once, with no HTTP/1.1 `Upgrade`
+
+### Requirement: Planned at build
+`H2Config::plan` SHALL fix, before the first connection:
+- endpoints, and connections per endpoint
+- streams per connection
+- the HPACK table sizes
+- the largest head accepted
+- the receive and send areas
+- the stream and connection windows
+- every bound against a hostile server
+
+It SHALL refuse a plan whose receive area cannot hold the connection
+window. That covers the window itself, a reserve for control frames, and
+the frame headers of DATA frames at the planned smallest average size.
+The error SHALL name the setting.
+
+#### Scenario: Window larger than the area
+- **WHEN** a plan advertises a connection window larger than its receive area less the control reserve
+- **THEN** `plan` fails with an error naming the window and the area
+
+#### Scenario: Sealed heap
+- **WHEN** streams are opened, data flows both ways, trailers arrive, PINGs are answered, a stream is reset and a GOAWAY drains a connection, with the allocation guard sealed after the TLS handshake
+- **THEN** no allocation is attempted
+
+### Requirement: Connection setup and settings
+The client SHALL send the connection preface and a SETTINGS frame with
+`ENABLE_PUSH = 0` and `MAX_CONCURRENT_STREAMS = 0`, plus its planned
+window, frame, header-table and header-list settings. It SHALL then
+raise the connection window with a WINDOW_UPDATE on stream 0. It SHALL
+treat its own settings as applying to the server only once the server
+acknowledges them, and SHALL end the connection with `SETTINGS_TIMEOUT`
+if no acknowledgement arrives within the planned time. It SHALL apply
+the server's settings as they arrive. A change to the server's
+`INITIAL_WINDOW_SIZE` SHALL move the send window of every open stream
+by the difference, even below zero.
+
+#### Scenario: Settings never acknowledged
+- **WHEN** the server sends no SETTINGS acknowledgement within the planned timeout
+- **THEN** the connection ends with GOAWAY `SETTINGS_TIMEOUT` and its streams are reported reset
+
+#### Scenario: Window cut mid-stream
+- **WHEN** the server lowers `INITIAL_WINDOW_SIZE` while a stream has sent part of its body
+- **THEN** that stream's send window drops by the difference, possibly below zero, and it sends no more DATA until WINDOW_UPDATE frames bring it above zero
+
+#### Scenario: Server limits concurrency
+- **WHEN** the server's `MAX_CONCURRENT_STREAMS` is below the planned streams per connection
+- **THEN** no more than the server's limit are open on that connection at once
+
+#### Scenario: Push refused
+- **WHEN** the server sends PUSH_PROMISE
+- **THEN** the connection ends with GOAWAY `PROTOCOL_ERROR`
+
+### Requirement: Streams with heads, bodies and trailers
+The client SHALL open streams in fixed slots with a request head. It
+SHALL send a body in DATA frames and may end with trailers. It SHALL
+report a response's head, its DATA, its trailers and its end as separate
+events, so a body and trailers can follow a head for as long as the
+stream lives. It SHALL validate heads in both directions as RFC 9113
+§8.1 and §8.2 require:
+- pseudo-headers complete and in place
+- lowercase field names
+- no connection-specific fields
+- `te` only `trailers`
+- `content-length` equal to the DATA sent or received
+
+It SHALL skip 1xx response heads.
+
+#### Scenario: Trailers after a body
+- **WHEN** a response sends a head, three DATA frames, and a HEADERS frame with END_STREAM and no pseudo-headers
+- **THEN** the stream reports `Head`, its data, `Trailers` and `End`, in that order
+
+#### Scenario: Malformed response
+- **WHEN** a response head has two `:status` fields or an uppercase field name
+- **THEN** the stream is reset with `PROTOCOL_ERROR` and reported as malformed, and other streams on the connection continue
+
+#### Scenario: Content length disagrees
+- **WHEN** the DATA received for a response differs from its `content-length`
+- **THEN** the stream is reset with `PROTOCOL_ERROR`
+
+#### Scenario: Head over the limit
+- **WHEN** a response head exceeds the planned largest head
+- **THEN** the head is still decoded so the HPACK table stays in step, its fields are discarded, the stream is reset with `CANCEL` and reported `HeadTooLarge`, and the next head on the connection decodes correctly
+
+#### Scenario: Request refused locally
+- **WHEN** a request head would exceed the server's `MAX_HEADER_LIST_SIZE`, or names a connection-specific field
+- **THEN** `open` refuses it and nothing is sent
+
+### Requirement: HPACK with bounded tables
+The client SHALL decode header blocks as RFC 7541 specifies with a
+streaming decoder. Its memory SHALL be bounded by the dynamic table and
+the largest head, whatever the block's length. It SHALL decode Huffman
+strings from a constant table, refusing EOS and invalid padding. It SHALL
+encode with a dynamic table of its own, indexing only fields the caller
+marks to repeat and sending fields marked sensitive as never-indexed. It
+SHALL emit a size update when the server's `HEADER_TABLE_SIZE` changes.
+
+#### Scenario: Repeated token
+- **WHEN** ten requests on one connection each carry the same `authorization` field marked to repeat
+- **THEN** the field's value is sent once and the nine later requests refer to it by index
+
+#### Scenario: Sensitive field
+- **WHEN** a field is marked sensitive
+- **THEN** it is sent as a literal never indexed, on every request
+
+#### Scenario: Table size update out of bounds
+- **WHEN** a header block carries a dynamic table size update above the size the client advertised
+- **THEN** the connection ends with GOAWAY `COMPRESSION_ERROR`
+
+#### Scenario: Round trip
+- **WHEN** any sequence of fields, size updates and evictions is encoded by the client's encoder and decoded by its decoder
+- **THEN** the decoded fields equal the encoded ones and the two dynamic tables are equal after every block
+
+### Requirement: Lending receive and flow control
+The client SHALL lend received DATA payloads to the stream as segments of
+the buffers the connection received into, without copying them. It SHALL
+credit a stream's window only as that stream's segments are given back,
+and the connection's window as payload is given back or discarded. It
+SHALL send WINDOW_UPDATE frames only once half a window has accumulated.
+When free receive area falls below the control reserve, it SHALL reset
+the stream holding the most lent bytes and keep reading the connection.
+
+#### Scenario: Slow consumer
+- **WHEN** one stream's consumer does not give back its segments and the server keeps sending on another stream
+- **THEN** the slow stream stops receiving once its window is spent, and the other stream continues at full rate
+
+#### Scenario: Receive area exhausted
+- **WHEN** a server sends DATA frames far smaller than the planned average to a consumer that does not give them back, until the free area reaches the control reserve
+- **THEN** that stream is reset with `CANCEL` and reported `Reset { by: Local, why: ReceiveArea }`, PING and other streams keep working, and its buffers return to the ring as their segments are given back
+
+#### Scenario: Window overflow
+- **WHEN** a WINDOW_UPDATE would raise a window past `2^31 - 1`
+- **THEN** the stream, or the connection for stream 0, ends with `FLOW_CONTROL_ERROR`
+
+#### Scenario: Zero increment
+- **WHEN** a WINDOW_UPDATE carries an increment of 0
+- **THEN** it is treated as `PROTOCOL_ERROR` at the level of the stream it names, or of the connection for stream 0
+
+### Requirement: Sending from registered buffers
+The client SHALL send DATA payloads from the caller's registered buffers.
+Frame headers and header blocks SHALL be written into the connection's
+send area, and payloads SHALL NOT be copied, except where TLS seals them
+from the caller's buffer. A caller's buffer SHALL stay lent until the
+completion that covers its last byte. Each batch SHALL send control frames
+first, then HEADERS, then DATA from the streams that have window, in turn,
+within the server's frame size and both windows.
+
+#### Scenario: Body larger than the window
+- **WHEN** a stream's body is larger than its send window
+- **THEN** DATA is sent up to the window, and the rest waits for WINDOW_UPDATE while other streams on the connection continue
+
+#### Scenario: Buffer returned
+- **WHEN** the send carrying the last byte of a caller's buffer completes
+- **THEN** the caller is told it may reuse the buffer, and not before
+
+### Requirement: Timers on the client's clock
+Every deadline SHALL be chosen and enforced by the client on `tick`: the
+SETTINGS acknowledgement, a keepalive PING after a planned idle time and
+the connection's close when its acknowledgement is late, a stream's own
+deadline, and a connection's age and stream-count limits.
+
+#### Scenario: Silent server
+- **WHEN** a connection is idle past the keepalive time and the server answers no PING within the timeout
+- **THEN** the connection is closed and its open streams are reported reset by a lost connection
+
+#### Scenario: Too many pings
+- **WHEN** the server ends a connection with `ENHANCE_YOUR_CALM` and debug data `too_many_pings`
+- **THEN** the next connection to that endpoint uses twice the keepalive time
+
+#### Scenario: Stream deadline
+- **WHEN** a stream's deadline passes before it ends
+- **THEN** it is reset with `CANCEL` and reported as timed out, and the connection keeps its other streams
+
+### Requirement: GOAWAY and streams never processed
+On GOAWAY the client SHALL open no new stream on that connection, SHALL
+report streams above the last stream id as `NotProcessed`, and SHALL let
+streams at or below it run to their end. It SHALL accept a later GOAWAY
+only if it does not raise the last stream id. It SHALL report a stream
+reset with `REFUSED_STREAM` as `NotProcessed`. It SHALL send no stream
+again on its own.
+
+#### Scenario: Graceful drain
+- **WHEN** the server sends GOAWAY with last stream id 5 while streams 3, 5 and 7 are open
+- **THEN** stream 7 is reported `NotProcessed`, streams 3 and 5 run to their end, new streams go to another connection, and the connection closes once 3 and 5 end
+
+#### Scenario: Lower last id
+- **WHEN** a second GOAWAY lowers the last stream id from 5 to 3
+- **THEN** stream 5 is reported `NotProcessed` if it has not ended
+
+#### Scenario: Ids exhausted
+- **WHEN** a connection's next stream id would pass `2^31 - 1`
+- **THEN** the connection is retired and new streams open on a new one
+
+### Requirement: Bounded against a hostile server
+The client SHALL bound, count and enforce each of:
+- CONTINUATION frames and bytes per header block
+- PINGs awaiting an answer
+- SETTINGS and RST_STREAM frames per tick
+- empty DATA frames without END_STREAM per stream
+- frames above its advertised `MAX_FRAME_SIZE`
+
+A breach SHALL end the connection with GOAWAY and the error code the
+design names. Every limit SHALL be a planned setting with a default.
+
+#### Scenario: CONTINUATION flood
+- **WHEN** a server sends a HEADERS frame followed by CONTINUATION frames past the header-block limit
+- **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and memory use stays within the plan
+
+#### Scenario: PING flood
+- **WHEN** a server sends PINGs faster than the client may answer within its budget
+- **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM`
+
+#### Scenario: Arbitrary bytes
+- **WHEN** a client is fed any sequence of bytes after a valid server preface
+- **THEN** it reports events or ends the connection with an error, without a panic and within its planned memory
+
+### Requirement: Test server behind sim
+`longshore_h2` SHALL provide, behind the `sim` feature, an HTTP/2 server
+connection driven over `Io`. It SHALL work plain and over TLS with ALPN,
+and its responses SHALL be scriptable: heads, bodies, trailers and
+streams in both directions. It SHALL have a misbehaving mode for every
+bound and every protocol error the client must handle.
+
+#### Scenario: Scripted fault
+- **WHEN** a test scripts the server to send GOAWAY after stream 3's head
+- **THEN** the server sends exactly that, and the client's events are the same on every run with the same seed
+
+### Requirement: Checked against real servers
+Before the change is done, the client SHALL have run against Google Cloud
+Storage's front end (`storage.googleapis.com` over TLS with ALPN `h2`),
+over its XML API and its gRPC endpoint, and against an `h2` server in
+`longshore-bench`, over TLS and in cleartext. The frame sizes, windows and settings
+each server sent SHALL be recorded in `bench/results/`.
+
+#### Scenario: Google front end
+- **WHEN** objects are fetched over HTTP/2 from a bucket with a bearer token, on one stream and on many at once
+- **THEN** the bodies match the stored objects and the run is recorded
+
+#### Scenario: Google's gRPC endpoint
+- **WHEN** a hand-framed gRPC `GetObject` call is sent, and a `ReadObject` of a large object is read slowly enough that the server waits on the window
+- **THEN** each response, its data and its `grpc-status` trailer are reported, the read's bytes match the stored object, and the run is recorded
+
+#### Scenario: Differential against h2
+- **WHEN** the same scripted exchanges run against the in-tree test server and against an `h2` server
+- **THEN** the client reports the same events from both

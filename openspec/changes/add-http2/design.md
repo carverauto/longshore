@@ -1,0 +1,368 @@
+## Context
+HTTP/2 is needed for gRPC (issue #89), and gRPC is needed for Google
+Cloud Storage's `google.storage.v2` API (zonal buckets, appendable
+objects, `BidiReadObject`). This change builds HTTP/2 alone. `add-grpc`
+and `add-gcs-grpc` follow it, and the design here is shaped by what they
+will ask of it:
+
+- **Trailers.** gRPC's status arrives in a trailing HEADERS frame, and a
+  call without one has failed.
+- **Many streams on one connection, some long-lived.** A
+  `BidiWriteObject` or `BidiReadObject` stream lives for minutes
+  alongside short unary calls, so per-stream flow control is what
+  isolates them.
+- **Messages that span frames.** A Google Cloud Storage read response
+  carries up to 2 MiB of content with a CRC-32C after it. The gRPC layer
+  holds a whole message before it hands the content on, so a stream must
+  be able to keep several frames' payloads lent at once.
+- **Knowing what is safe to send again.** GOAWAY's last stream id and
+  `REFUSED_STREAM` say which calls the server never processed.
+- **A bearer token on every call.** A Google token is about 1 KiB, and
+  HPACK indexing sends it once per connection.
+
+What exists: `longshore_stream::Stream` (one connection's byte stream over
+`Io`, plain or TLS, whose TLS receive opens records into a destination
+the owner chooses); the HTTP/1.1 client's pool (`longshore_http_client`),
+whose planning, timers and retirement are the model for this one;
+`longshore_tls` handshakes through rustls with no ALPN; `statechart!`;
+the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
+
+## Goals / Non-Goals
+- Goals:
+  - an HTTP/2 client that a gRPC layer can be built on without changing
+    it
+  - every first principle held
+  - RFC 9113 and RFC 7541 followed wherever they say MUST, and the
+    places where this client is stricter written down
+  - bounded memory and CPU against any server
+  - checked against real servers (Google's front end, over its XML
+    and gRPC endpoints) before `add-grpc` starts
+- Non-Goals:
+  - an HTTP/2 server for users; the server here is a test fixture behind
+    `sim`, like the S3 test server
+  - HTTP/2 for S3 or for Google Cloud Storage's XML API
+  - server push
+  - PRIORITY and RFC 9218 priorities
+  - the `Upgrade: h2c` dance
+  - extended CONNECT
+  - HTTP/3
+  - gRPC itself
+
+## Decisions
+
+### Written in-tree, not `h2`
+- Decision: HTTP/2 and HPACK are written in a new crate, `longshore_h2`,
+  as a state machine without I/O over `Stream` and `Io`, as the HTTP/1.1
+  client is.
+- Why: `h2` runs on `tokio` (`AsyncRead`/`AsyncWrite`, wakers), allocates
+  `Bytes` and `HeaderMap`s per frame and per head, and owns its buffers.
+  Driving it from the ring would need a runtime shim (principle 1), it
+  would allocate on the data path (principle 2), it could not lend
+  payloads from registered buffers (principle 3), and it could not run in
+  the simulator under the explorer (principle 5).
+- Alternatives considered:
+  - `h2` behind a single-threaded executor shim: it still allocates per
+    frame and copies every payload into `Bytes`.
+  - The C `nghttp2` library, which is sans-I/O: it has callbacks that
+    allocate through a pluggable allocator, a C dependency, and its own
+    copy of each DATA payload unless its zero-copy send hooks are used.
+    Its state is out of reach of the explorer's digests.
+  - grpc-core: threads, its own event engine, and a C++ build.
+- `h2` remains useful as an oracle. It is used in `longshore-bench` only,
+  as the server in a differential test and as the comparison in
+  benchmarks, and it is never a dependency of a published crate.
+
+### Where it lives, and how it is driven
+- Decision: `longshore_h2` depends on `longshore_common`,
+  `longshore_stream`, `longshore_statechart`, and on `longshore_tls`
+  behind the `tls` feature, with the same provider features as
+  `longshore_http_client`. It is `publish = false` and not re-exported by
+  the facade until `add-grpc` ships on it.
+- Decision: `H2Config::plan` sizes everything at build:
+  - endpoints and connections per endpoint
+  - streams per connection (`streams_max`)
+  - the encoder and decoder table sizes
+  - the largest head accepted (`head_max`, in HPACK's bytes per field:
+    name + value + 32)
+  - the receive area per connection, and the stream and connection
+    windows advertised within it
+  - the send area for frame headers and header blocks
+  - the bounds of the section on bounds against a hostile server below
+
+  A plan that cannot hold its own windows (see the section on flow
+  control) is refused with a typed error that names the setting.
+- Decision: `H2` is driven like `Net` and `Files`. The owner routes `Io`
+  completions to it and calls `tick` with its clock, and it reports
+  outcomes from `poll`. Calls take a caller token:
+  - `open(endpoint, head, end_stream) -> Result<StreamRef, Refusal>`
+  - `send(stream, segments, end_stream)` and `send_trailers(stream, head)`
+  - `reset(stream, code)`
+  - `give_back(segment)`
+
+  Events are `Head`, `Data(segments)`, `Trailers`, `End`,
+  `Reset { code, by }` and `NotProcessed` (the server never processed
+  the stream). Each stream has a fixed event ring. When it is full the
+  stream stops being read from, which is safe because its window is
+  bounded.
+
+### The connection
+- The client sends the preface and its SETTINGS:
+  - `ENABLE_PUSH = 0`
+  - `MAX_CONCURRENT_STREAMS = 0`: the server opens no streams to a client
+  - `INITIAL_WINDOW_SIZE`, `MAX_FRAME_SIZE`, `HEADER_TABLE_SIZE` and
+    `MAX_HEADER_LIST_SIZE` from the plan
+
+  It then raises the connection window with a WINDOW_UPDATE on stream 0,
+  because SETTINGS cannot. Requests may follow at once, under the
+  server's defaults until its SETTINGS arrive.
+- Our settings apply to the server only once it acknowledges them. Until
+  then the decoder holds at least the default 4096-byte table, and our
+  windows are never smaller than the defaults. No acknowledgement before
+  the plan's `settings_timeout` ends the connection with
+  `SETTINGS_TIMEOUT`.
+- The server's settings are applied when they arrive:
+  - `MAX_CONCURRENT_STREAMS` caps the slots in use, below `streams_max`.
+  - A change to `INITIAL_WINDOW_SIZE` moves every open stream's send
+    window by the difference, and may leave it negative (RFC 9113
+    §6.9.2).
+  - `MAX_FRAME_SIZE` bounds our frames.
+  - `HEADER_TABLE_SIZE` bounds our encoder's table. Our encoder then
+    emits a size update at the start of its next block.
+  - `MAX_HEADER_LIST_SIZE` is checked before a head is sent, and a head
+    over it is refused locally.
+- Stream ids are odd and increasing. When the next id would pass
+  `2^31 - 1` the connection is retired and a new one opened.
+- Each frame type is handled as follows:
+  - Unknown frame types are ignored.
+  - PRIORITY frames are accepted and ignored.
+  - PUSH_PROMISE is a connection error (`PROTOCOL_ERROR`), since push is
+    disabled.
+  - A frame for a stream this client has closed is accepted: its DATA is
+    credited back to the connection window, and its HEADERS are decoded
+    so the HPACK table stays in step, then dropped.
+  - A frame for an idle stream id is a connection error.
+- Responses are checked:
+  - exactly one `:status`, and no other pseudo-header
+  - lowercase names
+  - none of the connection-specific fields (`connection`, `keep-alive`,
+    `proxy-connection`, `transfer-encoding`, `upgrade`)
+  - `content-length`, when present, equal to the DATA received
+  - trailers with no pseudo-headers
+  - 1xx heads skipped; 101 is an error
+
+  A breach is a stream error (`PROTOCOL_ERROR`), as RFC 9113 §8.1.1
+  asks. Requests are checked the same way before they are sent, and `te`
+  may only be `trailers`.
+- A stream's states (idle, open, half-closed local and remote, closed)
+  and a connection's life (connecting, handshaking, preface sent,
+  settled, draining, closed) are declared with `statechart!`. The
+  reserved states cannot be reached with push disabled, and are left
+  out. The explorer's coverage of the stream chart is its coverage map
+  (`model-checking`, *Coverage from a statechart*).
+
+### HPACK
+- The decoder is streaming. It decodes a header block as its HEADERS and
+  CONTINUATION frames arrive. It keeps the dynamic table, plus at most
+  one field it is part way through, so its memory is bounded by the
+  table size and `head_max`, whatever the block's length.
+- A head over `head_max` is still decoded to its end: its fields are
+  discarded, but its table insertions are applied, because the table
+  must stay in step with the server's encoder. The stream is then reset
+  (`CANCEL`) and reported as `HeadTooLarge`.
+- Huffman decoding walks a constant table of nibble transitions, so it
+  never allocates and never branches on the data more than once a
+  nibble. The checks of RFC 7541 §5.2 are applied: EOS is refused, and
+  padding must be the EOS prefix and shorter than 8 bits.
+- The dynamic table is a ring of bytes plus a ring of entry offsets, both
+  sized when the plan is made. An entry larger than the table empties it,
+  which RFC 7541 §4.4 allows and which is not an error.
+- The encoder keeps a dynamic table of its own. It inserts only fields
+  marked `Repeat` by the caller (`:authority`, `authorization`,
+  `content-type`, `te`, `user-agent`, and in gRPC's case
+  `x-goog-request-params`). Everything else is sent as a literal without
+  indexing. Fields marked `Sensitive` are sent never-indexed (RFC 7541
+  §7.1.3).
+  - Why index `authorization`: a Google access token is about 1 KiB on
+    every call. §7.1.3's concern is guessing short, low-entropy secrets
+    through compression ratios, and a bearer token is long and random.
+    The caller can still mark any field `Sensitive`.
+- Huffman is used on send when it is shorter, which is the RFC's own
+  choice.
+
+### Flow control and the zero-copy rule
+- Received DATA payloads are not copied. A payload is lent to the stream
+  as segments `(BufId, offset, len)` of the receive buffers the
+  connection's `Stream` filled: the ring's own buffers in plain mode, or
+  the buffers TLS opened records into. A receive buffer goes back to the
+  ring (`Io::give_back`) once the parser is past it and every segment
+  lent from it has been given back.
+- A stream's window is credited only as its segments are given back. A
+  connection's window is credited as payload is either given back or
+  discarded (closed streams, padding). Credits go out in WINDOW_UPDATE
+  frames once half a window has accumulated, so tiny updates are not
+  sent.
+- Invariant, which `H2Config::plan` checks: the receive area holds at
+  least the connection window, plus a reserve for control frames and the
+  frame headers between payloads, at the planned smallest average DATA
+  frame (`data_frame_min`). The client never advertises window that it
+  has nowhere to land.
+- A server can still fill the area with DATA frames smaller than
+  `data_frame_min` while a consumer is slow, because each frame's 9-byte
+  header pins buffer space beside it. When the free area falls below the
+  control reserve, the stream holding the most lent bytes is reset
+  (`CANCEL`) and reported as `Reset { by: Local, why: ReceiveArea }`.
+  The connection keeps reading, so a slow consumer costs its own stream
+  and not its neighbours.
+  - Alternatives considered:
+    - Copy small payloads into a staging buffer. This breaks principle
+      3, and it only moves the bound.
+    - Stop reading the socket. This stalls every stream, PING
+      included, behind one slow consumer.
+- Sending: frame headers and header blocks are written into the
+  connection's send area. DATA payloads are sent from the caller's
+  registered buffers, and over TLS sealed from them, as HTTP/1.1 bodies
+  are. A caller's buffer stays lent until the completion that covers its
+  last byte. One send is in flight per connection, as with `Stream`
+  today. Each send carries a batch:
+  1. control frames first (SETTINGS ACK, PING ACK, RST_STREAM,
+     WINDOW_UPDATE)
+  2. then HEADERS
+  3. then DATA, taken from the streams that have window, in turn, one
+     frame each
+
+  Whether a batch is sent as one gathered send or as consecutive sends
+  is measured in task 5.1 and decided there.
+- Window arithmetic is checked: an increment of 0 is `PROTOCOL_ERROR`,
+  and a window past `2^31 - 1` is `FLOW_CONTROL_ERROR`, at the stream or
+  connection level as §6.9 places them.
+
+### Time, keepalive and retirement (principle 6)
+- Every deadline is the client's, and is checked on `tick`:
+  - the SETTINGS acknowledgement
+  - a keepalive PING after `idle_ping` with no frames, and the connection
+    closed if no ACK comes within `ping_timeout`
+  - a stream's own deadline, reset with `CANCEL` when it passes
+  - the connection's age and request count, after which it is retired as
+    the HTTP/1.1 pool retires its connections
+- A GOAWAY from the server marks its connection as draining. No new
+  stream opens on it. Streams above its last stream id are reported
+  `NotProcessed`, and the ones below it run to their end. A later
+  GOAWAY can only lower the last id. `ENHANCE_YOUR_CALM` with
+  `too_many_pings` doubles that endpoint's `idle_ping` for the next
+  connection.
+- `REFUSED_STREAM` is reported `NotProcessed` too. Every other reset or
+  loss is reported as such, and `longshore_h2` sends nothing again on its
+  own: whether a request may be repeated is the caller's to decide.
+- Retiring a connection: GOAWAY with the highest stream id processed
+  (none, for a client, so 0), and close once its streams end.
+
+### Bounds against a hostile server
+Each bound is counted in the connection's diagnostics, and a breach ends
+the connection with GOAWAY and the code shown. Each limit is a setting
+with a default.
+
+| What | Limit | Code |
+|---|---|---|
+| CONTINUATION frames and bytes in one header block | `block_max` | `ENHANCE_YOUR_CALM` |
+| PING frames not yet answered | `ping_acks_max`, one per tick budget | `ENHANCE_YOUR_CALM` |
+| SETTINGS frames per tick | `settings_max` | `ENHANCE_YOUR_CALM` |
+| Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
+| RST_STREAM frames per tick | `resets_max` | `ENHANCE_YOUR_CALM` |
+| A table size update above what was advertised | — | `COMPRESSION_ERROR` |
+| A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
+
+### TLS: ALPN
+- `ClientSetup` gains `with_alpn(&[&[u8]])` (rustls' `alpn_protocols`),
+  and the handshake reports the protocol selected. When `h2` is required
+  and not selected, `H2` closes the connection and reports
+  `Refusal::NoAlpn`. Rustls rejects a server that selects a protocol the
+  client never offered.
+- `ServerSetup` gains the same, for the test server. The HTTP/1.1 client
+  offers nothing and is unchanged.
+- Cleartext HTTP/2 uses prior knowledge (RFC 9113 §3.3), as gRPC
+  expects of local servers and test fixtures. The `Upgrade` from HTTP/1.1 was
+  deprecated by RFC 9113 and is not built.
+
+### Testing (what each tool is for)
+- **Hegel** property tests, on the codecs and the accounting:
+  - HPACK: encode then decode is the identity, with any sequence of
+    fields, size updates and evictions, and the two tables are equal
+    after every block.
+  - The decoder takes any bytes within its memory bound, and ends in a
+    value or an error and never a panic.
+  - Huffman round trips.
+  - The HPACK integer codec and frame encode and decode round trip.
+  - Flow control: any sequence of sends, receives, give-backs, settings
+    changes and updates keeps every window within `[-2^31, 2^31 - 1]`,
+    keeps `advertised = received + window`, and never lends past a
+    window.
+  - Stream states: any sequence of frames gives the state RFC 9113
+    §5.1's table gives.
+- **Conformance**: RFC 7541 Appendix C, and a vendored copy of the
+  `http2jp/hpack-test-case` stories, if its licence allows (task 1.4
+  checks), decoded and re-encoded.
+- **Fuzz** (`fuzz/`): `h2_frames`, `hpack_decode`, and `h2_connection`
+  (a client fed arbitrary server bytes after a valid preface, which must
+  end in events or a connection error, within its bounds and with no
+  allocation).
+- **Simulation**: the client against the test server on `SimIo`:
+  - with seeded network faults
+  - with a scripted misbehaving server (every row of the bounds table,
+    every protocol error the RFC names, window starvation, a mid-stream
+    `INITIAL_WINDOW_SIZE` cut, GOAWAY at every point of a stream)
+  - with deterministic trace hashes
+- **Stateright** (`model-checking`): the connection explored against the
+  test server, with deliberate bugs each found.
+- **`cargo-mutants`** over `longshore_h2`, configured beside the cache's
+  in `.cargo/mutants.toml`.
+- **`alloc_guard`**: the steady state (streams opened, data both ways,
+  trailers, PINGs, resets, a GOAWAY and its drain) runs with the heap
+  sealed. The TLS handshake is the existing exception.
+- **Real kernels**: `h2_uring` in `scripts/test-linux.sh`, the client and
+  the test server on `io_uring` and on `epoll`, plain and TLS.
+- **Differential**: in `longshore-bench`, the same scripted exchanges
+  against the in-tree test server and against an `h2` server, with the
+  same events required from both.
+- **Loom: not here.** `longshore_h2` is driven by one thread and shares
+  nothing between threads. The first state that crosses threads is
+  `add-grpc`'s shareable client over `longshore_mailbox`, and its loom
+  models and linearizability checks belong to that change.
+- **Criterion**: HPACK encoding of a gRPC-shaped request head, cold and
+  with the table warm; decoding a response head and trailers; Huffman
+  decoding; parsing and emitting a 16 KiB DATA frame; the cost of a
+  stream from open to end. Results go in `bench/results/`.
+
+## Risks / Trade-offs
+- **A large surface for bugs that only show against real servers.**
+  Mitigation: the differential test against `h2`, the runs against
+  Google's front end (task 5.2), and the fuzz targets, all
+  before `add-grpc` starts.
+- **Lending pins receive buffers.** A slow consumer holds its share of
+  the area. The reset rule keeps the cost on that stream, but a
+  connection whose consumers are all slow will reset streams. The
+  default sizing and `data_frame_min` are set from measurements against
+  Google and the `h2` server (tasks 5.1 and 5.2), and are not guessed.
+- **Indexing `authorization`.** This is a deliberate reading of RFC 7541
+  §7.1.3, documented in `docs/h2.md`, and overridable per field.
+- **One send in flight per connection** may limit a connection carrying
+  many busy streams. Mitigation: more connections per endpoint in the
+  plan. Gathered sends are measured in task 5.1.
+- **The project's position on HTTP/2 changes.** `openspec/project.md` is
+  updated in task 6.2 to say that HTTP/2 exists for gRPC, and that S3
+  and the XML API stay on HTTP/1.1, so the old reason still stands where
+  it applied.
+
+## Migration Plan
+The change is additive. `longshore_tls` gains ALPN builders that default
+to offering nothing, so the HTTP/1.1 client and the cache are unchanged.
+No published crate's API changes.
+
+## Open Questions
+- Does `Io` need a vectored send for a batch of frame headers and
+  payload segments to go in one submission, or are consecutive sends on
+  `SendZc` enough? Task 5.1 decides by measurement.
+- The default `data_frame_min`. gRPC servers write DATA frames per
+  message, and small messages make small frames. Task 5.2 measures what
+  Google's servers send.
+- Whether `hpack-test-case`'s licence allows vendoring. If it does not,
+  Appendix C and the Hegel round trips stand alone.
