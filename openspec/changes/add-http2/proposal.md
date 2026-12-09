@@ -31,10 +31,13 @@ on it. Two later changes follow:
   handshake completes. An HTTP/2 connection over TLS is refused if the
   server does not select `h2`. Server setups can select from the
   protocols a client offers, so the in-tree test server can speak HTTP/2.
-  `longshore_tls` also gains scatter open so a received TLS record can
-  be opened straight into split destinations at frame boundaries (frame
-  headers to the connection buffer, DATA payloads to the owning stream's
-  area).
+  `longshore_tls` also gains scatter open for records that straddle
+  destinations at frame boundaries (frame headers, plus the TLS 1.3
+  inner content-type byte and padding, to the connection buffer; DATA
+  payloads to the owning stream's ring): on `aws-lc` via AWS-LC's
+  streaming GCM EVP cipher interface with no post-decryption copy, and
+  on `ring` and `rustls` by opening in place in the TLS staging buffer
+  and copying out only the straddling parts.
 - **New crate `longshore_h2`**, `publish = false` and not re-exported by
   the `longshore` facade until `add-grpc` ships on it:
   - **A client connection without I/O** (RFC 9113) over a
@@ -56,16 +59,18 @@ on it. Two later changes follow:
     carry headers, a body and trailers, and either side can stream for
     as long as the stream lives.
   - **Directed lending receive and gathered send.** Each stream has its
-    own contiguous receive area sized to its window, and frame headers,
-    header blocks and control frames land in a small per-connection
-    buffer. After a DATA frame header is parsed, its payload lands
-    straight in that stream's area (by a sized receive on plain TCP, or
-    by TLS scatter open), and is lent to the caller as ranges of that
-    area. Giving segments back frees that space and returns flow-control
-    window, and the connection window is sized for every stream's
-    window, so a slow reader fills only its own area and slows only its
-    own stream. Bodies are sent from the caller's registered buffers,
-    with frame headers gathered around them.
+    own receive ring sized to its window, and frame headers, header
+    blocks and control frames land in a small per-connection buffer.
+    After a DATA frame header is parsed, its payload lands straight in
+    that stream's ring (by a sized receive on plain TCP, split into two
+    parts when wrapping, or by TLS scatter open), and is lent to the
+    caller as ranges of that ring. A stream's ring is reclaimed only
+    from its oldest lent byte, flow-control windows are credited by
+    reclaimed bytes rather than out-of-order give-backs, and the
+    connection window is sized for every stream's window, so a slow
+    reader or one holding an old segment fills only its own ring and
+    stalls only its own stream. Bodies are sent from the caller's
+    registered buffers, with frame headers gathered around them.
   - **Lifetimes on the client's clock**: SETTINGS acknowledgement,
     keepalive PING and its timeout, idle and age limits, and stream
     deadlines. A GOAWAY drains its connection. Streams the server never
@@ -95,9 +100,10 @@ on it. Two later changes follow:
   - A differential test against the `h2` crate's server, in
     `longshore-bench` only
 - **Measured and run for real**:
-  - A spike before building the connection measuring directed receive
+  - A feasibility-gate spike before building the connection confirming
+    streaming GCM through `aws-lc-sys` and measuring directed receive
     per DATA frame on plain TCP (`io_uring` and `epoll`) and TLS scatter
-    open across providers, against `h2`
+    open against AEAD open for each provider, compared against `h2`
   - Criterion benchmarks of HPACK, framing and per-stream cost
   - CPU per GiB and throughput against `h2`, in `longshore-bench`
   - GETs over HTTP/2 from `storage.googleapis.com`, Google's own front
@@ -134,6 +140,10 @@ on it. Two later changes follow:
   crate list, and HTTP/2 moved out of *Not planned*)
 - Depends on: `add-statechart` (archived) for `statechart!`
 - Part of #89, which stays open until `add-gcs-grpc` lands
-- First principles: all seven hold, and `design.md` says how for each.
-  The one new dependency, `h2`, is confined to `longshore-bench` as a
-  comparison and is not on the data path.
+- First principles: all seven hold on plain TCP and on the default
+  `aws-lc` TLS provider; on `ring` and `rustls`, straddling TLS record
+  bytes are copied once out of the staging buffer (a provider exception
+  alongside `rustls`'s existing per-record allocation). `design.md` says
+  how each principle holds and states the fallback if the task 2.4
+  feasibility gate fails. The one new dependency, `h2`, is confined to
+  `longshore-bench` as a comparison and is not on the data path.

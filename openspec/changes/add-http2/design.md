@@ -31,7 +31,9 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
 - Goals:
   - an HTTP/2 client that a gRPC layer can be built on without changing
     it
-  - every first principle held
+  - every first principle held on plain TCP and on the default `aws-lc`
+    TLS provider (with the `ring`/`rustls` straddling-record exception
+    documented)
   - RFC 9113 and RFC 7541 followed wherever they say MUST, and the
     places where this client is stricter written down
   - bounded memory and CPU against any server
@@ -85,10 +87,12 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   - the largest head accepted (`head_max`, in HPACK's bytes per field:
     name + value + 32)
   - the small per-connection receive buffer (for frame headers,
-    HEADERS/CONTINUATION blocks and control frames), the largest message
-    a caller holds lent whole (`message_max`), and the stream and
-    connection windows (`stream_window`, `connection_window`), with each
-    stream's contiguous receive area sized to `stream_window`
+    HEADERS/CONTINUATION blocks, control frames and TLS inner
+    content-type/padding), the TLS ciphertext staging buffer (at least
+    one maximum TLS record when TLS is on), the largest message a caller
+    holds lent whole (`message_max`), and the stream and connection
+    windows (`stream_window`, `connection_window`), with each stream's
+    receive ring sized to `stream_window`
   - the send area for frame headers and header blocks
   - the bounds of the section on bounds against a hostile server below
 
@@ -196,42 +200,62 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   choice.
 
 ### Flow control and the zero-copy rule
-- Received DATA payloads are not copied. Frame headers,
-  HEADERS/CONTINUATION blocks and control frames land in a small
-  per-connection receive buffer. Each stream has its own contiguous
-  receive area, sized to `stream_window`. After a DATA frame header is
-  parsed, its payload lands straight in that stream's area, mirroring
-  how the HTTP/1.1 client receives bodies straight into the caller's
-  buffer:
+- Received DATA payloads are not copied on plain TCP or on the default
+  `aws-lc` TLS provider. Frame headers, HEADERS/CONTINUATION blocks and
+  control frames land in a small per-connection receive buffer. Each
+  stream has its own receive ring, sized to `stream_window`. After a
+  DATA frame header is parsed, its payload lands straight in that
+  stream's ring, mirroring how the HTTP/1.1 client receives bodies
+  straight into the caller's buffer:
   - On plain TCP, the connection issues a receive sized to the payload,
-    bounded by the free space left in that stream's area.
-  - Over TLS, `longshore_tls` opens each record into split destinations
-    at frame boundaries (frame-header, header-block and control-frame
-    bytes into the connection buffer; DATA payload bytes into the owning
-    stream's area), verifying the record's authentication tag before
-    exposing any plaintext. With `aws-lc` (the default provider), this
-    runs in the cipher's own pass with no post-decryption copy, so
-    principle 3 holds; `ring` and `rustls` decrypt in place and
-    distribute the plaintext across the split destinations without
-    allocating.
+    bounded by the writable free space in that stream's ring; a payload
+    that crosses the end of the ring is received in two parts (tail to
+    end of ring, then from offset 0).
+  - Over TLS, ciphertext is received into a per-connection TLS staging
+    buffer (at least one maximum TLS record). A record whose content,
+    inner content-type byte and padding lie wholly in one destination
+    with room keeps using the existing AEAD open. When a record
+    straddles destinations — including directing the TLS 1.3 inner
+    content-type byte and padding into the connection buffer so they
+    never touch a stream's ring (no scratch room needed past payload in
+    a stream ring), or splitting a payload that wraps the end of a
+    stream's ring — `aws-lc` (the default provider) opens it with
+    AWS-LC's streaming GCM through the EVP cipher interface
+    (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per
+    destination, each writing to its own output pointer, then
+    `EVP_DecryptFinal` verifies the tag, with no hand-written crypto.
+    Nothing written by an open is lent or acted on until the tag
+    verifies; a failed tag is a fatal TLS error for the connection.
+    Principle 3 holds on `aws-lc`.
+  - On `ring` and `rustls`, which have no streaming scatter-open
+    interface, a straddling record is opened in place in the TLS staging
+    buffer and only the parts belonging to other destinations are copied
+    out, without allocating once keys are set. This is a documented
+    provider exception, next to `rustls`'s existing per-record
+    allocation.
   - Padding and DATA for closed or reset streams are discarded through
-    the connection buffer and never enter a stream's area.
+    the connection buffer and never enter a stream's ring.
 - Segments lent to the caller are ranges `(BufId, offset, len)` of the
-  stream's own receive area. Giving segments back frees that space in
-  the stream's area and credits the stream window. A connection's window
-  is credited as payload is either given back or discarded (closed or
-  reset streams, padding). No window is ever advertised past the free
-  space of its stream's area. A stream's slot and receive area are not
-  reused until the stream is closed and all of its lent segments have
-  been given back.
+  stream's own receive ring (a payload crossing the end of the ring is
+  lent as two ranges). Segments may be given back in any order, but the
+  ring is reclaimed only from its oldest lent byte: giving back a newer
+  segment marks it returned without reclaiming space until older
+  segments ahead of it are also given back. A stream's window is
+  credited only by reclaimed bytes, not by out-of-order given-back
+  bytes. A connection's window is credited by bytes reclaimed from
+  stream rings or discarded (closed or reset streams, padding). No
+  window is ever advertised past the writable free space of its stream's
+  ring. A stream's slot and receive ring are not reused until the stream
+  is closed and all of its lent segments have been given back.
 - Credits go out in WINDOW_UPDATE frames once half a stream window has
   accumulated, or sooner when the remaining stream or connection window
   falls below `message_max`, so tiny updates are avoided without
   stalling a stream holding a full message.
-- A slow consumer fills only its own stream's receive area and stops
-  only its own stream once its window is spent. PING, control frames and
-  other streams keep working through the connection buffer and their own
-  areas.
+- A slow consumer, or one holding an old segment while giving back
+  newer ones, fills only its own stream's ring and stalls only its own
+  stream once its window is spent. PING, control frames and other
+  streams keep working through the connection buffer and their own
+  rings.
 - Invariants that `H2Config::plan` checks, refusing any breach with a
   typed error that names the setting:
   - **Connection window:** `connection_window >= streams_max × stream_window`,
@@ -243,9 +267,11 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
     for Google Cloud Storage), so a stream cannot deadlock waiting for
     the rest of a message while the server waits for window.
 
-  Receive memory per connection is exactly `streams_max × stream_window`
-  plus the small per-connection buffer. Callers trade that memory cost
-  by planning fewer streams per connection and more connections.
+  Receive memory per connection is `streams_max × stream_window` plus
+  the small per-connection buffer plus (over TLS) the TLS ciphertext
+  staging buffer (at least one maximum TLS record). Callers trade that
+  memory cost by planning fewer streams per connection and more
+  connections.
   - Alternatives considered:
     - Lend segments from a shared receive buffer ring. Partially filled
       receives (one MSS or one TLS record per completion) pin whole ring
@@ -253,7 +279,7 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
       forcing either large over-provisioning, copying, or resetting
       healthy streams holding a large gRPC message.
     - Copy payloads out of a shared receive buffer into per-stream
-      areas. This breaks principle 3.
+      areas. This breaks principle 3 on the default path.
     - Stop reading the socket when one consumer is slow. This stalls
       every stream, PING included, behind one slow consumer.
 - Sending: frame headers and header blocks are written into the
@@ -318,12 +344,28 @@ with a default.
 - `ServerSetup` gains the same, for the test server. The HTTP/1.1 client
   offers nothing and is unchanged.
 - `longshore_tls` gains scatter open across `aws-lc`, `ring` and
-  `rustls`: opening a received record into split destination slices at
-  frame boundaries (in the cipher's own pass without a plaintext copy on
-  `aws-lc`, and in-place open plus distribution on `ring` and `rustls`),
-  with no plaintext exposed if authentication fails and no allocation
-  once keys are set. `longshore_stream::Stream` exposes this scatter-open
-  receive to its owner.
+  `rustls`, while keeping the existing AEAD open for records whose
+  content, inner content-type byte and padding lie wholly in one
+  destination with room:
+  - On `aws-lc`, a straddling record is opened with AWS-LC's streaming
+    GCM through the EVP cipher interface (`EVP_aes_128_gcm` /
+    `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per destination, then
+    `EVP_DecryptFinal` to verify the tag (no hand-written crypto). The
+    TLS 1.3 inner content-type byte and padding are always directed into
+    the connection buffer so they never touch a stream's ring. Nothing
+    written is lent or acted on until the tag verifies; tag failure is a
+    fatal TLS error for the connection.
+  - On `ring` and `rustls`, a straddling record is opened in place in
+    the TLS staging buffer and only the parts belonging to other
+    destinations are copied out (a documented provider exception to
+    principle 3, alongside `rustls`'s per-record allocation).
+  - Across all three providers, scatter open allocates nothing once keys
+    are set. `longshore_stream::Stream` exposes it to its owner.
+  - Task 2.4 is a feasibility gate before group 3 confirming streaming
+    GCM is reachable through `aws-lc-sys` and measuring its cost against
+    the existing AEAD open. If the gate fails, the fallback is a bounded
+    copy of straddling bytes on every provider, with principle 3 noted
+    as not fully holding over TLS.
 - Cleartext HTTP/2 uses prior knowledge (RFC 9113 §3.3), as gRPC
   expects of local servers and test fixtures. The `Upgrade` from HTTP/1.1 was
   deprecated by RFC 9113 and is not built.
@@ -337,11 +379,14 @@ with a default.
     value or an error and never a panic.
   - Huffman round trips.
   - The HPACK integer codec and frame encode and decode round trip.
-  - Flow control and stream areas: any sequence of sends, receives,
-    give-backs, settings changes and updates keeps every window within
-    `[-2^31, 2^31 - 1]`, keeps `advertised = received + window`, never
-    advertises a window past the free space of its stream's area, and
-    never lands one stream's bytes in another stream's area.
+  - Flow control and stream rings: any sequence of sends, receives
+    (including payloads wrapping the end of a stream's ring), give-backs
+    in any order, settings changes and updates keeps every window within
+    `[-2^31, 2^31 - 1]`, keeps `advertised = received + window`, credits
+    windows only by bytes reclaimed from the oldest lent byte (or
+    discarded), never advertises a window past the writable free space
+    of its stream's ring, and never lands one stream's bytes in another
+    stream's area.
   - Stream states: any sequence of frames gives the state RFC 9113
     §5.1's table gives.
 - **Conformance**: RFC 7541 Appendix C, and a vendored copy of the
@@ -383,19 +428,26 @@ with a default.
   Mitigation: the differential test against `h2`, the runs against
   Google's front end (task 5.2), and the fuzz targets, all
   before `add-grpc` starts.
-- **Directed receive cost per DATA frame and TLS scatter open.** On
-  plain TCP, directing each DATA payload into its stream's area adds a
-  receive per DATA frame; over TLS, scatter open splits decrypted output
-  across destinations at frame boundaries for each provider (`aws-lc`,
-  `ring`, `rustls`). Mitigation: task 2.4 runs a spike before group 3
-  begins, measuring both plain TCP (`io_uring` and `epoll`) and TLS
-  scatter open for every provider against the `h2` crate, with results
-  recorded in `bench/results/`.
+- **Directed receive cost and TLS scatter-open feasibility.** On plain
+  TCP, directing each DATA payload into its stream's ring adds a receive
+  per DATA frame (two when wrapping); over TLS, `aws-lc` relies on
+  streaming GCM through `aws-lc-sys` (`EVP_aes_128_gcm` /
+  `EVP_aes_256_gcm`), while `ring` and `rustls` copy straddling bytes
+  out of the TLS staging buffer (a provider exception alongside
+  `rustls`'s per-record allocation). Mitigation: task 2.4 is a
+  feasibility gate run before group 3; it confirms streaming GCM is
+  reachable through `aws-lc-sys` and measures its cost against the
+  existing AEAD open at real record sizes and split points (and
+  plain-TCP directed receive on `io_uring` and `epoll`) for each
+  provider against `h2`, recorded in `bench/results/`. Stated fallback
+  if the gate fails: bounded copy of straddling bytes on every provider,
+  with principle 3 noted as not fully holding over TLS.
 - **Per-stream receive memory.** Receive memory per connection is
-  exactly `streams_max × stream_window` (with
-  `stream_window >= message_max`) plus the small per-connection buffer.
-  Callers trade that memory cost by planning fewer streams per
-  connection and more connections.
+  `streams_max × stream_window` (with `stream_window >= message_max`)
+  plus the small per-connection buffer plus (over TLS) the TLS
+  ciphertext staging buffer (at least one maximum TLS record). Callers
+  trade that memory cost by planning fewer streams per connection and
+  more connections.
 - **Indexing `authorization`.** This is a deliberate reading of RFC 7541
   §7.1.3, documented in `docs/h2.md`, and overridable per field.
 - **One send in flight per connection** may limit a connection carrying
@@ -412,11 +464,16 @@ to offering nothing) and scatter open, so the HTTP/1.1 client and the
 cache are unchanged. No published crate's API changes.
 
 ## Open Questions
-- What is the cost of the extra receive per DATA frame on plain TCP
-  (`io_uring` and `epoll`) and of scatter open over TLS for each
-  provider (`aws-lc`, `ring`, `rustls`), compared against the `h2`
-  crate? Task 2.4 measures this before group 3 starts and records the
-  results in `bench/results/`.
+- Is AWS-LC's streaming GCM (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`)
+  reachable through `aws-lc-sys` with acceptable cost against the
+  existing AEAD open at real record sizes and split points, and what is
+  the cost of the extra receive per DATA frame on plain TCP (`io_uring`
+  and `epoll`) and of scatter open on each provider (`aws-lc`, `ring`,
+  `rustls`), compared against `h2`? Task 2.4 is a feasibility gate
+  before group 3 that answers this and records the results in
+  `bench/results/`. If the gate fails, the fallback is a bounded copy of
+  straddling bytes on every provider, with principle 3 noted as not
+  fully holding over TLS.
 - Does `Io` need a vectored send for a batch of frame headers and
   payload segments to go in one submission, or are consecutive sends on
   `SendZc` enough? Task 5.1 decides by measurement.

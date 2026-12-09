@@ -12,29 +12,29 @@ before the next group starts. Work happens in a treehouse worktree on
 - [ ] 1.7 Criterion: HPACK encoding of a gRPC-shaped head, cold and warm; decoding a head and trailers; Huffman decoding; parsing and emitting a 16 KiB DATA frame
 - [ ] 1.8 Review of group 1
 
-## 2. TLS: ALPN, scatter open and receive spike
+## 2. TLS: ALPN, scatter open and feasibility gate
 - [ ] 2.1 `ClientSetup::with_alpn` and `ServerSetup::with_alpn` (and the `_using` forms where they exist); the selected protocol reported by the handshake and passed through `Stream`
-- [ ] 2.2 Scatter open in `longshore_tls` across `aws-lc`, `ring` and `rustls`, exposed through `longshore_stream::Stream`, opening a received record into split destinations at frame boundaries (in the cipher's own pass without a plaintext copy on `aws-lc`, in-place open plus distribution on `ring` and `rustls`, no allocation after keys are set)
-- [ ] 2.3 Tests: ALPN (`h2` selected; no protocol selected; the HTTP/1.1 client unchanged when it offers nothing) and scatter open (split destinations; tampered record; `alloc_guard`), across each provider feature
-- [ ] 2.4 Spike before group 3: measure the cost of the extra receive per DATA frame on plain TCP (`io_uring` and `epoll`) and of scatter open over TLS for each provider (`aws-lc`, `ring`, `rustls`), against the `h2` crate, with results recorded in `bench/results/`
+- [ ] 2.2 Scatter open in `longshore_tls` across `aws-lc`, `ring` and `rustls`, exposed through `longshore_stream::Stream`: existing AEAD open for single-destination records with room; on `aws-lc`, streaming GCM via `EVP_aes_128_gcm` / `EVP_aes_256_gcm` (`EVP_DecryptUpdate` per destination, `EVP_DecryptFinal` verifying the tag, inner content-type byte and padding always directed to the connection buffer, nothing lent or acted on until the tag verifies); on `ring` and `rustls`, in-place open in the TLS staging buffer copying out only straddling parts; no allocation after keys are set
+- [ ] 2.3 Tests: ALPN (`h2` selected; no protocol selected; the HTTP/1.1 client unchanged when it offers nothing) and scatter open (single-destination AEAD path; straddling destinations with inner content-type and padding isolated to the connection buffer; tampered record fatal error with nothing exposed; `alloc_guard`), across each provider feature
+- [ ] 2.4 Feasibility gate spike before group 3: confirm streaming GCM (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`) is reachable through `aws-lc-sys`, measure its cost against the existing AEAD open at real record sizes and split points for each provider (`aws-lc`, `ring`, `rustls`), and measure the extra receive per DATA frame on plain TCP (`io_uring` and `epoll`), against the `h2` crate, with results recorded in `bench/results/`; if the gate fails, adopt `design.md`'s fallback (bounded copy of straddling bytes on every provider)
 - [ ] 2.5 Review of group 2
 
 ## 3. The connection
-- [ ] 3.1 `H2Config` and `H2Config::plan`: every size of `design.md` (including `message_max`, per-stream receive areas sized to `stream_window`, and the per-connection receive buffer), the window-sizing invariants checked, typed refusals naming the setting
+- [ ] 3.1 `H2Config` and `H2Config::plan`: every size of `design.md` (including `message_max`, per-stream receive rings sized to `stream_window`, the per-connection receive buffer, and the TLS staging buffer), the window-sizing invariants checked, typed refusals naming the setting
 - [ ] 3.2 The connection's and the stream's statecharts with `statechart!`
 - [ ] 3.3 Preface and SETTINGS in both directions; acknowledgement and its timeout; the server's settings applied, a mid-stream `INITIAL_WINDOW_SIZE` change included
 - [ ] 3.4 Streams in fixed slots: `open`, `send`, `send_trailers`, `reset`; head validation in both directions; 1xx heads; trailers; `content-length` (exempting responses to `HEAD`, `204` and `304` with no content); closed and idle stream ids
-- [ ] 3.5 Receive: small per-connection buffer for frame headers, header blocks and control frames; directed receive of DATA payloads into each stream's contiguous receive area (sized receive on plain TCP, TLS scatter open over TLS); lending ranges, `give_back` freeing space, slot held until lent segments are given back; stream and connection windows credited as `design.md` says
+- [ ] 3.5 Receive: small per-connection buffer for frame headers, header blocks, control frames and TLS inner content-type/padding; per-stream receive rings reclaimed only from the oldest lent byte; directed receive of DATA payloads into each stream's ring (sized receive on plain TCP, split into two parts when wrapping; AEAD open for single-destination records and TLS scatter open for straddling/wrapping records); lending ranges, out-of-order `give_back`, slot held until all lent segments are given back; stream and connection windows credited by reclaimed (or discarded) bytes as `design.md` says
 - [ ] 3.6 Send: the send area, batches in the order control, HEADERS, DATA in turn; payloads sent from the caller's registered buffers, and over TLS sealed from them
 - [ ] 3.7 Time: PING keepalive and timeout; stream deadlines; age and request limits; GOAWAY received (draining, `NotProcessed`, lower last ids) and sent; `REFUSED_STREAM`; `too_many_pings` backoff; stream ids exhausted
 - [ ] 3.8 The bounds table: every limit a setting with a default, counted in diagnostics, and its breach ending the connection with the code shown
 - [ ] 3.9 Endpoints and connections per endpoint: a stream opens on a connection with a free slot under the server's `MAX_CONCURRENT_STREAMS`, or a new connection is made, or `open` is refused with a reason
-- [ ] 3.10 Hegel properties: flow-control and stream-area accounting; stream states against RFC 9113 §5.1
+- [ ] 3.10 Hegel properties: flow-control and stream-ring accounting (including out-of-order give-back, oldest-byte reclamation and wrap-around); stream states against RFC 9113 §5.1
 - [ ] 3.11 Review of group 3
 
 ## 4. Test server and checks on the simulator
 - [ ] 4.1 The test server behind `sim`: a server connection over `Io`, plain and TLS with ALPN, scriptable responses, trailers and streaming both ways, and a misbehaving mode for every row of the bounds table and every protocol error
-- [ ] 4.2 Simulation tests on `SimIo` with seeded network faults and deterministic trace hashes: unary-shaped and long-lived streams; many streams on one connection; window starvation; a slow consumer (fills only its own area, with PING and other streams continuing); GOAWAY at every point of a stream; keepalive timeout; TLS and cleartext
+- [ ] 4.2 Simulation tests on `SimIo` with seeded network faults and deterministic trace hashes: unary-shaped and long-lived streams; many streams on one connection; window starvation; a slow consumer or one holding an old segment while giving back newer ones (fills only its own ring, with PING and other streams continuing); GOAWAY at every point of a stream; keepalive timeout; TLS and cleartext
 - [ ] 4.3 Fuzz target `h2_connection`: a client fed arbitrary server bytes after a valid preface, ending in events or a connection error, within its bounds
 - [ ] 4.4 The exploration (`model-checking`, *HTTP/2 connection explored*) in `scripts/test-explore.sh`, with its deliberate bugs under `--cfg longshore_mutant`, each found; coverage of the stream statechart
 - [ ] 4.5 `alloc_guard`: the steady state with the heap sealed
@@ -52,7 +52,7 @@ before the next group starts. Work happens in a treehouse worktree on
 - [ ] 5.4 Review of group 5
 
 ## 6. Documentation and close
-- [ ] 6.1 `docs/h2.md`: the API, planning and sizing, lending and giving back, flow control and directed per-stream receive, timers, GOAWAY and what `NotProcessed` promises, the bounds and their defaults, where this client is stricter than the RFC, the `authorization` indexing choice, and what it does not do
+- [ ] 6.1 `docs/h2.md`: the API, planning and sizing, lending and out-of-order giving back, flow control and directed per-stream receive (including the `ring`/`rustls` straddling-record provider exception), timers, GOAWAY and what `NotProcessed` promises, the bounds and their defaults, where this client is stricter than the RFC, the `authorization` indexing choice, and what it does not do
 - [ ] 6.2 `openspec/project.md`: HTTP/2 moved out of *Not planned* to "the transport for gRPC; S3 and the XML API stay on HTTP/1.1"; the testing strategy gains the new targets
 - [ ] 6.3 `openspec validate add-http2 --strict`; the no-mistakes gate; pull request referencing #89 without closing it
 - [ ] 6.4 Review of group 6

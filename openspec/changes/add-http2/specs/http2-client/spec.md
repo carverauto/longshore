@@ -30,7 +30,7 @@ owner's clock, and outcomes taken from `poll`.
 - streams per connection (`streams_max`)
 - the HPACK table sizes
 - the largest head accepted
-- the per-connection receive buffer and send area, and each stream's contiguous receive area sized to `stream_window`
+- the per-connection receive buffer, the TLS ciphertext staging buffer (at least one maximum TLS record over TLS), the send area, and each stream's receive ring sized to `stream_window`
 - the largest message a caller holds lent whole (`message_max`), and the stream and connection windows (`stream_window`, `connection_window`)
 - every bound against a hostile server
 
@@ -146,24 +146,34 @@ SHALL emit a size update when the server's `HEADER_TABLE_SIZE` changes.
 ### Requirement: Lending receive and flow control
 The client SHALL receive frame headers, HEADERS/CONTINUATION blocks and
 control frames into a small per-connection buffer, and SHALL direct each
-DATA frame's payload straight into the owning stream's own contiguous
-receive area (sized to `stream_window`), without copying it: by a receive
-sized to the payload (bounded by the area's free space) on plain TCP, and
-by TLS scatter open at frame boundaries over TLS. It SHALL lend received
-DATA payloads to the stream as ranges of that stream's area. Giving
-segments back SHALL free that space in the stream's area and credit the
-stream window, and no window SHALL be advertised past the free space of
-its stream's area. A stream's slot and receive area SHALL NOT be reused
-until the stream is closed and all of its lent segments have been given
-back. It SHALL credit a stream's window only as space in its area is
-freed by give-back, and the connection's window as payload is given back
-or discarded. It SHALL send WINDOW_UPDATE frames once half a stream
-window has accumulated, or sooner when the remaining stream or connection
+DATA frame's payload straight into the owning stream's own receive ring
+(sized to `stream_window`): on plain TCP by a receive sized to the
+payload (bounded by the ring's writable free space, received in two
+parts when a payload crosses the end of the ring), and over TLS by the
+existing AEAD open for records landing wholly in one destination with
+room or by TLS scatter open for records that straddle destinations
+(including directing the TLS 1.3 inner content-type byte and padding
+into the connection buffer, or splitting a payload that wraps the end of
+a stream's ring). It SHALL lend received DATA payloads to the stream as
+ranges of that stream's ring (two ranges when a payload wraps). Segments
+may be given back in any order, but each stream's ring SHALL be
+reclaimed only from its oldest lent byte. The client SHALL credit a
+stream's window only by reclaimed bytes (not by out-of-order given-back
+bytes), SHALL credit the connection's window by reclaimed or discarded
+bytes, and SHALL NOT advertise any window past the writable free space
+of its stream's ring. A stream's slot and receive ring SHALL NOT be
+reused until the stream is closed and all of its lent segments have been
+given back. It SHALL send WINDOW_UPDATE frames once half a stream window
+has accumulated, or sooner when the remaining stream or connection
 window falls below `message_max`.
 
 #### Scenario: Slow consumer
 - **WHEN** one stream's consumer does not give back its segments and the server keeps sending on another stream
-- **THEN** the slow stream fills only its own receive area and stops receiving once its window is spent, while PING and the other stream continue at full rate
+- **THEN** the slow stream fills only its own receive ring and stops receiving once its window is spent, while PING and the other stream continue at full rate
+
+#### Scenario: Out-of-order give-back and wrap-around
+- **WHEN** a stream receives two messages filling its ring, the consumer gives back the newer message while holding the older one, and later gives back the older message before another payload wraps the end of the ring
+- **THEN** no space is reclaimed and no window is credited while the older message is held (stalling only that stream while PING and other streams continue), both messages' space is reclaimed and credited once the older message is given back, and the wrapping payload is received or opened in two parts without overwriting lent bytes
 
 #### Scenario: Window overflow
 - **WHEN** a WINDOW_UPDATE would raise a window past `2^31 - 1`
