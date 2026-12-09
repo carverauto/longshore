@@ -12,7 +12,7 @@ All changes must preserve `longshore`'s First Principles: single-threaded `Io` l
 - Non-Goals:
   - Computing MD5 or SHA-256 over request bodies inside `longshore`.
   - Changing Google Cloud Storage behavior (GCS does not speak S3 Object Lock XML/headers and refuses R2 operations with `SubmitError::Unsupported`).
-  - Cache-tier storage of Object Lock configurations or WORM-locked writes (Object Lock operations bypass cache shards directly to origin).
+  - Cache-tier storage of Object Lock configurations or WORM-locked writes (Object Lock operations and lock-carrying `put` requests bypass cache shards directly to origin; key-mutating Object Lock operations invalidate the key's cache owner via `?x-longshore-notice`).
 
 ## Decisions
 - **Checksum compliance without cryptographic body hashing**:

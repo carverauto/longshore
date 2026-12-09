@@ -267,7 +267,9 @@
 //!   [`client::Client::get_object_legal_hold`],
 //!   [`client::Client::put_object_legal_hold`], and
 //!   [`client::Client::erase_version`] with optional `bypass_governance`)
-//!   bypass cache shards and hit origin directly.
+//!   and lock-carrying `put` requests bypass cache shards and hit origin
+//!   directly, notifying the key's cache owner (`?x-longshore-notice`) when
+//!   mutating an object or its lock headers.
 //! - Payloads are never hashed cryptographically inside `longshore`;
 //!   [`store::report::Put::default`] sends a CRC-64/NVME checksum (or a
 //!   caller-supplied `Checksum::Sha256` / `Options` integrity header), and

@@ -7,7 +7,11 @@
 //! configuration, object retention, object legal hold, and versioned deletes.
 //!
 //! All Object Lock operations bypass cache shards and go directly to the
-//! origin store, reporting the store's exact answer via [`Report`].
+//! origin store, reporting the store's exact answer via [`Report`]. When a
+//! key-mutating operation (`put_object_retention`, `put_object_legal_hold`, or
+//! `erase_version`) completes on a cached client, the lane records the key and
+//! notifies its cache owner (`?x-longshore-notice`) so subsequent reads do not
+//! observe stale cached data.
 
 use super::exact::report_of;
 use super::lane::Kind;

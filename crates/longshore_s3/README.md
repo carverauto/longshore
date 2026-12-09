@@ -111,7 +111,11 @@ and [`S3`](src/s3/object_lock.rs) as reported operations (`Report`):
   `get_object_retention`, `put_object_retention`, `get_object_legal_hold`,
   `put_object_legal_hold`, and `erase_version` (supporting `VersionId` and
   `bypass_governance: bool` for `x-amz-bypass-governance-retention: true`).
-  All `Client` Object Lock operations bypass cache shards and go directly to origin.
+  All `Client` Object Lock operations and lock-carrying `put` requests bypass
+  cache shards directly to origin; key-mutating ones (`put` with `ObjectLock`,
+  `put_object_retention`, `put_object_legal_hold`, `erase_version`) notify the
+  key's cache owner (`?x-longshore-notice`) so later reads do not see stale
+  cached data.
 - **Checksums without body hashing**: `longshore` never runs a cryptographic
   hash over object bodies. `Put::default()` sends a non-cryptographic
   CRC-64/NVME (`Checksum::Compute`), and `PutObjectLockConfiguration`,

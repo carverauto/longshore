@@ -14,7 +14,7 @@ use crate::s3::Outcome;
 use longshore_common::io::Io;
 use std::time::Instant;
 
-/// How far one `put`, `head` or `get` may go.
+/// How far one reported operation may go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
     pub(crate) attempts: u32,

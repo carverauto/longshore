@@ -3,9 +3,10 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `put`, `head` and `get` ask of a store and what they report back.
+//! What reported operations (`put`, `head`, `get`, `get_part`, `forward`,
+//! and S3 Object Lock operations) ask of a store and what they report back.
 //!
-//! These three operations speak in the store's own terms. They do not turn
+//! Reported operations speak in the store's own terms. They do not turn
 //! a status into success or failure. A [`Report`] says whether a request
 //! was sent, what the store answered if it did, and which request that was,
 //! and the caller decides what it means. Every field of an [`Answer`] comes
@@ -106,7 +107,7 @@ pub struct Limit {
     pub(crate) deadline_ns: Option<u64>,
 }
 
-/// How a `put`, `head` or `get` ended.
+/// How a reported operation ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Report {
     pub(crate) end: End,

@@ -6,16 +6,20 @@
 //! Reading and writing through a cache: a lane's second store, whose
 //! operations each go to the shard of the cache that owns their key.
 //!
-//! A fetch, a stat, a `head`, a `get`, a store, an erase and a `put` of a
-//! key go to its owner. A read the owner has not answered by the
-//! deadline is cancelled, and once the kernel has let go of its buffer the
-//! same read goes to the origin in it; one the owner could not take (no
-//! connection, 503) goes there at once. A write goes the same way when it
-//! was not sent; a write sent and not answered is the caller's unknown
-//! outcome. Uploads in parts and listings go to the origin.
+//! A fetch, a stat, a `head`, a `get`, a store, an erase, a copy (by
+//! destination) and a plain `put` (without Object Lock headers) of a key go
+//! to its owner. A read the owner has not answered by the deadline is
+//! cancelled, and once the kernel has let go of its buffer the same read
+//! goes to the origin in it; one the owner could not take (no connection,
+//! 503) goes there at once. A write goes the same way when it was not sent;
+//! a write sent and not answered is the caller's unknown outcome. Uploads in
+//! parts, listings, `get_part`, `put` carrying Object Lock headers, and
+//! Object Lock operations go directly to the origin.
 //!
-//! A key written at the origin is kept in a table of the lane's: read from
-//! the origin while it is there, and told to its owner
+//! A key mutated at the origin directly (including a failed-over write, a
+//! `put` carrying Object Lock headers, `put_object_retention`,
+//! `put_object_legal_hold`, or `erase_version`) is kept in a table of the
+//! lane's: read from the origin while it is there, and told to its owner
 //! (`POST /<bucket>/<key>?x-longshore-notice`) on the lane's schedule
 //! until the owner takes it. A table that is full sends every read of the
 //! lane to the origin until it has room.

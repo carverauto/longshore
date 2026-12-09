@@ -19,7 +19,8 @@ impl S3 {
     /// A header among them replaces the one `options` would have the
     /// store send for the same thing: a checksum of the body (any
     /// `x-amz-checksum-` value; no checksum is then computed or sent
-    /// besides it), `x-amz-server-side-encryption`, and `If-None-Match`.
+    /// besides it), `x-amz-server-side-encryption`, `If-None-Match`, and
+    /// `x-amz-object-lock-*`.
     /// `Content-MD5` replaces nothing: it is sent beside the computed
     /// checksum, which still confirms a write whose answer was lost.
     #[expect(

@@ -204,7 +204,8 @@ pub enum Outcome {
         /// Length of the store's report in bytes.
         len: u32,
     },
-    /// How a `put`, `head` or `get` ended. They end no other way.
+    /// How a reported operation (`put`, `head`, `get`, `get_part`, `forward`,
+    /// or Object Lock operation) ended. They end no other way.
     Report(Report),
     /// The operation failed, and the client will not retry it further.
     Fatal(Fatal),

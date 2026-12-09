@@ -40,7 +40,7 @@ assert_eq!(&body.as_slice()[..5], b"hello");
 | Streams | [`upload`], [`download`] | none, or one with [`Upload::write`] | an object larger than one buffer, or of unknown length |
 | Multipart | [`upload_begin`], [`upload_part`], [`upload_complete`], [`upload_abort`] | none | a caller that places the parts itself |
 | Queries | [`stat`], [`stat_head`], [`list`], [`list_next`], [`copy`], [`erase`] | no body | asking about, copying and erasing objects |
-| Reported | [`put`], [`head`], [`get`] | none | a caller that must know exactly what the store answered |
+| Reported | [`put`], [`head`], [`get`], [`get_part`], Object Lock & [`erase_version`] | none | a caller that must know exactly what the store answered |
 
 "Copies" counts copies the client makes. By default the client also reads
 each stored body once to compute its checksum ([`Builder::checksums`]), and
@@ -122,10 +122,15 @@ takes that buffer back to fetch the page after it.
 
 ## Knowing exactly what the store answered
 
-[`Client::put`], [`Client::head`] and [`Client::get`] are for a caller
-that must know exactly what happened: they take a limit of attempts and
-time, and report what the store answered instead of deciding what it
-means. See [`crate::report`].
+[`Client::put`], [`Client::head`], [`Client::get`], [`Client::get_part`],
+and the S3 Object Lock operations
+([`Client::get_object_lock_configuration`],
+[`Client::put_object_lock_configuration`], [`Client::get_object_retention`],
+[`Client::put_object_retention`], [`Client::get_object_legal_hold`],
+[`Client::put_object_legal_hold`], and [`Client::erase_version`]) are for a
+caller that must know exactly what happened: they take a limit of attempts
+and time, and report what the store answered instead of deciding what it
+means. See [`crate::report`] and [`crate::object_lock`].
 
 # Waiting instead of queueing
 
@@ -241,3 +246,5 @@ loop that already owns the core.
 [`put`]: Client::put
 [`head`]: Client::head
 [`get`]: Client::get
+[`get_part`]: Client::get_part
+[`erase_version`]: Client::erase_version
