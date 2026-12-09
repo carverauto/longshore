@@ -1,0 +1,16 @@
+[package]
+name = "lean_refinement_spike"
+description = "Spike: a statechart exported to Lean, a Lean model proved over it, and stateright checking that the Rust machine refines the model"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Not a member of longshore's workspace: a spike, built on its own.
+[workspace]
+
+[dependencies]
+longshore_statechart = { path = "../../../../crates/longshore_statechart" }
+
+[dev-dependencies]
+stateright = { git = "https://github.com/marvin-hansen/stateright.git", rev = "e13b7d817ca8d236156659abe54f92e422b9b30a" }

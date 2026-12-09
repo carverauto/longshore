@@ -1,0 +1,3 @@
+# Build outputs of the spike
+rust/target/
+lean/.lake/
