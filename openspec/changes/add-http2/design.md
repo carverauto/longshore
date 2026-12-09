@@ -202,41 +202,49 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
 ### Flow control and the zero-copy rule
 - Received DATA payloads are not copied on plain TCP or on the default
   `aws-lc` TLS provider. Frame headers, HEADERS/CONTINUATION blocks and
-  control frames land in a small per-connection receive buffer. Each
-  stream has its own receive ring, sized to `stream_window`. After a
-  DATA frame header is parsed, its payload lands straight in that
-  stream's ring, mirroring how the HTTP/1.1 client receives bodies
-  straight into the caller's buffer:
+  control frames land in a per-connection receive buffer holding at
+  least a full TLS record's plaintext. Each stream has its own receive
+  ring, sized to `stream_window`. After a DATA frame header is parsed,
+  its payload lands straight in that stream's ring, mirroring how the
+  HTTP/1.1 client receives bodies straight into the caller's buffer:
   - On plain TCP, the connection issues a receive sized to the payload,
     bounded by the writable free space in that stream's ring; a payload
     that crosses the end of the ring is received in two parts (tail to
     end of ring, then from offset 0).
   - Over TLS, ciphertext is received into a per-connection TLS staging
     buffer (at least one maximum TLS record), and the per-connection
-    receive buffer holds at least a full record's plaintext. Because TLS
-    1.3 padding length is known only after decryption, the destination
-    split — and whether the record fits in one destination or straddles
-    destinations — is chosen from the ciphertext length assuming no
-    padding, with every destination bounded by its writable free space
-    (never past it and never over lent bytes). The inner content-type
-    byte, padding (and with `rustls` the tag) may land as scratch in a
-    destination's writable free space; once the authentication tag
-    verifies, the real content length is found by stripping trailing
-    padding and the type byte, and any bytes past the real content are
-    neither lent nor counted as payload.
-  - A record that fits in one destination's writable free space (with
-    room for its type byte, padding and, on `rustls`, tag) keeps using
-    the existing AEAD open. When a record straddles destinations — such
-    as a frame boundary inside the record, a payload wrapping the end of
-    a stream's ring, or trailing scratch overflowing a stream ring's
-    writable free space into the connection buffer — `aws-lc` (the
-    default provider) opens it with AWS-LC's streaming GCM through the
-    EVP cipher interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one
-    `EVP_DecryptUpdate` per destination, each writing to its own output
-    pointer, then `EVP_DecryptFinal` verifies the tag, with no
-    hand-written crypto. Nothing written by an open is lent or acted on
-    until the tag verifies; a failed tag is a fatal TLS error for the
-    connection. Principle 3 holds fully on `aws-lc`.
+    receive buffer holds at least a full record's plaintext. When the
+    current frame's remaining payload covers the record (assuming no
+    padding) and fits in that destination's writable free space with
+    room for the TLS 1.3 inner content-type byte, padding and (on
+    `rustls`) tag, the connection keeps using the existing AEAD open.
+    Otherwise, when a record may straddle destinations — an embedded
+    frame header inside the record, a payload wrapping the end of a
+    stream's ring, or trailing bytes overflowing a stream ring's writable
+    free space into the connection buffer — `aws-lc` (the default
+    provider) opens it progressively with AWS-LC's streaming GCM through
+    the EVP cipher interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`):
+    one `EVP_DecryptUpdate` per destination, each writing to its own
+    output pointer within writable free space (never past it and never
+    over lent bytes), then `EVP_DecryptFinal` verifies the tag, with no
+    hand-written crypto.
+  - Because TLS 1.3 padding length is known only after decryption,
+    destination lengths are chosen assuming no padding, and the inner
+    content-type byte, padding (and with `rustls` the tag) may land as
+    scratch in a destination's writable free space. On `aws-lc`, a frame
+    header decrypted inside a record is parsed provisionally, only to
+    choose subsequent destinations within writable free space; a header
+    whose provisional parse fails, or that names a stream without room
+    in its ring, sends the rest of the record to the connection buffer. All
+    protocol action — errors, state changes, window and lending
+    accounting — waits until `EVP_DecryptFinal` verifies the tag; a
+    failed tag discards every write and ends the connection with a fatal
+    TLS error. This is safe because tampered bytes can only steer where
+    decrypted bytes land within writable free space, never over lent
+    bytes, and nothing acts on them before verification. Once the tag
+    verifies, trailing padding and the content-type byte are stripped so
+    bytes past the real content are neither lent nor counted as payload.
+    Principle 3 holds fully on `aws-lc`.
   - On `ring` and `rustls`, which decrypt only in place, every received
     TLS byte is copied once: the existing open copies ciphertext into
     the destination before opening in place, and a straddling record is
@@ -360,22 +368,29 @@ with a default.
 - `ServerSetup` gains the same, for the test server. The HTTP/1.1 client
   offers nothing and is unchanged.
 - `longshore_tls` gains scatter open across `aws-lc`, `ring` and
-  `rustls`, while keeping the existing AEAD open for records that fit in
-  one destination's writable free space (with room for the type byte,
-  padding and, on `rustls`, tag). Because TLS 1.3 padding length is
-  unknown before opening, the destination split is chosen assuming no
-  padding, bounded by each destination's writable free space (never past
-  it and never over lent bytes), and corrected after the tag verifies so
-  bytes past the real content are not lent and not counted as payload;
-  the connection buffer holds at least a full record's plaintext:
-  - On `aws-lc`, a straddling record is opened with AWS-LC's streaming
-    GCM through the EVP cipher interface (`EVP_aes_128_gcm` /
-    `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per destination, then
-    `EVP_DecryptFinal` to verify the tag (no hand-written crypto). The
-    TLS 1.3 inner content-type byte and padding may land as scratch in
-    a destination's writable free space, never past it and never over
-    lent bytes. Nothing written is lent or acted on until the tag
-    verifies; tag failure is a fatal TLS error for the connection.
+  `rustls`, while keeping the existing AEAD open when a record is known
+  to fit in one destination's writable free space (with room for the
+  type byte, padding and, on `rustls`, tag). The connection buffer holds
+  at least a full record's plaintext:
+  - On `aws-lc`, a straddling record is opened progressively with
+    AWS-LC's streaming GCM through the EVP cipher interface
+    (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per
+    destination within writable free space (assuming no padding), then
+    `EVP_DecryptFinal` to verify the tag (no hand-written crypto). A
+    frame header decrypted inside a record is parsed provisionally, only
+    to choose destinations within writable free space; a header whose
+    parse fails, or that names a stream without room in its ring, sends
+    the rest of the record to the connection buffer. The TLS 1.3 inner
+    content-type byte and padding may land as scratch in a destination's
+    writable free space, never past it and never over lent bytes. All
+    protocol action (errors, state changes, window and lending
+    accounting) waits until the tag verifies; a failed tag discards
+    every write and ends the connection with a fatal TLS error. This is
+    safe because tampered bytes can only steer where decrypted bytes
+    land within writable free space, never over lent bytes, and nothing
+    acts on them before verification. After the tag verifies, trailing
+    padding and the type byte are stripped so bytes past the real
+    content are not lent and not counted as payload.
   - On `ring` and `rustls`, every received TLS byte is copied once (the
     existing open copies ciphertext into the destination before opening
     in place, and a straddling record is opened in place in the TLS
@@ -386,9 +401,10 @@ with a default.
     are set. `longshore_stream::Stream` exposes it to its owner.
   - Task 2.4 is a feasibility gate before group 3 confirming streaming
     GCM is reachable through `aws-lc-sys` and measuring its cost against
-    the existing AEAD open. If the gate fails, the fallback is a bounded
-    copy of straddling bytes on every provider, with principle 3 noted
-    as not fully holding over TLS.
+    the existing AEAD open, including splits at in-record frame headers.
+    If the gate fails, the fallback is a bounded copy of straddling
+    bytes on every provider, with principle 3 noted as not fully holding
+    over TLS.
 - Cleartext HTTP/2 uses prior knowledge (RFC 9113 §3.3), as gRPC
   expects of local servers and test fixtures. The `Upgrade` from HTTP/1.1 was
   deprecated by RFC 9113 and is not built.
@@ -462,11 +478,11 @@ with a default.
   allocation). Mitigation: task 2.4 is a feasibility gate run before
   group 3; it confirms streaming GCM is reachable through `aws-lc-sys`
   and measures its cost against the existing AEAD open at real record
-  sizes and split points (and plain-TCP directed receive on `io_uring`
-  and `epoll`) for each provider against `h2`, recorded in
-  `bench/results/`. Stated fallback if the gate fails: bounded copy of
-  straddling bytes on every provider, with principle 3 noted as not
-  fully holding over TLS.
+  sizes and split points, including splits at in-record frame headers
+  (and plain-TCP directed receive on `io_uring` and `epoll`), for each
+  provider against `h2`, recorded in `bench/results/`. Stated fallback
+  if the gate fails: bounded copy of straddling bytes on every provider,
+  with principle 3 noted as not fully holding over TLS.
 - **Per-stream receive memory.** Receive memory per connection is
   `streams_max × stream_window` (with `stream_window >= message_max` and
   `stream_window >= 65,535`) plus the per-connection receive buffer (at
@@ -492,14 +508,14 @@ cache are unchanged. No published crate's API changes.
 ## Open Questions
 - Is AWS-LC's streaming GCM (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`)
   reachable through `aws-lc-sys` with acceptable cost against the
-  existing AEAD open at real record sizes and split points, and what is
-  the cost of the extra receive per DATA frame on plain TCP (`io_uring`
-  and `epoll`) and of scatter open on each provider (`aws-lc`, `ring`,
-  `rustls`), compared against `h2`? Task 2.4 is a feasibility gate
-  before group 3 that answers this and records the results in
-  `bench/results/`. If the gate fails, the fallback is a bounded copy of
-  straddling bytes on every provider, with principle 3 noted as not
-  fully holding over TLS.
+  existing AEAD open at real record sizes and split points (including
+  splits at in-record frame headers), and what is the cost of the extra
+  receive per DATA frame on plain TCP (`io_uring` and `epoll`) and of
+  scatter open on each provider (`aws-lc`, `ring`, `rustls`), compared
+  against `h2`? Task 2.4 is a feasibility gate before group 3 that
+  answers this and records the results in `bench/results/`. If the gate
+  fails, the fallback is a bounded copy of straddling bytes on every
+  provider, with principle 3 noted as not fully holding over TLS.
 - Does `Io` need a vectored send for a batch of frame headers and
   payload segments to go in one submission, or are consecutive sends on
   `SendZc` enough? Task 5.1 decides by measurement.

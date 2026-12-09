@@ -36,10 +36,13 @@ on it. Two later changes follow:
   buffer, DATA payloads to the owning stream's ring, with the TLS 1.3
   inner content-type byte and padding landing as scratch within
   writable free space): on `aws-lc` via AWS-LC's streaming GCM EVP
-  cipher interface with no post-decryption copy, and on `ring` and
-  `rustls` by opening in place in the TLS staging buffer and copying
-  parts out to their destinations (on `ring` and `rustls`, every
-  received TLS byte is copied once).
+  cipher interface with no post-decryption copy (parsing any in-record
+  frame header provisionally solely to pick destinations within writable
+  free space, falling back to the connection buffer on parse failure or
+  lack of room, with all protocol action waiting until the tag verifies),
+  and on `ring` and `rustls` by opening in place in the TLS staging
+  buffer and copying parts out to their destinations (on `ring` and
+  `rustls`, every received TLS byte is copied once).
 - **New crate `longshore_h2`**, `publish = false` and not re-exported by
   the `longshore` facade until `add-grpc` ships on it:
   - **A client connection without I/O** (RFC 9113) over a
@@ -62,7 +65,8 @@ on it. Two later changes follow:
     as long as the stream lives.
   - **Directed lending receive and gathered send.** Each stream has its
     own receive ring sized to its window, and frame headers, header
-    blocks and control frames land in a small per-connection buffer.
+    blocks and control frames land in a per-connection receive buffer
+    holding at least a full TLS record's plaintext.
     After a DATA frame header is parsed, its payload lands straight in
     that stream's ring (by a sized receive on plain TCP, split into two
     parts when wrapping, or by TLS scatter open), and is lent to the
@@ -105,7 +109,8 @@ on it. Two later changes follow:
   - A feasibility-gate spike before building the connection confirming
     streaming GCM through `aws-lc-sys` and measuring directed receive
     per DATA frame on plain TCP (`io_uring` and `epoll`) and TLS scatter
-    open against AEAD open for each provider, compared against `h2`
+    open (including splits at in-record frame headers) against AEAD open
+    for each provider, compared against `h2`
   - Criterion benchmarks of HPACK, framing and per-stream cost
   - CPU per GiB and throughput against `h2`, in `longshore-bench`
   - GETs over HTTP/2 from `storage.googleapis.com`, Google's own front

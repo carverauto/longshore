@@ -156,16 +156,28 @@ straight into the owning stream's own receive ring (sized to
 `stream_window`): on plain TCP by a receive sized to the payload
 (bounded by the ring's writable free space, received in two parts when a
 payload crosses the end of the ring), and over TLS by the existing AEAD
-open when the record fits in one destination's writable free space (with
-room for its type byte, padding and, on `rustls`, tag) or by TLS scatter
-open when it straddles destinations (such as a frame boundary, a payload
-wrapping the end of a stream's ring, or trailing scratch overflowing
-into the connection buffer). Over TLS, the destination split SHALL be
-chosen assuming no padding and bounded by each destination's writable
-free space (never past it and never over lent bytes); the inner
-content-type byte, padding (and with `rustls` the tag) may land as
-scratch in that writable free space, and after the tag verifies any
-bytes past the real content SHALL NOT be lent or counted as payload. It
+open when the current frame's remaining payload covers the record
+(assuming no padding) and fits in that destination's writable free space
+(with room for its type byte, padding and, on `rustls`, tag), or by TLS
+scatter open when the record may straddle destinations (such as an
+embedded frame header, a payload wrapping the end of a stream's ring, or
+trailing scratch overflowing into the connection buffer). Over TLS, on `aws-lc` scatter open SHALL choose destinations
+progressively assuming no padding and strictly bounded by each
+destination's writable free space (never past it and never over lent
+bytes): a frame header decrypted inside a record is parsed provisionally
+solely to pick subsequent destinations within writable free space, and a
+header whose parse fails or that names a stream without room sends the
+rest of the record to the connection buffer (tampered bytes can only
+steer where decrypted bytes land within writable free space, never over
+lent bytes, and nothing acts on them before verification). On `ring` and
+`rustls`, a straddling record SHALL be opened in place in the TLS
+staging buffer and its verified parts copied out to their destinations.
+On every provider, all protocol action (errors, state changes, window
+and lending accounting) SHALL wait until the tag verifies, and a failed
+tag SHALL discard every write and end the connection with a fatal TLS
+error. The inner content-type byte, padding (and with `rustls` the tag)
+may land as scratch in writable free space, and after the tag verifies
+any bytes past the real content SHALL NOT be lent or counted as payload. It
 SHALL lend received DATA payloads to the stream as ranges of that
 stream's ring (two ranges when a payload wraps). Segments may be given
 back in any order, but each stream's ring SHALL be reclaimed only from
@@ -189,7 +201,7 @@ sooner when the remaining stream or connection window falls below
 
 #### Scenario: Padded TLS record in the middle of a DATA payload
 - **WHEN** over TLS a server sends a padded TLS 1.3 record whose content is entirely the middle of a DATA payload (with more payload left in the frame than the record holds)
-- **THEN** the split is chosen assuming no padding within the destination's writable free space, the inner content-type byte and zero padding (and tag on `rustls`) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real payload bytes are lent and counted against the stream and connection windows
+- **THEN** destinations are chosen assuming no padding within writable free space, the inner content-type byte and zero padding (and tag on `rustls`) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real payload bytes are lent and counted against the stream and connection windows
 
 #### Scenario: Window overflow
 - **WHEN** a WINDOW_UPDATE would raise a window past `2^31 - 1`
