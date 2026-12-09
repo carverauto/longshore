@@ -86,9 +86,11 @@ on it. Two later changes follow:
     processed are reported as such, so a caller can tell which ones are
     safe to send again.
   - **Bounds against a hostile server**, each counted and named: floods
-    of CONTINUATION, PING, SETTINGS, RST_STREAM and empty DATA frames,
-    oversized header lists, window overflow, and table-size changes
-    outside what was advertised.
+    of CONTINUATION, PING, SETTINGS, RST_STREAM, empty DATA frames, and
+    small frames of any type (payload shorter than the planned
+    `data_frame_small` threshold, capped at `small_frames_max` per
+    tick), oversized header lists, window overflow, and table-size
+    changes outside what was advertised.
   - **Statecharts**: a connection's life and a stream's states are
     declared with `statechart!`.
   - **A test server** behind `sim`: an HTTP/2 server connection driven
@@ -110,10 +112,11 @@ on it. Two later changes follow:
     `longshore-bench` only
 - **Measured and run for real**:
   - A feasibility-gate spike before building the connection confirming
-    streaming GCM through `aws-lc-sys` and measuring directed receive
-    per DATA frame on plain TCP (`io_uring` and `epoll`) and TLS scatter
-    open (including splits at in-record frame headers) against AEAD open
-    for each provider, compared against `h2`
+    streaming GCM through `aws-lc-sys`, measuring TLS scatter open
+    (including splits at in-record frame headers) against AEAD open for
+    each provider, and measuring sized receives per frame on plain TCP
+    (`io_uring` and `epoll`) for frames of 1 byte up to 16 KiB, compared
+    against `h2`
   - Criterion benchmarks of HPACK, framing and per-stream cost
   - CPU per GiB and throughput against `h2`, in `longshore-bench`
   - GETs over HTTP/2 from `storage.googleapis.com`, Google's own front

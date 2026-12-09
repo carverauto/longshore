@@ -297,7 +297,7 @@ The client SHALL bound, count and enforce each of:
 - PINGs awaiting an answer
 - SETTINGS and RST_STREAM frames per tick
 - empty DATA frames without END_STREAM per stream
-- DATA frames with fewer than a planned number of data bytes, per tick
+- frames of any type (DATA, PRIORITY, unknown or ignored types, WINDOW_UPDATE, and any other frame) whose payload is shorter than the planned `data_frame_small` threshold, per tick (`small_frames_max`)
 - frames above its advertised `MAX_FRAME_SIZE`
 
 A breach SHALL end the connection with GOAWAY and the error code the
@@ -307,9 +307,9 @@ design names. Every limit SHALL be a planned setting with a default.
 - **WHEN** a server sends a HEADERS frame followed by CONTINUATION frames past the header-block limit
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and memory use stays within the plan
 
-#### Scenario: Tiny DATA frames
-- **WHEN** a server sends a stream's body one byte per DATA frame, within every window, faster than the small-DATA bound allows
-- **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives it cost stay within the bound
+#### Scenario: Small frames flood
+- **WHEN** a server sends frames of any type whose payload is shorter than `data_frame_small` — such as 1-byte DATA frames within every window, 5-byte PRIORITY frames, zero-length frames of an unknown type, or small WINDOW_UPDATE frames — faster than `small_frames_max` per tick allows
+- **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives they cost stay within the bound
 
 #### Scenario: Caller slow to poll
 - **WHEN** a server sends many DATA frames on a stream whose caller polls no events until the window is spent

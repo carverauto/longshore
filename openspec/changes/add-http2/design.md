@@ -216,11 +216,13 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   caller's buffer:
   - On plain TCP, receives are sized exactly so that no data byte lands
     in the connection buffer: 9 bytes for a frame header, the frame's
-    length for a control frame or header block, and 1 byte for a `Pad
-    Length`. A DATA frame therefore costs two receives (three when
-    `PADDED`, one more when its data wraps the ring), and a control
-    frame costs two. Task 2.4 measures that cost, and the small-frame
-    bound in the bounds table keeps a server from multiplying it.
+    length for a control frame, ignored frame or header block, and 1
+    byte for a `Pad Length`. A DATA frame carrying data therefore costs
+    two receives (three when `PADDED` with a zero `Pad Length`, four
+    when the padding is non-empty, and one more when its data wraps the
+    ring), and other frames cost two (one when their payload is empty).
+    Task 2.4 measures that cost, and the small-frame bound in the bounds
+    table keeps a server from multiplying it.
   - The sized receive into a stream's ring applies only
     once the frame header and (when `PADDED`) its `Pad Length` byte have
     been consumed via a separate 1-byte receive into the connection
@@ -381,11 +383,15 @@ with a default.
 
 Receiving each frame with sized receives means the CPU a connection
 costs grows with the number of frames, not the number of bytes. A
-server that sends data one byte per DATA frame would otherwise cost
-two or three receives per byte while staying inside every window. The
-small-DATA bound caps that. Its defaults are set from what Google's
-servers send (task 5.2), so that ordinary small gRPC messages stay
-well under it.
+server that sends tiny frames — 1-byte DATA frames, 5-byte PRIORITY
+frames, zero-length frames of an unknown type, or small WINDOW_UPDATE
+frames — would otherwise multiply per-frame receive cost while staying
+inside every window and every per-type limit. The small-frame bound
+caps that by counting frames of any type whose payload is shorter than
+`data_frame_small`, per tick, while keeping the existing PING,
+SETTINGS, RST_STREAM and empty-DATA limits in place. Its defaults are
+set from what Google's servers send (task 5.2), so that ordinary small
+gRPC messages and control traffic stay well under it.
 
 | What | Limit | Code |
 |---|---|---|
@@ -393,7 +399,7 @@ well under it.
 | PING frames not yet answered | `ping_acks_max`, one per tick budget | `ENHANCE_YOUR_CALM` |
 | SETTINGS frames per tick | `settings_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
-| DATA frames with fewer than `data_frame_small` data bytes, per tick | `small_data_max` | `ENHANCE_YOUR_CALM` |
+| Frames of any type with payload shorter than `data_frame_small` bytes, per tick | `small_frames_max` | `ENHANCE_YOUR_CALM` |
 | RST_STREAM frames per tick | `resets_max` | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
@@ -516,9 +522,11 @@ well under it.
   Google's front end (task 5.2), and the fuzz targets, all
   before `add-grpc` starts.
 - **Directed receive cost and TLS scatter-open feasibility.** On plain
-  TCP, directing each DATA payload into its stream's ring adds a receive
-  per DATA frame (two when wrapping); over TLS, `aws-lc` relies on
-  streaming GCM through `aws-lc-sys` (`EVP_aes_128_gcm` /
+  TCP, sized per-frame receives cost two receives for an unpadded DATA
+  frame carrying data (three when `PADDED` with a zero `Pad Length`,
+  four when the padding is non-empty, and one more when its data wraps
+  the ring) and one or two for other frames; over TLS, `aws-lc` relies
+  on streaming GCM through `aws-lc-sys` (`EVP_aes_128_gcm` /
   `EVP_aes_256_gcm`), while on `ring` and `rustls` every received TLS
   byte is copied once (the existing open copies ciphertext before
   opening in place, and straddling records copy out of the TLS staging
@@ -527,10 +535,11 @@ well under it.
   group 3; it confirms streaming GCM is reachable through `aws-lc-sys`
   and measures its cost against the existing AEAD open at real record
   sizes and split points, including splits at in-record frame headers
-  (and plain-TCP directed receive on `io_uring` and `epoll`), for each
-  provider against `h2`, recorded in `bench/results/`. Stated fallback
-  if the gate fails: bounded copy of straddling bytes on every provider,
-  with principle 3 noted as not fully holding over TLS.
+  (and plain-TCP sized receives per frame on `io_uring` and `epoll`, for
+  frames of 1 byte up to 16 KiB), for each provider against `h2`,
+  recorded in `bench/results/`. Stated fallback if the gate fails:
+  bounded copy of straddling bytes on every provider, with principle 3
+  noted as not fully holding over TLS.
 - **Per-stream receive memory.** Receive memory per connection is
   `streams_max × stream_window` (with `stream_window >= message_max` and
   `stream_window >= 65,535`) plus the per-connection receive buffer (at
@@ -557,13 +566,14 @@ cache are unchanged. No published crate's API changes.
 - Is AWS-LC's streaming GCM (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`)
   reachable through `aws-lc-sys` with acceptable cost against the
   existing AEAD open at real record sizes and split points (including
-  splits at in-record frame headers), and what is the cost of the extra
-  receive per DATA frame on plain TCP (`io_uring` and `epoll`) and of
-  scatter open on each provider (`aws-lc`, `ring`, `rustls`), compared
-  against `h2`? Task 2.4 is a feasibility gate before group 3 that
-  answers this and records the results in `bench/results/`. If the gate
-  fails, the fallback is a bounded copy of straddling bytes on every
-  provider, with principle 3 noted as not fully holding over TLS.
+  splits at in-record frame headers), and what is the cost of sized
+  receives per frame on plain TCP (`io_uring` and `epoll`, for frames of
+  1 byte up to 16 KiB) and of scatter open on each provider (`aws-lc`,
+  `ring`, `rustls`), compared against `h2`? Task 2.4 is a feasibility
+  gate before group 3 that answers this and records the results in
+  `bench/results/`. If the gate fails, the fallback is a bounded copy of
+  straddling bytes on every provider, with principle 3 noted as not
+  fully holding over TLS.
 - Does `Io` need a vectored send for a batch of frame headers and
   payload segments to go in one submission, or are consecutive sends on
   `SendZc` enough? Task 5.1 decides by measurement.
