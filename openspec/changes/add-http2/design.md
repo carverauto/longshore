@@ -528,7 +528,7 @@ connection may receive `small_frames_max` counted frames, plus one for
 every `small_frame_bytes` of DATA data bytes (padding not counted) it
 received in that interval on streams holding their slots or on reset
 streams in the ring. Real servers send short DATA frames whenever their
-upstream hands them a short piece: Google's front end, serving the JSON
+upstream hands them a short piece: Google's front end, serving the XML
 API at about 35 MB/s, sent up to 144 DATA frames under 1 KiB in one
 second (one per 383.6 KiB over the 767 MB read) and up to 425 under
 16 KiB in one second (one per 108.6 KiB over the read); over gRPC
@@ -693,7 +693,7 @@ first 4 GiB of a public 17 GB object on S3. The probes are in
 with the client itself.
 
 - **Google's front end** (`storage.googleapis.com`): TLS 1.3,
-  `TLS_AES_256_GCM_SHA384`, ALPN `h2`, the JSON API and gRPC alike.
+  `TLS_AES_256_GCM_SHA384`, ALPN `h2`, the XML API and gRPC alike.
   Its SETTINGS are `MAX_CONCURRENT_STREAMS` 100, `INITIAL_WINDOW_SIZE`
   1 MiB and `MAX_HEADER_LIST_SIZE` 64 KiB (so frames of at most
   16,384 bytes and a 4,096-byte HPACK table), followed at once by one
@@ -709,9 +709,9 @@ with the client itself.
 
   | Read | Window offered | DATA frames | Under 1 KiB: in all, most in one second | Under 16 KiB: most in one second |
   |---|---|---|---|---|
-  | JSON API | 16 MiB | 48,910 | 1,954, 144 | 425 |
-  | JSON API | 16 MiB | 47,457 | 277, 23 | 147 |
-  | JSON API | 2^31 - 1 | 49,229 | 610, 77 | 367 |
+  | XML API | 16 MiB | 48,910 | 1,954, 144 | 425 |
+  | XML API | 16 MiB | 47,457 | 277, 23 | 147 |
+  | XML API | 2^31 - 1 | 49,229 | 610, 77 | 367 |
   | gRPC | 4 MiB | 46,867 | 20, 12 | 79 |
   | gRPC | 4 MiB | 46,849 | 6, 6 | 52 |
 
