@@ -45,9 +45,11 @@ pub(super) struct Request {
     /// The multipart upload the request belongs to, and its part number.
     pub upload: Option<UploadId>,
     pub number: u32,
-    /// For `head` and `get`: the object that must be found.
+    /// For `head`, `get`, and versioned Object Lock operations: the object
+    /// (or version) that must be found.
     pub expect: Expect,
-    /// For `put`, `head` and `get`: how far the operation may go.
+    /// For reported operations (`put`, `head`, `get`, `get_part`, and Object
+    /// Lock): how far the operation may go.
     pub budget: Budget,
     /// Whether the request belongs to an upload stream.
     pub stream: Streamed,

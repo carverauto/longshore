@@ -108,7 +108,7 @@ impl Worker {
 }
 
 /// Submit `r` on `s3`, its key `key` and its buffer `buf`; the deadline
-/// of a `put`, `head` or `get` is `limit` if given, the caller's if not.
+/// of a reported operation is `limit` if given, the caller's if not.
 fn submit<IO: Io>(
     s3: &mut crate::s3::S3,
     io: &mut IO,

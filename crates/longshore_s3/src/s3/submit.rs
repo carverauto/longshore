@@ -134,8 +134,8 @@ impl S3 {
     /// value among them replaces the one the slot would send: it sends none
     /// of its own, and so has none to compare a stored object's with.
     /// `Content-MD5` replaces nothing: the slot keeps its CRC for retries
-    /// and comparisons (a batch erase only leaves its header off, in
-    /// `s3_signed`).
+    /// and comparisons (a batch erase or Object Lock XML put only leaves
+    /// its header off, in `s3_signed`).
     pub(super) fn give_options(&mut self, i: usize, options: &Options) {
         self.options[i].assign(options);
         if options.is_once() {

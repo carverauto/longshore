@@ -12,7 +12,7 @@ ServiceRadar Integrity requires WORM (Write-Once-Read-Many) object storage backe
 - **Bucket and object lock operations (`S3` and `Client`)**:
   - Support `GetObjectLockConfiguration` (`GET /?object-lock`), `PutObjectLockConfiguration` (`PUT /?object-lock`), `GetObjectRetention` (`GET /<key>?retention`), `PutObjectRetention` (`PUT /<key>?retention` with `bypass_governance`), `GetObjectLegalHold` (`GET /<key>?legal-hold`), `PutObjectLegalHold` (`PUT /<key>?legal-hold`), and `erase_version` (`DELETE /<key>` with optional `versionId` and `bypass_governance`).
   - Provide zero-allocation XML builders and strict `Scan`-based XML 1.0 parsers for Object Lock configuration, retention (including empty `<Retention/>`), and legal hold documents.
-  - Bypass cache routing for Object Lock operations and Object-Lock-carrying `Put` requests so WORM operations hit origin directly.
+  - Bypass cache routing for Object Lock operations and Object-Lock-carrying `Put` requests so WORM operations hit origin directly, notifying the key's cache owner (`?x-longshore-notice`) on key-mutating operations.
 - **In-tree `Server` and `SimIo` enforcement**:
   - Add virtual wall clock advancement (`SimIo::advance_ns`, `SimIo::advance_secs`) for deterministic retention expiry testing.
   - Enforce Object Lock semantics in `longshore_http_client::server::Server`: multi-version object storage when Object Lock is enabled, default retention inheritance, checksum requirement (`400 InvalidRequest` / `400 BadDigest`), `COMPLIANCE` vs `GOVERNANCE` deletion and retention shortening refusal (`403 AccessDenied`), `x-amz-bypass-governance-retention: true` handling, and legal hold enforcement.

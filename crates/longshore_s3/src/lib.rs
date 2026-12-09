@@ -24,8 +24,9 @@
 //!   bearer token, and reading them from a file.
 //! - [`multipart`], [`list`], [`erase`], [`stat`], [`options`],
 //!   [`object_lock`], [`presign`]: the types of the operations beyond store and fetch.
-//! - [`report`]: what `put`, `head` and `get` return, for a caller that
-//!   must know exactly what the store answered.
+//! - [`report`]: what reported operations (`put`, `head`, `get`, `get_part`,
+//!   `forward`, and Object Lock operations) return, for a caller that must know
+//!   exactly what the store answered.
 //! - [`retry`]: which failures are tried again, and how often.
 //! - [`sigv4`], [`sharedkey`], [`crypto`]: request signing for S3 and for
 //!   Azure, and the SHA-256 and HMAC under them.
