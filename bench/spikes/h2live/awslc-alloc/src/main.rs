@@ -7,6 +7,8 @@
 //! rekey with a NULL cipher, and wipe (zero-key rekey + EVP_CTRL_INIT).
 use aws_lc_sys::*;
 use std::ffi::{c_char, c_int, c_void};
+use std::fs::File;
+use std::io::Read;
 use std::ptr::null;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -105,11 +107,19 @@ unsafe fn seal(
     (out, tag)
 }
 
+fn random_bytes(r: &mut File, len: usize) -> Vec<u8> {
+    let mut buf = vec![0u8; len];
+    r.read_exact(&mut buf).expect("read /dev/urandom");
+    buf
+}
+
 unsafe fn run(name: &str, c: *const EVP_CIPHER, klen: usize) {
-    let key1 = vec![7u8; klen];
-    let key2 = vec![9u8; klen];
+    let mut urandom = File::open("/dev/urandom").expect("open /dev/urandom");
+    let key1 = random_bytes(&mut urandom, klen);
+    let key2 = random_bytes(&mut urandom, klen);
     let zero = vec![0u8; klen];
-    let iv = [3u8; 12];
+    let iv = random_bytes(&mut urandom, 12);
+    drop(urandom);
     let aad = [23u8, 3, 3, 0x40, 0x11];
     let pt: Vec<u8> = (0..16385u32).map(|i| (i * 31) as u8).collect();
     let (ct1, tag1) = seal(c, &key1, &iv, &aad, &pt);
