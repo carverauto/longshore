@@ -108,9 +108,13 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
 
   Events are `Head`, `Data(segments)`, `Trailers`, `End`,
   `Reset { code, by }` and `NotProcessed` (the server never processed
-  the stream). Each stream has a fixed event ring. When it is full the
-  stream stops being read from, which is safe because its window is
-  bounded.
+  the stream). Each stream has a small fixed set of event slots, which
+  cannot overflow. A stream's data is contiguous in its receive ring, so
+  new data that arrives while a `Data` event is still waiting to be
+  polled extends that event instead of taking a new slot, and the rest
+  happen at most once per stream (`Head`, `Trailers`, and one of `End`,
+  `Reset` or `NotProcessed`; 1xx heads are skipped). The connection
+  never has to stop reading because a caller is slow to poll.
 
 ### The connection
 - The client sends the preface and its SETTINGS:
@@ -210,7 +214,14 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   1 - Pad Length` when `PADDED`) land straight in that stream's ring,
   mirroring how the HTTP/1.1 client receives bodies straight into the
   caller's buffer:
-  - On plain TCP, the sized receive into a stream's ring applies only
+  - On plain TCP, receives are sized exactly so that no data byte lands
+    in the connection buffer: 9 bytes for a frame header, the frame's
+    length for a control frame or header block, and 1 byte for a `Pad
+    Length`. A DATA frame therefore costs two receives (three when
+    `PADDED`, one more when its data wraps the ring), and a control
+    frame costs two. Task 2.4 measures that cost, and the small-frame
+    bound in the bounds table keeps a server from multiplying it.
+  - The sized receive into a stream's ring applies only
     once the frame header and (when `PADDED`) its `Pad Length` byte have
     been consumed via a separate 1-byte receive into the connection
     buffer, so the next byte is a data byte; the connection then issues
@@ -368,12 +379,21 @@ Each bound is counted in the connection's diagnostics, and a breach ends
 the connection with GOAWAY and the code shown. Each limit is a setting
 with a default.
 
+Receiving each frame with sized receives means the CPU a connection
+costs grows with the number of frames, not the number of bytes. A
+server that sends data one byte per DATA frame would otherwise cost
+two or three receives per byte while staying inside every window. The
+small-DATA bound caps that. Its defaults are set from what Google's
+servers send (task 5.2), so that ordinary small gRPC messages stay
+well under it.
+
 | What | Limit | Code |
 |---|---|---|
 | CONTINUATION frames and bytes in one header block | `block_max` | `ENHANCE_YOUR_CALM` |
 | PING frames not yet answered | `ping_acks_max`, one per tick budget | `ENHANCE_YOUR_CALM` |
 | SETTINGS frames per tick | `settings_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
+| DATA frames with fewer than `data_frame_small` data bytes, per tick | `small_data_max` | `ENHANCE_YOUR_CALM` |
 | RST_STREAM frames per tick | `resets_max` | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |

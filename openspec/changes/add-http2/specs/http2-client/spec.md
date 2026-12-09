@@ -89,7 +89,10 @@ The client SHALL open streams in fixed slots with a request head. It
 SHALL send a body in DATA frames and may end with trailers. It SHALL
 report a response's head, its DATA, its trailers and its end as separate
 events, so a body and trailers can follow a head for as long as the
-stream lives. It SHALL validate heads in both directions as RFC 9113
+stream lives. Each stream's events SHALL fit in a fixed set of slots that
+cannot overflow: data that arrives while a `Data` event waits to be
+polled SHALL extend that event, and the connection SHALL NOT stop reading
+because a caller is slow to poll. It SHALL validate heads in both directions as RFC 9113
 §8.1 and §8.2 require:
 - pseudo-headers complete and in place
 - lowercase field names
@@ -294,6 +297,7 @@ The client SHALL bound, count and enforce each of:
 - PINGs awaiting an answer
 - SETTINGS and RST_STREAM frames per tick
 - empty DATA frames without END_STREAM per stream
+- DATA frames with fewer than a planned number of data bytes, per tick
 - frames above its advertised `MAX_FRAME_SIZE`
 
 A breach SHALL end the connection with GOAWAY and the error code the
@@ -302,6 +306,14 @@ design names. Every limit SHALL be a planned setting with a default.
 #### Scenario: CONTINUATION flood
 - **WHEN** a server sends a HEADERS frame followed by CONTINUATION frames past the header-block limit
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and memory use stays within the plan
+
+#### Scenario: Tiny DATA frames
+- **WHEN** a server sends a stream's body one byte per DATA frame, within every window, faster than the small-DATA bound allows
+- **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives it cost stay within the bound
+
+#### Scenario: Caller slow to poll
+- **WHEN** a server sends many DATA frames on a stream whose caller polls no events until the window is spent
+- **THEN** the stream holds a single `Data` event covering every byte received, the connection keeps reading frames for other streams, and no event is lost
 
 #### Scenario: PING flood
 - **WHEN** a server sends PINGs faster than the client may answer within its budget
