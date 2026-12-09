@@ -84,16 +84,16 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   - the encoder and decoder table sizes
   - the largest head accepted (`head_max`, in HPACK's bytes per field:
     name + value + 32)
-  - the receive buffers per connection (ring buffer count and control
-    reserve), the per-stream pinned-buffer cap (`lend_buffers_max`), the
-    largest message a caller holds lent whole (`message_max`), and the
-    stream and connection windows (`stream_window`, `connection_window`)
+  - the small per-connection receive buffer (for frame headers,
+    HEADERS/CONTINUATION blocks and control frames), the largest message
+    a caller holds lent whole (`message_max`), and the stream and
+    connection windows (`stream_window`, `connection_window`), with each
+    stream's contiguous receive area sized to `stream_window`
   - the send area for frame headers and header blocks
   - the bounds of the section on bounds against a hostile server below
 
-  A plan that breaks the receive-buffer or window-sizing invariants (see
-  the section on flow control) is refused with a typed error that names
-  the setting.
+  A plan that breaks the window-sizing invariants (see the section on
+  flow control) is refused with a typed error that names the setting.
 - Decision: `H2` is driven like `Net` and `Files`. The owner routes `Io`
   completions to it and calls `tick` with its clock, and it reports
   outcomes from `poll`. Calls take a caller token:
@@ -196,41 +196,44 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   choice.
 
 ### Flow control and the zero-copy rule
-- Received DATA payloads are not copied. A payload is lent to the stream
-  as segments `(BufId, offset, len)` of the receive buffers the
-  connection's `Stream` filled: the ring's own buffers in plain mode, or
-  the buffers TLS opened records into. Receive pressure is accounted in
-  whole pinned buffers, not bytes: a receive buffer is charged to every
-  stream holding a lent segment in it, and goes back to the ring
-  (`Io::give_back`, or the plaintext pool under TLS) once the parser is
-  past it and every segment lent from it has been given back.
-- A stream's window is credited only as its segments are given back. A
-  connection's window is credited as payload is either given back or
-  discarded (closed or reset streams, padding). Credits go out in
-  WINDOW_UPDATE frames once half a stream window has accumulated, or
-  sooner when the remaining stream or connection window falls below
-  `message_max`, so tiny updates are avoided without stalling a stream
-  holding a full message.
-- Each stream has a planned cap on receive buffers it may pin
-  (`lend_buffers_max`). When lending a segment from a receive buffer not
-  already charged to a stream would take that stream past
-  `lend_buffers_max`, that frame is discarded (pinning nothing, its
-  payload credited back to the connection window), and the stream is
-  reset (`CANCEL`) and reported as
-  `Reset { by: Local, why: ReceiveArea }`. Once reset, the stream
-  receives nothing more: later frames for it are discarded and pin
-  nothing, so its pinned count cannot grow even if its consumer never
-  gives back. A stream's slot is not reused until the stream is closed
-  and all of its lent segments have been given back.
+- Received DATA payloads are not copied. Frame headers,
+  HEADERS/CONTINUATION blocks and control frames land in a small
+  per-connection receive buffer. Each stream has its own contiguous
+  receive area, sized to `stream_window`. After a DATA frame header is
+  parsed, its payload lands straight in that stream's area, mirroring
+  how the HTTP/1.1 client receives bodies straight into the caller's
+  buffer:
+  - On plain TCP, the connection issues a receive sized to the payload,
+    bounded by the free space left in that stream's area.
+  - Over TLS, `longshore_tls` opens each record into split destinations
+    at frame boundaries (frame-header, header-block and control-frame
+    bytes into the connection buffer; DATA payload bytes into the owning
+    stream's area), verifying the record's authentication tag before
+    exposing any plaintext. With `aws-lc` (the default provider), this
+    runs in the cipher's own pass with no post-decryption copy, so
+    principle 3 holds; `ring` and `rustls` decrypt in place and
+    distribute the plaintext across the split destinations without
+    allocating.
+  - Padding and DATA for closed or reset streams are discarded through
+    the connection buffer and never enter a stream's area.
+- Segments lent to the caller are ranges `(BufId, offset, len)` of the
+  stream's own receive area. Giving segments back frees that space in
+  the stream's area and credits the stream window. A connection's window
+  is credited as payload is either given back or discarded (closed or
+  reset streams, padding). No window is ever advertised past the free
+  space of its stream's area. A stream's slot and receive area are not
+  reused until the stream is closed and all of its lent segments have
+  been given back.
+- Credits go out in WINDOW_UPDATE frames once half a stream window has
+  accumulated, or sooner when the remaining stream or connection window
+  falls below `message_max`, so tiny updates are avoided without
+  stalling a stream holding a full message.
+- A slow consumer fills only its own stream's receive area and stops
+  only its own stream once its window is spent. PING, control frames and
+  other streams keep working through the connection buffer and their own
+  areas.
 - Invariants that `H2Config::plan` checks, refusing any breach with a
   typed error that names the setting:
-  - **Receive buffers:** the connection's receive buffers hold at least
-    `streams_max × lend_buffers_max` buffers plus a control reserve, and
-    `lend_buffers_max` buffers hold at least `stream_window`. Because at
-    most `streams_max` slots hold lent segments at once and each pins at
-    most `lend_buffers_max` buffers, the control reserve is never
-    consumed, so PING and other streams keep working even if a reset
-    stream's consumer never gives back.
   - **Connection window:** `connection_window >= streams_max × stream_window`,
     so slow consumers holding their full stream windows cannot exhaust
     the shared connection window and starve another stream.
@@ -240,14 +243,19 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
     for Google Cloud Storage), so a stream cannot deadlock waiting for
     the rest of a message while the server waits for window.
 
-  Together these mean receive memory per connection grows with
-  `streams_max × stream_window`. Callers trade that memory cost by
-  planning fewer streams per connection and more connections.
+  Receive memory per connection is exactly `streams_max × stream_window`
+  plus the small per-connection buffer. Callers trade that memory cost
+  by planning fewer streams per connection and more connections.
   - Alternatives considered:
-    - Copy small payloads into a staging buffer. This breaks principle
-      3, and it only moves the bound.
-    - Stop reading the socket. This stalls every stream, PING
-      included, behind one slow consumer.
+    - Lend segments from a shared receive buffer ring. Partially filled
+      receives (one MSS or one TLS record per completion) pin whole ring
+      buffers and can exhaust the ring well below `stream_window`,
+      forcing either large over-provisioning, copying, or resetting
+      healthy streams holding a large gRPC message.
+    - Copy payloads out of a shared receive buffer into per-stream
+      areas. This breaks principle 3.
+    - Stop reading the socket when one consumer is slow. This stalls
+      every stream, PING included, behind one slow consumer.
 - Sending: frame headers and header blocks are written into the
   connection's send area. DATA payloads are sent from the caller's
   registered buffers, and over TLS sealed from them, as HTTP/1.1 bodies
@@ -301,7 +309,7 @@ with a default.
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
 
-### TLS: ALPN
+### TLS: ALPN and scatter open
 - `ClientSetup` gains `with_alpn(&[&[u8]])` (rustls' `alpn_protocols`),
   and the handshake reports the protocol selected. When `h2` is required
   and not selected, `H2` closes the connection and reports
@@ -309,6 +317,13 @@ with a default.
   client never offered.
 - `ServerSetup` gains the same, for the test server. The HTTP/1.1 client
   offers nothing and is unchanged.
+- `longshore_tls` gains scatter open across `aws-lc`, `ring` and
+  `rustls`: opening a received record into split destination slices at
+  frame boundaries (in the cipher's own pass without a plaintext copy on
+  `aws-lc`, and in-place open plus distribution on `ring` and `rustls`),
+  with no plaintext exposed if authentication fails and no allocation
+  once keys are set. `longshore_stream::Stream` exposes this scatter-open
+  receive to its owner.
 - Cleartext HTTP/2 uses prior knowledge (RFC 9113 §3.3), as gRPC
   expects of local servers and test fixtures. The `Upgrade` from HTTP/1.1 was
   deprecated by RFC 9113 and is not built.
@@ -322,11 +337,11 @@ with a default.
     value or an error and never a panic.
   - Huffman round trips.
   - The HPACK integer codec and frame encode and decode round trip.
-  - Flow control and pinned buffers: any sequence of sends, receives,
+  - Flow control and stream areas: any sequence of sends, receives,
     give-backs, settings changes and updates keeps every window within
     `[-2^31, 2^31 - 1]`, keeps `advertised = received + window`, never
-    lends past a window, keeps every stream within `lend_buffers_max`
-    pinned buffers, and never consumes the control reserve.
+    advertises a window past the free space of its stream's area, and
+    never lands one stream's bytes in another stream's area.
   - Stream states: any sequence of frames gives the state RFC 9113
     §5.1's table gives.
 - **Conformance**: RFC 7541 Appendix C, and a vendored copy of the
@@ -368,15 +383,19 @@ with a default.
   Mitigation: the differential test against `h2`, the runs against
   Google's front end (task 5.2), and the fuzz targets, all
   before `add-grpc` starts.
-- **Lending pins receive buffers.** Each connection sizes its receive
-  buffers and connection window for `streams_max × stream_window` (with
-  `stream_window >= message_max`) plus a control reserve, so receive
-  memory per connection grows with `streams_max × stream_window`.
-  Callers trade that cost by planning fewer streams per connection and
-  more connections. The per-stream `lend_buffers_max` cap keeps a slow
-  consumer receiving small frames from consuming the control reserve or
-  affecting its neighbours; its default is set from measurements against
-  Google and the `h2` server (tasks 5.1 and 5.2), and is not guessed.
+- **Directed receive cost per DATA frame and TLS scatter open.** On
+  plain TCP, directing each DATA payload into its stream's area adds a
+  receive per DATA frame; over TLS, scatter open splits decrypted output
+  across destinations at frame boundaries for each provider (`aws-lc`,
+  `ring`, `rustls`). Mitigation: task 2.4 runs a spike before group 3
+  begins, measuring both plain TCP (`io_uring` and `epoll`) and TLS
+  scatter open for every provider against the `h2` crate, with results
+  recorded in `bench/results/`.
+- **Per-stream receive memory.** Receive memory per connection is
+  exactly `streams_max × stream_window` (with
+  `stream_window >= message_max`) plus the small per-connection buffer.
+  Callers trade that memory cost by planning fewer streams per
+  connection and more connections.
 - **Indexing `authorization`.** This is a deliberate reading of RFC 7541
   §7.1.3, documented in `docs/h2.md`, and overridable per field.
 - **One send in flight per connection** may limit a connection carrying
@@ -388,17 +407,18 @@ with a default.
   it applied.
 
 ## Migration Plan
-The change is additive. `longshore_tls` gains ALPN builders that default
-to offering nothing, so the HTTP/1.1 client and the cache are unchanged.
-No published crate's API changes.
+The change is additive. `longshore_tls` gains ALPN builders (defaulting
+to offering nothing) and scatter open, so the HTTP/1.1 client and the
+cache are unchanged. No published crate's API changes.
 
 ## Open Questions
+- What is the cost of the extra receive per DATA frame on plain TCP
+  (`io_uring` and `epoll`) and of scatter open over TLS for each
+  provider (`aws-lc`, `ring`, `rustls`), compared against the `h2`
+  crate? Task 2.4 measures this before group 3 starts and records the
+  results in `bench/results/`.
 - Does `Io` need a vectored send for a batch of frame headers and
   payload segments to go in one submission, or are consecutive sends on
   `SendZc` enough? Task 5.1 decides by measurement.
-- The default `lend_buffers_max` and control reserve. gRPC servers write
-  DATA frames per message, and small messages arriving in separate
-  receives pin more buffers per byte. Task 5.2 measures what Google's
-  servers send.
 - Whether `hpack-test-case`'s licence allows vendoring. If it does not,
   Appendix C and the Hegel round trips stand alone.

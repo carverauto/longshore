@@ -26,11 +26,15 @@ on it. Two later changes follow:
 2. `add-gcs-grpc`: Google Cloud Storage over gRPC
 
 ## What Changes
-- **TLS: ALPN.** Client setups can offer application protocols, and the
-  protocol the server selects is reported once the handshake completes.
-  An HTTP/2 connection over TLS is refused if the server does not select
-  `h2`. Server setups can select from the protocols a client offers, so
-  the in-tree test server can speak HTTP/2.
+- **TLS: ALPN and scatter open.** Client setups can offer application
+  protocols, and the protocol the server selects is reported once the
+  handshake completes. An HTTP/2 connection over TLS is refused if the
+  server does not select `h2`. Server setups can select from the
+  protocols a client offers, so the in-tree test server can speak HTTP/2.
+  `longshore_tls` also gains scatter open so a received TLS record can
+  be opened straight into split destinations at frame boundaries (frame
+  headers to the connection buffer, DATA payloads to the owning stream's
+  area).
 - **New crate `longshore_h2`**, `publish = false` and not re-exported by
   the `longshore` facade until `add-grpc` ships on it:
   - **A client connection without I/O** (RFC 9113) over a
@@ -47,18 +51,20 @@ on it. Two later changes follow:
   - **Streams in fixed slots**, planned at build (`H2Config::plan`):
     connections per endpoint, streams per connection, header-block and
     head sizes, the largest message a caller holds lent whole, per-stream
-    pinned-buffer caps, and windows. They are bounded by the peer's
+    receive areas, and windows. They are bounded by the peer's
     `SETTINGS_MAX_CONCURRENT_STREAMS` as well. Requests and responses
     carry headers, a body and trailers, and either side can stream for
     as long as the stream lives.
-  - **Lending receive and gathered send.** DATA payloads are lent to the
-    caller as segments of the receive buffers the connection received
-    into, and their flow-control window is returned only when the caller
-    gives them back. Receive pressure is accounted in whole pinned
-    buffers with a per-stream cap, and the connection window is sized
-    for every stream's window, so a slow reader slows or resets only its
-    own stream and leaves the control reserve and other streams
-    untouched. Bodies are sent from the caller's registered buffers,
+  - **Directed lending receive and gathered send.** Each stream has its
+    own contiguous receive area sized to its window, and frame headers,
+    header blocks and control frames land in a small per-connection
+    buffer. After a DATA frame header is parsed, its payload lands
+    straight in that stream's area (by a sized receive on plain TCP, or
+    by TLS scatter open), and is lent to the caller as ranges of that
+    area. Giving segments back frees that space and returns flow-control
+    window, and the connection window is sized for every stream's
+    window, so a slow reader fills only its own area and slows only its
+    own stream. Bodies are sent from the caller's registered buffers,
     with frame headers gathered around them.
   - **Lifetimes on the client's clock**: SETTINGS acknowledgement,
     keepalive PING and its timeout, idle and age limits, and stream
@@ -89,6 +95,9 @@ on it. Two later changes follow:
   - A differential test against the `h2` crate's server, in
     `longshore-bench` only
 - **Measured and run for real**:
+  - A spike before building the connection measuring directed receive
+    per DATA frame on plain TCP (`io_uring` and `epoll`) and TLS scatter
+    open across providers, against `h2`
   - Criterion benchmarks of HPACK, framing and per-stream cost
   - CPU per GiB and throughput against `h2`, in `longshore-bench`
   - GETs over HTTP/2 from `storage.googleapis.com`, Google's own front
@@ -112,11 +121,13 @@ on it. Two later changes follow:
     between threads; the first is the shareable client in `add-grpc`
 
 ## Impact
-- Affected specs: `http2-client` (ADDED), `tls-providers` (ADDED: ALPN),
-  `model-checking` (ADDED: the HTTP/2 connection explored)
+- Affected specs: `http2-client` (ADDED), `tls-providers` (ADDED: ALPN,
+  scatter open), `model-checking` (ADDED: the HTTP/2 connection explored)
 - Affected code: new `crates/longshore_h2`; `longshore_tls` (ALPN in
   `ClientSetup` and `ServerSetup`, the protocol selected exposed by the
-  handshake); `longshore_stream` (the selected protocol passed through);
+  handshake, and scatter open of a record into split destinations);
+  `longshore_stream` (the selected protocol and scatter-open receive
+  passed through);
   the workspace `Cargo.toml`; `fuzz/`; `crates/longshore-bench`;
   `scripts/test-explore.sh`, `scripts/test-mutants.sh`,
   `scripts/test-linux.sh`; `docs/h2.md`; `openspec/project.md` (the
