@@ -294,16 +294,22 @@ fn judged(a: &Asked, answer: &Answer) {
 
 /// An object served with `response-*` values carries each as asked:
 /// the last one given, when it was sent without percent-encoding.
+/// `?tagging` asks for the object's tag set instead (GetObjectTagging),
+/// which S3 answers with a document and no `response-*` headers.
 fn overrides(a: &Asked, answer: &Answer) {
     let served = matches!(answer.status, 200 | 206) && matches!(a.method, "GET" | "HEAD");
     let Some(at) = a.target.iter().position(|b| *b == b'?') else {
         return;
     };
-    if !served {
+    let query = &a.target[at + 1..];
+    let tags = query
+        .split(|b| *b == b'&')
+        .any(|pair| pair.split(|b| *b == b'=').next() == Some(&b"tagging"[..]));
+    if !served || tags {
         return;
     }
     for (param, header) in OVERRIDES {
-        let last = a.target[at + 1..]
+        let last = query
             .split(|b| *b == b'&')
             .filter_map(|pair| pair.strip_prefix(param)?.strip_prefix(b"="))
             .last();
