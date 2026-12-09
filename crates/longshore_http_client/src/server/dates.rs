@@ -101,12 +101,12 @@ pub(super) fn iso8601_utc(unix_secs: u64) -> [u8; 20] {
     out
 }
 
-/// Parse `YYYY-MM-DD[T|t]HH:MM:SS[.f+](Z|z|+-HH:MM)` into UTC Unix seconds.
+/// Parse `YYYY-MM-DDTHH:MM:SS[.f+]Z` into UTC Unix seconds.
 pub(super) fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
     if text.len() < 20
         || text[4] != b'-'
         || text[7] != b'-'
-        || !matches!(text[10], b'T' | b't')
+        || text[10] != b'T'
         || text[13] != b':'
         || text[16] != b':'
     {
@@ -122,7 +122,8 @@ pub(super) fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
         digits(&text[14..16])?,
         digits(&text[17..19])?,
     );
-    if !(1..=12).contains(&month)
+    if year < 1970
+        || !(1..=12).contains(&month)
         || day == 0
         || day > days_in_month(year, month)
         || hour > 23
@@ -131,43 +132,21 @@ pub(super) fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
     {
         return None;
     }
-    let mut pos = 19;
-    if text.get(pos) == Some(&b'.') {
-        pos += 1;
-        let frac = text[pos..]
-            .iter()
-            .take_while(|b| b.is_ascii_digit())
-            .count();
+    let mut rest = &text[19..];
+    if let Some(after_dot) = rest.strip_prefix(b".") {
+        let frac = after_dot.iter().take_while(|b| b.is_ascii_digit()).count();
         if !(1..=9).contains(&frac) {
             return None;
         }
-        pos += frac;
+        rest = &after_dot[frac..];
     }
-    let offset_secs = match *text.get(pos..)? {
-        [b'Z' | b'z'] => 0i64,
-        [sign @ (b'+' | b'-'), h0, h1, b':', m0, m1] => {
-            let (oh, om) = (digits(&[h0, h1])?, digits(&[m0, m1])?);
-            if oh > 23 || om > 59 {
-                return None;
-            }
-            let mag = oh * 3600 + om * 60;
-            if sign == b'+' {
-                mag
-            } else {
-                -mag
-            }
-        }
-        _ => return None,
-    };
-    const MAX_UTC_SECS: i64 = 253_402_300_799; // 9999-12-31T23:59:59Z
+    if rest != b"Z" {
+        return None;
+    }
     let days = days_from_civil(year, month, day);
     let secs = days
         .checked_mul(86_400)?
-        .checked_add(hour * 3600 + minute * 60 + second.min(59))?
-        .checked_sub(offset_secs)?;
-    if secs > MAX_UTC_SECS {
-        return None;
-    }
+        .checked_add(hour * 3600 + minute * 60 + second.min(59))?;
     u64::try_from(secs).ok()
 }
 

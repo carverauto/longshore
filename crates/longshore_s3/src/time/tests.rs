@@ -124,44 +124,38 @@ fn formats_and_parses_iso8601_utc() {
     ] {
         assert_eq!(parse_iso8601_utc(&iso8601_utc(t)), Some(t));
     }
-    // Lowercase t/z, fractional seconds (1..=9 digits), timezone offsets, leap second.
+    // Fractional seconds (1..=9 digits) and leap second.
     assert_eq!(
-        parse_iso8601_utc(b"2026-11-12t00:00:00.123456789z"),
+        parse_iso8601_utc(b"2026-11-12T00:00:00.123456789Z"),
         Some(1_794_441_600)
     );
     assert_eq!(
-        parse_iso8601_utc(b"2026-11-12T02:30:00+02:30"),
-        Some(1_794_441_600)
-    );
-    assert_eq!(
-        parse_iso8601_utc(b"2026-11-11T19:00:00-05:00"),
+        parse_iso8601_utc(b"2026-11-12T00:00:00.000Z"),
         Some(1_794_441_600)
     );
     assert_eq!(
         parse_iso8601_utc(b"2026-11-12T00:00:60Z"),
         Some(1_794_441_659)
     );
-    // Clamping past year 9999 and rejecting UTC offsets crossing year 9999.
+    // Clamping past year 9999.
     assert_eq!(&iso8601_utc(253_402_300_799), b"9999-12-31T23:59:59Z");
     assert_eq!(&iso8601_utc(253_402_304_399), b"9999-12-31T23:59:59Z");
     assert_eq!(&iso8601_utc(u64::MAX), b"9999-12-31T23:59:59Z");
-    assert_eq!(
-        parse_iso8601_utc(b"9999-12-31T22:59:59-01:00"),
-        Some(253_402_300_799)
-    );
-    assert_eq!(parse_iso8601_utc(b"9999-12-31T23:59:59-01:00"), None);
     for bad in [
         &b""[..],
         b"2026-11-12T00:00:00",
         b"2026-11-12 00:00:00Z",
+        b"2026-11-12t00:00:00Z",
+        b"2026-11-12T00:00:00z",
+        b"2026-11-12t00:00:00.123456789z",
+        b"2026-11-12T00:00:00+00:00",
+        b"2026-11-12T02:30:00+02:30",
+        b"2026-11-11T19:00:00-05:00",
         b"2026-11-12T00:00:00.Z",
         b"2026-11-12T00:00:00.1234567890Z",
         b"2026-02-29T00:00:00Z",
         b"2100-02-29T00:00:00Z",
-        b"1970-01-01T00:30:00+01:00",
         b"1969-12-31T23:59:59Z",
-        b"2026-11-12T00:00:00+24:00",
-        b"2026-11-12T00:00:00+00:60",
         b"2026-11-12T00:00:00Zx",
     ] {
         assert_eq!(

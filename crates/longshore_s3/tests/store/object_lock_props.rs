@@ -61,7 +61,8 @@ fn draw_hold(tc: &TestCase) -> LegalHold {
 }
 
 /// `iso8601_utc` agrees with a hand-counted calendar and round-trips through
-/// `parse_iso8601_utc`, including fractional seconds and UTC offsets.
+/// `parse_iso8601_utc`, including fractional seconds, while rejecting lowercase
+/// separators and numeric UTC offsets.
 #[hegel::test]
 fn iso8601_agrees_with_calendar_and_round_trips(tc: TestCase) {
     let t = tc.draw(gs::integers::<u64>().min_value(0).max_value(TIME_MAX));
@@ -74,7 +75,7 @@ fn iso8601_agrees_with_calendar_and_round_trips(tc: TestCase) {
     );
     assert_eq!(parse_iso8601_utc(&formatted), Some(t));
 
-    // Fractional seconds (1..=9 digits) and timezone offset round-trip.
+    // Fractional seconds (1..=9 digits) round-trip with uppercase T and Z.
     let frac_len = tc.draw(gs::integers::<usize>().min_value(0).max_value(9));
     let frac = if frac_len > 0 {
         let digits: String = (0..frac_len)
@@ -84,30 +85,22 @@ fn iso8601_agrees_with_calendar_and_round_trips(tc: TestCase) {
     } else {
         String::new()
     };
-    let t_sep = if tc.draw(gs::booleans()) { 'T' } else { 't' };
-    let z_sep = if tc.draw(gs::booleans()) { 'Z' } else { 'z' };
-    let with_frac =
-        format!("{year:04}-{month:02}-{day:02}{t_sep}{h:02}:{m:02}:{s:02}{frac}{z_sep}");
+    let with_frac = format!("{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}{frac}Z");
     assert_eq!(parse_iso8601_utc(with_frac.as_bytes()), Some(t));
+
+    // Lowercase t/z and +/-HH:MM offsets are rejected.
+    let lower_t = format!("{year:04}-{month:02}-{day:02}t{h:02}:{m:02}:{s:02}{frac}Z");
+    let lower_z = format!("{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}{frac}z");
+    assert_eq!(parse_iso8601_utc(lower_t.as_bytes()), None);
+    assert_eq!(parse_iso8601_utc(lower_z.as_bytes()), None);
 
     let off_h = tc.draw(gs::integers::<u64>().min_value(0).max_value(23));
     let off_m = tc.draw(gs::integers::<u64>().min_value(0).max_value(59));
-    let off_secs = off_h * 3600 + off_m * 60;
-    let positive = tc.draw(gs::booleans());
-    let local_t = if positive {
-        t.checked_add(off_secs)
-    } else {
-        t.checked_sub(off_secs)
-    };
-    if let Some(lt) = local_t.filter(|v| *v <= TIME_MAX) {
-        let (ly, lm, ld) = calendar(lt);
-        let (lh, lmin, ls) = (lt % 86_400 / 3600, lt % 3600 / 60, lt % 60);
-        let sign = if positive { '+' } else { '-' };
-        let offset_str = format!(
-            "{ly:04}-{lm:02}-{ld:02}{t_sep}{lh:02}:{lmin:02}:{ls:02}{frac}{sign}{off_h:02}:{off_m:02}"
-        );
-        assert_eq!(parse_iso8601_utc(offset_str.as_bytes()), Some(t));
-    }
+    let sign = if tc.draw(gs::booleans()) { '+' } else { '-' };
+    let offset_str = format!(
+        "{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}{frac}{sign}{off_h:02}:{off_m:02}"
+    );
+    assert_eq!(parse_iso8601_utc(offset_str.as_bytes()), None);
 }
 
 /// Only valid calendar dates parse, and single-byte mutations never panic.

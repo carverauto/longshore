@@ -97,16 +97,13 @@ fn probe_iso8601_and_add_utc_years_boundaries() {
         b"2400-02-29T23:59:59Z"
     );
 
-    assert_eq!(parse_iso8601_utc(b"1970-01-01T00:00:00+00:01"), None);
-    assert_eq!(parse_iso8601_utc(b"1970-01-01T00:59:59+01:00"), None);
-    assert_eq!(parse_iso8601_utc(b"1970-01-01T01:00:00+01:00"), Some(0));
-    assert_eq!(
-        parse_iso8601_utc(b"1970-01-01T00:00:00-23:59"),
-        Some(23 * 3600 + 59 * 60)
-    );
+    assert_eq!(parse_iso8601_utc(b"1970-01-01T00:00:00+00:00"), None);
+    assert_eq!(parse_iso8601_utc(b"1970-01-01T01:00:00+01:00"), None);
+    assert_eq!(parse_iso8601_utc(b"1970-01-01T00:00:00-23:59"), None);
+    assert_eq!(parse_iso8601_utc(b"2026-01-01t00:00:00Z"), None);
+    assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00z"), None);
 
     assert_eq!(parse_iso8601_utc(b"1970-01-01T00:00:60Z"), Some(59));
-    assert_eq!(parse_iso8601_utc(b"1970-01-01T00:00:60+00:01"), None);
     assert_eq!(
         parse_iso8601_utc(b"2026-01-01T23:59:60.123456789Z"),
         parse_iso8601_utc(b"2026-01-01T23:59:59Z")
@@ -116,19 +113,7 @@ fn probe_iso8601_and_add_utc_years_boundaries() {
     assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00.1234567890Z"), None);
     assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00Z "), None);
     assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00Z\n"), None);
-    assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00+24:00"), None);
-    assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00+00:60"), None);
-
-    // Offset crossing 9999-12-31T23:59:59Z must either reject or round-trip cleanly.
-    if let Some(ts) = parse_iso8601_utc(b"9999-12-31T23:59:59-01:00") {
-        let formatted = iso8601_utc(ts);
-        assert_eq!(
-            parse_iso8601_utc(&formatted),
-            Some(ts),
-            "round-trip failed for 9999-12-31T23:59:59-01:00 -> {}",
-            core::str::from_utf8(&formatted).unwrap()
-        );
-    }
+    assert_eq!(parse_iso8601_utc(b"9999-12-31T23:59:59-01:00"), None);
 }
 
 #[test]

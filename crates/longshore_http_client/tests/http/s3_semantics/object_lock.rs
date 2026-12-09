@@ -284,6 +284,16 @@ fn put_validation_integrity_and_invalid_arguments() {
             "x-amz-object-lock-mode: GOVERNANCE",
             "x-amz-object-lock-retain-until-date: not-a-date",
         ],
+        vec![
+            CHECKSUM,
+            "x-amz-object-lock-mode: GOVERNANCE",
+            "x-amz-object-lock-retain-until-date: 2026-01-02T00:00:00+00:00",
+        ],
+        vec![
+            CHECKSUM,
+            "x-amz-object-lock-mode: GOVERNANCE",
+            "x-amz-object-lock-retain-until-date: 2026-01-02t00:00:00z",
+        ],
         vec![CHECKSUM, "x-amz-object-lock-legal-hold: MAYBE"],
     ];
     for headers in bad_args {

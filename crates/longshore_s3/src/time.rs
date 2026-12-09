@@ -154,15 +154,14 @@ fn digits_at(text: &[u8], at: usize, width: usize) -> Option<u64> {
     })
 }
 
-/// The Unix time of an ISO-8601 UTC or offset timestamp:
-/// `YYYY-MM-DD[T|t]HH:MM:SS[.f+](Z|z|+-HH:MM)`. `None` for invalid calendar
-/// dates, invalid times, pre-1970 instants, >9 fractional digits, or
-/// malformed syntax.
+/// The Unix time of an ISO-8601 UTC timestamp: `YYYY-MM-DDTHH:MM:SS[.f+]Z`.
+/// `None` for invalid calendar dates, invalid times, pre-1970 instants, >9
+/// fractional digits, or malformed syntax.
 pub fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
     if text.len() < 20
         || text[4] != b'-'
         || text[7] != b'-'
-        || !matches!(text[10], b'T' | b't')
+        || text[10] != b'T'
         || text[13] != b':'
         || text[16] != b':'
     {
@@ -181,7 +180,6 @@ pub fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
         digits_at(text, 14, 2)?,
         digits_at(text, 17, 2)?,
     );
-    let base = unix(year, month, day, (hour, minute, second))?;
     let mut rest = &text[19..];
     if let Some(after_dot) = rest.strip_prefix(b".") {
         let frac_len = after_dot.iter().take_while(|b| b.is_ascii_digit()).count();
@@ -190,24 +188,10 @@ pub fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
         }
         rest = &after_dot[frac_len..];
     }
-    let adjusted = match rest {
-        b"Z" | b"z" => Some(base),
-        [sign @ (b'+' | b'-'), _, _, b':', _, _] => {
-            let off_h = digits_at(rest, 1, 2)?;
-            let off_m = digits_at(rest, 4, 2)?;
-            if off_h > 23 || off_m > 59 {
-                return None;
-            }
-            let offset = off_h * 3600 + off_m * 60;
-            if *sign == b'+' {
-                base.checked_sub(offset)
-            } else {
-                base.checked_add(offset)
-            }
-        }
-        _ => None,
-    };
-    adjusted.filter(|&secs| secs <= ISO8601_MAX_SECS)
+    if rest != b"Z" {
+        return None;
+    }
+    unix(year, month, day, (hour, minute, second))
 }
 
 /// Add `years` calendar years to a UTC Unix timestamp, clamping Feb 29 to
