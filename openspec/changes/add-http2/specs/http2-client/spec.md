@@ -27,7 +27,7 @@ owner's clock, and outcomes taken from `poll`.
 ### Requirement: Planned at build
 `H2Config::plan` SHALL fix, before the first connection:
 - endpoints, and connections per endpoint
-- streams per connection (`streams_max`)
+- streams per connection (`streams_max`) and a fixed ring of recently locally-reset stream ids (`reset_ids_max`, each entry holding the stream id and its remaining uncredited sent bytes)
 - the HPACK table sizes
 - the largest head accepted
 - the per-connection receive buffer (holding at least a full record's plaintext), the TLS ciphertext staging buffer (at least one maximum TLS record over TLS), the send area, and each stream's receive ring sized to `stream_window`
@@ -299,7 +299,7 @@ measured per planned interval on the client's clock rather than per
 - PINGs awaiting an answer, and the rate at which PINGs are answered per interval on the client's clock
 - SETTINGS and RST_STREAM frames per interval on the client's clock
 - empty DATA frames without END_STREAM per stream
-- every received frame per interval on the client's clock (`small_frames_max`) except the exact exemptions: a `DATA` frame carrying at least `data_frame_small` data bytes (not counting HTTP/2 padding, so `PADDED` DATA with fewer than `data_frame_small` data bytes, including zero data bytes, is counted); a `WINDOW_UPDATE` on stream 0 or on a stream in any state (open, half-closed local, half-closed remote, or closed, including streams the client reset) that only restores credit for uncredited bytes the client actually sent (keeping that window at or below its high-water mark — any credit beyond uncredited sent bytes counts, and a counted window-raising `WINDOW_UPDATE` moves that window's high-water mark up to the new window size so later credits up to it are exempt); an ACK matching the client's own outstanding `PING` or `SETTINGS`; and a stream's final (non-1xx) response head and its trailers (including any `CONTINUATION` frames completing them, bounded by `block_max`)
+- every received frame per interval on the client's clock (`small_frames_max`) except the exact exemptions: a `DATA` frame carrying at least `data_frame_small` data bytes (not counting HTTP/2 padding, so `PADDED` DATA with fewer than `data_frame_small` data bytes, including zero data bytes, is counted); a `WINDOW_UPDATE` that only restores credit for uncredited bytes the client actually sent — on stream 0 or on any stream still holding its slot (open, half-closed local, half-closed remote, or closed, keeping that window at or below its high-water mark, where any credit beyond uncredited sent bytes counts and a counted window-raising `WINDOW_UPDATE` moves that window's high-water mark up to the new window size so later credits up to it are exempt), or on a locally-reset stream after slot release while its entry remains in the planned `reset_ids_max` ring and only up to that entry's remaining uncredited sent bytes (once evicted, for credit beyond those bytes, or for late `WINDOW_UPDATE` frames on a server-ended stream after its slot is released, the frame counts); an ACK matching the client's own outstanding `PING` or `SETTINGS`; and a stream's final (non-1xx) response head and its trailers (including any `CONTINUATION` frames completing them, bounded by `block_max`)
 - frames above its advertised `MAX_FRAME_SIZE`
 
 A breach SHALL end the connection with GOAWAY and the error code the
@@ -314,7 +314,7 @@ design names. Every limit SHALL be a planned setting with a default.
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives they cost stay within the bound
 
 #### Scenario: Upload with many small WINDOW_UPDATEs
-- **WHEN** a server raises the connection window once at startup (moving its high-water mark up to the new size) and many concurrent streams upload data while the server sends many small `WINDOW_UPDATE` frames that only restore credit for uncredited bytes the client actually sent (on stream 0 and on streams in open, half-closed local/remote, closed, or client-reset states, keeping each window at or below its high-water mark), alongside final response heads, trailers, and ACKs matching the client's own outstanding `PING` and `SETTINGS`
+- **WHEN** a server raises the connection window once at startup (moving its high-water mark up to the new size) and many concurrent streams upload data while the server sends many small `WINDOW_UPDATE` frames that only restore credit for uncredited bytes the client actually sent (on stream 0, on streams still holding their slot in open, half-closed local/remote, or closed state keeping each window at or below its high-water mark, and on recently locally-reset streams whose entry remains in the `reset_ids_max` ring up to their remaining uncredited sent bytes), alongside final response heads, trailers, and ACKs matching the client's own outstanding `PING` and `SETTINGS`
 - **THEN** none of the credit-restoring `WINDOW_UPDATE`s, matching ACKs, final response heads or trailers count toward `small_frames_max`, and the connection continues without `ENHANCE_YOUR_CALM`
 
 #### Scenario: Caller slow to poll

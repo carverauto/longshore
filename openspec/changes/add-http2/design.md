@@ -82,7 +82,9 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   the facade until `add-grpc` ships on it.
 - Decision: `H2Config::plan` sizes everything at build:
   - endpoints and connections per endpoint
-  - streams per connection (`streams_max`)
+  - streams per connection (`streams_max`) and a fixed ring of recently
+    locally-reset stream ids (`reset_ids_max`, default 64, each entry
+    holding the stream id and its remaining uncredited sent bytes)
   - the encoder and decoder table sizes
   - the largest head accepted (`head_max`, in HPACK's bytes per field:
     name + value + 32)
@@ -148,9 +150,14 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   - PRIORITY frames are accepted and ignored.
   - PUSH_PROMISE is a connection error (`PROTOCOL_ERROR`), since push is
     disabled.
-  - A frame for a stream this client has closed is accepted: its DATA is
-    credited back to the connection window, and its HEADERS are decoded
-    so the HPACK table stays in step, then dropped.
+  - In-flight frames for a stream this client locally reset are ignored
+    while the stream holds its slot or its id remains in the fixed
+    `reset_ids_max` ring: its DATA is credited back to the connection
+    window, and its HEADERS are decoded so the HPACK table stays in
+    step, then dropped. For streams the server ended (`END_STREAM` or
+    peer `RST_STREAM`), RFC 9113 §5.1 forbids later `WINDOW_UPDATE`
+    frames beyond a short grace, so once such a stream releases its slot
+    any late `WINDOW_UPDATE` on it is counted toward `small_frames_max`.
   - A frame for an idle stream id is a connection error.
 - Responses are checked:
   - exactly one `:status`, and no other pseudo-header
@@ -403,17 +410,28 @@ the existing PING, SETTINGS, RST_STREAM and empty-DATA limits in place):
   counting HTTP/2 padding, so `PADDED` DATA with fewer than
   `data_frame_small` data bytes — including zero data bytes — is
   counted)
-- a `WINDOW_UPDATE` on stream 0 or on a stream in any state (open,
-  half-closed local, half-closed remote, or closed, including streams
-  the client reset) that only restores credit for uncredited bytes the
-  client actually sent (keeping that window at or below its high-water
-  mark). Each send window's high-water mark is initialized to 65,535 on
-  stream 0 and to the peer's `INITIAL_WINDOW_SIZE` on each stream,
-  shifted by any `INITIAL_WINDOW_SIZE` change, and moved up to the new
-  window size whenever a counted window-raising `WINDOW_UPDATE` raises
-  the window above it (so a server's one-time startup `WINDOW_UPDATE`
-  counts once and later credits up to that high-water mark are exempt;
-  any credit beyond uncredited sent bytes counts)
+- a `WINDOW_UPDATE` that only restores credit for uncredited bytes the
+  client actually sent:
+  - on stream 0 or on any stream still holding its slot (in any state:
+    open, half-closed local, half-closed remote, or closed), one that
+    keeps that window at or below its high-water mark. Each send
+    window's high-water mark is initialized to 65,535 on stream 0 and to
+    the peer's `INITIAL_WINDOW_SIZE` on each stream, shifted by any
+    `INITIAL_WINDOW_SIZE` change, and moved up to the new window size
+    whenever a counted window-raising `WINDOW_UPDATE` raises the window
+    above it (so a server's one-time startup `WINDOW_UPDATE` counts once
+    and later credits up to that high-water mark are exempt; any credit
+    beyond uncredited sent bytes counts)
+  - on a locally-reset stream after its slot is released, while its
+    entry remains in the fixed `reset_ids_max` ring (default 64, sized
+    in `H2Config::plan`), and only up to that entry's remaining
+    uncredited sent bytes (which decrement as credits arrive); once the
+    entry is evicted, or for credit beyond those bytes, the frame counts
+    toward `small_frames_max`. For streams the server ended
+    (`END_STREAM` or peer `RST_STREAM`), RFC 9113 §5.1 forbids later
+    `WINDOW_UPDATE` frames beyond a short grace, so once such a stream
+    releases its slot any late `WINDOW_UPDATE` counts toward
+    `small_frames_max`
 - an ACK matching the client's own outstanding `PING` or `SETTINGS`
   (unsolicited ACKs are counted)
 - a stream's final (non-1xx) response head and its trailers (including
@@ -435,7 +453,7 @@ many small unary calls, and cancellations.
 | PING frames not yet answered | `ping_acks_max`, one per interval budget | `ENHANCE_YOUR_CALM` |
 | SETTINGS frames per interval | `settings_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
-| Every received frame per interval except the exact exemptions above (`DATA` >= `data_frame_small` data bytes, credit-restoring `WINDOW_UPDATE` for uncredited sent bytes on stream 0 or any stream state, matching `PING`/`SETTINGS` ACK, final non-1xx head and trailers) | `small_frames_max` | `ENHANCE_YOUR_CALM` |
+| Every received frame per interval except the exact exemptions above (`DATA` >= `data_frame_small` data bytes, credit-restoring `WINDOW_UPDATE` for uncredited sent bytes on stream 0, any stream holding its slot, or a locally-reset stream in the `reset_ids_max` ring, matching `PING`/`SETTINGS` ACK, final non-1xx head and trailers) | `small_frames_max` | `ENHANCE_YOUR_CALM` |
 | RST_STREAM frames per interval | `resets_max` | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |

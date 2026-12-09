@@ -59,12 +59,13 @@ on it. Two later changes follow:
     once per connection. Huffman encoding, and Huffman decoding from a
     constant table without allocation.
   - **Streams in fixed slots**, planned at build (`H2Config::plan`):
-    connections per endpoint, streams per connection, header-block and
-    head sizes, the largest message a caller holds lent whole, per-stream
-    receive areas, and windows. They are bounded by the peer's
-    `SETTINGS_MAX_CONCURRENT_STREAMS` as well. Requests and responses
-    carry headers, a body and trailers, and either side can stream for
-    as long as the stream lives.
+    connections per endpoint, streams per connection, a fixed ring of
+    recently locally-reset stream ids (`reset_ids_max`), header-block
+    and head sizes, the largest message a caller holds lent whole,
+    per-stream receive areas, and windows. They are bounded by the
+    peer's `SETTINGS_MAX_CONCURRENT_STREAMS` as well. Requests and
+    responses carry headers, a body and trailers, and either side can
+    stream for as long as the stream lives.
   - **Directed lending receive and gathered send.** Each stream has its
     own receive ring sized to its window, and frame headers, header
     blocks, control frames and HTTP/2 DATA padding land in a
@@ -90,9 +91,11 @@ on it. Two later changes follow:
     CONTINUATION, PING, SETTINGS, RST_STREAM, empty DATA frames, and
     every other received frame except the exact exemptions (`DATA` with
     at least `data_frame_small` data bytes, credit-restoring
-    `WINDOW_UPDATE`s for sent bytes on stream 0 or any stream state,
-    ACKs matching the client's own outstanding `PING` or `SETTINGS`, and
-    a stream's final response head and trailers),
+    `WINDOW_UPDATE`s for uncredited sent bytes on stream 0, on any
+    stream holding its slot, or on a locally-reset stream while in the
+    fixed `reset_ids_max` ring, ACKs matching the client's own
+    outstanding `PING` or `SETTINGS`, and a stream's final response head
+    and trailers),
     capped at `small_frames_max` per interval, plus oversized header
     lists, window overflow, and table-size changes outside what was
     advertised.
