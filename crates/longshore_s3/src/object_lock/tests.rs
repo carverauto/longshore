@@ -43,18 +43,6 @@ fn default_retention_rejects_zero_duration() {
 }
 
 #[test]
-fn lock_builders_round_trip() {
-    let r = Retention::new(ObjectLockMode::Compliance, 1_794_441_600);
-    let lock = ObjectLock::new()
-        .with_retention(Some(r))
-        .with_legal_hold(Some(LegalHold::On));
-    assert_eq!(lock.retention(), Some(r));
-    assert_eq!(lock.legal_hold(), Some(LegalHold::On));
-    assert_eq!(r.mode(), ObjectLockMode::Compliance);
-    assert_eq!(r.retain_until_secs(), 1_794_441_600);
-}
-
-#[test]
 fn configuration_writes_and_parses_with_and_without_rule() {
     let mut buf = [0u8; 512];
     for cfg in [

@@ -368,6 +368,13 @@ impl RoutedLockRig {
         }
         panic!("no buffer came back");
     }
+
+    fn wait(&mut self, ns: u64) {
+        let until = self.io.now_ns() + ns;
+        while self.io.now_ns() < until {
+            self.pump();
+        }
+    }
 }
 
 #[test]
@@ -434,4 +441,112 @@ fn object_lock_operations_bypass_cache_shard_to_origin() {
     let (plain, _buf) = r.run(r.client.put("plain", buf, LEN, &Put::default(), once()));
     assert_eq!(answered(&plain).status(), 200);
     assert_eq!(r.shard.requests(), 1);
+}
+
+#[test]
+fn origin_direct_object_lock_writes_invalidate_cache_and_notify_owner() {
+    let mut r = RoutedLockRig::new();
+    let until = r.io.unix_secs() + 600;
+    let _: Option<&[u8]> = r.shard.store_object("/k", &[b'c'; LEN]);
+
+    let initial = answered(&r.run(r.client.head("k", &Expect::default(), once())));
+    assert_eq!(initial.status(), 200);
+    assert_eq!(initial.object_lock_mode(), None);
+    assert_eq!(r.shard.requests(), 1);
+    assert_eq!(r.origin.requests(), 0);
+
+    let acknowledge_notice = |r: &mut RoutedLockRig| {
+        assert_eq!(r.worker.route().unwrap().untold(), 1);
+        r.shard
+            .script(Behavior::Raw(b"HTTP/1.1 204 No Content\r\n\r\n"));
+        r.wait(100 * MS);
+        assert_eq!(r.worker.route().unwrap().untold(), 0);
+    };
+
+    let mut buf = r.buffer();
+    fill(&mut buf, 7);
+    let ret = Retention::new(ObjectLockMode::Governance, until);
+    let lock = ObjectLock::new()
+        .with_retention(Some(ret))
+        .with_legal_hold(Some(LegalHold::On));
+    let (put_res, buf) = r.run(r.client.put(
+        "k",
+        buf,
+        LEN,
+        &Put::default().with_object_lock(lock),
+        once(),
+    ));
+    let ver = answered(&put_res).version();
+    assert_eq!(r.worker.route().unwrap().untold(), 1);
+    let shard_before = r.shard.requests();
+    let after_put = answered(&r.run(r.client.head("k", &Expect::default(), once())));
+    assert_eq!(r.shard.requests(), shard_before);
+    assert_eq!(
+        after_put.object_lock_mode(),
+        Some(ObjectLockMode::Governance)
+    );
+    assert_eq!(after_put.object_lock_retain_until(), Some(until));
+    assert_eq!(after_put.object_lock_legal_hold(), Some(LegalHold::On));
+    acknowledge_notice(&mut r);
+
+    let (lh_res, buf) =
+        r.run(
+            r.client
+                .put_object_legal_hold("k", ver.as_ref(), LegalHold::Off, buf, once()),
+        );
+    assert_eq!(answered(&lh_res).status(), 200);
+    let shard_before = r.shard.requests();
+    let after_lh = answered(&r.run(r.client.head("k", &Expect::default(), once())));
+    assert_eq!(r.shard.requests(), shard_before);
+    assert_eq!(after_lh.object_lock_legal_hold(), Some(LegalHold::Off));
+    acknowledge_notice(&mut r);
+
+    let (ret_res, buf) =
+        r.run(
+            r.client
+                .put_object_retention("k", ver.as_ref(), None, true, buf, once()),
+        );
+    assert_eq!(answered(&ret_res).status(), 200);
+    let shard_before = r.shard.requests();
+    let after_ret = answered(&r.run(r.client.head("k", &Expect::default(), once())));
+    assert_eq!(r.shard.requests(), shard_before);
+    assert_eq!(after_ret.object_lock_mode(), None);
+    acknowledge_notice(&mut r);
+
+    let erase_res = answered(&r.run(r.client.erase_version("k", None, false, once())));
+    assert_eq!(erase_res.status(), 204);
+    let shard_before = r.shard.requests();
+    let after_erase = answered(&r.run(r.client.head("k", &Expect::default(), once())));
+    assert_eq!(r.shard.requests(), shard_before);
+    assert_eq!(after_erase.status(), 404);
+    acknowledge_notice(&mut r);
+
+    let cfg = ObjectLockConfiguration::enabled(None);
+    let (put_cfg, buf) = r.run(r.client.put_object_lock_configuration(&cfg, buf, once()));
+    assert_eq!(answered(&put_cfg).status(), 200);
+    let (get_cfg, mut buf) = r.run(r.client.get_object_lock_configuration(buf, once()));
+    assert_eq!(answered(&get_cfg).status(), 200);
+    assert_eq!(r.worker.route().unwrap().untold(), 0);
+
+    fill(&mut buf, 8);
+    let comp =
+        ObjectLock::new().with_retention(Some(Retention::new(ObjectLockMode::Compliance, until)));
+    let (comp_put, _buf) = r.run(r.client.put(
+        "locked",
+        buf,
+        LEN,
+        &Put::default().with_object_lock(comp),
+        once(),
+    ));
+    let comp_ver = answered(&comp_put).version();
+    acknowledge_notice(&mut r);
+
+    let refused = answered(&r.run(r.client.erase_version(
+        "locked",
+        comp_ver.as_ref(),
+        true,
+        once(),
+    )));
+    assert_eq!(refused.status(), 403);
+    assert_eq!(r.worker.route().unwrap().untold(), 0);
 }

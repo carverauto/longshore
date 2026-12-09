@@ -96,13 +96,13 @@ impl Worker {
         let buf = BufId::new(self.layout.first_buffer.get() + r.buf);
         let sent = submit(&mut self.s3, io, r, (key, buf), None);
         match sent {
-            Ok(()) => self.running[r.op as usize] = true,
-            Err(e) => {
+            Ok(()) => {
                 if let Some(route) = self.route.as_mut() {
-                    route.origin_ended(r.op, &Finished::Rejected(e));
+                    route.origin_sent(r);
                 }
-                self.answer(r.op, &Finished::Rejected(e));
+                self.running[r.op as usize] = true;
             }
+            Err(e) => self.answer(r.op, &Finished::Rejected(e)),
         }
     }
 }

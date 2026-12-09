@@ -138,29 +138,22 @@ impl Server {
                 return self.error_document(io, i, 400, "BadDigest");
             }
         }
-        let mut entries = [DeleteEntry::EMPTY; 16];
-        let mut count = 0usize;
+        let now = io.unix_secs();
+        let lock_enabled = self.object_lock.is_some();
+        let mut refused = [RefusedEntry::EMPTY; 8];
+        let mut refused_count = 0usize;
         {
             let body = &io.buf(self.body_buf(i))[..len];
             let mut rest = body;
-            while let Some(parsed) = parse_delete_entry(rest) {
+            while let Some(parsed) = parse_delete_entry(rest, lock_enabled) {
                 let Ok((entry, next)) = parsed else {
                     return self.error_document(io, i, 400, "MalformedXML");
                 };
-                if count < entries.len() {
-                    entries[count] = entry;
-                    count += 1;
+                if !self.apply_delete_entry(now, &c, &entry) && refused_count < refused.len() {
+                    refused[refused_count] = RefusedEntry::from_entry(&entry);
+                    refused_count += 1;
                 }
                 rest = next;
-            }
-        }
-        let mut refused = [RefusedEntry::EMPTY; 8];
-        let mut refused_count = 0usize;
-        let now = io.unix_secs();
-        for entry in &entries[..count] {
-            if !self.apply_delete_entry(now, &c, entry) && refused_count < refused.len() {
-                refused[refused_count] = RefusedEntry::from_entry(entry);
-                refused_count += 1;
             }
         }
         let body = io.buf(self.body_buf(i));
@@ -174,28 +167,25 @@ impl Server {
         if !denied.is_empty() && key.starts_with(denied) {
             return false;
         }
-        if let Some(version_id) = entry.version_id {
-            for slot in 0..self.objects.len() {
-                let o = &self.objects[slot];
-                if !o.used || o.kept.version != version_id {
-                    continue;
-                }
-                let mut decoded = [0u8; TARGET_MAX];
-                let n = percent_decode(&o.target[1..o.target_len], &mut decoded);
-                if &decoded[..n] == key {
-                    if self.object_lock.is_some()
-                        && !o.kept.marker
-                        && !self.can_delete(slot, now, c.bypass_governance)
-                    {
-                        return false;
-                    }
-                    self.objects[slot].used = false;
-                    return true;
-                }
-            }
-            return true;
-        }
         if self.object_lock.is_some() {
+            if let Some(version_id) = entry.version_id {
+                for slot in 0..self.objects.len() {
+                    let o = &self.objects[slot];
+                    if !o.used || o.kept.version != version_id {
+                        continue;
+                    }
+                    let mut decoded = [0u8; TARGET_MAX];
+                    let n = percent_decode(&o.target[1..o.target_len], &mut decoded);
+                    if &decoded[..n] == key {
+                        if !o.kept.marker && !self.can_delete(slot, now, c.bypass_governance) {
+                            return false;
+                        }
+                        self.objects[slot].used = false;
+                        return true;
+                    }
+                }
+                return true;
+            }
             return self.insert_batch_delete_marker(key);
         }
         for o in self.objects.iter_mut().filter(|o| o.live()) {
@@ -311,7 +301,20 @@ fn encode_key(input: &[u8], out: &mut [u8]) -> Option<usize> {
     Some(n)
 }
 
-fn parse_delete_entry(rest: &[u8]) -> Option<Result<(DeleteEntry, &[u8]), ()>> {
+fn parse_delete_entry(rest: &[u8], lock_enabled: bool) -> Option<Result<(DeleteEntry, &[u8]), ()>> {
+    if !lock_enabled {
+        let at = rest.windows(5).position(|w| w == b"<Key>")?;
+        let text = &rest[at + 5..];
+        let Some(end) = text.windows(6).position(|w| w == b"</Key>") else {
+            return Some(Err(()));
+        };
+        let mut entry = DeleteEntry::EMPTY;
+        let Some(key_len) = super::xml::unescape(&text[..end], &mut entry.key) else {
+            return Some(Err(()));
+        };
+        entry.key_len = key_len;
+        return Some(Ok((entry, &text[end + 6..])));
+    }
     let (scope, next) = if let Some(obj_at) = rest.windows(8).position(|w| w == b"<Object>") {
         let after = &rest[obj_at + 8..];
         let Some(obj_end) = after.windows(9).position(|w| w == b"</Object>") else {

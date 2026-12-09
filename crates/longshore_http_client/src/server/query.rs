@@ -114,11 +114,12 @@ impl ObjectQuery {
                 _ => return None,
             }
         }
+        let has_lock = q.retention || q.legal_hold;
         let subresources = u8::from(q.tagging)
             + u8::from(q.retention)
             + u8::from(q.legal_hold)
             + u8::from(q.part != Part::Whole);
-        q.conflicting = subresources > 1;
+        q.conflicting = has_lock && subresources > 1;
         Some(q)
     }
 }

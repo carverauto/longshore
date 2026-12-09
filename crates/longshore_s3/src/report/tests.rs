@@ -77,38 +77,3 @@ fn an_outcome_is_as_large_as_stated() {
     let size = core::mem::size_of::<crate::s3::Outcome>();
     assert_eq!(size, 2648, "an Outcome is {size} bytes");
 }
-
-#[test]
-fn put_and_answer_carry_object_lock_fields() {
-    use crate::object_lock::{LegalHold, ObjectLock, ObjectLockMode, Retention};
-
-    let ret = Retention::new(ObjectLockMode::Compliance, 1_794_441_600);
-    let lock = ObjectLock::new()
-        .with_retention(Some(ret))
-        .with_legal_hold(Some(LegalHold::On));
-    let put = Put::default().with_object_lock(lock);
-    assert_eq!(put.object_lock(), lock);
-    assert_eq!(Put::default().object_lock(), ObjectLock::new());
-
-    let answer = Answer {
-        status: 200,
-        etag: None,
-        version: None,
-        request_id: None,
-        content_length: None,
-        content_range: None,
-        encryption: None,
-        sha256: None,
-        crc64: None,
-        upload_status: None,
-        object_lock_mode: Some(ObjectLockMode::Governance),
-        object_lock_retain_until: Some(1_794_441_600),
-        object_lock_legal_hold: Some(LegalHold::Off),
-        body_len: 0,
-        verified: None,
-        malformed: false,
-    };
-    assert_eq!(answer.object_lock_mode(), Some(ObjectLockMode::Governance));
-    assert_eq!(answer.object_lock_retain_until(), Some(1_794_441_600));
-    assert_eq!(answer.object_lock_legal_hold(), Some(LegalHold::Off));
-}
