@@ -30,7 +30,7 @@ owner's clock, and outcomes taken from `poll`.
 - streams per connection (`streams_max`)
 - the HPACK table sizes
 - the largest head accepted
-- the per-connection receive buffer, the TLS ciphertext staging buffer (at least one maximum TLS record over TLS), the send area, and each stream's receive ring sized to `stream_window`
+- the per-connection receive buffer (holding at least a full record's plaintext), the TLS ciphertext staging buffer (at least one maximum TLS record over TLS), the send area, and each stream's receive ring sized to `stream_window`
 - the largest message a caller holds lent whole (`message_max`), and the stream and connection windows (`stream_window`, `connection_window`)
 - every bound against a hostile server
 
@@ -38,6 +38,7 @@ It SHALL refuse a plan with a typed error naming the offending setting
 when:
 - `connection_window` is smaller than `streams_max × stream_window`
 - `stream_window` is smaller than `message_max`
+- `stream_window` is smaller than 65,535 (the RFC 9113 default)
 
 #### Scenario: Connection window too small for streams
 - **WHEN** a plan sets `connection_window` below `streams_max × stream_window`
@@ -46,6 +47,10 @@ when:
 #### Scenario: Stream window smaller than largest held message
 - **WHEN** a plan sets `stream_window` below `message_max`
 - **THEN** `plan` fails with a typed error naming `stream_window` and `message_max`
+
+#### Scenario: Stream window below RFC default
+- **WHEN** a plan sets `stream_window` below 65,535
+- **THEN** `plan` fails with a typed error naming `stream_window`
 
 #### Scenario: Sealed heap
 - **WHEN** streams are opened, data flows both ways, trailers arrive, PINGs are answered, a stream is reset and a GOAWAY drains a connection, with the allocation guard sealed after the TLS handshake
@@ -145,27 +150,34 @@ SHALL emit a size update when the server's `HEADER_TABLE_SIZE` changes.
 
 ### Requirement: Lending receive and flow control
 The client SHALL receive frame headers, HEADERS/CONTINUATION blocks and
-control frames into a small per-connection buffer, and SHALL direct each
-DATA frame's payload straight into the owning stream's own receive ring
-(sized to `stream_window`): on plain TCP by a receive sized to the
-payload (bounded by the ring's writable free space, received in two
-parts when a payload crosses the end of the ring), and over TLS by the
-existing AEAD open for records landing wholly in one destination with
-room or by TLS scatter open for records that straddle destinations
-(including directing the TLS 1.3 inner content-type byte and padding
-into the connection buffer, or splitting a payload that wraps the end of
-a stream's ring). It SHALL lend received DATA payloads to the stream as
-ranges of that stream's ring (two ranges when a payload wraps). Segments
-may be given back in any order, but each stream's ring SHALL be
-reclaimed only from its oldest lent byte. The client SHALL credit a
-stream's window only by reclaimed bytes (not by out-of-order given-back
-bytes), SHALL credit the connection's window by reclaimed or discarded
-bytes, and SHALL NOT advertise any window past the writable free space
-of its stream's ring. A stream's slot and receive ring SHALL NOT be
-reused until the stream is closed and all of its lent segments have been
-given back. It SHALL send WINDOW_UPDATE frames once half a stream window
-has accumulated, or sooner when the remaining stream or connection
-window falls below `message_max`.
+control frames into a per-connection receive buffer (holding at least a
+full record's plaintext), and SHALL direct each DATA frame's payload
+straight into the owning stream's own receive ring (sized to
+`stream_window`): on plain TCP by a receive sized to the payload
+(bounded by the ring's writable free space, received in two parts when a
+payload crosses the end of the ring), and over TLS by the existing AEAD
+open when the record fits in one destination's writable free space (with
+room for its type byte, padding and, on `rustls`, tag) or by TLS scatter
+open when it straddles destinations (such as a frame boundary, a payload
+wrapping the end of a stream's ring, or trailing scratch overflowing
+into the connection buffer). Over TLS, the destination split SHALL be
+chosen assuming no padding and bounded by each destination's writable
+free space (never past it and never over lent bytes); the inner
+content-type byte, padding (and with `rustls` the tag) may land as
+scratch in that writable free space, and after the tag verifies any
+bytes past the real content SHALL NOT be lent or counted as payload. It
+SHALL lend received DATA payloads to the stream as ranges of that
+stream's ring (two ranges when a payload wraps). Segments may be given
+back in any order, but each stream's ring SHALL be reclaimed only from
+its oldest lent byte. The client SHALL credit a stream's window only by
+reclaimed bytes (not by out-of-order given-back bytes), SHALL credit the
+connection's window by reclaimed or discarded bytes, and SHALL NOT
+advertise any window past the writable free space of its stream's ring.
+A stream's slot and receive ring SHALL NOT be reused until the stream is
+closed and all of its lent segments have been given back. It SHALL send
+WINDOW_UPDATE frames once half a stream window has accumulated, or
+sooner when the remaining stream or connection window falls below
+`message_max`.
 
 #### Scenario: Slow consumer
 - **WHEN** one stream's consumer does not give back its segments and the server keeps sending on another stream
@@ -174,6 +186,10 @@ window falls below `message_max`.
 #### Scenario: Out-of-order give-back and wrap-around
 - **WHEN** a stream receives two messages filling its ring, the consumer gives back the newer message while holding the older one, and later gives back the older message before another payload wraps the end of the ring
 - **THEN** no space is reclaimed and no window is credited while the older message is held (stalling only that stream while PING and other streams continue), both messages' space is reclaimed and credited once the older message is given back, and the wrapping payload is received or opened in two parts without overwriting lent bytes
+
+#### Scenario: Padded TLS record in the middle of a DATA payload
+- **WHEN** over TLS a server sends a padded TLS 1.3 record whose content is entirely the middle of a DATA payload (with more payload left in the frame than the record holds)
+- **THEN** the split is chosen assuming no padding within the destination's writable free space, the inner content-type byte and zero padding (and tag on `rustls`) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real payload bytes are lent and counted against the stream and connection windows
 
 #### Scenario: Window overflow
 - **WHEN** a WINDOW_UPDATE would raise a window past `2^31 - 1`

@@ -32,8 +32,8 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   - an HTTP/2 client that a gRPC layer can be built on without changing
     it
   - every first principle held on plain TCP and on the default `aws-lc`
-    TLS provider (with the `ring`/`rustls` straddling-record exception
-    documented)
+    TLS provider (with the `ring`/`rustls` single-copy TLS receive
+    exception documented)
   - RFC 9113 and RFC 7541 followed wherever they say MUST, and the
     places where this client is stricter written down
   - bounded memory and CPU against any server
@@ -86,10 +86,10 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   - the encoder and decoder table sizes
   - the largest head accepted (`head_max`, in HPACK's bytes per field:
     name + value + 32)
-  - the small per-connection receive buffer (for frame headers,
-    HEADERS/CONTINUATION blocks, control frames and TLS inner
-    content-type/padding), the TLS ciphertext staging buffer (at least
-    one maximum TLS record when TLS is on), the largest message a caller
+  - the per-connection receive buffer (sized to hold at least a full TLS
+    record's plaintext, for frame headers, HEADERS/CONTINUATION blocks
+    and control frames), the TLS ciphertext staging buffer (at least one
+    maximum TLS record when TLS is on), the largest message a caller
     holds lent whole (`message_max`), and the stream and connection
     windows (`stream_window`, `connection_window`), with each stream's
     receive ring sized to `stream_window`
@@ -212,27 +212,38 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
     that crosses the end of the ring is received in two parts (tail to
     end of ring, then from offset 0).
   - Over TLS, ciphertext is received into a per-connection TLS staging
-    buffer (at least one maximum TLS record). A record whose content,
-    inner content-type byte and padding lie wholly in one destination
-    with room keeps using the existing AEAD open. When a record
-    straddles destinations — including directing the TLS 1.3 inner
-    content-type byte and padding into the connection buffer so they
-    never touch a stream's ring (no scratch room needed past payload in
-    a stream ring), or splitting a payload that wraps the end of a
-    stream's ring — `aws-lc` (the default provider) opens it with
-    AWS-LC's streaming GCM through the EVP cipher interface
-    (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per
-    destination, each writing to its own output pointer, then
-    `EVP_DecryptFinal` verifies the tag, with no hand-written crypto.
-    Nothing written by an open is lent or acted on until the tag
-    verifies; a failed tag is a fatal TLS error for the connection.
-    Principle 3 holds on `aws-lc`.
-  - On `ring` and `rustls`, which have no streaming scatter-open
-    interface, a straddling record is opened in place in the TLS staging
-    buffer and only the parts belonging to other destinations are copied
-    out, without allocating once keys are set. This is a documented
-    provider exception, next to `rustls`'s existing per-record
-    allocation.
+    buffer (at least one maximum TLS record), and the per-connection
+    receive buffer holds at least a full record's plaintext. Because TLS
+    1.3 padding length is known only after decryption, the destination
+    split — and whether the record fits in one destination or straddles
+    destinations — is chosen from the ciphertext length assuming no
+    padding, with every destination bounded by its writable free space
+    (never past it and never over lent bytes). The inner content-type
+    byte, padding (and with `rustls` the tag) may land as scratch in a
+    destination's writable free space; once the authentication tag
+    verifies, the real content length is found by stripping trailing
+    padding and the type byte, and any bytes past the real content are
+    neither lent nor counted as payload.
+  - A record that fits in one destination's writable free space (with
+    room for its type byte, padding and, on `rustls`, tag) keeps using
+    the existing AEAD open. When a record straddles destinations — such
+    as a frame boundary inside the record, a payload wrapping the end of
+    a stream's ring, or trailing scratch overflowing a stream ring's
+    writable free space into the connection buffer — `aws-lc` (the
+    default provider) opens it with AWS-LC's streaming GCM through the
+    EVP cipher interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one
+    `EVP_DecryptUpdate` per destination, each writing to its own output
+    pointer, then `EVP_DecryptFinal` verifies the tag, with no
+    hand-written crypto. Nothing written by an open is lent or acted on
+    until the tag verifies; a failed tag is a fatal TLS error for the
+    connection. Principle 3 holds fully on `aws-lc`.
+  - On `ring` and `rustls`, which decrypt only in place, every received
+    TLS byte is copied once: the existing open copies ciphertext into
+    the destination before opening in place, and a straddling record is
+    opened in place in the TLS staging buffer with its parts copied out
+    to their destinations, without allocating once keys are set. This is
+    a documented provider exception, next to `rustls`'s existing
+    per-record allocation; principle 3 holds fully on `aws-lc` only.
   - Padding and DATA for closed or reset streams are discarded through
     the connection buffer and never enter a stream's ring.
 - Segments lent to the caller are ranges `(BufId, offset, len)` of the
@@ -266,12 +277,17 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
     before giving back (set by the gRPC layer: about 2 MiB plus framing
     for Google Cloud Storage), so a stream cannot deadlock waiting for
     the rest of a message while the server waits for window.
+  - **RFC default floor:** `stream_window >= 65,535` (the RFC 9113
+    §6.9.2 default initial window), because the server may send up to
+    65,535 bytes on a stream before it acknowledges our SETTINGS; with
+    `connection_window >= streams_max × stream_window` this also keeps
+    the connection window at or above the RFC default.
 
   Receive memory per connection is `streams_max × stream_window` plus
-  the small per-connection buffer plus (over TLS) the TLS ciphertext
-  staging buffer (at least one maximum TLS record). Callers trade that
-  memory cost by planning fewer streams per connection and more
-  connections.
+  the per-connection receive buffer (at least a full record's plaintext)
+  plus (over TLS) the TLS ciphertext staging buffer (at least one
+  maximum TLS record). Callers trade that memory cost by planning fewer
+  streams per connection and more connections.
   - Alternatives considered:
     - Lend segments from a shared receive buffer ring. Partially filled
       receives (one MSS or one TLS record per completion) pin whole ring
@@ -344,21 +360,28 @@ with a default.
 - `ServerSetup` gains the same, for the test server. The HTTP/1.1 client
   offers nothing and is unchanged.
 - `longshore_tls` gains scatter open across `aws-lc`, `ring` and
-  `rustls`, while keeping the existing AEAD open for records whose
-  content, inner content-type byte and padding lie wholly in one
-  destination with room:
+  `rustls`, while keeping the existing AEAD open for records that fit in
+  one destination's writable free space (with room for the type byte,
+  padding and, on `rustls`, tag). Because TLS 1.3 padding length is
+  unknown before opening, the destination split is chosen assuming no
+  padding, bounded by each destination's writable free space (never past
+  it and never over lent bytes), and corrected after the tag verifies so
+  bytes past the real content are not lent and not counted as payload;
+  the connection buffer holds at least a full record's plaintext:
   - On `aws-lc`, a straddling record is opened with AWS-LC's streaming
     GCM through the EVP cipher interface (`EVP_aes_128_gcm` /
     `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per destination, then
     `EVP_DecryptFinal` to verify the tag (no hand-written crypto). The
-    TLS 1.3 inner content-type byte and padding are always directed into
-    the connection buffer so they never touch a stream's ring. Nothing
-    written is lent or acted on until the tag verifies; tag failure is a
-    fatal TLS error for the connection.
-  - On `ring` and `rustls`, a straddling record is opened in place in
-    the TLS staging buffer and only the parts belonging to other
-    destinations are copied out (a documented provider exception to
-    principle 3, alongside `rustls`'s per-record allocation).
+    TLS 1.3 inner content-type byte and padding may land as scratch in
+    a destination's writable free space, never past it and never over
+    lent bytes. Nothing written is lent or acted on until the tag
+    verifies; tag failure is a fatal TLS error for the connection.
+  - On `ring` and `rustls`, every received TLS byte is copied once (the
+    existing open copies ciphertext into the destination before opening
+    in place, and a straddling record is opened in place in the TLS
+    staging buffer with its parts copied out to their destinations — a
+    documented provider exception alongside `rustls`'s per-record
+    allocation; principle 3 holds fully on `aws-lc` only).
   - Across all three providers, scatter open allocates nothing once keys
     are set. `longshore_stream::Stream` exposes it to its owner.
   - Task 2.4 is a feasibility gate before group 3 confirming streaming
@@ -432,22 +455,25 @@ with a default.
   TCP, directing each DATA payload into its stream's ring adds a receive
   per DATA frame (two when wrapping); over TLS, `aws-lc` relies on
   streaming GCM through `aws-lc-sys` (`EVP_aes_128_gcm` /
-  `EVP_aes_256_gcm`), while `ring` and `rustls` copy straddling bytes
-  out of the TLS staging buffer (a provider exception alongside
-  `rustls`'s per-record allocation). Mitigation: task 2.4 is a
-  feasibility gate run before group 3; it confirms streaming GCM is
-  reachable through `aws-lc-sys` and measures its cost against the
-  existing AEAD open at real record sizes and split points (and
-  plain-TCP directed receive on `io_uring` and `epoll`) for each
-  provider against `h2`, recorded in `bench/results/`. Stated fallback
-  if the gate fails: bounded copy of straddling bytes on every provider,
-  with principle 3 noted as not fully holding over TLS.
+  `EVP_aes_256_gcm`), while on `ring` and `rustls` every received TLS
+  byte is copied once (the existing open copies ciphertext before
+  opening in place, and straddling records copy out of the TLS staging
+  buffer — a provider exception alongside `rustls`'s per-record
+  allocation). Mitigation: task 2.4 is a feasibility gate run before
+  group 3; it confirms streaming GCM is reachable through `aws-lc-sys`
+  and measures its cost against the existing AEAD open at real record
+  sizes and split points (and plain-TCP directed receive on `io_uring`
+  and `epoll`) for each provider against `h2`, recorded in
+  `bench/results/`. Stated fallback if the gate fails: bounded copy of
+  straddling bytes on every provider, with principle 3 noted as not
+  fully holding over TLS.
 - **Per-stream receive memory.** Receive memory per connection is
-  `streams_max × stream_window` (with `stream_window >= message_max`)
-  plus the small per-connection buffer plus (over TLS) the TLS
-  ciphertext staging buffer (at least one maximum TLS record). Callers
-  trade that memory cost by planning fewer streams per connection and
-  more connections.
+  `streams_max × stream_window` (with `stream_window >= message_max` and
+  `stream_window >= 65,535`) plus the per-connection receive buffer (at
+  least a full record's plaintext) plus (over TLS) the TLS ciphertext
+  staging buffer (at least one maximum TLS record). Callers trade that
+  memory cost by planning fewer streams per connection and more
+  connections.
 - **Indexing `authorization`.** This is a deliberate reading of RFC 7541
   §7.1.3, documented in `docs/h2.md`, and overridable per field.
 - **One send in flight per connection** may limit a connection carrying

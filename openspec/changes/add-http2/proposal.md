@@ -32,12 +32,14 @@ on it. Two later changes follow:
   server does not select `h2`. Server setups can select from the
   protocols a client offers, so the in-tree test server can speak HTTP/2.
   `longshore_tls` also gains scatter open for records that straddle
-  destinations at frame boundaries (frame headers, plus the TLS 1.3
-  inner content-type byte and padding, to the connection buffer; DATA
-  payloads to the owning stream's ring): on `aws-lc` via AWS-LC's
-  streaming GCM EVP cipher interface with no post-decryption copy, and
-  on `ring` and `rustls` by opening in place in the TLS staging buffer
-  and copying out only the straddling parts.
+  destinations at frame boundaries (frame headers to the connection
+  buffer, DATA payloads to the owning stream's ring, with the TLS 1.3
+  inner content-type byte and padding landing as scratch within
+  writable free space): on `aws-lc` via AWS-LC's streaming GCM EVP
+  cipher interface with no post-decryption copy, and on `ring` and
+  `rustls` by opening in place in the TLS staging buffer and copying
+  parts out to their destinations (on `ring` and `rustls`, every
+  received TLS byte is copied once).
 - **New crate `longshore_h2`**, `publish = false` and not re-exported by
   the `longshore` facade until `add-grpc` ships on it:
   - **A client connection without I/O** (RFC 9113) over a
@@ -140,10 +142,13 @@ on it. Two later changes follow:
   crate list, and HTTP/2 moved out of *Not planned*)
 - Depends on: `add-statechart` (archived) for `statechart!`
 - Part of #89, which stays open until `add-gcs-grpc` lands
-- First principles: all seven hold on plain TCP and on the default
-  `aws-lc` TLS provider; on `ring` and `rustls`, straddling TLS record
-  bytes are copied once out of the staging buffer (a provider exception
-  alongside `rustls`'s existing per-record allocation). `design.md` says
-  how each principle holds and states the fallback if the task 2.4
-  feasibility gate fails. The one new dependency, `h2`, is confined to
-  `longshore-bench` as a comparison and is not on the data path.
+- First principles: all seven hold fully on plain TCP and on the default
+  `aws-lc` TLS provider; on `ring` and `rustls`, every received TLS byte
+  is copied once (the existing open copies ciphertext into the
+  destination before opening in place, and straddling records are opened
+  in place in the TLS staging buffer and copied out to their
+  destinations — a provider exception alongside `rustls`'s existing
+  per-record allocation). `design.md` says how each principle holds and
+  states the fallback if the task 2.4 feasibility gate fails. The one
+  new dependency, `h2`, is confined to `longshore-bench` as a comparison
+  and is not on the data path.
