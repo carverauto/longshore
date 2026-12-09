@@ -211,6 +211,9 @@ impl Server {
                 let _: &mut HeadWriter<'_> = w.header("x-amz-checksum-sha256", &sum);
             }
         }
+        if read && lines == Lines::Full && !o.kept.marker {
+            object_lock::write_headers(w, &o.lock);
+        }
         if let Some((first, last)) = range.filter(|_| lines == Lines::Full) {
             let mut value = [0u8; 48];
             let mut len = 0;

@@ -375,13 +375,34 @@ fn done(outcome: &Outcome) -> bool {
     }
 }
 
-/// Whether requests of `kind` change the object at their key: a store, an
-/// erase, a `put` and a copy (its destination).
+/// Whether requests of `kind` change the object at their key and may route
+/// through the cache: a store, an erase, a plain `put` without Object Lock
+/// headers, and a copy (its destination).
 fn is_write(kind: Kind) -> bool {
-    matches!(
-        kind,
-        Kind::Store { .. } | Kind::Erase | Kind::Put { .. } | Kind::Copy { .. }
-    )
+    match kind {
+        Kind::Store { .. } | Kind::Erase | Kind::Copy { .. } => true,
+        Kind::Put { options } => {
+            let lock = options.object_lock();
+            lock.retention().is_none() && lock.legal_hold().is_none()
+        }
+        Kind::Fetch { .. }
+        | Kind::Begin { .. }
+        | Kind::Part { .. }
+        | Kind::Complete
+        | Kind::Abort
+        | Kind::Head
+        | Kind::Get { .. }
+        | Kind::GetPart { .. }
+        | Kind::Stat { .. }
+        | Kind::List { .. }
+        | Kind::GetObjectLockConfiguration
+        | Kind::PutObjectLockConfiguration
+        | Kind::GetObjectRetention
+        | Kind::PutObjectRetention { .. }
+        | Kind::GetObjectLegalHold
+        | Kind::PutObjectLegalHold
+        | Kind::EraseVersion { .. } => false,
+    }
 }
 
 /// Whether a write at the origin that ended with `outcome` may have

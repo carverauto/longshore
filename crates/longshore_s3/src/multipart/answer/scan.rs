@@ -9,7 +9,7 @@
 
 /// Whether `b` is XML 1.0 white space: space, tab, line feed or carriage
 /// return.
-pub(super) fn is_xml_ws(b: u8) -> bool {
+pub(crate) fn is_xml_ws(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\r')
 }
 
@@ -38,7 +38,7 @@ pub(super) fn is_name_char(c: char) -> bool {
 /// The character the reference at the start of `text`, which starts with
 /// `&`, stands for, and the reference's length: one of the five entities
 /// XML predefines, or a character reference to an XML `Char`.
-pub(super) fn reference(text: &[u8]) -> Option<(char, usize)> {
+pub(crate) fn reference(text: &[u8]) -> Option<(char, usize)> {
     let end = text.iter().position(|b| *b == b';')?;
     let body = &text[1..end];
     let c = match body {
@@ -79,7 +79,7 @@ pub(super) fn references_valid(text: &[u8]) -> bool {
 }
 
 /// One piece of an XML document.
-pub(super) enum Tok<'a> {
+pub(crate) enum Tok<'a> {
     /// An element's start tag: its name, and whether it closes itself.
     Open(&'a [u8], bool),
     /// An element's end tag.
@@ -98,7 +98,7 @@ pub(super) enum Tok<'a> {
 const ATTRIBUTES_MAX: usize = 16;
 
 /// Reads `doc` one [`Tok`] at a time from `at`, without allocating.
-pub(super) struct Scan<'a> {
+pub(crate) struct Scan<'a> {
     doc: &'a str,
     at: usize,
 }
@@ -106,13 +106,13 @@ pub(super) struct Scan<'a> {
 impl<'a> Scan<'a> {
     /// A scanner of the whole document `doc`: `None` if after any UTF-8
     /// byte order mark it is not UTF-8 text of XML characters.
-    pub(super) fn document(doc: &'a [u8]) -> Option<Scan<'a>> {
+    pub(crate) fn document(doc: &'a [u8]) -> Option<Scan<'a>> {
         let doc = doc.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(doc);
         let doc = std::str::from_utf8(doc).ok()?;
         doc.chars().all(is_xml_char).then_some(Scan { doc, at: 0 })
     }
 
-    pub(super) fn next(&mut self) -> Option<Tok<'a>> {
+    pub(crate) fn next(&mut self) -> Option<Tok<'a>> {
         let text = self.doc.get(self.at..).filter(|r| !r.is_empty())?;
         let rest = text.as_bytes();
         let (tok, len) = if rest[0] != b'<' {

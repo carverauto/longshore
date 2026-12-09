@@ -17,6 +17,9 @@
 //! such as a checksum or `If-None-Match`, is replaced by the one given here:
 //! see the methods that take options.
 
+use crate::object_lock::{LegalHold, ObjectLockMode};
+use crate::time::iso8601_utc;
+
 /// Entries one value holds.
 pub const OPTIONS_MAX: usize = 64;
 /// Bytes of names and values one value holds in total.
@@ -310,6 +313,44 @@ impl Options {
     /// ([`SubmitError::BadRange`](crate::s3::SubmitError::BadRange)).
     pub fn forwarded(self, name: &str, value: &str) -> Option<Options> {
         self.push_allowing(Naming::Plain, &[name], value, &FORWARDED)
+    }
+
+    /// When `on` is true, send `x-amz-bypass-governance-retention: true` to
+    /// override `GOVERNANCE` mode protections where permitted.
+    pub fn bypass_governance_retention(self, on: bool) -> Option<Options> {
+        if on {
+            self.push(
+                Naming::Plain,
+                &["x-amz-bypass-governance-retention"],
+                "true",
+            )
+        } else {
+            Some(self)
+        }
+    }
+
+    /// Send `x-amz-object-lock-mode` (`"GOVERNANCE"` or `"COMPLIANCE"`).
+    pub fn object_lock_mode(self, mode: ObjectLockMode) -> Option<Options> {
+        self.push(Naming::Plain, &["x-amz-object-lock-mode"], mode.as_str())
+    }
+
+    /// Send `x-amz-object-lock-retain-until-date` formatted as UTC ISO-8601.
+    pub fn object_lock_retain_until_date(self, unix_secs: u64) -> Option<Options> {
+        let formatted = iso8601_utc(unix_secs);
+        self.push(
+            Naming::Plain,
+            &["x-amz-object-lock-retain-until-date"],
+            crate::text::written(&formatted),
+        )
+    }
+
+    /// Send `x-amz-object-lock-legal-hold` (`"ON"` or `"OFF"`).
+    pub fn object_lock_legal_hold(self, hold: LegalHold) -> Option<Options> {
+        self.push(
+            Naming::Plain,
+            &["x-amz-object-lock-legal-hold"],
+            hold.as_str(),
+        )
     }
 
     /// The value of the header given by `name` in full, in lower case.

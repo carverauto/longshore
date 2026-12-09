@@ -31,6 +31,9 @@ static ALLOC: explore::arena::Arena<std::alloc::System> = explore::arena::Arena(
 #[path = "s3_explore/multipart.rs"]
 mod multipart;
 #[cfg(test)]
+#[path = "s3_explore/object_lock.rs"]
+mod object_lock;
+#[cfg(test)]
 #[path = "s3_explore/scenario.rs"]
 mod scenario;
 #[cfg(test)]

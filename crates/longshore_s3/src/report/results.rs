@@ -10,6 +10,7 @@ use super::{
     VersionId, SIGNED_HEADERS_MAX,
 };
 use crate::multipart::Fixed;
+use crate::object_lock::{LegalHold, ObjectLockMode};
 
 impl Report {
     /// How the operation ended.
@@ -102,6 +103,25 @@ impl Answer {
     #[inline]
     pub const fn upload_status(self) -> Option<UploadStatus> {
         self.upload_status
+    }
+
+    /// `x-amz-object-lock-mode`, as returned by `head` or `get`.
+    #[inline]
+    pub const fn object_lock_mode(self) -> Option<ObjectLockMode> {
+        self.object_lock_mode
+    }
+
+    /// `x-amz-object-lock-retain-until-date` parsed as Unix seconds UTC, as
+    /// returned by `head` or `get`.
+    #[inline]
+    pub const fn object_lock_retain_until(self) -> Option<u64> {
+        self.object_lock_retain_until
+    }
+
+    /// `x-amz-object-lock-legal-hold`, as returned by `head` or `get`.
+    #[inline]
+    pub const fn object_lock_legal_hold(self) -> Option<LegalHold> {
+        self.object_lock_legal_hold
     }
 
     /// Bytes of response body written into the caller's buffer. They are

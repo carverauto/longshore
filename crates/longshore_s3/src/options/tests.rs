@@ -251,3 +251,35 @@ fn names_and_values_at_their_limits() {
     assert!(typed.header("bad name", "x").is_none());
     assert_eq!(wire(&typed, "x-amz-"), ["content-type: a/b"]);
 }
+
+#[test]
+fn object_lock_helpers_emit_plain_amz_headers() {
+    let o = Options::new()
+        .bypass_governance_retention(false)
+        .and_then(|o| o.bypass_governance_retention(true))
+        .and_then(|o| o.object_lock_mode(ObjectLockMode::Compliance))
+        .and_then(|o| o.object_lock_retain_until_date(1_794_441_600))
+        .and_then(|o| o.object_lock_legal_hold(LegalHold::On))
+        .unwrap();
+
+    let expected = [
+        "x-amz-bypass-governance-retention: true",
+        "x-amz-object-lock-mode: COMPLIANCE",
+        "x-amz-object-lock-retain-until-date: 2026-11-12T00:00:00Z",
+        "x-amz-object-lock-legal-hold: ON",
+    ];
+    assert_eq!(wire(&o, "x-amz-"), expected);
+    // Naming::Plain keeps x-amz-* intact even under GCS vendor prefix.
+    assert_eq!(wire(&o, "x-goog-"), expected);
+    assert_eq!(o.plain("x-amz-object-lock-mode"), Some("COMPLIANCE"));
+    assert_eq!(
+        o.plain("x-amz-object-lock-retain-until-date"),
+        Some("2026-11-12T00:00:00Z")
+    );
+    assert_eq!(o.plain("x-amz-object-lock-legal-hold"), Some("ON"));
+    assert_eq!(o.plain("x-amz-bypass-governance-retention"), Some("true"));
+    // Duplicates are refused.
+    assert!(o.object_lock_mode(ObjectLockMode::Governance).is_none());
+    assert!(o.header("x-amz-object-lock-legal-hold", "OFF").is_none());
+    assert!(o.bypass_governance_retention(true).is_none());
+}

@@ -9,7 +9,7 @@
 
 use super::conditions::Outcome;
 use super::errors::{
-    invalid_argument, invalid_request, S3Error, INVALID_RANGE, PRECONDITION_FAILED,
+    invalid_argument, invalid_request, S3Error, INVALID_RANGE, NO_SUCH_VERSION, PRECONDITION_FAILED,
 };
 use super::identity::Lines;
 use super::query::Part;
@@ -44,6 +44,12 @@ impl Server {
             // Google Cloud Storage's answer is its status alone.
             if c.bearer {
                 return self.status(io, i, 404, "Not Found", 0, 0, false);
+            }
+            if self.object_lock.is_some()
+                && c.asked.version != 0
+                && self.find(&c.target[..c.target_len]).is_some()
+            {
+                return self.s3_error(io, i, &NO_SUCH_VERSION);
             }
             return self.no_such_key(io, i);
         };

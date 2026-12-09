@@ -140,6 +140,24 @@ pub(super) enum Kind {
         max_keys: u16,
         next: bool,
     },
+    /// Read bucket Object Lock configuration (`GET /?object-lock`).
+    GetObjectLockConfiguration,
+    /// Set bucket Object Lock configuration (`PUT /?object-lock`).
+    PutObjectLockConfiguration,
+    /// Read an object version's retention (`GET /<key>?retention`).
+    GetObjectRetention,
+    /// Set an object version's retention (`PUT /<key>?retention`).
+    PutObjectRetention {
+        bypass_governance: bool,
+    },
+    /// Read an object version's legal hold (`GET /<key>?legal-hold`).
+    GetObjectLegalHold,
+    /// Set an object version's legal hold (`PUT /<key>?legal-hold`).
+    PutObjectLegalHold,
+    /// Delete an object or version, reporting the exact store answer.
+    EraseVersion {
+        bypass_governance: bool,
+    },
 }
 
 /// One I/O thread as its callers see it.

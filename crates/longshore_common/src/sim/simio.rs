@@ -304,6 +304,23 @@ impl SimIo {
         self.world_mut().faults = faults;
     }
 
+    /// Advance the virtual wall clock by `ns` nanoseconds (saturating).
+    ///
+    /// Callers should advance virtual time while idle (or when advancing
+    /// retention clocks across long durations); `Engine` timers compare
+    /// against `world.now_ns()` on the next `tick`.
+    pub fn advance_ns(&mut self, ns: u64) {
+        let w = self.world_mut();
+        w.now = w.now.saturating_add(ns);
+    }
+
+    /// Advance the virtual wall clock by `secs` seconds (saturating).
+    ///
+    /// Equivalent to [`Self::advance_ns`] with `secs.saturating_mul(1_000_000_000)`.
+    pub fn advance_secs(&mut self, secs: u64) {
+        self.advance_ns(secs.saturating_mul(1_000_000_000));
+    }
+
     /// Simulate whole-machine power loss: drop all in-flight socket and file
     /// ops with no completions, free all sockets and file slots, clear timers
     /// and the waker flag, and settle unsynced disk writes and directory

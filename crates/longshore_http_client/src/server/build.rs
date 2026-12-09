@@ -41,6 +41,7 @@ impl Server {
             session_token: ([0; 64], 0),
             verify: None,
             versions: None,
+            object_lock: None,
             encrypts: true,
             sha256: None,
             accepted: Count::ZERO,

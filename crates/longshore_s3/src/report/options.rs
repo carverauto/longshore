@@ -6,6 +6,7 @@
 //! Getters and `with_*` setters for what `put`, `head` and `get` ask: [`Put`], [`Expect`] and [`Limit`].
 
 use super::{ETag, Encryption, Expect, Limit, Put, VersionId};
+use crate::object_lock::ObjectLock;
 use crate::s3::Checksum;
 
 impl Put {
@@ -47,6 +48,24 @@ impl Put {
     #[inline]
     pub const fn with_checksum(mut self, checksum: Checksum) -> Self {
         self.checksum = checksum;
+        self
+    }
+
+    /// Object Lock retention and legal hold settings to send on `put`.
+    #[inline]
+    pub const fn object_lock(self) -> ObjectLock {
+        self.object_lock
+    }
+
+    /// This value with [`Put::object_lock`] set to `lock`.
+    ///
+    /// S3 requires a payload integrity header whenever Object Lock headers
+    /// are sent (`Checksum::Compute` CRC-64/NVME by default,
+    /// `Checksum::Provided`, `Checksum::Sha256`, or a caller-supplied
+    /// `Content-MD5` / `x-amz-checksum-*` header in `Options`).
+    #[inline]
+    pub const fn with_object_lock(mut self, lock: ObjectLock) -> Self {
+        self.object_lock = lock;
         self
     }
 }

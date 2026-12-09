@@ -7,7 +7,7 @@
 
 use super::consts::{DESCRIBING_MAX, LIST_TARGET_MAX, TARGET_MAX};
 use super::state::State;
-use super::{conditions, identity, multipart, query};
+use super::{conditions, identity, multipart, object_lock, query};
 
 /// A connection slot: its state and what the request on it asked for.
 #[derive(Clone, Copy, Hash)]
@@ -71,6 +71,12 @@ pub(super) struct Conn {
     /// The response serves the object: the query's `response-*` values
     /// replace its lines.
     pub(super) reply_overrides: bool,
+    /// The request carried `Content-MD5` or an `x-amz-checksum-*` value header.
+    pub(super) has_integrity_header: bool,
+    /// The request carried `x-amz-bypass-governance-retention: true`.
+    pub(super) bypass_governance: bool,
+    /// Parsed `x-amz-object-lock-*` headers from the request.
+    pub(super) lock_headers: object_lock::LockHeaders,
 }
 
 impl Conn {
@@ -109,6 +115,9 @@ impl Conn {
         owner_refused: false,
         reply_xml: false,
         reply_overrides: false,
+        has_integrity_header: false,
+        bypass_governance: false,
+        lock_headers: object_lock::LockHeaders::NONE,
     };
 
     /// The query that followed the path, if it was an object query.

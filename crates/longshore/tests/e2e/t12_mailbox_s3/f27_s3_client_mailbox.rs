@@ -159,8 +159,8 @@ fn t1_f27_5_unedited_s3_client_model_tests_pass() {
         .expect("model.rs");
     assert_eq!(
         model_src.matches("#[test]").count(),
-        10,
-        "expected all 10 unedited client_model tests"
+        12,
+        "expected all 12 client_model tests"
     );
     let out = Command::new("cargo")
         .args([

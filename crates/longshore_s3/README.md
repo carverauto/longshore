@@ -93,6 +93,34 @@ S3_ACCESS_KEY=... S3_SECRET_KEY=... S3_TLS=1 \
   bearer token for Google Cloud Storage, read from a file and reread on a
   schedule the client sets.
 
+## Object Lock
+
+S3 Object Lock (`object_lock`) is supported on both [`Client`](src/client/object_lock.rs)
+and [`S3`](src/s3/object_lock.rs) as reported operations (`Report`):
+
+- **Per-object headers**: [`Put::with_object_lock`](src/report/options.rs) attaches
+  `x-amz-object-lock-mode` (`GOVERNANCE` or `COMPLIANCE`),
+  `x-amz-object-lock-retain-until-date` (UTC Unix seconds formatted as ISO-8601),
+  and `x-amz-object-lock-legal-hold` (`ON` or `OFF`).
+  [`Answer::object_lock_mode`](src/report/results.rs),
+  `Answer::object_lock_retain_until`, and `Answer::object_lock_legal_hold`
+  surface the headers returned on `head` and `get`, and stay `None` whenever
+  the store omits them (never fabricated from `Put`).
+- **Control-plane and versioned deletes**:
+  `get_object_lock_configuration`, `put_object_lock_configuration`,
+  `get_object_retention`, `put_object_retention`, `get_object_legal_hold`,
+  `put_object_legal_hold`, and `erase_version` (supporting `VersionId` and
+  `bypass_governance: bool` for `x-amz-bypass-governance-retention: true`).
+  All `Client` Object Lock operations bypass cache shards and go directly to origin.
+- **Checksums without body hashing**: `longshore` never runs a cryptographic
+  hash over object bodies. `Put::default()` sends a non-cryptographic
+  CRC-64/NVME (`Checksum::Compute`), and `PutObjectLockConfiguration`,
+  `PutObjectRetention`, and `PutObjectLegalHold` send CRC-64/NVME over their
+  XML payloads by default, which satisfies S3 Object Lock's payload integrity
+  requirement. Callers may also pass `Checksum::Provided`, a caller-computed
+  `Checksum::Sha256`, or `Content-MD5` / `x-amz-checksum-*` via `Options` on
+  `S3::*_with`.
+
 ## Features
 
 | Feature | What it turns on |

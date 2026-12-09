@@ -43,6 +43,49 @@ pub(super) const ACCESS_DENIED: S3Error = S3Error {
     message: "Access Denied",
 };
 
+pub(super) const NO_SUCH_VERSION: S3Error = S3Error {
+    status: 404,
+    reason: "Not Found",
+    code: "NoSuchVersion",
+    message: "The specified version does not exist.",
+};
+
+pub(super) const MISSING_OBJECT_LOCK_CONFIG: S3Error = S3Error {
+    status: 404,
+    reason: "Not Found",
+    code: "ObjectLockConfigurationNotFoundError",
+    message: "Object Lock configuration does not exist for this bucket",
+};
+
+pub(super) const MISSING_OBJECT_LOCK_STATE: S3Error = S3Error {
+    status: 404,
+    reason: "Not Found",
+    code: "ObjectLockConfigurationNotFoundError",
+    message: "The specified object does not have an Object Lock configuration",
+};
+
+pub(super) const METHOD_NOT_ALLOWED: S3Error = S3Error {
+    status: 405,
+    reason: "Method Not Allowed",
+    code: "MethodNotAllowed",
+    message: "The specified method is not allowed against this resource.",
+};
+
+pub(super) const INVALID_BUCKET_STATE: S3Error = S3Error {
+    status: 400,
+    reason: "Bad Request",
+    code: "InvalidBucketState",
+    message: "Versioning must be 'Enabled' on the bucket to apply a Object Lock configuration",
+};
+
+pub(super) const MALFORMED_XML: S3Error = S3Error {
+    status: 400,
+    reason: "Bad Request",
+    code: "MalformedXML",
+    message:
+        "The XML you provided was not well-formed or did not validate against our published schema",
+};
+
 /// A request S3 cannot carry out as asked; `message` says why.
 pub(super) const fn invalid_request(message: &'static str) -> S3Error {
     S3Error {

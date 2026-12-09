@@ -41,7 +41,7 @@ impl S3 {
         let kind = Kind::Store {
             no_clobber: options.no_clobber,
         };
-        let asked = Exact::asking(None, options.encryption);
+        let asked = Exact::asking(None, options.encryption).with_object_lock(options.object_lock);
         let body = Some((body, len));
         let checksum = options.checksum;
         self.submit_exact(

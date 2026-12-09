@@ -139,6 +139,10 @@ name = "client_alloc"
 path = "tests/client/alloc.rs"
 
 [[test]]
+name = "client_object_lock"
+path = "tests/client/object_lock.rs"
+
+[[test]]
 name = "store_s3_explore"
 path = "tests/store/s3_explore.rs"
 
@@ -165,6 +169,10 @@ path = "tests/store/fields_props.rs"
 [[test]]
 name = "store_doc_props"
 path = "tests/store/doc_props.rs"
+
+[[test]]
+name = "object_lock_props"
+path = "tests/store/object_lock_props.rs"
 
 [[test]]
 name = "store_gcs_hash_sim"
@@ -229,6 +237,14 @@ path = "tests/store/s3_multipart_edges.rs"
 [[test]]
 name = "store_s3_object_ops"
 path = "tests/store/s3_object_ops.rs"
+
+[[test]]
+name = "store_s3_object_lock"
+path = "tests/store/s3_object_lock.rs"
+
+[[test]]
+name = "store_object_lock_challenge"
+path = "tests/store/object_lock_challenge.rs"
 
 [[test]]
 name = "store_s3_operations"

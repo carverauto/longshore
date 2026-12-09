@@ -16,6 +16,7 @@
 //! an I/O thread to its caller without allocating.
 
 use crate::multipart::Fixed;
+use crate::object_lock::{LegalHold, ObjectLock, ObjectLockMode};
 use crate::s3::Checksum;
 use longshore_http_client::client::Error;
 
@@ -74,16 +75,18 @@ pub struct Put {
     pub(crate) no_clobber: bool,
     pub(crate) encryption: Option<Encryption>,
     pub(crate) checksum: Checksum,
+    pub(crate) object_lock: ObjectLock,
 }
 
 impl Default for Put {
-    /// Replace any object at the key, ask for no encryption, and send a
-    /// CRC-64/NVME computed over the body.
+    /// Replace any object at the key, ask for no encryption, send a
+    /// CRC-64/NVME computed over the body, and apply no Object Lock headers.
     fn default() -> Put {
         Put {
             no_clobber: false,
             encryption: None,
             checksum: Checksum::Compute,
+            object_lock: ObjectLock::new(),
         }
     }
 }
@@ -156,6 +159,9 @@ pub struct Answer {
     pub(crate) sha256: Option<[u8; 32]>,
     pub(crate) crc64: Option<[u8; 12]>,
     pub(crate) upload_status: Option<UploadStatus>,
+    pub(crate) object_lock_mode: Option<ObjectLockMode>,
+    pub(crate) object_lock_retain_until: Option<u64>,
+    pub(crate) object_lock_legal_hold: Option<LegalHold>,
     pub(crate) body_len: u32,
     pub(crate) verified: Option<bool>,
     pub(crate) malformed: bool,

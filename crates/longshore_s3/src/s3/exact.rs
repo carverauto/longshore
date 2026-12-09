@@ -10,11 +10,13 @@
 use super::consts::NO_OPTIONS;
 use super::*;
 use crate::multipart::Fixed;
+use crate::object_lock::{LegalHold, ObjectLock, ObjectLockMode};
 use crate::report::{
     base64_decode, Answer, ContentRange, ETag, End, Expect, Limit, Put, ServerEncryption, Signed,
     UploadStatus, VersionId, SIGNED_HEADERS_MAX,
 };
 pub(super) use crate::report::{Cause, Encryption};
+use crate::time::parse_iso8601_utc;
 
 /// What such an operation asked for, and how far it has got.
 #[derive(Clone, Copy, Default, Hash)]
@@ -26,6 +28,7 @@ pub(super) struct Exact {
     expired: bool,
     pub(super) if_match: Option<ETag>,
     pub(super) encryption: Option<Encryption>,
+    pub(super) object_lock: ObjectLock,
     /// The request of the attempt in progress.
     pub(super) signing: Option<Signed>,
     /// The last request handed to the `Io` for sending.
@@ -307,74 +310,109 @@ impl S3 {
     /// What the response on `r.conn` said, for the operation in slot `s`.
     fn answer_of<IO: Io>(&self, io: &mut IO, s: &Slot, r: client::Response) -> Answer {
         let mut malformed = false;
+        let conn = r.conn();
         // A header that is there but does not fit or parse is reported as
         // such, not as absent.
-        let etag =
-            present(self.client.header(io, r.conn(), "etag"), &mut malformed).map(Fixed::new);
+        let etag = present(self.client.header(io, conn, "etag"), &mut malformed).map(Fixed::new);
         let version = present(
-            self.client.header(io, r.conn(), "x-amz-version-id"),
+            self.client.header(io, conn, "x-amz-version-id"),
             &mut malformed,
         )
         .map(Fixed::new);
         let request_id = present(
-            self.client.header(io, r.conn(), "x-amz-request-id"),
+            self.client.header(io, conn, "x-amz-request-id"),
             &mut malformed,
         )
         .map(Fixed::new);
         let content_range = present(
-            self.client.header(io, r.conn(), "content-range"),
+            self.client.header(io, conn, "content-range"),
             &mut malformed,
         )
         .map(ContentRange::parse);
         let encryption = present(
-            self.client
-                .header(io, r.conn(), "x-amz-server-side-encryption"),
+            self.client.header(io, conn, "x-amz-server-side-encryption"),
             &mut malformed,
         )
         .map(|v| match v {
             b"AES256" => ServerEncryption::Aes256,
             _ => ServerEncryption::Other,
         });
-        let sha256 = present(
-            self.client.header(io, r.conn(), "x-amz-checksum-sha256"),
-            &mut malformed,
-        )
-        .map(base64_decode);
-        let crc64 = present(
-            self.client.header(io, r.conn(), CHECKSUM_HEADER),
-            &mut malformed,
-        )
-        .map(|v| <[u8; 12]>::try_from(v).ok());
-        let upload_status = present(
-            self.client
-                .header(io, r.conn(), "x-amz-multipart-upload-status"),
-            &mut malformed,
-        )
-        .map(upload_status);
+        let (sha256, crc64, upload_status) = self.integrity_headers_of(io, conn, &mut malformed);
+        let (object_lock_mode, object_lock_retain_until, object_lock_legal_hold) =
+            self.lock_headers_of(io, conn, &mut malformed);
         malformed |= etag == Some(None)
             || version == Some(None)
             || request_id == Some(None)
-            || content_range == Some(None)
-            || sha256 == Some(None)
-            || crc64 == Some(None)
-            || upload_status == Some(None);
+            || content_range == Some(None);
         let mut answer = Answer {
             status: r.status(),
             etag: etag.flatten(),
             version: version.flatten(),
             request_id: request_id.flatten(),
-            content_length: self.client.content_length(r.conn()),
+            content_length: self.client.content_length(conn),
             content_range: content_range.flatten(),
             encryption,
-            sha256: sha256.flatten(),
-            crc64: crc64.flatten(),
-            upload_status: upload_status.flatten(),
+            sha256,
+            crc64,
+            upload_status,
+            object_lock_mode,
+            object_lock_retain_until,
+            object_lock_legal_hold,
             body_len: s.response_buf.map_or(0, |_| r.body_len()),
             verified: None,
             malformed,
         };
         answer.verified = verified(io, s, &r, answer.crc64);
         answer
+    }
+
+    fn integrity_headers_of<IO: Io>(
+        &self,
+        io: &mut IO,
+        conn: u32,
+        malformed: &mut bool,
+    ) -> (Option<[u8; 32]>, Option<[u8; 12]>, Option<UploadStatus>) {
+        let sha256 = present(
+            self.client.header(io, conn, "x-amz-checksum-sha256"),
+            malformed,
+        )
+        .map(base64_decode);
+        let crc64 = present(self.client.header(io, conn, CHECKSUM_HEADER), malformed)
+            .map(|v| <[u8; 12]>::try_from(v).ok());
+        let upload_status = present(
+            self.client
+                .header(io, conn, "x-amz-multipart-upload-status"),
+            malformed,
+        )
+        .map(upload_status);
+        *malformed |= sha256 == Some(None) || crc64 == Some(None) || upload_status == Some(None);
+        (sha256.flatten(), crc64.flatten(), upload_status.flatten())
+    }
+
+    fn lock_headers_of<IO: Io>(
+        &self,
+        io: &mut IO,
+        conn: u32,
+        malformed: &mut bool,
+    ) -> (Option<ObjectLockMode>, Option<u64>, Option<LegalHold>) {
+        let mode = present(
+            self.client.header(io, conn, "x-amz-object-lock-mode"),
+            malformed,
+        )
+        .map(ObjectLockMode::parse);
+        let retain_until = present(
+            self.client
+                .header(io, conn, "x-amz-object-lock-retain-until-date"),
+            malformed,
+        )
+        .map(parse_iso8601_utc);
+        let legal_hold = present(
+            self.client.header(io, conn, "x-amz-object-lock-legal-hold"),
+            malformed,
+        )
+        .map(LegalHold::parse);
+        *malformed |= mode == Some(None) || retain_until == Some(None) || legal_hold == Some(None);
+        (mode.flatten(), retain_until.flatten(), legal_hold.flatten())
     }
 }
 
@@ -438,6 +476,11 @@ impl Exact {
             encryption,
             ..Exact::default()
         }
+    }
+
+    pub(super) fn with_object_lock(mut self, object_lock: ObjectLock) -> Self {
+        self.object_lock = object_lock;
+        self
     }
 
     /// Within `limit`, of at most `most` attempts.

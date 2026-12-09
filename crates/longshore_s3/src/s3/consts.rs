@@ -56,15 +56,21 @@ const _: () = assert!(TARGET_MAX >= PATH_MAX);
 /// `GetPart`'s.
 pub(super) const PART_QUERY_PREFIX_MAX: usize = b"part=&partNumber=10000&uploadId=".len();
 /// Room for a slot's query: [`PART_QUERY_PREFIX_MAX`] and an upload id,
-/// or `versionId=` and a version id, with every byte percent-encoded.
+/// `versionId=` and a version id, or an Object Lock subresource plus
+/// `&versionId=` and a version id, with every byte percent-encoded.
 pub(super) const QUERY_MAX: usize = {
     let multipart = PART_QUERY_PREFIX_MAX + 3 * UPLOAD_ID_MAX;
     let version = b"versionId=".len() + 3 * VERSION_ID_MAX;
-    if multipart > version {
+    let lock = b"legal-hold&versionId=".len() + 3 * VERSION_ID_MAX;
+    let mut max = if multipart > version {
         multipart
     } else {
         version
+    };
+    if lock > max {
+        max = lock;
     }
+    max
 };
 /// A credentials file must be smaller than this and than the HTTP buffer
 /// size; a larger one is refused rather than read in part.

@@ -44,6 +44,7 @@ pub(super) struct Bufs {
     goog_hash: [u8; 15],
     crc: [u8; 12],
     sha: [u8; 44],
+    retain_until: [u8; 20],
 }
 
 /// Optional headers under the names this vendor gives them.
@@ -70,6 +71,7 @@ impl Bufs {
             goog_hash: [0; 15],
             crc: [0; 12],
             sha: [0; 44],
+            retain_until: [0; 20],
         }
     }
 }
@@ -145,10 +147,17 @@ fn method_and_payload(s: &Slot) -> (&'static str, &'static str) {
     match s.kind {
         Kind::Store { .. } if s.comparing => ("HEAD", EMPTY_SHA256),
         Kind::Store { .. } => ("PUT", UNSIGNED_PAYLOAD),
-        Kind::Fetch { .. } | Kind::List => ("GET", EMPTY_SHA256),
-        Kind::Erase | Kind::Abort => ("DELETE", EMPTY_SHA256),
+        Kind::Fetch { .. }
+        | Kind::List
+        | Kind::GetObjectLockConfiguration
+        | Kind::GetObjectRetention
+        | Kind::GetObjectLegalHold => ("GET", EMPTY_SHA256),
+        Kind::Erase | Kind::Abort | Kind::EraseVersion { .. } => ("DELETE", EMPTY_SHA256),
         Kind::Begin { .. } => ("POST", EMPTY_SHA256),
-        Kind::Part => ("PUT", UNSIGNED_PAYLOAD),
+        Kind::Part
+        | Kind::PutObjectLockConfiguration
+        | Kind::PutObjectRetention { .. }
+        | Kind::PutObjectLegalHold => ("PUT", UNSIGNED_PAYLOAD),
         // The comparison after a lost completion asks about the object itself.
         Kind::Complete if s.comparing => ("HEAD", EMPTY_SHA256),
         Kind::Complete => ("POST", UNSIGNED_PAYLOAD),
@@ -264,7 +273,13 @@ pub(super) fn s3_headers<'h>(
     bufs: &'h mut Bufs,
     headers: &mut Headers<'h>,
 ) -> usize {
-    let Bufs { auth, crc, sha, .. } = bufs;
+    let Bufs {
+        auth,
+        crc,
+        sha,
+        retain_until,
+        ..
+    } = bufs;
     let mut signed: [(&str, &str); sigv4::HEADERS_MAX] = [("", ""); sigv4::HEADERS_MAX];
     signed[0] = ("host", &cfg.host);
     signed[1] = ("x-amz-content-sha256", head.payload);
@@ -273,7 +288,16 @@ pub(super) fn s3_headers<'h>(
         crc: crc_text(head.s.crc, crc),
         sha: sha_text(head.s.sha256, sha),
     };
-    let m = 3 + s3_signed(head, creds, checksum, &mut signed[3..]);
+    let retain_until = head
+        .s
+        .exact
+        .and_then(|e| e.object_lock.retention())
+        .filter(|_| !head.s.comparing)
+        .map(|r| {
+            *retain_until = crate::time::iso8601_utc(r.retain_until_secs());
+            written(retain_until)
+        });
+    let m = 3 + s3_signed(head, creds, checksum, retain_until, &mut signed[3..]);
     let scope = sigv4::Scope::new(
         creds.access_key(),
         creds.secret_key(),
@@ -347,18 +371,34 @@ fn s3_signed<'h>(
     head: &'h Head<'h>,
     creds: &'h Credentials,
     checksum: Checksum<'h>,
+    retain_until: Option<&'h str>,
     signed: &mut [(&'h str, &'h str)],
 ) -> usize {
     let s = head.s;
-    let mut m = 0;
+    let mut m = s3_lock_headers(s, head.given, retain_until, signed);
     let mut add = |header: (&'h str, &'h str)| {
         signed[m] = header;
         m += 1;
     };
     // A part carries its own checksum; a completion carries the whole object's.
-    let checksummed = s.kind.stores_bytes() || matches!(s.kind, Kind::Complete | Kind::EraseMany);
-    // A batch erase needs one integrity header: a caller's `Content-MD5` is it.
-    let covered = s.kind == Kind::EraseMany && head.given.carries_checksum();
+    let checksummed = s.kind.stores_bytes()
+        || matches!(
+            s.kind,
+            Kind::Complete
+                | Kind::EraseMany
+                | Kind::PutObjectLockConfiguration
+                | Kind::PutObjectRetention { .. }
+                | Kind::PutObjectLegalHold
+        );
+    // Batch erase and Object Lock XML puts need one integrity header: a
+    // caller's `Content-MD5` or `x-amz-checksum-*` replaces the computed CRC.
+    let covered = matches!(
+        s.kind,
+        Kind::EraseMany
+            | Kind::PutObjectLockConfiguration
+            | Kind::PutObjectRetention { .. }
+            | Kind::PutObjectLegalHold
+    ) && head.given.carries_checksum();
     if let (true, Some(v), false, false) = (checksummed, checksum.crc, s.comparing, covered) {
         add((CHECKSUM_HEADER, v));
     } else if let (Kind::Store { .. }, Some(v), false) = (s.kind, checksum.sha, s.comparing) {
@@ -403,6 +443,51 @@ fn s3_signed<'h>(
     // token, which is sent and signed like any other header.
     if !creds.session_token().is_empty() {
         add(("x-amz-security-token", creds.session_token()));
+    }
+    m
+}
+
+/// Object Lock headers (`x-amz-object-lock-*` and `x-amz-bypass-governance-retention`)
+/// unless overridden by caller `Options`. Returns how many were added.
+fn s3_lock_headers<'h>(
+    s: &Slot,
+    given_opts: &'h Options,
+    retain_until: Option<&'h str>,
+    signed: &mut [(&'h str, &'h str)],
+) -> usize {
+    let mut m = 0;
+    let mut add = |header: (&'h str, &'h str)| {
+        signed[m] = header;
+        m += 1;
+    };
+    let given = |name| given_opts.plain(name).is_some();
+    if let Some(lock) = s.exact.map(|e| e.object_lock).filter(|_| !s.comparing) {
+        if let Some(retention) = lock.retention() {
+            if !given("x-amz-object-lock-mode") {
+                add(("x-amz-object-lock-mode", retention.mode().as_str()));
+            }
+            if let (Some(date), false) =
+                (retain_until, given("x-amz-object-lock-retain-until-date"))
+            {
+                add(("x-amz-object-lock-retain-until-date", date));
+            }
+        }
+        if let Some(hold) = lock.legal_hold() {
+            if !given("x-amz-object-lock-legal-hold") {
+                add(("x-amz-object-lock-legal-hold", hold.as_str()));
+            }
+        }
+    }
+    let bypass = matches!(
+        s.kind,
+        Kind::PutObjectRetention {
+            bypass_governance: true
+        } | Kind::EraseVersion {
+            bypass_governance: true
+        }
+    );
+    if bypass && !given("x-amz-bypass-governance-retention") {
+        add(("x-amz-bypass-governance-retention", "true"));
     }
     m
 }
