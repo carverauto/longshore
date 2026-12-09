@@ -4,12 +4,13 @@
 The HTTP/2 client SHALL be explored with one connection and three
 streams against the simulator's HTTP/2 test server, plain and over TLS.
 The scenarios SHALL include:
-- resets
+- resets, by either side
 - short sends and partial receives
 - delays
 - a server that sends GOAWAY, RST_STREAM, `REFUSED_STREAM` or a lowered
   `INITIAL_WINDOW_SIZE` at any point
-- a consumer that gives segments back late or out of order
+- a consumer that gives data back late
+- frames arriving for streams the client has reset
 
 Runs SHALL have stated bounds on faults, departures from the first order
 of completions, and steps. The exploration SHALL check that:
@@ -22,10 +23,11 @@ of completions, and steps. The exploration SHALL check that:
 - every window agrees with the server's view of it
 - no byte of one stream lands in another stream's receive ring, and no
   window is advertised past the writable free space of its stream's ring
-- each stream's receive ring reclaims space only from its oldest lent
-  byte, stream and connection windows are credited only by reclaimed (or
-  discarded) bytes, every lent range is freed once reclaimed, and no
-  stream slot is reused while segments of its ring remain lent
+- stream and connection windows are credited only by reclaimed or
+  discarded bytes, every lent range is freed once given back, and no
+  stream slot is reused while bytes of its ring remain lent
+- the HPACK tables of client and server are equal after every header
+  block, including blocks on streams the client has reset
 - a stream whose consumer gives back everything, on a server with data
   to send, always progresses
 - where nothing is left to decide, no operation is pending
@@ -41,7 +43,7 @@ Coverage SHALL be measured over the stream's statechart.
 - **THEN** a reset has been reached while a head, a body and trailers are each being received, and GOAWAY has been reached with streams on both sides of its last stream id
 
 #### Scenario: Window not returned
-- **WHEN** the client is changed so that reclaiming a given-back segment does not credit its stream's window
+- **WHEN** the client is changed so that reclaiming given-back bytes does not credit its stream's window
 - **THEN** the exploration fails on the progress property and prints a list that replays the failure
 
 #### Scenario: Processed stream reported not processed
@@ -49,5 +51,5 @@ Coverage SHALL be measured over the stream's statechart.
 - **THEN** the exploration fails and prints a list that replays the failure
 
 #### Scenario: Table out of step
-- **WHEN** the client is changed so that a head over the limit is discarded without being decoded
+- **WHEN** the client is changed so that a head over the limit, or a head on a reset stream, is discarded without being decoded
 - **THEN** the exploration fails on the next head's contents and prints a list that replays the failure

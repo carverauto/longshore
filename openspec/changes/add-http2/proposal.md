@@ -26,77 +26,62 @@ on it. Two later changes follow:
 2. `add-gcs-grpc`: Google Cloud Storage over gRPC
 
 ## What Changes
-- **TLS: ALPN and scatter open.** Client setups can offer application
-  protocols, and the protocol the server selects is reported once the
-  handshake completes. An HTTP/2 connection over TLS is refused if the
-  server does not select `h2`. Server setups can select from the
-  protocols a client offers, so the in-tree test server can speak HTTP/2.
-  `longshore_tls` also gains scatter open for records that straddle
-  destinations at frame boundaries (frame headers, `PADDED` DATA
-  `Pad Length` bytes and HTTP/2 padding to the connection buffer, DATA
-  bytes to the owning stream's ring, with the TLS 1.3 inner content-type
-  byte and TLS padding landing as scratch within writable free space):
-  on `aws-lc` via AWS-LC's streaming GCM EVP cipher interface with no
-  post-decryption copy (parsing any in-record frame header and `PADDED`
-  DATA `Pad Length` provisionally solely to pick destinations within
-  writable free space, falling back to the connection buffer on parse
-  failure or lack of room, with all protocol action waiting until the
-  tag verifies),
-  and on `ring` and `rustls` by opening in place in the TLS staging
-  buffer and copying parts out to their destinations (on `ring` and
-  `rustls`, every received TLS byte is copied once).
+- **TLS** (`longshore_tls`, `longshore_stream`):
+  - **ALPN.** Client setups can offer application protocols, and the
+    protocol the server selects is reported once the handshake
+    completes. Server setups can select from the protocols a client
+    offers, so the in-tree test server can speak HTTP/2. Every provider.
+  - **Opening a record in parts.** A pull-driven record opener on
+    `aws-lc` decrypts a record into destinations its caller chooses one
+    chunk at a time, through AWS-LC's streaming GCM, and verifies the tag
+    at the end. It knows nothing of HTTP/2. HTTP/2 uses it to put each
+    stream's data straight into that stream's ring, because one record
+    can carry frames of several streams.
+  - **Sealing a record from parts.** One record sealed from several
+    slices (frame headers from the send area, payload from the caller's
+    buffer), with no copy.
+  - **Cipher contexts allocated at setup**, so keying, suite changes
+    and clearing allocate nothing in AWS-LC.
 - **New crate `longshore_h2`**, `publish = false` and not re-exported by
   the `longshore` facade until `add-grpc` ships on it:
   - **A client connection without I/O** (RFC 9113) over a
-    `longshore_stream::Stream`, either over TLS with ALPN `h2` or in
-    cleartext with prior knowledge. It handles the preface, SETTINGS in
-    both directions, every frame type, CONTINUATION, padding, PING,
-    GOAWAY and RST_STREAM. Each RFC rule that can fail a connection or a
-    stream does so with the error code the RFC names.
+    `longshore_stream::Stream`, over TLS with ALPN `h2` on the `aws-lc`
+    provider, or in cleartext with prior knowledge on any build. It
+    handles the preface, SETTINGS in both directions, every frame type,
+    CONTINUATION, padding, PING, GOAWAY and RST_STREAM. Each RFC rule
+    that can fail a connection or a stream does so with the error code
+    the RFC names.
   - **HPACK** (RFC 7541): fixed-size dynamic tables on both sides,
     allocated at build. The encoder indexes the fields that repeat on
     every request of a connection, so a bearer token crosses the wire
     once per connection. Huffman encoding, and Huffman decoding from a
     constant table without allocation.
-  - **Streams in fixed slots**, planned at build (`H2Config::plan`):
-    connections per endpoint, streams per connection, a fixed ring of
-    recently locally-reset stream ids (`reset_ids_max`), header-block
-    and head sizes, the largest message a caller holds lent whole,
-    per-stream receive areas, and windows. They are bounded by the
-    peer's `SETTINGS_MAX_CONCURRENT_STREAMS` as well. Requests and
-    responses carry headers, a body and trailers, and either side can
-    stream for as long as the stream lives.
+  - **Streams in fixed slots**, planned at build (`H2Config::plan`), with
+    plans that break the sizing invariants or the RFC's limits refused.
+    Requests and responses carry headers, a body and trailers, and
+    either side can stream for as long as the stream lives.
   - **Directed lending receive and gathered send.** Each stream has its
-    own receive ring sized to its window, and frame headers, header
-    blocks, control frames and HTTP/2 DATA padding land in a
-    per-connection receive buffer holding at least a full TLS record's
-    plaintext. After a DATA frame header (and, if `PADDED`, its
-    `Pad Length` byte) is parsed, its data bytes land straight in that
-    stream's ring (by a sized receive on plain TCP, split into two parts
-    when wrapping, or by TLS scatter open), and are lent to the caller
-    as ranges of that ring. A stream's ring is reclaimed only from its
-    oldest lent byte, flow-control windows are credited by reclaimed (or
-    discarded) bytes rather than out-of-order give-backs, and the
-    connection window is sized for every stream's window, so a slow
-    reader or one holding an old segment fills only its own ring and
-    stalls only its own stream. Bodies are sent from the caller's
-    registered buffers, with frame headers gathered around them.
+    own receive ring sized to its window. A DATA frame's data bytes land
+    straight in it, with no copy, and are lent to the caller as ranges
+    of that ring and given back in order. A slow reader fills only its
+    own ring and stalls only its own stream. Bodies are sent from the
+    caller's registered buffers.
+  - **Closed streams handled as RFC 9113 §5.1 asks**: an error for data
+    on a stream the server ended, in-flight frames tolerated on streams
+    the client reset (with HPACK kept in step), and a planned ring of
+    recently reset ids.
   - **Lifetimes on the client's clock**: SETTINGS acknowledgement,
-    keepalive PING and its timeout, idle and age limits, and stream
-    deadlines. A GOAWAY drains its connection. Streams the server never
+    keepalive PING and its timeout with a capped backoff, idle and age
+    limits, stream deadlines, and retirement before the TLS record
+    limit. A GOAWAY drains its connection. Streams the server never
     processed are reported as such, so a caller can tell which ones are
     safe to send again.
   - **Bounds against a hostile server**, each counted and named, with
-    rate limits measured per interval on the client's clock: floods of
-    CONTINUATION, PING, SETTINGS, RST_STREAM, empty DATA frames, and
-    every other received frame except the exact exemptions (`DATA` on a
-    non-closed stream with at least `data_frame_small` data bytes,
-    credit-restoring `WINDOW_UPDATE`s for uncredited sent bytes on
-    stream 0, on any stream holding its slot, or on a locally-reset
-    stream while in the fixed `reset_ids_max` ring, ACKs matching the
-    client's own outstanding `PING` or `SETTINGS`, and an active
-    stream's final response head and trailers),
-    capped at `small_frames_max` per interval, plus oversized header
+    rate limits measured per interval on the client's clock:
+    CONTINUATION, PING, SETTINGS, RST_STREAM and empty-DATA floods; a
+    count of every frame that neither answers the client nor carries
+    real data, with an allowance that grows with the bytes received, so
+    the work per byte stays bounded at any link speed; oversized header
     lists, window overflow, and table-size changes outside what was
     advertised.
   - **Statecharts**: a connection's life and a stream's states are
@@ -104,27 +89,32 @@ on it. Two later changes follow:
   - **A test server** behind `sim`: an HTTP/2 server connection driven
     over `Io`, scriptable with faults. Later changes build fake gRPC
     services on it.
+- **`Io`**: a vectored receive, `Op::RecvSpans`, if the feasibility gate
+  shows it is needed to keep plain-TCP receives at one per frame.
 - **Checks**:
   - Hegel property tests: HPACK and Huffman round trips, a decoder that
     takes any bytes within its bounds, frame round trips, flow-control
-    accounting, and stream states against the RFC's table
+    accounting, the small-frame count, stream states against the RFC's
+    table, and record opens in parts against whole opens
   - HPACK conformance against RFC 7541 Appendix C and a vendored corpus
   - Fuzz targets for frames, HPACK and the connection
   - Simulation tests with network faults and a misbehaving server
   - A stateright exploration of the connection, with deliberate bugs it
     must find
   - `cargo-mutants` over the crate
-  - The allocation guard on the steady state
+  - The allocation guard on the steady state, with AWS-LC's allocator
+    hooked to it
   - A real-kernel self-check (`h2_uring`) on `io_uring` and `epoll`
   - A differential test against the `h2` crate's server, in
     `longshore-bench` only
-- **Measured and run for real**:
-  - A feasibility-gate spike before building the connection confirming
-    streaming GCM through `aws-lc-sys`, measuring TLS scatter open
-    (including splits at in-record frame headers) against AEAD open for
-    each provider, and measuring sized receives per frame on plain TCP
-    (`io_uring` and `epoll`) for frames of 1 byte up to 16 KiB, compared
-    against `h2`
+- **Measured and run for real** (first measurements, from a probe
+  client on 2026-12-09, are in `design.md`, *Evidence from real
+  servers*; they shaped the whole-frame credits and the small-frame
+  allowance):
+  - A feasibility gate before the connection is built: AWS-LC
+    streaming GCM against a stated bar (no allocation, within 10% of
+    the existing open), whose failure stops the change for a decision;
+    and plain-TCP receives per frame, which decides on `Op::RecvSpans`
   - Criterion benchmarks of HPACK, framing and per-stream cost
   - CPU per GiB and throughput against `h2`, in `longshore-bench`
   - GETs over HTTP/2 from `storage.googleapis.com`, Google's own front
@@ -133,10 +123,14 @@ on it. Two later changes follow:
     unary `GetObject`, and a `ReadObject` of a large object read slowly.
     These show that trailers, long-lived streams and the server's flow
     control work before `add-grpc` relies on them
+  - Whether Google's front end sends a TLS KeyUpdate on long transfers
+    (#91)
   - Results recorded in `bench/results/`
 - **Not in this change** (reasons in `design.md`):
   - gRPC, protobuf and Google Cloud Storage over gRPC, which the two
     follow-on changes cover
+  - HTTP/2 over TLS with `ring` or `rustls`
+  - TLS 1.3 KeyUpdate (#91)
   - an HTTP/2 server for users
   - HTTP/2 for S3 or the XML API
   - server push
@@ -149,25 +143,25 @@ on it. Two later changes follow:
 
 ## Impact
 - Affected specs: `http2-client` (ADDED), `tls-providers` (ADDED: ALPN,
-  scatter open), `model-checking` (ADDED: the HTTP/2 connection explored)
+  cipher contexts allocated at setup, opening a record in parts, sealing
+  a record from parts), `model-checking` (ADDED: the HTTP/2 connection
+  explored)
 - Affected code: new `crates/longshore_h2`; `longshore_tls` (ALPN in
-  `ClientSetup` and `ServerSetup`, the protocol selected exposed by the
-  handshake, and scatter open of a record into split destinations);
-  `longshore_stream` (the selected protocol and scatter-open receive
-  passed through);
-  the workspace `Cargo.toml`; `fuzz/`; `crates/longshore-bench`;
-  `scripts/test-explore.sh`, `scripts/test-mutants.sh`,
-  `scripts/test-linux.sh`; `docs/h2.md`; `openspec/project.md` (the
-  crate list, and HTTP/2 moved out of *Not planned*)
+  `ClientSetup` and `ServerSetup` and the protocol selected; on
+  `aws-lc`, the cipher contexts, the record opener and gathered
+  sealing); `longshore_stream` (the selected protocol, the opener and a
+  gathered send passed through); `longshore_common` (`Op::RecvSpans` on
+  the three backends, if adopted); the workspace `Cargo.toml`; `fuzz/`;
+  `crates/longshore-bench`; `scripts/test-explore.sh`,
+  `scripts/test-mutants.sh`, `scripts/test-linux.sh`; `docs/h2.md`;
+  `openspec/project.md` (the crate list, and HTTP/2 moved out of *Not
+  planned*)
 - Depends on: `add-statechart` (archived) for `statechart!`
 - Part of #89, which stays open until `add-gcs-grpc` lands
-- First principles: all seven hold fully on plain TCP and on the default
-  `aws-lc` TLS provider; on `ring` and `rustls`, every received TLS byte
-  is copied once (the existing open copies ciphertext into the
-  destination before opening in place, and straddling records are opened
-  in place in the TLS staging buffer and copied out to their
-  destinations — a provider exception alongside `rustls`'s existing
-  per-record allocation). `design.md` says how each principle holds and
-  states the fallback if the task 2.4 feasibility gate fails. The one
-  new dependency, `h2`, is confined to `longshore-bench` as a comparison
-  and is not on the data path.
+- First principles: all seven hold, with no exception, in every
+  configuration `longshore_h2` supports (cleartext on any build, TLS on
+  `aws-lc`). HTTP/2 over TLS is not offered on `ring` or `rustls`,
+  because neither can open a record into several destinations without a
+  copy; `design.md` gives the reasoning and the alternative of amending
+  the principles. The one new dependency, `h2`, is confined to
+  `longshore-bench` as a comparison and is not on the data path.
