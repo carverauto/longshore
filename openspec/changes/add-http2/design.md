@@ -210,27 +210,31 @@ the explorer and its `--cfg longshore_mutant` bugs; and `alloc_guard`.
   1 - Pad Length` when `PADDED`) land straight in that stream's ring,
   mirroring how the HTTP/1.1 client receives bodies straight into the
   caller's buffer:
-  - On plain TCP, for a `PADDED` DATA frame the 1-byte `Pad Length` is
-    received into the connection buffer first; the connection then
-    issues a receive sized to the remaining data bytes (not counting
-    HTTP/2 padding), bounded by the writable free space in that stream's
-    ring (received in two parts when crossing the end of the ring), and
+  - On plain TCP, the sized receive into a stream's ring applies only
+    once the frame header and (when `PADDED`) its `Pad Length` byte have
+    been consumed via a separate 1-byte receive into the connection
+    buffer, so the next byte is a data byte; the connection then issues
+    a receive sized to the remaining data bytes (not counting HTTP/2
+    padding), bounded by the writable free space in that stream's ring
+    (received in two parts when crossing the end of the ring), and
     receives any trailing HTTP/2 padding into the connection buffer to
     discard it.
   - Over TLS, ciphertext is received into a per-connection TLS staging
     buffer (at least one maximum TLS record), and the per-connection
-    receive buffer holds at least a full record's plaintext. When the
-    current frame's remaining data bytes (excluding any HTTP/2 padding)
+    receive buffer holds at least a full record's plaintext. Only once
+    the current frame's header and (when `PADDED`) its `Pad Length` byte
+    have already been consumed (so the next plaintext byte is a data
+    byte), and the remaining data bytes (excluding any HTTP/2 padding)
     cover the record (assuming no TLS padding) and fit in that
     destination's writable free space with room for the TLS 1.3 inner
-    content-type byte, TLS padding and (on `rustls`) tag, the connection
-    keeps using the existing AEAD open. Otherwise, when a record may
-    straddle destinations — an embedded frame header inside the record,
-    HTTP/2 DATA padding, a payload wrapping the end of a stream's ring,
-    or trailing bytes overflowing a stream ring's writable free space
-    into the connection buffer — `aws-lc` (the default provider) opens
-    it progressively with AWS-LC's streaming GCM through the EVP cipher
-    interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one
+    content-type byte, TLS padding and (on `rustls`) tag, does the
+    connection keep using the existing AEAD open. Otherwise — including
+    when a record begins at a frame header or at a `PADDED` DATA frame's
+    `Pad Length` byte, contains an embedded frame header or HTTP/2 DATA
+    padding, wraps the end of a stream's ring, or has trailing bytes
+    overflowing a stream ring's writable free space into the connection
+    buffer — `aws-lc` (the default provider) opens it progressively with
+    AWS-LC's streaming GCM through the EVP cipher interface (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one
     `EVP_DecryptUpdate` per destination, each writing to its own output
     pointer within writable free space (never past it and never over
     lent bytes), then `EVP_DecryptFinal` verifies the tag, with no
@@ -383,11 +387,15 @@ with a default.
 - `ServerSetup` gains the same, for the test server. The HTTP/1.1 client
   offers nothing and is unchanged.
 - `longshore_tls` gains scatter open across `aws-lc`, `ring` and
-  `rustls`, while keeping the existing AEAD open when the current
-  frame's remaining data bytes (excluding any HTTP/2 padding) cover the
-  record (assuming no TLS padding) and fit in one destination's writable
-  free space (with room for the type byte, TLS padding and, on `rustls`,
-  tag). The connection buffer holds at least a full record's plaintext:
+  `rustls`, while keeping the existing AEAD open only once the current
+  frame's header and (when `PADDED`) its `Pad Length` byte have already
+  been consumed (so the next plaintext byte is a data byte) and the
+  remaining data bytes (excluding any HTTP/2 padding) cover the record
+  (assuming no TLS padding) and fit in one destination's writable free
+  space (with room for the type byte, TLS padding and, on `rustls`,
+  tag); otherwise (including when a record begins at a frame header or
+  at a `PADDED` DATA frame's `Pad Length` byte) scatter open is used.
+  The connection buffer holds at least a full record's plaintext:
   - On `aws-lc`, a straddling record is opened progressively with
     AWS-LC's streaming GCM through the EVP cipher interface
     (`EVP_aes_128_gcm` / `EVP_aes_256_gcm`): one `EVP_DecryptUpdate` per

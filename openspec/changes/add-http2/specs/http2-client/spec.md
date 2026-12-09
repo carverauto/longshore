@@ -156,19 +156,23 @@ record's plaintext), and SHALL direct only each DATA frame's data bytes
 (for a `PADDED` DATA frame, `frame length - 1 - Pad Length`, never the
 `Pad Length` byte or trailing HTTP/2 padding, and never DATA for a
 closed or reset stream) straight into the owning stream's own receive
-ring (sized to `stream_window`). On plain TCP, after parsing a DATA
-frame header (and, if `PADDED`, receiving its `Pad Length` byte into the
-connection buffer), the client SHALL issue a receive sized to the
-remaining data bytes (bounded by the ring's writable free space,
-received in two parts when crossing the end of the ring), and SHALL
-receive any trailing HTTP/2 padding into the connection buffer and
-discard it. Over TLS, the client SHALL use the existing AEAD open when
-the current frame's remaining data bytes (excluding any HTTP/2 padding)
+ring (sized to `stream_window`). On plain TCP, the sized receive into a stream's ring applies only once
+the DATA frame header and (when `PADDED`) its `Pad Length` byte have
+been consumed (by a separate 1-byte receive into the connection buffer
+when `PADDED`), so the next byte is a data byte; the client SHALL then
+issue a receive sized to the remaining data bytes (bounded by the ring's
+writable free space, received in two parts when crossing the end of the
+ring), and SHALL receive any trailing HTTP/2 padding into the connection
+buffer and discard it. Over TLS, the client SHALL use the existing AEAD
+open only once the current frame's header and (when `PADDED`) its
+`Pad Length` byte have been consumed (so the next plaintext byte is a
+data byte) and the remaining data bytes (excluding any HTTP/2 padding)
 cover the record (assuming no TLS padding) and fit in that destination's
 writable free space (with room for its TLS 1.3 inner content-type byte,
-TLS padding and, on `rustls`, tag), or TLS scatter open when the record
-may straddle destinations (such as an embedded frame header, HTTP/2 DATA
-padding, a payload wrapping the end of a stream's ring, or trailing
+TLS padding and, on `rustls`, tag); otherwise it SHALL use TLS scatter
+open (including when a record begins at a frame header or at a `PADDED`
+DATA frame's `Pad Length` byte, contains an embedded frame header or
+HTTP/2 DATA padding, wraps the end of a stream's ring, or has trailing
 scratch overflowing into the connection buffer). Over TLS, on `aws-lc`
 scatter open SHALL choose destinations progressively assuming no TLS
 padding and strictly bounded by each destination's writable free space
@@ -218,8 +222,8 @@ remaining stream or connection window falls below `message_max`.
 - **THEN** destinations are chosen assuming no TLS padding within writable free space, the inner content-type byte and zero padding (and tag on `rustls`) stay within writable free space without overwriting lent bytes, and once the tag verifies only the real data bytes are lent and counted against the stream and connection windows
 
 #### Scenario: Padded HTTP/2 DATA frame
-- **WHEN** a server sends a `PADDED` DATA frame (with `Pad Length` 200) on an open stream over plain TCP or over TLS (embedded in a record or spanning records)
-- **THEN** the `Pad Length` byte and the 200 trailing HTTP/2 padding bytes land in the connection buffer and never enter the stream's receive ring, only the `frame length - 1 - 200` data bytes enter the stream's ring and are lent, and the discarded `Pad Length` and padding bytes are credited back to the stream and connection windows
+- **WHEN** a server sends a `PADDED` DATA frame (with `Pad Length` 200) on an open stream over plain TCP or over TLS (embedded in a record, with a record beginning right at the `Pad Length` byte after the 9-byte header ended the previous record, or spanning records)
+- **THEN** over TLS a record beginning at the `Pad Length` byte uses scatter open rather than the single-destination AEAD open (and on plain TCP `Pad Length` uses a separate 1-byte receive into the connection buffer), the `Pad Length` byte and the 200 trailing HTTP/2 padding bytes land in the connection buffer and never enter the stream's receive ring, only the `frame length - 1 - 200` data bytes enter the stream's ring and are lent, and the discarded `Pad Length` and padding bytes are credited back to the stream and connection windows
 
 #### Scenario: Window overflow
 - **WHEN** a WINDOW_UPDATE would raise a window past `2^31 - 1`
