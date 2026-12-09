@@ -90,8 +90,9 @@ on it. Two later changes follow:
     CONTINUATION, PING, SETTINGS, RST_STREAM, empty DATA frames, and
     every other received frame except the exact exemptions (`DATA` with
     at least `data_frame_small` data bytes, credit-restoring
-    `WINDOW_UPDATE`s, ACKs matching the client's own outstanding `PING`
-    or `SETTINGS`, and a stream's final response head and trailers),
+    `WINDOW_UPDATE`s for sent bytes on stream 0 or any stream state,
+    ACKs matching the client's own outstanding `PING` or `SETTINGS`, and
+    a stream's final response head and trailers),
     capped at `small_frames_max` per interval, plus oversized header
     lists, window overflow, and table-size changes outside what was
     advertised.

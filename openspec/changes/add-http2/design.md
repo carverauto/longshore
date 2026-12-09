@@ -403,27 +403,28 @@ the existing PING, SETTINGS, RST_STREAM and empty-DATA limits in place):
   counting HTTP/2 padding, so `PADDED` DATA with fewer than
   `data_frame_small` data bytes — including zero data bytes — is
   counted)
-- a `WINDOW_UPDATE` that only restores credit for bytes the client
-  actually sent: on stream 0 or an open stream, one that keeps that
-  window at or below its high-water mark; on a stream the client reset,
-  one that credits only uncredited bytes the client sent before the
-  reset (in-flight credit). Each send window's high-water mark is
-  initialized to 65,535 on stream 0 and to the peer's
-  `INITIAL_WINDOW_SIZE` on each stream, shifted by any
-  `INITIAL_WINDOW_SIZE` change, and moved up to the new window size
-  whenever a counted window-raising `WINDOW_UPDATE` raises the window
-  above it (so a server's one-time startup `WINDOW_UPDATE` counts once
-  and later credits up to that high-water mark are exempt; any credit
-  beyond that counts)
+- a `WINDOW_UPDATE` on stream 0 or on a stream in any state (open,
+  half-closed local, half-closed remote, or closed, including streams
+  the client reset) that only restores credit for uncredited bytes the
+  client actually sent (keeping that window at or below its high-water
+  mark). Each send window's high-water mark is initialized to 65,535 on
+  stream 0 and to the peer's `INITIAL_WINDOW_SIZE` on each stream,
+  shifted by any `INITIAL_WINDOW_SIZE` change, and moved up to the new
+  window size whenever a counted window-raising `WINDOW_UPDATE` raises
+  the window above it (so a server's one-time startup `WINDOW_UPDATE`
+  counts once and later credits up to that high-water mark are exempt;
+  any credit beyond uncredited sent bytes counts)
 - an ACK matching the client's own outstanding `PING` or `SETTINGS`
   (unsolicited ACKs are counted)
 - a stream's final (non-1xx) response head and its trailers (including
   any `CONTINUATION` frames completing them, already bounded by
   `block_max`)
 
-Because credit-restoring `WINDOW_UPDATE`s are exempt, healthy uploads
-cannot trip `small_frames_max`. Bursts of many small unary calls (each
-carrying a `DATA` frame shorter than `data_frame_small`) and
+Because credit-restoring `WINDOW_UPDATE`s are exempt, upload flow-control
+credits themselves cannot trip `small_frames_max` (server-initiated
+`PING` and `SETTINGS` frames arriving during an upload still count and
+are also governed by their own bounds). Bursts of many small unary calls
+(each carrying a `DATA` frame shorter than `data_frame_small`) and
 cancellations do count frames, so task 5.2 calibrates
 `data_frame_small` and `small_frames_max` against downloads, bursts of
 many small unary calls, and cancellations.
@@ -434,7 +435,7 @@ many small unary calls, and cancellations.
 | PING frames not yet answered | `ping_acks_max`, one per interval budget | `ENHANCE_YOUR_CALM` |
 | SETTINGS frames per interval | `settings_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
-| Every received frame per interval except the exact exemptions above (`DATA` >= `data_frame_small` data bytes, credit-restoring `WINDOW_UPDATE` at or below high-water mark / pre-reset sent bytes, matching `PING`/`SETTINGS` ACK, final non-1xx head and trailers) | `small_frames_max` | `ENHANCE_YOUR_CALM` |
+| Every received frame per interval except the exact exemptions above (`DATA` >= `data_frame_small` data bytes, credit-restoring `WINDOW_UPDATE` for uncredited sent bytes on stream 0 or any stream state, matching `PING`/`SETTINGS` ACK, final non-1xx head and trailers) | `small_frames_max` | `ENHANCE_YOUR_CALM` |
 | RST_STREAM frames per interval | `resets_max` | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
