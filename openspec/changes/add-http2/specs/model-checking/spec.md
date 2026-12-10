@@ -9,8 +9,12 @@ The scenarios SHALL include:
 - delays
 - a server that sends GOAWAY, RST_STREAM, `REFUSED_STREAM` or a lowered
   `INITIAL_WINDOW_SIZE` at any point
-- a consumer that gives data back late
+- a consumer that gives data back late, and one that holds each message
+  until its end
 - frames arriving for streams the client has reset
+- a server that ends its response and then sends `RST_STREAM(NO_ERROR)`
+  while the client is still sending
+- a server that sends only whole frames, waiting for room for one
 
 Runs SHALL have stated bounds on faults, departures from the first order
 of completions, and steps. The exploration SHALL check that:
@@ -44,6 +48,14 @@ Coverage SHALL be measured over the stream's statechart.
 
 #### Scenario: Window not returned
 - **WHEN** the client is changed so that reclaiming given-back bytes does not credit its stream's window
+- **THEN** the exploration fails on the progress property and prints a list that replays the failure
+
+#### Scenario: Response dropped on RST_STREAM(NO_ERROR)
+- **WHEN** the client is changed so that a `RST_STREAM(NO_ERROR)` after the server's END_STREAM discards the waiting response
+- **THEN** the exploration fails on the stream's events and prints a list that replays the failure
+
+#### Scenario: No credit for a server waiting on a whole frame
+- **WHEN** the client is changed so that a window below one frame is not credited until it is spent, against the server that sends only whole frames
 - **THEN** the exploration fails on the progress property and prints a list that replays the failure
 
 #### Scenario: Processed stream reported not processed

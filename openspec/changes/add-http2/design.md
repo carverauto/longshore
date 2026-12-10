@@ -90,7 +90,8 @@ and opens records with one of three providers (`aws-lc` by default,
     reset stream ids (`reset_ids_max`, see *Closed streams*)
   - the encoder and decoder table sizes
   - the largest head accepted (`head_max`, in HPACK's bytes per field:
-    name + value + 32)
+    name + value + 32), and the decoder's field buffer of
+    `max(decoder table size, head_max)` bytes (see *HPACK*)
   - the `MAX_FRAME_SIZE` the client advertises
   - the per-connection receive buffer, and over TLS the ciphertext
     staging buffer (one maximum TLS record)
@@ -123,7 +124,7 @@ and opens records with one of three providers (`aws-lc` by default,
   - `give_back(stream, len)`: the oldest `len` lent bytes of the stream
     are returned, in the order they were lent
 
-  Events are `Head`, `Data(segments)`, `Trailers`, `End`,
+  Events are `Head`, `Data(segments)`, `Trailers`, `End { request_cut }`,
   `Reset { code, by }` and `NotProcessed` (the server never processed
   the stream). Each stream has a small fixed set of event slots, which
   cannot overflow. A stream's data is contiguous in its receive ring, so
@@ -134,6 +135,18 @@ and opens records with one of three providers (`aws-lc` by default,
   reset while a `Data` event waits drops that event and reclaims its
   bytes at once, so a reset stream never holds its ring. The connection
   never has to stop reading because a caller is slow to poll.
+- A response followed by `RST_STREAM(NO_ERROR)` is kept. A server that
+  has sent its whole response (END_STREAM) may send
+  `RST_STREAM(NO_ERROR)` to stop the request body, and RFC 9113 §8.1
+  says a client MUST NOT discard the response for it. gRPC servers do
+  this whenever they finish before the client's stream ends (grpc-go
+  sends it right after trailers), and a `BidiWriteObject` that fails
+  part way or that the server finalizes early has exactly that shape.
+  Such a reset delivers everything queued, and the stream ends with
+  `End { request_cut: true }`: it sends nothing more, the caller's send
+  buffers are given back, and the caller learns its request body was
+  cut short. A reset with any other code, or before the server's
+  END_STREAM, drops a waiting `Data` event as above.
 - Why give-back is in order: the ring is reclaimed only from its oldest
   lent byte, so a byte given back out of order frees nothing until the
   bytes before it come back. Taking returns in order keeps each stream's
@@ -188,8 +201,13 @@ and opens records with one of three providers (`aws-lc` by default,
     connection's ordered bytes. A compliant server has therefore applied
     `ENABLE_PUSH = 0` before it could push, and nothing is lost by
     treating every PUSH_PROMISE as an error.
-  - A frame for an idle stream id (above the highest the client has
-    opened) is a connection error (`PROTOCOL_ERROR`).
+  - A stream id is idle when it is even (push is off, so the server can
+    neither open nor reserve one, whatever the id's value) or odd and
+    above the highest the client has opened. Any frame but PRIORITY on
+    an idle id is a connection error (`PROTOCOL_ERROR`), as RFC 9113
+    §5.1 requires. PRIORITY on an idle id is accepted and ignored, as
+    §5.1 and §6.3 allow, and counts toward `small_frames_max` like any
+    PRIORITY.
   - Frames for closed streams follow *Closed streams* below.
 - Non-DATA frames are parsed incrementally through the connection
   buffer, so it need not hold a whole frame: header blocks stream into
@@ -222,6 +240,13 @@ and opens records with one of three providers (`aws-lc` by default,
   reserved states cannot be reached with push disabled, and are left
   out. The explorer's coverage of the stream chart is its coverage map
   (`model-checking`, *Coverage from a statechart*).
+  - The stream chart is RFC 9113 §5.1's table: small, closed, and
+    costly when wrong. That makes it a natural early candidate for the
+    proposed `add-core-generation` (states and transitions proved in
+    Lean, dispatch generated). If that change lands first, the stream
+    chart is written there and the connection's life stays on
+    `statechart!`. Either way the stream chart's guards and actions
+    touch no buffers and no `Io`, so the chart can move later.
 
 ### Closed streams
 RFC 9113 §5.1 treats a frame on a closed stream by how the stream
@@ -244,8 +269,8 @@ closed, so the client keeps what it needs to tell:
     §4.3 requires every field block to be decoded so the dynamic table
     stays in step
   - WINDOW_UPDATE credits the ring entry's remaining bytes
-- **Forgotten**: a closed id below the highest opened that is in neither
-  a slot nor the ring. The client cannot tell how it closed, so it
+- **Forgotten**: an odd id at or below the highest opened that is in
+  neither a slot nor the ring. The client cannot tell how it closed, so it
   tolerates it the way it tolerates a reset stream (HEADERS decoded and
   dropped, DATA credited to the connection window), and every such frame
   counts toward `small_frames_max`. RFC 9113 §5.1 allows treating these
@@ -259,9 +284,22 @@ every one of them remembered.
 
 ### HPACK
 - The decoder is streaming. It decodes a header block as its HEADERS and
-  CONTINUATION frames arrive. It keeps the dynamic table, plus at most
-  one field it is part way through, so its memory is bounded by the
-  table size and `head_max`, whatever the block's length.
+  CONTINUATION frames arrive. It keeps the dynamic table, plus one
+  field buffer of `max(decoder table size, head_max)` bytes, sized by
+  the plan, for the field it is part way through. Its memory is
+  therefore bounded by the table size and `head_max`, whatever the
+  block's length.
+  - Why that size: a literal with incremental indexing must be inserted
+    even when its head is past `head_max` (below), so the buffer must
+    hold any field that fits the table, and any field that fits
+    `head_max` must be kept to be delivered. A field larger than both
+    is checked as it streams and discarded, and its insertion, if any,
+    empties the table, as RFC 7541 §4.4 says.
+  - A field is decoded into the buffer, never straight into the table's
+    ring, and it is inserted from the buffer once whole. A literal
+    whose name is indexed copies that name into the buffer before
+    anything is evicted, so an insertion that evicts the very entry it
+    names (RFC 7541 §4.4) still has its name.
 - A head over `head_max` is still decoded to its end: its fields are
   discarded, but its table insertions are applied, because the table
   must stay in step with the server's encoder. The stream is then reset
@@ -316,6 +354,10 @@ every one of them remembered.
   - `remaining < message_max`, `remaining + reclaimed >= message_max`,
     and `reclaimed >= MAX_FRAME_SIZE`, so a stream holding a whole
     message gets room for the next one without an update per frame
+  - `remaining < MAX_FRAME_SIZE` and
+    `remaining + reclaimed >= MAX_FRAME_SIZE`, so a server that waits
+    for room for a whole frame is never left waiting on credit it is
+    owed
   - `remaining == 0` and `reclaimed > 0`, so a stream never waits on
     credit it is owed
 
@@ -324,10 +366,27 @@ every one of them remembered.
   `MAX_FRAME_SIZE`, and the rest waits for the next update. The one
   exception is a spent window with less than one frame reclaimed, which
   is credited all it is owed. The connection window follows the same
-  rule with its own sizes. The default `stream_window` is
-  `2 × message_max` rounded up to a whole multiple of `MAX_FRAME_SIZE`,
-  so a stream can receive the next message while its caller holds the
-  last one.
+  rule with its own sizes. The default `stream_window` is the larger of
+  `2 × MAX_FRAME_SIZE` and `2 × message_max` rounded up to a whole
+  multiple of `MAX_FRAME_SIZE`, so a stream can receive the next message
+  while its caller holds the last one.
+- Why the third trigger: RFC 9113 lets a server either fill a residual
+  window with a short frame or wait for room for a whole one. Take a
+  server that ends a message with a short frame, which leaves
+  `remaining` at part of a frame, and then waits, while the caller
+  holds that message until its end. Without the third trigger, nothing
+  need fire when `stream_window` is below `2 × message_max`: `reclaimed`
+  can be under half a window, `remaining + reclaimed` under
+  `message_max`, and `remaining` is not zero. Because the plan keeps
+  `stream_window` at least `message_max + MAX_FRAME_SIZE`, a caller
+  holding one message and having given back the rest leaves
+  `remaining + reclaimed >= MAX_FRAME_SIZE`, so the third trigger fires
+  and the credit leaves at least one whole frame of window. A server
+  that fills residual windows, as Google's front end does, keeps seeing
+  whole-frame windows, since its `remaining` reaches zero rather than
+  stopping part way through a frame. The test server has a mode that
+  sends only whole frames, so the exploration's progress property
+  covers this case.
 - Why whole frames: a server fills whatever window it is given.
   Against Google's front end, a 64 KiB window credited 32,767 bytes at
   a time drew DATA frames of 1, 1, 2, 2, 3, 3, ... bytes, one per
@@ -345,11 +404,13 @@ every one of them remembered.
     the shared connection window and starve another stream. With
     `connection_window <= 2^31 - 1` this caps `streams_max` at 511 for
     4 MiB stream windows.
-  - **Stream window:** `stream_window >= message_max`, where
-    `message_max` is the largest message a caller holds lent whole
-    before giving back (set by the gRPC layer: about 2 MiB plus framing
-    for Google Cloud Storage), so a stream cannot deadlock waiting for
-    the rest of a message while the server waits for window.
+  - **Stream window:** `stream_window >= message_max + MAX_FRAME_SIZE`,
+    where `message_max` is the largest message a caller holds lent
+    whole before giving back (set by the gRPC layer: about 2 MiB plus
+    framing for Google Cloud Storage), so a stream cannot deadlock
+    waiting for the rest of a message while the server waits for
+    window, even a server that sends only whole frames (see the third
+    trigger above).
   - **RFC default floor:** `stream_window >= 65,535` (the RFC 9113
     §6.9.2 default initial window), because the server may send up to
     65,535 bytes on a stream before it acknowledges our SETTINGS; with
@@ -361,17 +422,38 @@ every one of them remembered.
     frame. The startup WINDOW_UPDATE raises the connection window from
     the RFC's 65,535 to exactly `connection_window`.
   - **Reset-id ring:** `reset_ids_max >= streams_max`.
-- Memory and pinning: each stream's receive ring is a pool buffer
-  (`Limits::buffers`, `buffer_size = stream_window`), and the connection
-  buffer, send area and TLS staging buffers are small buffers
-  (`Limits::small_buffers`). `UringIo` registers every pool buffer, so
-  the plan's total must fit under `RLIMIT_MEMLOCK`; registration past it
-  fails with an error that names the limit. Worked sizing for Google
-  Cloud Storage: `message_max` about 2 MiB, so `stream_window` 4 MiB;
-  8 connections × 8 streams × 4 MiB = 256 MiB of rings, about 1.6 MiB of
-  connection and TLS buffers, and the caller's own upload buffers (for
-  example 128 MiB), about 386 MiB pinned in all. `docs/h2.md` gives the
-  formula and this example.
+- Memory and pinning: `Limits` has one size per buffer class, shared by
+  every user of that backend (`crates/longshore_common/src/io/limits.rs`).
+  Putting the stream rings in the large class would make every large
+  buffer on that `Io` `stream_window` bytes: the caller's upload
+  buffers, and those of any `Net`, `Files` or HTTP/1.1 client sharing
+  the ring. A process running gRPC to Google Cloud Storage beside the S3
+  client or `Files` on one ring is the expected case. So:
+  - The stream rings are a class of their own, `stream_rings` (a count
+    and a size), which `Limits` gains in this change. It is laid out
+    after the other classes and registered like them, and only
+    `longshore_h2` uses it.
+  - `H2Config::plan` composes into the owner's `Limits` the way
+    `longshore_tcp` adds its area: it adds its stream rings to the
+    `stream_rings` class, whose size is the largest `stream_window` of
+    the plans sharing that `Io`, and it adds its connection buffers,
+    send areas and TLS staging buffers to the small class, raising that
+    class's size to what they need (one TLS record and its overhead,
+    about 17 KiB) if no other user needs more. The large and aligned
+    classes keep the sizes their own users set.
+  - `UringIo` registers every pool buffer, so the total must fit under
+    `RLIMIT_MEMLOCK`; registration past it fails with an error that
+    names the limit.
+
+  Worked sizing for Google Cloud Storage: `message_max` about 2 MiB, so
+  `stream_window` 4 MiB; 8 connections × 8 streams × 4 MiB = 256 MiB of
+  stream rings, about 1.6 MiB of small buffers for the connections and
+  TLS, and the caller's other buffers at their own sizes (for example
+  128 MiB of 1 MiB upload buffers), about 386 MiB pinned in all.
+  `docs/h2.md` gives the formula and this example.
+  - Alternatives considered: the large class, which makes every large
+    buffer on the ring 4 MiB; the aligned class, which `Files` uses for
+    direct I/O with a size of its own, so the same conflict.
 - Alternatives considered:
   - Lend segments from a shared receive buffer ring. Partially filled
     receives (one MSS or one TLS record per completion) pin whole ring
@@ -470,9 +552,15 @@ every one of them remembered.
   when a direction reaches its hard limit is reported
   `Reset { by: TlsRecordLimit }`, distinct from a transport loss or
   `NotProcessed`, so `add-gcs-grpc` knows to resume it on a new
-  connection with its read or write handle. At 16 KiB records the
-  draining half is about 137 GB; a server sending small records reaches
-  it sooner.
+  connection with its read or write handle. At full 16 KiB records,
+  `tls_records_retire` comes after about 137 GB received. Google's front
+  end sends each frame header in a record of its own, and the 767 MB
+  reads in *Evidence from real servers* took 70,826 to 88,198 records,
+  8.7 to 10.8 KB a record, so against it retirement comes after about
+  73 to 91 GB, and the hard limit after twice that. A `BidiReadObject`
+  of a large object reaches retirement, and one long enough reaches the
+  hard limit: that is the case `TlsRecordLimit` exists for, and
+  `add-gcs-grpc` resumes it.
   - Why not KeyUpdate here: rustls's extracted secrets carry the
     derived keys, not the traffic secret KeyUpdate needs, and the
     post-handshake messages and their state machines are a
@@ -548,6 +636,21 @@ less than `window_update_small` without settling the debt, unsolicited
 ACKs, PRIORITY, unknown types, GOAWAY, server-initiated PING and
 SETTINGS (which also have their own limits), and 1xx heads.
 
+Over TLS the work also grows with the number of records: each costs a
+`begin_open`, a tag check and a pass through the provisional parser. A
+server could send a full 16 KiB DATA frame, which is exempt, as 16,384
+one-byte records, and `tls_records_retire` alone would let 2^23 of them
+through before the connection drains. So short records are bounded too.
+A record is short when it carries less than `data_frame_small` bytes of
+plaintext. Google's front end puts each frame header in a record of its
+own, so about one short record per frame is normal. In each interval,
+the short records received may exceed the frames received by at most
+`small_records_max`, plus one per `small_frame_bytes` of DATA data
+bytes received, the same growth rule as the small-frame bound. A frame
+split across many records is then bounded by the data it carries, and a
+frame per record is already bounded by the frame count. Task 5.2
+calibrates `small_records_max` with the other defaults.
+
 An upload's flow-control credits cannot trip the bound. Bursts of many
 small unary calls (each a DATA frame under `data_frame_small`) and of
 cancellations do count, so task 5.2 calibrates `data_frame_small`,
@@ -562,6 +665,7 @@ against downloads, bursts of small unary calls, and cancellations.
 | RST_STREAM frames per interval | `resets_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
 | Received frames per interval, less the exemptions above | `small_frames_max`, plus one per `small_frame_bytes` of data received | `ENHANCE_YOUR_CALM` |
+| Short TLS records per interval, beyond one per frame received | `small_records_max`, plus one per `small_frame_bytes` of data received | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
 
@@ -739,8 +843,9 @@ with the client itself.
 ### Testing (what each tool is for)
 - **Hegel** property tests, on the codecs and the accounting:
   - HPACK: encode then decode is the identity, with any sequence of
-    fields, size updates and evictions, and the two tables are equal
-    after every block.
+    fields, size updates and evictions, including a literal whose
+    indexed name is evicted by its own insertion (RFC 7541 §4.4), and
+    the two tables are equal after every block.
   - The decoder takes any bytes within its memory bound, and ends in a
     value or an error and never a panic.
   - Huffman round trips.
@@ -757,7 +862,9 @@ with the client itself.
   - The small-frame count: for any sequence of frames, the frames
     counted are exactly those outside the exemptions, and the connection
     ends exactly when an interval's counted frames pass `small_frames_max`
-    plus that interval's data bytes over `small_frame_bytes`.
+    plus that interval's data bytes over `small_frame_bytes`. Likewise
+    for short TLS records beyond one per frame against
+    `small_records_max`, for any split of the same frames into records.
   - Stream states: any sequence of frames gives the state RFC 9113
     §5.1's table gives.
   - The record opener: for any record and any split into chunks, the
@@ -775,7 +882,10 @@ with the client itself.
   - with a scripted misbehaving server (every row of the bounds table,
     every protocol error the RFC names, window starvation, a mid-stream
     `INITIAL_WINDOW_SIZE` cut, GOAWAY at every point of a stream, a
-    cancellation burst larger than `reset_ids_max`)
+    cancellation burst larger than `reset_ids_max`, frames split into
+    one-byte TLS records, a response followed by `RST_STREAM(NO_ERROR)`
+    while the client still sends, and a server that sends only whole
+    frames)
   - with deterministic trace hashes
 - **Stateright** (`model-checking`): the connection explored against the
   test server, with deliberate bugs each found.
@@ -837,8 +947,9 @@ with the client itself.
 The change is additive. `longshore_tls` gains ALPN builders (defaulting
 to offering nothing), the record opener, gathered sealing and its cipher
 contexts on `aws-lc`; the existing open and seal are unchanged, so the
-HTTP/1.1 client and the cache are unchanged. `Io` gains `Op::RecvSpans`
-only if spike B adopts it. No published crate's API changes.
+HTTP/1.1 client and the cache are unchanged. `Limits` gains the
+`stream_rings` class, empty unless set, so existing layouts are
+unchanged. `Io` gains `Op::RecvSpans` only if spike B adopts it. No published crate's API changes.
 
 ## Open Questions
 - Do spikes A and B pass (task 2.1)? A failure of A stops the change for

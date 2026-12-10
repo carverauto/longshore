@@ -80,8 +80,9 @@ on it. Two later changes follow:
     rate limits measured per interval on the client's clock:
     CONTINUATION, PING, SETTINGS, RST_STREAM and empty-DATA floods; a
     count of every frame that neither answers the client nor carries
-    real data, with an allowance that grows with the bytes received, so
-    the work per byte stays bounded at any link speed; oversized header
+    real data, and over TLS of short records beyond one per frame, each
+    with an allowance that grows with the bytes received, so the work
+    per byte stays bounded at any link speed; oversized header
     lists, window overflow, and table-size changes outside what was
     advertised.
   - **Statecharts**: a connection's life and a stream's states are
@@ -89,7 +90,9 @@ on it. Two later changes follow:
   - **A test server** behind `sim`: an HTTP/2 server connection driven
     over `Io`, scriptable with faults. Later changes build fake gRPC
     services on it.
-- **`Io`**: a vectored receive, `Op::RecvSpans`, if the feasibility gate
+- **`Io`**: a `stream_rings` buffer class in `Limits`, so HTTP/2's
+  stream rings do not set the size of every large buffer on a shared
+  ring; and a vectored receive, `Op::RecvSpans`, if the feasibility gate
   shows it is needed to keep plain-TCP receives at one per frame.
 - **Checks**:
   - Hegel property tests: HPACK and Huffman round trips, a decoder that
@@ -150,8 +153,9 @@ on it. Two later changes follow:
   `ClientSetup` and `ServerSetup` and the protocol selected; on
   `aws-lc`, the cipher contexts, the record opener and gathered
   sealing); `longshore_stream` (the selected protocol, the opener and a
-  gathered send passed through); `longshore_common` (`Op::RecvSpans` on
-  the three backends, if adopted); the workspace `Cargo.toml`; `fuzz/`;
+  gathered send passed through); `longshore_common` (the `stream_rings`
+  class in `Limits`, and `Op::RecvSpans` on the three backends, if
+  adopted); the workspace `Cargo.toml`; `fuzz/`;
   `crates/longshore-bench`; `scripts/test-explore.sh`,
   `scripts/test-mutants.sh`, `scripts/test-linux.sh`; `docs/h2.md`;
   `openspec/project.md` (the crate list, and HTTP/2 moved out of *Not

@@ -33,17 +33,18 @@ the `aws-lc` provider; cleartext SHALL work with any build.
 `H2Config::plan` SHALL fix, before the first connection:
 - endpoints, and connections per endpoint
 - streams per connection (`streams_max`), and a ring of recently reset stream ids (`reset_ids_max`)
-- the HPACK table sizes, and the largest head accepted
+- the HPACK table sizes, the largest head accepted, and the decoder's field buffer of `max(decoder table size, head_max)` bytes
 - the `MAX_FRAME_SIZE` the client advertises
 - the per-connection receive buffer, the TLS staging buffer, the send area, and each stream's receive ring sized to `stream_window`
 - the largest message a caller holds lent whole (`message_max`), and the stream and connection windows (`stream_window`, `connection_window`)
 - the TLS record count at which a connection retires (`tls_records_retire`)
 - every bound against a hostile server
+- the buffers it adds to its owner's `Limits`: its stream rings in a `stream_rings` class of their own, and its connection buffers, send areas and TLS staging buffers in the small class, leaving the sizes of the large and aligned classes to their own users
 
 It SHALL refuse a plan with a typed error naming the offending setting
 when:
 - `connection_window` is smaller than `streams_max × stream_window`
-- `stream_window` is smaller than `message_max`, or smaller than 65,535 (the RFC 9113 default)
+- `stream_window` is smaller than `message_max` plus the advertised `MAX_FRAME_SIZE`, or smaller than 65,535 (the RFC 9113 default)
 - `stream_window` or `connection_window` is above `2^31 - 1`, or `streams_max × stream_window` overflows
 - the advertised `MAX_FRAME_SIZE` is outside `[2^14, 2^24 - 1]`
 - `stream_window` or `connection_window` is not a whole multiple of the advertised `MAX_FRAME_SIZE`, or `stream_window` is below twice it
@@ -56,8 +57,8 @@ when:
 - **THEN** `plan` fails with a typed error naming `connection_window` and the stream settings
 
 #### Scenario: Stream window smaller than largest held message
-- **WHEN** a plan sets `stream_window` below `message_max`
-- **THEN** `plan` fails with a typed error naming `stream_window` and `message_max`
+- **WHEN** a plan sets `stream_window` below `message_max` plus `MAX_FRAME_SIZE`
+- **THEN** `plan` fails with a typed error naming `stream_window`, `message_max` and `MAX_FRAME_SIZE`
 
 #### Scenario: Stream window below RFC default
 - **WHEN** a plan sets `stream_window` below 65,535
@@ -74,6 +75,10 @@ when:
 #### Scenario: Frame size outside the RFC range
 - **WHEN** a plan advertises a `MAX_FRAME_SIZE` of 8 KiB or of 2^24
 - **THEN** `plan` fails with a typed error naming the frame size
+
+#### Scenario: Stream rings beside other users of the backend
+- **WHEN** a plan with a 4 MiB `stream_window` is composed into `Limits` whose large class holds 1 MiB upload buffers for the S3 client
+- **THEN** the stream rings are in the `stream_rings` class at 4 MiB, and the large class keeps its 1 MiB size and count
 
 #### Scenario: Reset ring smaller than streams_max
 - **WHEN** a plan sets `reset_ids_max` below `streams_max`
@@ -125,7 +130,12 @@ stream lives. Each stream's events SHALL fit in a fixed set of slots that
 cannot overflow: data that arrives while a `Data` event waits to be
 polled SHALL extend that event, and the connection SHALL NOT stop reading
 because a caller is slow to poll. A stream reset while a `Data` event
-waits SHALL drop that event and reclaim its bytes. The client SHALL
+waits SHALL drop that event and reclaim its bytes, except that a
+`RST_STREAM(NO_ERROR)` received after the server's END_STREAM SHALL NOT
+discard the response (RFC 9113 §8.1): everything queued SHALL be
+delivered and the stream SHALL end with `End`, marked as having had its
+request body cut short, with its sending stopped and the caller's send
+buffers given back. The client SHALL
 validate heads in both directions as RFC 9113 §8.1 and §8.2 require:
 - pseudo-headers complete and in place
 - field names of lowercase `tchar`s only, with `:` only to begin a pseudo-header
@@ -139,6 +149,10 @@ It SHALL skip 1xx response heads.
 #### Scenario: Trailers after a body
 - **WHEN** a response sends a head, three DATA frames, and a HEADERS frame with END_STREAM and no pseudo-headers
 - **THEN** the stream reports `Head`, its data, `Trailers` and `End`, in that order
+
+#### Scenario: Response then RST_STREAM(NO_ERROR)
+- **WHEN** a server sends a whole response (head, DATA and trailers with END_STREAM) on a stream whose request body is still being sent, and then `RST_STREAM(NO_ERROR)`, before the caller has polled the response's `Data` event
+- **THEN** the stream reports `Head`, all of its data, `Trailers` and `End` marked request body cut short, it sends no more DATA, and the caller's send buffers are given back
 
 #### Scenario: Malformed response
 - **WHEN** a response head has two `:status` fields, an uppercase field name, or a value containing a CR
@@ -165,12 +179,20 @@ The client SHALL handle a frame on a closed stream by how the stream
 closed (RFC 9113 §5.1):
 - On a stream the server closed that still holds its slot, a DATA or HEADERS frame SHALL be a connection error `STREAM_CLOSED`; WINDOW_UPDATE and RST_STREAM SHALL be accepted.
 - When the client sends RST_STREAM, the stream's id SHALL enter the `reset_ids_max` ring with the bytes the client sent that the server has not yet credited. While a reset stream holds its slot or its id is in the ring, DATA SHALL be discarded and credited to the connection window, HEADERS and CONTINUATION SHALL be HPACK-decoded and dropped, and WINDOW_UPDATE SHALL credit the entry.
-- On a closed id below the highest opened that is in neither a slot nor the ring, the client SHALL tolerate the frame as for a reset stream and count it toward `small_frames_max`.
-- A frame on an idle id SHALL be a connection error `PROTOCOL_ERROR`.
+- On an odd id at or below the highest opened that is in neither a slot nor the ring, the client SHALL tolerate the frame as for a reset stream and count it toward `small_frames_max`.
+- An id SHALL be idle when it is even, or odd and above the highest the client has opened. Any frame but PRIORITY on an idle id SHALL be a connection error `PROTOCOL_ERROR`. PRIORITY on an idle id SHALL be accepted, ignored and counted toward `small_frames_max`.
 
 #### Scenario: Data after the server ended a stream
 - **WHEN** the server sends DATA on a stream after sending END_STREAM on it, and the stream still holds its slot
 - **THEN** the connection ends with GOAWAY `STREAM_CLOSED`
+
+#### Scenario: Data on an even stream id
+- **WHEN** the client has opened streams 1, 3 and 5 and the server sends DATA on stream 2
+- **THEN** the connection ends with GOAWAY `PROTOCOL_ERROR`, and the DATA is neither tolerated nor credited
+
+#### Scenario: PRIORITY on an idle id
+- **WHEN** the server sends PRIORITY on stream 9 while the highest stream the client has opened is 5
+- **THEN** the frame is ignored and counted toward `small_frames_max`, and the connection continues
 
 #### Scenario: In-flight frames after a reset
 - **WHEN** the client resets a download with 4 MiB of window open, and the server's in-flight 16 KiB DATA frames and its response HEADERS arrive afterwards
@@ -183,7 +205,11 @@ closed (RFC 9113 §5.1):
 ### Requirement: HPACK with bounded tables
 The client SHALL decode header blocks as RFC 7541 specifies with a
 streaming decoder. Its memory SHALL be bounded by the dynamic table and
-the largest head, whatever the block's length. It SHALL decode Huffman
+one field buffer of `max(decoder table size, head_max)` bytes, whatever
+the block's length. It SHALL decode each field into that buffer and
+insert it from there, copying an indexed name into the buffer before
+any eviction, so an insertion that evicts the entry it names (RFC 7541
+§4.4) keeps its name. It SHALL decode Huffman
 strings from a constant table, refusing EOS and invalid padding. It SHALL
 encode with a dynamic table of its own, indexing only fields the caller
 marks to repeat and sending fields marked sensitive as never-indexed. It
@@ -200,6 +226,10 @@ SHALL emit a size update when the server's `HEADER_TABLE_SIZE` changes.
 #### Scenario: Table size update out of bounds
 - **WHEN** a header block carries a dynamic table size update above the size the client advertised
 - **THEN** the connection ends with GOAWAY `COMPRESSION_ERROR`
+
+#### Scenario: Insertion that evicts its own name
+- **WHEN** the dynamic table is full and a literal with incremental indexing names the oldest entry, so its insertion evicts that entry
+- **THEN** the new entry has the evicted entry's name, the field is decoded with it, and the next block decodes correctly
 
 #### Scenario: Round trip
 - **WHEN** any sequence of fields, size updates and evictions is encoded by the client's encoder and decoded by its decoder
@@ -225,9 +255,11 @@ advertise any window past the writable free space of its stream's ring.
 A stream's slot and ring SHALL NOT be reused until the stream is closed
 and all of its lent bytes have been given back. It SHALL send a
 WINDOW_UPDATE when half a window has been reclaimed, when the window is
-spent and any bytes are reclaimed, or when the window is below
-`message_max` and the reclaimed bytes would raise it to `message_max`
-and are at least `MAX_FRAME_SIZE`. Each update SHALL credit as much of
+spent and any bytes are reclaimed, when the window is below one
+`MAX_FRAME_SIZE` and the reclaimed bytes would raise it to at least
+one, or when the window is below `message_max` and the reclaimed bytes
+would raise it to `message_max` and are at least `MAX_FRAME_SIZE`. Each
+update SHALL credit as much of
 the reclaimed bytes as leaves the window a whole multiple of the
 advertised `MAX_FRAME_SIZE`, carrying the rest to the next update,
 except that a spent window with less than one frame reclaimed SHALL be
@@ -242,12 +274,16 @@ credited all it is owed.
 - **THEN** nothing is reclaimed or credited while the first message is held, both are reclaimed and credited once given back, and a later payload wrapping the end of the ring is received in two parts without overwriting lent bytes
 
 #### Scenario: No update per frame at the smallest window
-- **WHEN** `stream_window` equals `message_max` and a consumer gives back a whole message frame by frame
+- **WHEN** `stream_window` is the smallest the plan allows, `message_max` plus `MAX_FRAME_SIZE` rounded up to a whole multiple of it, and a consumer gives back a whole message frame by frame
 - **THEN** the client sends fewer WINDOW_UPDATE frames than the message had DATA frames, and the stream never waits on credit it is owed
 
 #### Scenario: Credits in whole frames
 - **WHEN** a consumer gives back messages of odd lengths and the server fills every window it is given with frames of at most `MAX_FRAME_SIZE`
 - **THEN** every WINDOW_UPDATE leaves its window a whole multiple of `MAX_FRAME_SIZE` except a spent window credited less than one frame, and outside that exception a server sending full frames never has to send a frame shorter than `MAX_FRAME_SIZE` to fill a residual window
+
+#### Scenario: Server that waits for whole frames
+- **WHEN** `stream_window` is the smallest the plan allows, the server ends each message with a short frame and sends its next frame only once the window has room for a whole one, and the caller holds each message until its end before giving it back
+- **THEN** the client credits the stream before the server would wait, the window has room for at least one whole frame whenever the caller holds no more than one message, and every message completes
 
 #### Scenario: Record holding parts of several frames
 - **WHEN** over TLS a record holds the tail of one stream's DATA, a frame header, and the start of another stream's DATA
@@ -358,6 +394,7 @@ measured per planned interval on the client's clock:
 - SETTINGS and RST_STREAM frames per interval
 - empty DATA frames without END_STREAM per stream
 - received frames per interval beyond an allowance of `small_frames_max` plus one for every `small_frame_bytes` of DATA data bytes (padding not counted) received in that interval on streams holding their slots or reset streams in the ring, counting every frame except: DATA with at least `data_frame_small` data bytes on a stream holding its slot or a reset stream in the ring; a WINDOW_UPDATE that only restores uncredited credit for bytes the client sent, keeps its window at or below the window's high-water mark, and credits at least `window_update_small` bytes or settles the whole debt; an ACK matching the client's own outstanding PING or SETTINGS; and a stream's final response head and trailers
+- over TLS, records carrying less than `data_frame_small` bytes of plaintext received per interval, beyond one per frame received, past an allowance of `small_records_max` plus one for every `small_frame_bytes` of DATA data bytes received in that interval
 - frames above its advertised `MAX_FRAME_SIZE`
 
 A send window's high-water mark SHALL start at the window's initial size,
@@ -375,8 +412,12 @@ names. Every limit SHALL be a planned setting with a default.
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives they cost stay within the bound
 
 #### Scenario: Short frames from a real download
-- **WHEN** a server sends a long download at line rate in frames of `MAX_FRAME_SIZE` mixed with short DATA frames at the worst rate measured from Google's front end (144 under 1 KiB in one second, one per 383.6 KiB overall)
-- **THEN** the allowance grows with the data received, the short frames stay within it, and the connection continues
+- **WHEN** a server sends a long download at line rate in frames of `MAX_FRAME_SIZE` mixed with short DATA frames at the worst rate measured from Google's front end (144 under 1 KiB in one second, one per 383.6 KiB overall), over TLS with each frame header in a record of its own
+- **THEN** the allowances grow with the data received, the short frames and short records stay within them, and the connection continues
+
+#### Scenario: Frame split into tiny records
+- **WHEN** over TLS a server sends full 16 KiB DATA frames, each split into one-byte records
+- **THEN** the short records count beyond one per frame, and the connection ends with GOAWAY `ENHANCE_YOUR_CALM` once an interval's count passes its allowance, long before `tls_records_retire`
 
 #### Scenario: Credit one byte at a time
 - **WHEN** a client has sent 1 MiB and the server credits it back in 1-byte WINDOW_UPDATEs
