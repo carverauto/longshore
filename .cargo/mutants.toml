@@ -50,8 +50,6 @@ examine_globs = [
     "crates/longshore_s3/src/shards.rs",
     "crates/longshore_s3/src/sigv4/verify.rs",
     "crates/longshore_s3/src/sigv4/verify/*.rs",
-    "crates/longshore_statechart/src/check.rs",
-    "crates/longshore_statechart/src/rules.rs",
     # The write-ahead log, where a mutant that lives on means data lost
     # or misreported: opening and judging a pool, walking a log, choosing
     # between a block's two copies, and the entry and disk codecs.

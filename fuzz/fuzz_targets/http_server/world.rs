@@ -255,8 +255,14 @@ impl World {
 }
 
 /// An error answer is an error document whose code goes with its
-/// status; any other answer is not one.
+/// status; any other answer the server writes is not one. An object read
+/// back, whose answer describes it with `Last-Modified`, carries the
+/// bytes it was stored with, which may be anything, an error document's
+/// among them.
 fn refusal(answer: &Answer) {
+    if answer.status < 400 && answer.header("last-modified").is_some() {
+        return;
+    }
     let body = answer.body();
     let root = find(body, b"?>").map_or(body, |at| &body[at + 2..]);
     let is_error = root.trim_ascii_start().starts_with(b"<Error>");
