@@ -28,6 +28,17 @@ pub const CONTENT_ALERT: u8 = 21;
 /// Content type of a handshake message.
 pub const CONTENT_HANDSHAKE: u8 = 22;
 
+/// Handshake message type for `NewSessionTicket` (RFC 8446 §4.6.1).
+pub const HANDSHAKE_NEW_SESSION_TICKET: u8 = 4;
+/// Handshake message type for `KeyUpdate` (RFC 8446 §4.6.3).
+pub const HANDSHAKE_KEY_UPDATE: u8 = 24;
+/// `KeyUpdateRequest.update_not_requested` (RFC 8446 §4.6.3).
+pub const KEY_UPDATE_NOT_REQUESTED: u8 = 0;
+/// `KeyUpdateRequest.update_requested` (RFC 8446 §4.6.3).
+pub const KEY_UPDATE_REQUESTED: u8 = 1;
+/// Wire length of a TLS 1.3 `KeyUpdate` handshake message (4-byte header + 1-byte flag).
+pub const KEY_UPDATE_LEN: usize = 5;
+
 /// The most records one set of traffic keys may protect, in each direction.
 ///
 /// AES-GCM loses its security margin after about 2^24.5 full-size records
@@ -58,6 +69,15 @@ impl Suite {
         match self {
             Suite::Aes128Gcm => 16,
             Suite::Aes256Gcm => 32,
+        }
+    }
+
+    /// Length of the suite's hash and TLS 1.3 traffic secret in bytes
+    /// (SHA-256 for AES-128-GCM, SHA-384 for AES-256-GCM).
+    pub fn secret_len(self) -> usize {
+        match self {
+            Suite::Aes128Gcm => 32,
+            Suite::Aes256Gcm => 48,
         }
     }
 }

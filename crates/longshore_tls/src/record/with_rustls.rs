@@ -16,10 +16,11 @@ use super::Suite;
 use longshore_common::io::alloc_guard::allow_alloc;
 use rustls::crypto::cipher::{
     AeadKey, InboundOpaqueMessage, Iv, MessageDecrypter, MessageEncrypter, OutboundChunks,
-    OutboundPlainMessage, Tls13AeadAlgorithm,
+    OutboundPlainMessage,
 };
 use rustls::crypto::ring::cipher_suite::{TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384};
-use rustls::{ContentType, ProtocolVersion};
+use rustls::crypto::tls13::OkmBlock;
+use rustls::{ContentType, ProtocolVersion, Tls13CipherSuite};
 
 /// Which way a rustls-keyed direction goes.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -36,40 +37,70 @@ enum Keys {
     Open(Box<dyn MessageDecrypter>),
 }
 
-pub(super) struct Rustls(Keys);
+pub(super) struct Rustls {
+    keys: Keys,
+    role: Option<Role>,
+}
 
-fn algorithm(suite: Suite) -> Option<&'static dyn Tls13AeadAlgorithm> {
+fn tls13_suite(suite: Suite) -> Option<&'static Tls13CipherSuite> {
     let s = match suite {
         Suite::Aes128Gcm => TLS13_AES_128_GCM_SHA256,
         Suite::Aes256Gcm => TLS13_AES_256_GCM_SHA384,
     };
-    s.tls13().map(|s| s.aead_alg)
+    s.tls13()
 }
 
 impl Rustls {
     pub(super) fn new() -> Rustls {
-        Rustls(Keys::None)
+        Rustls {
+            keys: Keys::None,
+            role: None,
+        }
     }
 
     pub(super) fn is_keyed(&self) -> bool {
-        !matches!(self.0, Keys::None)
+        !matches!(self.keys, Keys::None)
     }
 
     /// Key it for `role`. `key` must have the suite's key length.
     pub(super) fn init(&mut self, suite: Suite, key: AeadKey, iv: &[u8; 12], role: Role) -> bool {
         self.wipe();
-        let Some(alg) = algorithm(suite) else {
+        let Some(s) = tls13_suite(suite) else {
             return false;
         };
         if key.as_ref().len() != suite.key_len() {
             return false;
         }
         let iv = Iv::from(*iv);
-        self.0 = allow_alloc(|| match role {
-            Role::Seal => Keys::Seal(alg.encrypter(key, iv)),
-            Role::Open => Keys::Open(alg.decrypter(key, iv)),
+        self.keys = allow_alloc(|| match role {
+            Role::Seal => Keys::Seal(s.aead_alg.encrypter(key, iv)),
+            Role::Open => Keys::Open(s.aead_alg.decrypter(key, iv)),
         });
+        self.role = Some(role);
         true
+    }
+
+    /// Re-key for the current `role` from a TLS 1.3 traffic secret (RFC 8446 §7.3).
+    /// Returns the derived 12-byte IV on success.
+    pub(super) fn update_from_secret(&mut self, suite: Suite, secret: &[u8]) -> Option<[u8; 12]> {
+        let role = self.role?;
+        let s = tls13_suite(suite)?;
+        if secret.len() != suite.secret_len() {
+            return None;
+        }
+        let okm = OkmBlock::new(secret);
+        let iv_bytes = allow_alloc(|| {
+            let expander = s.hkdf_provider.expander_for_okm(&okm);
+            let key = rustls::internal::derive_traffic_key(expander.as_ref(), s.aead_alg);
+            let iv = rustls::internal::derive_traffic_iv(expander.as_ref());
+            let iv_bytes: [u8; 12] = iv.as_ref().try_into().ok()?;
+            self.keys = match role {
+                Role::Seal => Keys::Seal(s.aead_alg.encrypter(key, iv)),
+                Role::Open => Keys::Open(s.aead_alg.decrypter(key, iv)),
+            };
+            Some(iv_bytes)
+        });
+        iv_bytes
     }
 
     /// Seal `content` as a record of `content_type` into `dst[..total]`, the
@@ -82,7 +113,7 @@ impl Rustls {
         dst: &mut [u8],
         total: usize,
     ) -> bool {
-        let Keys::Seal(enc) = &mut self.0 else {
+        let Keys::Seal(enc) = &mut self.keys else {
             return false;
         };
         let msg = OutboundPlainMessage {
@@ -107,7 +138,7 @@ impl Rustls {
     /// On success the content is at `payload[..len]`; returns its type and
     /// length.
     pub(super) fn open(&mut self, seq: u64, payload: &mut [u8]) -> Option<(u8, usize)> {
-        let Keys::Open(dec) = &mut self.0 else {
+        let Keys::Open(dec) = &mut self.keys else {
             return None;
         };
         let msg = InboundOpaqueMessage::new(
@@ -122,7 +153,8 @@ impl Rustls {
     /// Drop the keys, inside the allocation exception (dropping frees).
     pub(super) fn wipe(&mut self) {
         if self.is_keyed() {
-            allow_alloc(|| self.0 = Keys::None);
+            allow_alloc(|| self.keys = Keys::None);
         }
+        self.role = None;
     }
 }

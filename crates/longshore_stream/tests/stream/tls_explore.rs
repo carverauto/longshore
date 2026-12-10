@@ -16,6 +16,9 @@
 )]
 mod explore;
 #[cfg(test)]
+#[path = "tls_explore/key_update.rs"]
+mod key_update;
+#[cfg(test)]
 #[path = "tls_explore/scenario.rs"]
 mod scenario;
 #[cfg(test)]

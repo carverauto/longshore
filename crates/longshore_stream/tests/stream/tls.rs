@@ -19,6 +19,9 @@ mod adversarial;
 #[cfg(test)]
 #[path = "tls/adversarial_records.rs"]
 mod adversarial_records;
+#[cfg(test)]
+#[path = "tls/key_update.rs"]
+mod key_update;
 
 #[global_allocator]
 static ALLOC: Guard = Guard;

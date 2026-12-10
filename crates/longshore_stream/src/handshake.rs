@@ -33,6 +33,8 @@ impl Stream {
         {
             t.heard = 0;
         }
+        t.post_hs.reset();
+        t.tx_key_update_pending = false;
         (t.rx_start, t.rx_end, t.spill_len, t.closed) = (0, 0, 0, false);
         self.pump_handshake(io)
     }

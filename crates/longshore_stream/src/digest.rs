@@ -88,12 +88,21 @@ impl Digest for Tls {
             dst_off,
             dst_max,
             closed,
+            post_hs,
+            tx_key_update_pending,
             active,
             heard,
         } = self;
         // Whether the handshake runs; what it has done is in `heard`.
         d.add(&handshake.is_some());
-        d.add(&(tx.provider(), tx.sequence(), rx.provider(), rx.sequence()));
+        d.add(&(
+            tx.provider(),
+            tx.sequence(),
+            tx.key_updates(),
+            rx.provider(),
+            rx.sequence(),
+            rx.key_updates(),
+        ));
         // Only whether sealing stopped is read back.
         d.add(&(tx_type, tx_error.is_some(), tx_buf, rx_buf, cap, batch));
         d.add(&(src, src_off, src_len, sealed, cipher_len, cipher_sent));
@@ -104,6 +113,13 @@ impl Digest for Tls {
             spill_at,
             spill_len,
             carrying,
+        ));
+        d.add(&(
+            post_hs.hdr,
+            post_hs.hdr_len,
+            post_hs.msg_type,
+            post_hs.rem,
+            tx_key_update_pending,
         ));
         d.add(&(dst, dst_off, dst_max, closed, active, heard));
     }

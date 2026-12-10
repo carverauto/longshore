@@ -9,16 +9,67 @@ use crate::stream::{Step, Stream, Tls};
 use crate::TlsError;
 use longshore_common::io::{count_result, Io, Op, Sock, Token};
 use longshore_tls::record::{
-    record_len, CONTENT_ALERT, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE, FRAGMENT_MAX,
-    HEADER_LEN, OVERHEAD,
+    record_len, RecordError, CONTENT_ALERT, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE,
+    FRAGMENT_MAX, HANDSHAKE_KEY_UPDATE, HEADER_LEN, KEY_UPDATE_NOT_REQUESTED, KEY_UPDATE_REQUESTED,
+    OVERHEAD,
 };
 
+struct OpenedRecord {
+    ctype: u8,
+    len: usize,
+    direct: bool,
+    record_at: u32,
+}
+
 impl Tls {
+    /// Seal a 5-byte TLS 1.3 `KeyUpdate` message under the current `tx` keys
+    /// into `dst` and immediately rotate `tx` to the next key generation.
+    pub(super) fn seal_key_update(
+        &mut self,
+        dst: &mut [u8],
+        request_update: bool,
+    ) -> Result<usize, RecordError> {
+        if !self.tx.can_update_keys() {
+            return Err(RecordError::BadKey);
+        }
+        let flag = if request_update {
+            KEY_UPDATE_REQUESTED
+        } else {
+            KEY_UPDATE_NOT_REQUESTED
+        };
+        let msg = [HANDSHAKE_KEY_UPDATE, 0, 0, 1, flag];
+        let n = self.tx.seal(CONTENT_HANDSHAKE, &msg, dst)?;
+        self.tx.update_keys()?;
+        self.tx_key_update_pending = false;
+        Ok(n)
+    }
+
     /// Seal as many records as fit in the send buffer and submit them.
     pub(super) fn seal_batch<IO: Io>(&mut self, io: &mut IO, sock: Sock, token: Token) {
         let (src, dst) = io.buf_pair(self.src, self.tx_buf);
         let dst = &mut dst[..self.batch as usize];
         let mut out = 0usize;
+        if self.tx_key_update_pending {
+            match self.seal_key_update(&mut dst[out..], false) {
+                Ok(len) => out += len,
+                Err(e) => {
+                    self.tx_error = Some(e);
+                    (self.cipher_len, self.cipher_sent) = (0, 0);
+                    Stream::submit(
+                        io,
+                        token,
+                        Op::Send {
+                            sock,
+                            buf: self.tx_buf,
+                            off: 0,
+                            len: 0,
+                            zero_copy: false,
+                        },
+                    );
+                    return;
+                }
+            }
+        }
         while self.sealed < self.src_len {
             let n = ((self.src_len - self.sealed) as usize).min(FRAGMENT_MAX);
             if out + n + OVERHEAD > dst.len() {
@@ -70,6 +121,54 @@ impl Tls {
         Ok(())
     }
 
+    /// Open the next complete record from `rx_buf` into `dst` (or in place).
+    /// Returns `Ok(None)` when no complete record is buffered yet.
+    fn open_next<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        at: usize,
+        space: usize,
+    ) -> Result<Option<OpenedRecord>, TlsError> {
+        let (rx, dst) = io.buf_pair(self.rx_buf, self.dst);
+        let avail = &mut rx[self.rx_start as usize..self.rx_end as usize];
+        let len = match record_len(avail) {
+            Err(_) => return Err(TlsError::BadRecord),
+            Ok(Some(len)) if avail.len() >= len => len,
+            Ok(_) => return Ok(None),
+        };
+        let needed = self.rx.open_room(len);
+        // The last record of a body usually fits except for its type byte.
+        // One byte over means the content itself cannot overrun.
+        let borrow = needed == space + 1 && at + needed <= dst.len();
+        let direct = needed <= space || borrow;
+        let lent = borrow.then(|| dst[at + space]);
+        let opened = if direct {
+            self.rx.open(&avail[..len], &mut dst[at..at + needed])
+        } else {
+            self.rx.open_in_place(&mut avail[..len])
+        };
+        if let Some(byte) = lent {
+            dst[at + space] = byte;
+        }
+        let (ctype, n) = match opened {
+            Ok(v) => v,
+            // A deliberate bug the explorations must find: a record that
+            // fails authentication handed out as if it had not.
+            Err(_) if cfg!(longshore_mutant = "tls_flip_delivered") => {
+                (CONTENT_APPLICATION_DATA, len - OVERHEAD)
+            }
+            Err(_) => return Err(TlsError::Record),
+        };
+        let record_at = self.rx_start;
+        self.rx_start += len as u32;
+        Ok(Some(OpenedRecord {
+            ctype,
+            len: n,
+            direct,
+            record_at,
+        }))
+    }
+
     /// Deliver plaintext to the destination, or ask `Io` for more ciphertext.
     pub(super) fn pump_rx<IO: Io>(&mut self, io: &mut IO, sock: Sock, token: Token) -> Step {
         let mut produced = 0u32;
@@ -78,74 +177,60 @@ impl Tls {
             return Step::Done(count_result(self.deliver_spill(io)));
         }
         while produced < self.dst_max && !self.closed {
-            let (rx, dst) = io.buf_pair(self.rx_buf, self.dst);
-            let avail = &mut rx[self.rx_start as usize..self.rx_end as usize];
-            let len = match record_len(avail) {
-                Err(_) => return Step::Tls(TlsError::BadRecord),
-                Ok(Some(len)) if avail.len() >= len => len,
-                Ok(_) => break,
-            };
             let space = (self.dst_max - produced) as usize;
             let at = (self.dst_off + produced) as usize;
-            // Opening writes the content and then its type byte (and with
-            // rustls the tag's bytes too), so the destination needs room.
-            let needed = self.rx.open_room(len);
-            // The last record of a body usually fits except for its type
-            // byte. If the buffer has a byte past the range asked for, the
-            // type byte goes there and the byte is put back afterwards.
-            // One byte over means the content itself cannot overrun.
-            let borrow = needed == space + 1 && at + needed <= dst.len();
-            let direct = needed <= space || borrow;
-            let lent = borrow.then(|| dst[at + space]);
-            let opened = if direct {
-                self.rx.open(&avail[..len], &mut dst[at..at + needed])
-            } else {
-                self.rx.open_in_place(&mut avail[..len])
-            };
-            if let Some(byte) = lent {
-                dst[at + space] = byte;
-            }
-            let (ctype, n) = match opened {
+            let Some(OpenedRecord {
+                ctype,
+                len: n,
+                direct,
+                record_at,
+            }) = (match self.open_next(io, at, space) {
                 Ok(v) => v,
-                // A deliberate bug the explorations must find: a record that
-                // fails authentication handed out as if it had not.
-                Err(_) if cfg!(longshore_mutant = "tls_flip_delivered") => {
-                    (CONTENT_APPLICATION_DATA, len - OVERHEAD)
-                }
-                Err(_) => return Step::Tls(TlsError::Record),
+                Err(e) => return Step::Tls(e),
+            })
+            else {
+                break;
             };
-            // An alert is two bytes: level, then description.
-            let alert = (ctype == CONTENT_ALERT && n == 2).then(|| {
-                if direct {
-                    dst[at + 1]
-                } else {
-                    avail[HEADER_LEN + 1]
-                }
-            });
-            let record_at = self.rx_start;
-            self.rx_start += len as u32;
             match ctype {
+                CONTENT_APPLICATION_DATA if self.post_hs.in_progress() => {
+                    return Step::Tls(TlsError::BadRecord);
+                }
                 CONTENT_APPLICATION_DATA if direct => produced += n as u32,
                 CONTENT_APPLICATION_DATA => {
                     produced += self.copy_and_spill(io, record_at, at, n, space);
-                    // Stop only if content is left over. A record that was
-                    // all padding leaves nothing, and the records behind it
-                    // must still be read: waiting for the network instead
-                    // would hang on a response that has already arrived.
                     if self.spill_len > 0 {
                         break;
                     }
                 }
-                // Session tickets after the handshake: nothing to do. A peer's
-                // KeyUpdate also lands here and is not followed: its next
-                // record fails authentication and the connection is dropped.
-                CONTENT_HANDSHAKE => {}
+                CONTENT_HANDSHAKE => {
+                    let (rx, dst) = io.buf_pair(self.rx_buf, self.dst);
+                    let plain = if direct {
+                        &dst[at..at + n]
+                    } else {
+                        let start = record_at as usize + HEADER_LEN;
+                        &rx[start..start + n]
+                    };
+                    if let Err(e) =
+                        self.post_hs
+                            .feed(plain, &mut self.rx, &mut self.tx_key_update_pending)
+                    {
+                        return Step::Tls(e);
+                    }
+                }
                 // close_notify is an orderly end of stream; any other alert is a failure.
-                CONTENT_ALERT => match alert {
-                    Some(0) => self.closed = true,
-                    Some(description) => return Step::Tls(TlsError::Alert(description)),
-                    None => return Step::Tls(TlsError::BadRecord),
-                },
+                CONTENT_ALERT if n == 2 => {
+                    let (rx, dst) = io.buf_pair(self.rx_buf, self.dst);
+                    let description = if direct {
+                        dst[at + 1]
+                    } else {
+                        rx[record_at as usize + HEADER_LEN + 1]
+                    };
+                    if description == 0 {
+                        self.closed = true;
+                    } else {
+                        return Step::Tls(TlsError::Alert(description));
+                    }
+                }
                 _ => return Step::Tls(TlsError::BadRecord),
             }
         }

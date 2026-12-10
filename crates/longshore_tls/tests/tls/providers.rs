@@ -216,6 +216,25 @@ fn connect(id: &Identity, cp: Provider, sp: Provider) -> Result<(), TlsError> {
                     got == (CONTENT_APPLICATION_DATA, body.len()) && out[..body.len()] == body[..];
             }
         }
+        // KeyUpdate in both directions: must rotate cleanly without allocating
+        // outside rustls's exception, reset sequence numbers, and round-trip.
+        for gen in 1..=2u64 {
+            for (tx, rx) in [(&mut ctx, &mut srx), (&mut stx, &mut crx)] {
+                tx.update_keys().map_err(TlsError::Record)?;
+                rx.update_keys().map_err(TlsError::Record)?;
+                ok &= tx.sequence() == 0 && rx.sequence() == 0;
+                ok &= tx.key_updates() == gen && rx.key_updates() == gen;
+                let msg = b"after key update";
+                let n = tx
+                    .seal(CONTENT_APPLICATION_DATA, msg, &mut a)
+                    .map_err(TlsError::Record)?;
+                let room = rx.open_room(n);
+                let got = rx
+                    .open(&a[..n], &mut out[..room])
+                    .map_err(TlsError::Record)?;
+                ok &= got == (CONTENT_APPLICATION_DATA, msg.len()) && out[..msg.len()] == msg[..];
+            }
+        }
         Ok(ok)
     })?;
     assert!(ok, "{cp:?} client, {sp:?} server");

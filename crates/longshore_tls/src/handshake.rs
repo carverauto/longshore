@@ -23,7 +23,10 @@ use rustls::{ClientConnection, ConnectionTrafficSecrets, ServerConnection};
 
 pub use setup::{crypto_provider, ClientSetup, ServerSetup};
 
+mod keylog;
 mod setup;
+
+use keylog::Secret;
 
 /// Why TLS failed.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -68,11 +71,16 @@ enum Conn {
 
 /// One handshake in progress. Dropping it frees rustls's memory, inside the
 /// allocation exception.
-pub struct Handshake(Option<Conn>, Provider);
+pub struct Handshake {
+    conn: Option<Conn>,
+    provider: Provider,
+    client_secret: Option<Secret>,
+    server_secret: Option<Secret>,
+}
 
 impl Drop for Handshake {
     fn drop(&mut self) {
-        allow_alloc(|| drop(self.0.take()));
+        allow_alloc(|| drop(self.conn.take()));
     }
 }
 
@@ -100,7 +108,12 @@ impl Handshake {
             let name = rustls::pki_types::ServerName::try_from(server_name.to_owned())
                 .map_err(|_| TlsError::Setup)?;
             ClientConnection::new(setup.config(), name)
-                .map(|c| Handshake(Some(Conn::Client(c)), setup.provider()))
+                .map(|c| Handshake {
+                    conn: Some(Conn::Client(c)),
+                    provider: setup.provider(),
+                    client_secret: None,
+                    server_secret: None,
+                })
                 .map_err(|_| TlsError::Setup)
         })
     }
@@ -109,7 +122,12 @@ impl Handshake {
     pub fn server(setup: &ServerSetup) -> Result<Handshake, TlsError> {
         allow_alloc(|| {
             ServerConnection::new(setup.config())
-                .map(|c| Handshake(Some(Conn::Server(c)), setup.provider()))
+                .map(|c| Handshake {
+                    conn: Some(Conn::Server(c)),
+                    provider: setup.provider(),
+                    client_secret: None,
+                    server_secret: None,
+                })
                 .map_err(|_| TlsError::Setup)
         })
     }
@@ -121,7 +139,7 @@ impl Handshake {
         reason = "only finish and drop take the connection, and both end the handshake"
     )]
     fn conn(&self) -> &Conn {
-        self.0.as_ref().expect("present until finish or drop")
+        self.conn.as_ref().expect("present until finish or drop")
     }
 
     #[expect(
@@ -129,7 +147,7 @@ impl Handshake {
         reason = "only finish and drop take the connection, and both end the handshake"
     )]
     fn conn_mut(&mut self) -> &mut Conn {
-        self.0.as_mut().expect("present until finish or drop")
+        self.conn.as_mut().expect("present until finish or drop")
     }
 
     fn is_handshaking(&self) -> bool {
@@ -170,16 +188,24 @@ impl Handshake {
                 // silently lost and both sides wait for each other.
                 while !rec.is_empty() {
                     let before = rec.len();
-                    let r = match self.conn_mut() {
-                        Conn::Client(c) => c
-                            .read_tls(&mut rec)
-                            .map_err(|_| TlsError::Handshake)
-                            .and_then(|_| c.process_new_packets().map(|_| ()).map_err(|e| map(&e))),
-                        Conn::Server(c) => c
-                            .read_tls(&mut rec)
-                            .map_err(|_| TlsError::Handshake)
-                            .and_then(|_| c.process_new_packets().map(|_| ()).map_err(|e| map(&e))),
-                    };
+                    let conn = self.conn.as_mut().ok_or(TlsError::Handshake)?;
+                    let r =
+                        keylog::capture(&mut self.client_secret, &mut self.server_secret, || {
+                            match conn {
+                                Conn::Client(c) => c
+                                    .read_tls(&mut rec)
+                                    .map_err(|_| TlsError::Handshake)
+                                    .and_then(|_| {
+                                        c.process_new_packets().map(|_| ()).map_err(|e| map(&e))
+                                    }),
+                                Conn::Server(c) => c
+                                    .read_tls(&mut rec)
+                                    .map_err(|_| TlsError::Handshake)
+                                    .and_then(|_| {
+                                        c.process_new_packets().map(|_| ()).map_err(|e| map(&e))
+                                    }),
+                            }
+                        });
                     r?;
                     if rec.len() == before {
                         // No progress: rustls will not take more of this record.
@@ -217,13 +243,23 @@ impl Handshake {
             return Err(TlsError::NotDone);
         }
         allow_alloc(|| {
-            let secrets = match self.0.take().ok_or(TlsError::Handshake)? {
+            let conn = self.conn.take().ok_or(TlsError::Handshake)?;
+            let is_client = matches!(conn, Conn::Client(_));
+            let secrets = match conn {
                 Conn::Client(c) => c.dangerous_extract_secrets(),
                 Conn::Server(c) => c.dangerous_extract_secrets(),
             }
             .map_err(|_| TlsError::Handshake)?;
-            let provider = self.1;
-            for (dir, (seq, secret), sending) in [(tx, secrets.tx, true), (rx, secrets.rx, false)] {
+            let (tx_app, rx_app) = if is_client {
+                (self.client_secret.take(), self.server_secret.take())
+            } else {
+                (self.server_secret.take(), self.client_secret.take())
+            };
+            let provider = self.provider;
+            for (dir, (seq, secret), app_secret, sending) in [
+                (tx, secrets.tx, tx_app, true),
+                (rx, secrets.rx, rx_app, false),
+            ] {
                 #[expect(
                     clippy::wildcard_enum_match_arm,
                     reason = "ConnectionTrafficSecrets is foreign and non_exhaustive: any suite but AES-GCM is unsupported"
@@ -234,7 +270,27 @@ impl Handshake {
                     _ => return Err(TlsError::UnsupportedSuite),
                 };
                 let iv: &[u8; 12] = iv.as_ref().try_into().map_err(|_| TlsError::Handshake)?;
+                if let Some(ref s) = app_secret {
+                    let mut check_key = [0u8; 32];
+                    let mut check_iv = [0u8; 12];
+                    debug_assert!(
+                        crate::record::key_update::derive_key_iv(
+                            suite,
+                            s.as_bytes(),
+                            &mut check_key,
+                            &mut check_iv,
+                        ) && check_key[..suite.key_len()] == *key.as_ref()
+                            && check_iv == *iv,
+                        "captured traffic secret must derive the extracted AEAD key and IV"
+                    );
+                    crate::record::wipe_slice(&mut check_key);
+                    crate::record::wipe_slice(&mut check_iv);
+                }
                 install(dir, provider, suite, key, iv, seq, sending).map_err(TlsError::Record)?;
+                if let Some(s) = app_secret {
+                    dir.set_traffic_secret(suite, s.as_bytes())
+                        .map_err(TlsError::Record)?;
+                }
             }
             Ok(())
         })

@@ -5,10 +5,12 @@
 
 //! Erasing key material held inline.
 
+#[cfg(any(feature = "aws-lc", feature = "ring"))]
 use core::mem::MaybeUninit;
 
 /// Overwrite every byte of `v` with zero, so that the compiler cannot drop
 /// the writes as dead stores.
+#[cfg(any(feature = "aws-lc", feature = "ring"))]
 pub(super) fn wipe_bytes<T>(v: &mut MaybeUninit<T>) {
     let bytes = v.as_mut_ptr().cast::<u8>();
     for i in 0..core::mem::size_of::<T>() {
@@ -17,9 +19,18 @@ pub(super) fn wipe_bytes<T>(v: &mut MaybeUninit<T>) {
     }
 }
 
+/// Overwrite every byte of `bytes` with zero via volatile writes.
+pub(crate) fn wipe_slice(bytes: &mut [u8]) {
+    let ptr = bytes.as_mut_ptr();
+    for i in 0..bytes.len() {
+        // SAFETY: `i < bytes.len()`, within the caller's exclusive slice.
+        unsafe { ptr.add(i).write_volatile(0) };
+    }
+}
+
 /// Whether any byte of `v` is non-zero. `v` must have been zeroed or fully
 /// written: for tests of wiping.
-#[cfg(test)]
+#[cfg(all(test, any(feature = "aws-lc", feature = "ring")))]
 pub(super) fn any_byte_set<T>(v: &MaybeUninit<T>) -> bool {
     // SAFETY: the callers hold `v` zeroed or wiped, so every byte is set.
     let bytes =

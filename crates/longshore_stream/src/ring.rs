@@ -357,11 +357,16 @@ impl crate::stream::Tls {
             .open(&src[at..at + len], &mut out[to..to + needed])
             .map_err(|_| TlsError::Record)?;
         match ctype {
+            CONTENT_APPLICATION_DATA if self.post_hs.in_progress() => Err(TlsError::BadRecord),
             CONTENT_APPLICATION_DATA => Ok(Opened::Data(n as u32)),
-            // Session tickets after the handshake: nothing to do. A peer's
-            // KeyUpdate also lands here and is not followed: its next
-            // record fails authentication and the connection is dropped.
-            CONTENT_HANDSHAKE => Ok(Opened::Data(0)),
+            CONTENT_HANDSHAKE => {
+                self.post_hs.feed(
+                    &out[to..to + n],
+                    &mut self.rx,
+                    &mut self.tx_key_update_pending,
+                )?;
+                Ok(Opened::Data(0))
+            }
             // An alert is two bytes, level then description; close_notify
             // is an orderly end of stream, any other alert a failure.
             CONTENT_ALERT if n == 2 && out[to + 1] == 0 => Ok(Opened::Closed),

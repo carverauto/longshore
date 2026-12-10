@@ -99,5 +99,8 @@ impl Rustls {
     pub(super) fn open(&mut self, _: u64, _: &mut [u8]) -> Option<(u8, usize)> {
         None
     }
+    pub(super) fn update_from_secret(&mut self, _: super::Suite, _: &[u8]) -> Option<[u8; 12]> {
+        None
+    }
     pub(super) fn wipe(&mut self) {}
 }

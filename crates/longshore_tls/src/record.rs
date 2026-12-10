@@ -26,7 +26,9 @@ pub use crate::provider::Provider;
 use frame::INNER_MAX;
 pub use frame::{
     record_len, RecordError, Suite, CONTENT_ALERT, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE,
-    FRAGMENT_MAX, HEADER_LEN, KEY_RECORDS_MAX, KEY_RECORDS_RETIRE, OVERHEAD, RECORD_MAX, TAG_LEN,
+    FRAGMENT_MAX, HANDSHAKE_KEY_UPDATE, HANDSHAKE_NEW_SESSION_TICKET, HEADER_LEN, KEY_RECORDS_MAX,
+    KEY_RECORDS_RETIRE, KEY_UPDATE_LEN, KEY_UPDATE_NOT_REQUESTED, KEY_UPDATE_REQUESTED, OVERHEAD,
+    RECORD_MAX, TAG_LEN,
 };
 #[cfg(feature = "rustls")]
 pub use with_rustls::Role;
@@ -43,8 +45,9 @@ use with_rustls::Rustls;
 #[cfg(not(all(feature = "aws-lc", feature = "ring", feature = "rustls")))]
 mod absent;
 mod frame;
-#[cfg(any(feature = "aws-lc", feature = "ring"))]
+pub(crate) mod key_update;
 mod wipe;
+pub(crate) use wipe::wipe_slice;
 #[cfg(feature = "aws-lc")]
 mod with_aws_lc;
 #[cfg(feature = "ring")]
@@ -63,8 +66,14 @@ pub struct Direction {
     rustls: Rustls,
     /// The provider holding the keys, if any.
     keyed: Option<Provider>,
+    suite: Option<Suite>,
     iv: [u8; 12],
     seq: u64,
+    /// Current TLS 1.3 application traffic secret (`suite.secret_len()` bytes),
+    /// kept for RFC 8446 §7.2 `KeyUpdate` derivation and wiped in `clear()`.
+    secret: [u8; 48],
+    has_secret: bool,
+    updates: u64,
 }
 
 impl Direction {
@@ -75,8 +84,12 @@ impl Direction {
             ring: Ring::new(),
             rustls: Rustls::new(),
             keyed: None,
+            suite: None,
             iv: [0; 12],
             seq: 0,
+            secret: [0; 48],
+            has_secret: false,
+            updates: 0,
         }
     }
 
@@ -121,7 +134,7 @@ impl Direction {
             Provider::Ring => self.ring.init(suite, key),
             Provider::Rustls => false,
         };
-        self.keyed(ok, provider, iv, seq)
+        self.keyed(ok, provider, suite, iv, seq)
     }
 
     /// Install rustls's record encryption for `role`, with a key as rustls
@@ -138,13 +151,14 @@ impl Direction {
     ) -> Result<(), RecordError> {
         self.clear();
         let ok = self.rustls.init(suite, key, iv, role);
-        self.keyed(ok, Provider::Rustls, iv, seq)
+        self.keyed(ok, Provider::Rustls, suite, iv, seq)
     }
 
     fn keyed(
         &mut self,
         ok: bool,
         provider: Provider,
+        suite: Suite,
         iv: &[u8; 12],
         seq: u64,
     ) -> Result<(), RecordError> {
@@ -153,6 +167,7 @@ impl Direction {
             return Err(RecordError::BadKey);
         }
         self.keyed = Some(provider);
+        self.suite = Some(suite);
         self.iv = *iv;
         self.seq = seq;
         Ok(())
@@ -168,8 +183,12 @@ impl Direction {
         self.aws_lc.wipe();
         self.ring.wipe();
         self.rustls.wipe();
+        wipe_slice(&mut self.secret);
+        wipe_slice(&mut self.iv);
         self.keyed = None;
-        self.iv = [0; 12];
+        self.suite = None;
+        self.has_secret = false;
+        self.updates = 0;
     }
 
     /// Whether any byte of key material remains. For tests of [`Direction::clear`].
@@ -179,6 +198,8 @@ impl Direction {
             || self.ring.holds_key_material()
             || self.rustls.is_keyed()
             || self.iv != [0; 12]
+            || self.secret != [0; 48]
+            || self.has_secret
     }
 
     /// Records processed so far.

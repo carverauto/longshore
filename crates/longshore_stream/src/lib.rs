@@ -18,6 +18,8 @@ mod error;
 mod handshake;
 mod idle;
 #[cfg(feature = "tls-core")]
+mod post_handshake;
+#[cfg(feature = "tls-core")]
 mod records;
 mod ring;
 mod stream;

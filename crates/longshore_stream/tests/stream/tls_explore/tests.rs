@@ -10,6 +10,7 @@
 
 use super::{Pairs, FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, NETWORK, RESET};
 use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
+use crate::key_update::KeyUpdatePairs;
 use longshore_common::sim::choose::Chooser;
 use longshore_common::sim::digest::Digester;
 use std::time::Duration;
@@ -76,6 +77,60 @@ fn three_faults_and_a_departure_deliver_what_was_sent_or_fail() {
 )]
 fn a_record_failing_authentication_delivered_is_found() {
     let scenario = network(1, 0);
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, HOLDS, "{failure}");
+    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "an exploration: run in release by scripts/test-explore.sh"
+)]
+#[cfg_attr(
+    any(
+        longshore_mutant = "tls_flip_delivered",
+        longshore_mutant = "tls_key_update_ignored",
+        longshore_mutant = "tls_key_update_no_reply",
+    ),
+    ignore = "built with a deliberate bug; see the mutant's test"
+)]
+fn key_update_under_faults_rotates_both_directions_or_fails() {
+    let scenario = KeyUpdatePairs::new(NETWORK, bounds(2, 0)).cases(&[
+        FINISHED,
+        FLIPPED_DURING,
+        FLIPPED_AFTER,
+        RESET,
+    ]);
+    let report = explore(&scenario);
+    assert!(report.states > 1_000, "{report}");
+}
+
+#[test]
+#[cfg_attr(
+    not(longshore_mutant = "tls_key_update_ignored"),
+    ignore = "needs --cfg longshore_mutant=\"tls_key_update_ignored\""
+)]
+fn an_ignored_key_update_is_found() {
+    let scenario = KeyUpdatePairs::new(NETWORK, bounds(0, 0));
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, HOLDS, "{failure}");
+    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+}
+
+#[test]
+#[cfg_attr(
+    not(longshore_mutant = "tls_key_update_no_reply"),
+    ignore = "needs --cfg longshore_mutant=\"tls_key_update_no_reply\""
+)]
+fn an_unanswered_key_update_request_is_found() {
+    let scenario = KeyUpdatePairs::new(NETWORK, bounds(0, 0));
     let failure = check(&scenario).unwrap_err();
     let Failure::Broken { property, answers } = &failure else {
         panic!("{failure}");
