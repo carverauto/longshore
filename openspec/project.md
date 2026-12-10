@@ -23,7 +23,7 @@ keep their own data on disk. It is twelve small crates, and a thirteenth,
 - `longshore_crc`'s own x86-64 and AArch64 kernels for CRC-64/NVME and CRC-32C
   (zero external dependencies; `crc-fast` is a dev/bench oracle only), `ring`
   for SHA-256 and HMAC
-- `stategraph` (`statechart!`: hierarchical state machines declared once,
+- `ultrastate_graph` (`statechart!`: hierarchical state machines declared once,
   static dispatch, a constant graph of their rows checked at compile time,
   coverage counters, drawings), a git dependency on the repository
   `ultragraphdb/ultrastate`, following its `main` (the commit held in
@@ -92,7 +92,7 @@ either redesigned or left out.
   chunks of one pool file, with one sync for every log, a table that is
   the authority on each log's extent, an opening that reports what
   it found and holds what it cannot vouch for, and a log's life a
-  machine declared with `statechart!` (`stategraph`, see Tech Stack); built by `add-wal`, and
+  machine declared with `statechart!` (`ultrastate_graph`, see Tech Stack); built by `add-wal`, and
   neither re-exported nor published yet, `publish = false`, though
   its explorations pass and it has been measured on a real drive),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks

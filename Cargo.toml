@@ -51,10 +51,10 @@ longshore_tls = { path = "crates/longshore_tls", version = "=0.5.0", default-fea
 # Hierarchical state machines (`statechart!`), moved from longshore's own
 # `longshore_statechart` to the repository ultrastate on 2026-12-10. It
 # follows that repository's `main`; Cargo.lock holds the commit, and
-# `cargo update -p stategraph` moves it. A git dependency, so only crates
-# that are not published (`longshore_wal`) may use it until stategraph is
+# `cargo update -p ultrastate_graph` moves it. A git dependency, so only crates
+# that are not published (`longshore_wal`) may use it until ultrastate_graph is
 # on crates.io.
-stategraph = { git = "https://github.com/ultragraphdb/ultrastate.git", branch = "main" }
+ultrastate_graph = { git = "https://github.com/ultragraphdb/ultrastate.git", branch = "main" }
 aws-lc-sys = "0.47"
 ring = { version = "0.17", default-features = false }
 # 0.23.48 at least: it deprecates the ring provider, which longshore_tls
