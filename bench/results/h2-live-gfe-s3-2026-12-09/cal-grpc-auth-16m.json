@@ -1,0 +1,149 @@
+{
+ "info": {
+  "alpn": "h2",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "version": "TLSv1.3"
+ },
+ "seconds": 1.0,
+ "data_bytes": 16777615,
+ "frames": {
+  "SETTINGS": 1,
+  "WINDOW_UPDATE": 1,
+  "SETTINGS/ack": 1,
+  "HEADERS": 2,
+  "DATA": 1025,
+  "PING": 1
+ },
+ "data_frame_lengths_top": [
+  [
+   16384,
+   1014
+  ],
+  [
+   16366,
+   8
+  ],
+  [
+   16070,
+   1
+  ],
+  [
+   16353,
+   1
+  ],
+  [
+   888,
+   1
+  ]
+ ],
+ "data_frames_under_1024": 1,
+ "data_frames_under_16384": 11,
+ "small_seq_first": [
+  888
+ ],
+ "tls_app_record_lengths_top": [
+  [
+   16401,
+   960
+  ],
+  [
+   1395,
+   736
+  ],
+  [
+   35,
+   470
+  ],
+  [
+   1109,
+   22
+  ],
+  [
+   26,
+   21
+  ],
+  [
+   1091,
+   8
+  ],
+  [
+   2665,
+   1
+  ],
+  [
+   583,
+   1
+  ],
+  [
+   57,
+   1
+  ],
+  [
+   219,
+   1
+  ]
+ ],
+ "tls_app_records": 2225,
+ "tls_records_over_16k_plus_256": 0,
+ "post_handshake_tls": [
+  {
+   "t": 0.176,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  },
+  {
+   "t": 0.176,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  }
+ ],
+ "post_handshake_tls_count": 2,
+ "events": [
+  {
+   "settings": [
+    [
+     3,
+     100
+    ],
+    [
+     4,
+     1048576
+    ],
+    [
+     6,
+     65536
+    ]
+   ]
+  },
+  {
+   "window_update": [
+    0,
+    983041
+   ]
+  },
+  {
+   "t": 1.042,
+   "ping": "0000000000000152"
+  }
+ ],
+ "peaks": {
+  "data_lt_1024/0.1s": 1,
+  "data_lt_1024/1.0s": 1,
+  "data_lt_1024/10.0s": 1,
+  "data_lt_1024/total": 1,
+  "data_lt_4096/0.1s": 1,
+  "data_lt_4096/1.0s": 1,
+  "data_lt_4096/10.0s": 1,
+  "data_lt_4096/total": 1,
+  "data_lt_16384/0.1s": 9,
+  "data_lt_16384/1.0s": 11,
+  "data_lt_16384/10.0s": 11,
+  "data_lt_16384/total": 11,
+  "non_data/0.1s": 3,
+  "non_data/1.0s": 6,
+  "non_data/10.0s": 6,
+  "non_data/total": 6
+ }
+}

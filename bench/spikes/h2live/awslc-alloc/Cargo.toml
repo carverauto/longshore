@@ -1,0 +1,8 @@
+[package]
+name = "awslc-alloc"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[dependencies]
+aws-lc-sys = "=0.47.0"
+[workspace]

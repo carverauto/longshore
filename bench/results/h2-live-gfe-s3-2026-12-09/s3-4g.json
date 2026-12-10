@@ -1,0 +1,37 @@
+{
+ "info": {
+  "cipher": "TLS_AES_128_GCM_SHA256",
+  "version": "TLSv1.3"
+ },
+ "seconds": 301.9,
+ "bytes": 4294967803,
+ "tls_app_records": 263821,
+ "records_top": [
+  [
+   16401,
+   261663
+  ],
+  [
+   845,
+   651
+  ],
+  [
+   141,
+   427
+  ],
+  [
+   1041,
+   116
+  ],
+  [
+   16348,
+   71
+  ],
+  [
+   1673,
+   69
+  ]
+ ],
+ "post_handshake": [],
+ "post_count": 0
+}

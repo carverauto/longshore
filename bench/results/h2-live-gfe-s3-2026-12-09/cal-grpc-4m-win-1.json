@@ -1,0 +1,196 @@
+{
+ "info": {
+  "alpn": "h2",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "version": "TLSv1.3"
+ },
+ "seconds": 18.9,
+ "data_bytes": 767474330,
+ "frames": {
+  "SETTINGS": 1,
+  "WINDOW_UPDATE": 1,
+  "SETTINGS/ack": 1,
+  "HEADERS": 2,
+  "DATA": 46867,
+  "PING": 1
+ },
+ "data_frame_lengths_top": [
+  [
+   16384,
+   46734
+  ],
+  [
+   16366,
+   83
+  ],
+  [
+   15961,
+   13
+  ],
+  [
+   423,
+   12
+  ],
+  [
+   16357,
+   3
+  ],
+  [
+   10354,
+   3
+  ],
+  [
+   6030,
+   3
+  ],
+  [
+   234,
+   2
+  ],
+  [
+   16150,
+   2
+  ],
+  [
+   243,
+   2
+  ],
+  [
+   16141,
+   2
+  ],
+  [
+   16064,
+   1
+  ]
+ ],
+ "data_frames_under_1024": 20,
+ "data_frames_under_16384": 133,
+ "small_seq_first": [
+  108,
+  423,
+  423,
+  423,
+  234,
+  234,
+  144,
+  405,
+  423,
+  423,
+  423,
+  423,
+  423,
+  423,
+  423,
+  423,
+  423,
+  36,
+  243,
+  243
+ ],
+ "tls_app_record_lengths_top": [
+  [
+   16401,
+   46755
+  ],
+  [
+   35,
+   23130
+  ],
+  [
+   1395,
+   736
+  ],
+  [
+   26,
+   323
+  ],
+  [
+   1109,
+   22
+  ],
+  [
+   1091,
+   8
+  ],
+  [
+   15996,
+   8
+  ],
+  [
+   449,
+   7
+  ],
+  [
+   458,
+   5
+  ],
+  [
+   15987,
+   5
+  ]
+ ],
+ "tls_app_records": 71029,
+ "tls_records_over_16k_plus_256": 0,
+ "post_handshake_tls": [
+  {
+   "t": 0.131,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  },
+  {
+   "t": 0.131,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  }
+ ],
+ "post_handshake_tls_count": 2,
+ "events": [
+  {
+   "settings": [
+    [
+     3,
+     100
+    ],
+    [
+     4,
+     1048576
+    ],
+    [
+     6,
+     65536
+    ]
+   ]
+  },
+  {
+   "window_update": [
+    0,
+    983041
+   ]
+  },
+  {
+   "t": 18.905,
+   "ping": "0000000000000118"
+  }
+ ],
+ "peaks": {
+  "data_lt_1024/0.1s": 6,
+  "data_lt_1024/1.0s": 12,
+  "data_lt_1024/10.0s": 20,
+  "data_lt_1024/total": 20,
+  "data_lt_4096/0.1s": 6,
+  "data_lt_4096/1.0s": 12,
+  "data_lt_4096/10.0s": 20,
+  "data_lt_4096/total": 20,
+  "data_lt_16384/0.1s": 39,
+  "data_lt_16384/1.0s": 79,
+  "data_lt_16384/10.0s": 122,
+  "data_lt_16384/total": 133,
+  "non_data/0.1s": 3,
+  "non_data/1.0s": 4,
+  "non_data/10.0s": 4,
+  "non_data/total": 6
+ }
+}

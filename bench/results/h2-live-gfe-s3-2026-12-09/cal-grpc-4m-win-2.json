@@ -1,0 +1,178 @@
+{
+ "info": {
+  "alpn": "h2",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "version": "TLSv1.3"
+ },
+ "seconds": 22.2,
+ "data_bytes": 767474330,
+ "frames": {
+  "SETTINGS": 1,
+  "WINDOW_UPDATE": 1,
+  "SETTINGS/ack": 1,
+  "HEADERS": 2,
+  "DATA": 46849,
+  "PING": 1
+ },
+ "data_frame_lengths_top": [
+  [
+   16384,
+   46786
+  ],
+  [
+   16366,
+   48
+  ],
+  [
+   639,
+   3
+  ],
+  [
+   15745,
+   3
+  ],
+  [
+   270,
+   2
+  ],
+  [
+   16114,
+   2
+  ],
+  [
+   16056,
+   1
+  ],
+  [
+   16353,
+   1
+  ],
+  [
+   108,
+   1
+  ],
+  [
+   16357,
+   1
+  ],
+  [
+   16144,
+   1
+  ]
+ ],
+ "data_frames_under_1024": 6,
+ "data_frames_under_16384": 63,
+ "small_seq_first": [
+  108,
+  639,
+  639,
+  639,
+  270,
+  270
+ ],
+ "tls_app_record_lengths_top": [
+  [
+   16401,
+   46772
+  ],
+  [
+   35,
+   22868
+  ],
+  [
+   26,
+   951
+  ],
+  [
+   1395,
+   736
+  ],
+  [
+   1109,
+   22
+  ],
+  [
+   1091,
+   8
+  ],
+  [
+   674,
+   3
+  ],
+  [
+   15771,
+   3
+  ],
+  [
+   2665,
+   1
+  ],
+  [
+   583,
+   1
+  ]
+ ],
+ "tls_app_records": 71377,
+ "tls_records_over_16k_plus_256": 0,
+ "post_handshake_tls": [
+  {
+   "t": 0.114,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  },
+  {
+   "t": 0.114,
+   "type": "NewSessionTicket",
+   "len": 283,
+   "bytes_before": 0
+  }
+ ],
+ "post_handshake_tls_count": 2,
+ "events": [
+  {
+   "settings": [
+    [
+     3,
+     100
+    ],
+    [
+     4,
+     1048576
+    ],
+    [
+     6,
+     65536
+    ]
+   ]
+  },
+  {
+   "window_update": [
+    0,
+    983041
+   ]
+  },
+  {
+   "t": 22.163,
+   "ping": "0000000000000057"
+  }
+ ],
+ "peaks": {
+  "data_lt_1024/0.1s": 4,
+  "data_lt_1024/1.0s": 6,
+  "data_lt_1024/10.0s": 6,
+  "data_lt_1024/total": 6,
+  "data_lt_4096/0.1s": 4,
+  "data_lt_4096/1.0s": 6,
+  "data_lt_4096/10.0s": 6,
+  "data_lt_4096/total": 6,
+  "data_lt_16384/0.1s": 46,
+  "data_lt_16384/1.0s": 52,
+  "data_lt_16384/10.0s": 53,
+  "data_lt_16384/total": 63,
+  "non_data/0.1s": 3,
+  "non_data/1.0s": 4,
+  "non_data/10.0s": 4,
+  "non_data/total": 6
+ }
+}
