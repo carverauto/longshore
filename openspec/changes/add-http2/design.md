@@ -193,7 +193,9 @@ and opens records with one of three providers (`aws-lc` by default,
   `2^31 - 1` the connection is retired and a new one opened.
 - Each frame type is handled as follows:
   - Unknown frame types are ignored.
-  - PRIORITY frames are accepted and ignored.
+  - PRIORITY frames on a nonzero stream id are accepted and ignored
+    (PRIORITY on stream 0 is a connection error `PROTOCOL_ERROR`, as
+    RFC 9113 §6.3 requires).
   - PUSH_PROMISE is a connection error (`PROTOCOL_ERROR`) whenever it
     arrives. RFC 9113 §8.4 makes it an error only once `ENABLE_PUSH = 0`
     is acknowledged, but a server can promise only on a stream the
@@ -201,13 +203,13 @@ and opens records with one of three providers (`aws-lc` by default,
     connection's ordered bytes. A compliant server has therefore applied
     `ENABLE_PUSH = 0` before it could push, and nothing is lost by
     treating every PUSH_PROMISE as an error.
-  - A stream id is idle when it is even (push is off, so the server can
-    neither open nor reserve one, whatever the id's value) or odd and
-    above the highest the client has opened. Any frame but PRIORITY on
-    an idle id is a connection error (`PROTOCOL_ERROR`), as RFC 9113
-    §5.1 requires. PRIORITY on an idle id is accepted and ignored, as
-    §5.1 and §6.3 allow, and counts toward `small_frames_max` like any
-    PRIORITY.
+  - A stream id is idle when it is even and nonzero (stream 0 is the
+    connection, not a stream; push is off, so the server can neither
+    open nor reserve any nonzero even id) or odd and above the highest
+    the client has opened. Any frame but PRIORITY on an idle id is a
+    connection error (`PROTOCOL_ERROR`), as RFC 9113 §5.1 requires.
+    PRIORITY on an idle id is accepted and ignored, as §5.1 and §6.3
+    allow, and counts toward `small_frames_max` like any PRIORITY.
   - Frames for closed streams follow *Closed streams* below.
 - Non-DATA frames are parsed incrementally through the connection
   buffer, so it need not hold a whole frame: header blocks stream into
@@ -366,10 +368,12 @@ every one of them remembered.
   `MAX_FRAME_SIZE`, and the rest waits for the next update. The one
   exception is a spent window with less than one frame reclaimed, which
   is credited all it is owed. The connection window follows the same
-  rule with its own sizes. The default `stream_window` is the larger of
-  `2 × MAX_FRAME_SIZE` and `2 × message_max` rounded up to a whole
-  multiple of `MAX_FRAME_SIZE`, so a stream can receive the next message
-  while its caller holds the last one.
+  rule with its own sizes. The default `stream_window` is the largest of
+  `65,535` (the RFC 9113 default), `2 × MAX_FRAME_SIZE`, and
+  `2 × message_max`, rounded up to a whole multiple of `MAX_FRAME_SIZE`
+  (65,536 at the default 16 KiB frame size when `message_max` is small),
+  so a stream satisfies every plan floor and can receive the next
+  message while its caller holds the last one.
 - Why the third trigger: RFC 9113 lets a server either fill a residual
   window with a short frame or wait for room for a whole one. Take a
   server that ends a message with a short frame, which leaves
@@ -641,21 +645,34 @@ Over TLS the work also grows with the number of records: each costs a
 server could send a full 16 KiB DATA frame, which is exempt, as 16,384
 one-byte records, and `tls_records_retire` alone would let 2^23 of them
 through before the connection drains. So short records are bounded too.
-A record is short when it carries less than `data_frame_small` bytes of
-plaintext. Google's front end puts each frame header in a record of its
-own, so about one short record per frame is normal. In each interval,
+A record is short when it carries less than `record_small` bytes of
+plaintext — a threshold of its own, separate from `data_frame_small`,
+defaulting below the 1,378-byte plaintext of Google's front end's
+~1,395-byte ramp records (for example 1 KiB). The evidence shows two
+legitimate record-splitting patterns from Google's front end: each
+9-byte frame header in a 26-byte record of its own (about one short
+record per frame), and dynamic record sizing, which sends the first
+~1 MB of a connection and traffic resuming after an idle stall in
+~1,395-byte records (1,378 bytes of plaintext, about 12 records per
+16 KiB DATA frame). Keeping `record_small` below their 1,378-byte
+plaintext keeps dynamic record sizing out of the short-record count
+regardless of `data_frame_small`. In each interval,
 the short records received may exceed the frames received by at most
 `small_records_max`, plus one per `small_frame_bytes` of DATA data
 bytes received, the same growth rule as the small-frame bound. A frame
-split across many records is then bounded by the data it carries, and a
-frame per record is already bounded by the frame count. Task 5.2
-calibrates `small_records_max` with the other defaults.
+split across many tiny records is then bounded by the data it carries,
+and a frame per record is already bounded by the frame count. Task 5.2
+calibrates `record_small` and `small_records_max` with the other
+defaults so a full record-size ramp at connection start and after an
+idle stall stays within the allowance.
 
 An upload's flow-control credits cannot trip the bound. Bursts of many
 small unary calls (each a DATA frame under `data_frame_small`) and of
 cancellations do count, so task 5.2 calibrates `data_frame_small`,
-`window_update_small`, `small_frames_max` and `small_frame_bytes`
-against downloads, bursts of small unary calls, and cancellations.
+`window_update_small`, `small_frames_max`, `record_small`,
+`small_records_max` and `small_frame_bytes` against downloads (including
+dynamic record-size ramps), bursts of small unary calls, and
+cancellations.
 
 | What | Limit | Code |
 |---|---|---|
@@ -665,7 +682,7 @@ against downloads, bursts of small unary calls, and cancellations.
 | RST_STREAM frames per interval | `resets_max` | `ENHANCE_YOUR_CALM` |
 | Empty DATA frames without END_STREAM, per stream | `empty_data_max` | `ENHANCE_YOUR_CALM` |
 | Received frames per interval, less the exemptions above | `small_frames_max`, plus one per `small_frame_bytes` of data received | `ENHANCE_YOUR_CALM` |
-| Short TLS records per interval, beyond one per frame received | `small_records_max`, plus one per `small_frame_bytes` of data received | `ENHANCE_YOUR_CALM` |
+| Short TLS records (plaintext under `record_small`) per interval, beyond one per frame received | `small_records_max`, plus one per `small_frame_bytes` of data received | `ENHANCE_YOUR_CALM` |
 | A table size update above what was advertised | — | `COMPRESSION_ERROR` |
 | A frame above our `MAX_FRAME_SIZE` | — | `FRAME_SIZE_ERROR` |
 
@@ -823,7 +840,13 @@ with the client itself.
   were 1 to a few hundred bytes, each filling a residual window. Non-DATA
   frames were at most six per connection.
 - **TLS records**: inbound records never carried more than 16,384 bytes
-  of plaintext. A 767 MB read took 70,826 to 88,198 records, and 4 GiB
+  of plaintext. Google's front end puts each 9-byte frame header in a
+  26-byte record and also uses dynamic record sizing: the first ~1 MB of
+  a connection (`cal-grpc-64k-win.json`: 735 records;
+  `cal-json-16m-win-1.json`: 747 records) and slow reads after idle
+  stalls (`json-slow.json`: 5,883 of 6,401 records; `grpc-slow.json`:
+  5,887 of 6,404 records) arrive in 1,395-byte records (1,378 bytes of
+  plaintext). A 767 MB read took 70,826 to 88,198 records, and 4 GiB
   from S3 on one connection (TLS 1.3, `TLS_AES_128_GCM_SHA256`) took
   263,821, far below `tls_records_retire`'s default of 2^23.
 - **KeyUpdate**: none, from Google's front end over seven 767 MB
@@ -863,8 +886,9 @@ with the client itself.
     counted are exactly those outside the exemptions, and the connection
     ends exactly when an interval's counted frames pass `small_frames_max`
     plus that interval's data bytes over `small_frame_bytes`. Likewise
-    for short TLS records beyond one per frame against
-    `small_records_max`, for any split of the same frames into records.
+    for short TLS records (plaintext under `record_small`) beyond one
+    per frame against `small_records_max`, for any split of the same
+    frames into records.
   - Stream states: any sequence of frames gives the state RFC 9113
     §5.1's table gives.
   - The record opener: for any record and any split into chunks, the

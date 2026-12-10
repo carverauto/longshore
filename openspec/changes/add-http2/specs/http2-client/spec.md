@@ -180,7 +180,7 @@ closed (RFC 9113 §5.1):
 - On a stream the server closed that still holds its slot, a DATA or HEADERS frame SHALL be a connection error `STREAM_CLOSED`; WINDOW_UPDATE and RST_STREAM SHALL be accepted.
 - When the client sends RST_STREAM, the stream's id SHALL enter the `reset_ids_max` ring with the bytes the client sent that the server has not yet credited. While a reset stream holds its slot or its id is in the ring, DATA SHALL be discarded and credited to the connection window, HEADERS and CONTINUATION SHALL be HPACK-decoded and dropped, and WINDOW_UPDATE SHALL credit the entry.
 - On an odd id at or below the highest opened that is in neither a slot nor the ring, the client SHALL tolerate the frame as for a reset stream and count it toward `small_frames_max`.
-- An id SHALL be idle when it is even, or odd and above the highest the client has opened. Any frame but PRIORITY on an idle id SHALL be a connection error `PROTOCOL_ERROR`. PRIORITY on an idle id SHALL be accepted, ignored and counted toward `small_frames_max`.
+- An id SHALL be idle when it is even and nonzero (stream 0 is the connection, not a stream), or odd and above the highest the client has opened. Any frame but PRIORITY on an idle id SHALL be a connection error `PROTOCOL_ERROR`. PRIORITY on an idle id SHALL be accepted, ignored and counted toward `small_frames_max`, while PRIORITY on stream 0 SHALL be a connection error `PROTOCOL_ERROR` (RFC 9113 §6.3).
 
 #### Scenario: Data after the server ended a stream
 - **WHEN** the server sends DATA on a stream after sending END_STREAM on it, and the stream still holds its slot
@@ -394,7 +394,7 @@ measured per planned interval on the client's clock:
 - SETTINGS and RST_STREAM frames per interval
 - empty DATA frames without END_STREAM per stream
 - received frames per interval beyond an allowance of `small_frames_max` plus one for every `small_frame_bytes` of DATA data bytes (padding not counted) received in that interval on streams holding their slots or reset streams in the ring, counting every frame except: DATA with at least `data_frame_small` data bytes on a stream holding its slot or a reset stream in the ring; a WINDOW_UPDATE that only restores uncredited credit for bytes the client sent, keeps its window at or below the window's high-water mark, and credits at least `window_update_small` bytes or settles the whole debt; an ACK matching the client's own outstanding PING or SETTINGS; and a stream's final response head and trailers
-- over TLS, records carrying less than `data_frame_small` bytes of plaintext received per interval, beyond one per frame received, past an allowance of `small_records_max` plus one for every `small_frame_bytes` of DATA data bytes received in that interval
+- over TLS, records carrying less than `record_small` bytes of plaintext (a threshold separate from `data_frame_small`, defaulting below the 1,378-byte plaintext of Google's front end's ~1,395-byte dynamic-record-sizing records, for example 1 KiB) received per interval, beyond one per frame received, past an allowance of `small_records_max` plus one for every `small_frame_bytes` of DATA data bytes received in that interval
 - frames above its advertised `MAX_FRAME_SIZE`
 
 A send window's high-water mark SHALL start at the window's initial size,
@@ -412,8 +412,8 @@ names. Every limit SHALL be a planned setting with a default.
 - **THEN** the connection ends with GOAWAY `ENHANCE_YOUR_CALM` and the receives they cost stay within the bound
 
 #### Scenario: Short frames from a real download
-- **WHEN** a server sends a long download at line rate in frames of `MAX_FRAME_SIZE` mixed with short DATA frames at the worst rate measured from Google's front end (144 under 1 KiB in one second, one per 383.6 KiB overall), over TLS with each frame header in a record of its own
-- **THEN** the allowances grow with the data received, the short frames and short records stay within them, and the connection continues
+- **WHEN** a server sends a long download at line rate in frames of `MAX_FRAME_SIZE` mixed with short DATA frames at the worst rate measured from Google's front end (144 under 1 KiB in one second, one per 383.6 KiB overall), over TLS with each frame header in a record of its own and with ~1,395-byte (1,378-byte plaintext) dynamic-record-sizing records for the first ~1 MB and again after an idle stall
+- **THEN** the ~1,395-byte ramp records (1,378 bytes of plaintext) stay above `record_small`, the allowances grow with the data received, the short frames and short records stay within them, and the connection continues
 
 #### Scenario: Frame split into tiny records
 - **WHEN** over TLS a server sends full 16 KiB DATA frames, each split into one-byte records
