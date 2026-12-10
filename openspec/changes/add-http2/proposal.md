@@ -97,8 +97,9 @@ on it. Two later changes follow:
 - **Checks**:
   - Hegel property tests: HPACK and Huffman round trips, a decoder that
     takes any bytes within its bounds, frame round trips, flow-control
-    accounting, the small-frame count, stream states against the RFC's
-    table, and record opens in parts against whole opens
+    accounting, the small-frame and short-record counts, stream states
+    against the RFC's table, and record opens in parts against whole
+    opens
   - HPACK conformance against RFC 7541 Appendix C and a vendored corpus
   - Fuzz targets for frames, HPACK and the connection
   - Simulation tests with network faults and a misbehaving server
@@ -158,8 +159,8 @@ on it. Two later changes follow:
   adopted); the workspace `Cargo.toml`; `fuzz/`;
   `crates/longshore-bench`; `scripts/test-explore.sh`,
   `scripts/test-mutants.sh`, `scripts/test-linux.sh`; `docs/h2.md`;
-  `openspec/project.md` (the crate list, and HTTP/2 moved out of *Not
-  planned*)
+  `openspec/project.md` (the crate list, `Limits`'s `stream_rings`
+  class, and HTTP/2 moved out of *Not planned*)
 - Depends on: `add-statechart` (archived) for `statechart!`
 - Part of #89, which stays open until `add-gcs-grpc` lands
 - First principles: all seven hold, with no exception, in every

@@ -59,6 +59,6 @@ before the next group starts.
 
 ## 6. Documentation and close
 - [ ] 6.1 `docs/h2.md`: the API, planning and sizing (the `stream_rings` class and how a plan composes into `Limits`, the memory formula, `RLIMIT_MEMLOCK`, and the worked Google Cloud Storage sizing), lending and in-order giving back, flow control and directed receive, TLS on `aws-lc` only and why, timers, GOAWAY and what `NotProcessed` promises, closed streams, TLS retirement, the bounds and their defaults, where this client is stricter than the RFC (PUSH_PROMISE), the `authorization` indexing choice, and what it does not do
-- [ ] 6.2 `openspec/project.md`: HTTP/2 moved out of *Not planned* to "the transport for gRPC; S3 and the XML API stay on HTTP/1.1"; the testing strategy gains the new targets
+- [ ] 6.2 `openspec/project.md`: HTTP/2 moved out of *Not planned* to "the transport for gRPC; S3 and the XML API stay on HTTP/1.1"; `Limits`'s `stream_rings` buffer class; the testing strategy gains the new targets
 - [ ] 6.3 `openspec validate add-http2 --strict`; the pull request referencing #89 without closing it
 - [ ] 6.4 Review of group 6
