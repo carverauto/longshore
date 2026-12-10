@@ -270,21 +270,23 @@ impl Handshake {
                     _ => return Err(TlsError::UnsupportedSuite),
                 };
                 let iv: &[u8; 12] = iv.as_ref().try_into().map_err(|_| TlsError::Handshake)?;
+                #[cfg(debug_assertions)]
                 if let Some(ref s) = app_secret {
-                    let mut check_key = [0u8; 32];
-                    let mut check_iv = [0u8; 12];
+                    let matches =
+                        match crate::record::key_update::derive_key_iv(suite, s.as_bytes()) {
+                            Some((mut check_key, mut check_iv)) => {
+                                let ok = check_key[..suite.key_len()] == *key.as_ref()
+                                    && check_iv == *iv;
+                                crate::record::wipe_slice(&mut check_key);
+                                crate::record::wipe_slice(&mut check_iv);
+                                ok
+                            }
+                            None => false,
+                        };
                     debug_assert!(
-                        crate::record::key_update::derive_key_iv(
-                            suite,
-                            s.as_bytes(),
-                            &mut check_key,
-                            &mut check_iv,
-                        ) && check_key[..suite.key_len()] == *key.as_ref()
-                            && check_iv == *iv,
+                        matches,
                         "captured traffic secret must derive the extracted AEAD key and IV"
                     );
-                    crate::record::wipe_slice(&mut check_key);
-                    crate::record::wipe_slice(&mut check_iv);
                 }
                 install(dir, provider, suite, key, iv, seq, sending).map_err(TlsError::Record)?;
                 if let Some(s) = app_secret {

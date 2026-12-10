@@ -28,8 +28,7 @@ impl Secret {
         if src.len() != 32 && src.len() != 48 {
             return None;
         }
-        let mut bytes = [0u8; 48];
-        bytes[..src.len()].copy_from_slice(src);
+        let bytes = core::array::from_fn(|i| src.get(i).copied().unwrap_or(0));
         Some(Secret {
             bytes,
             len: src.len() as u8,
