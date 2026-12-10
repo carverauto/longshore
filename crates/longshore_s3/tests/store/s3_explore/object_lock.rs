@@ -139,10 +139,10 @@ impl World {
             }
             Op::PutCompliance => {
                 self.io.buf(TX_BUF)[..LEN as usize].copy_from_slice(&payload());
-                let lock = ObjectLock::new().with_retention(Some(Retention::new(
+                let lock = ObjectLock::new().with_retention(Retention::new(
                     ObjectLockMode::Compliance,
                     self.retain_until,
-                )));
+                ));
                 let put = Put::default().with_object_lock(lock);
                 self.s3
                     .put(&mut self.io, token, KEY, TX_BUF, LEN, &put, limit)

@@ -61,7 +61,7 @@ fn draw_hold(tc: &TestCase) -> LegalHold {
 }
 
 /// `iso8601_utc` agrees with a hand-counted calendar and round-trips through
-/// `parse_iso8601_utc`, including fractional seconds, while rejecting lowercase
+/// `parse_iso8601_utc`, fractional seconds rounding up, while rejecting lowercase
 /// separators and numeric UTC offsets.
 #[hegel::test]
 fn iso8601_agrees_with_calendar_and_round_trips(tc: TestCase) {
@@ -86,7 +86,11 @@ fn iso8601_agrees_with_calendar_and_round_trips(tc: TestCase) {
         String::new()
     };
     let with_frac = format!("{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}{frac}Z");
-    assert_eq!(parse_iso8601_utc(with_frac.as_bytes()), Some(t));
+    // A non-zero fraction rounds up to the next second (never past
+    // 9999-12-31T23:59:59Z), so a date read back never shortens a retention.
+    let part = frac.bytes().any(|d| d.is_ascii_digit() && d != b'0');
+    let expected = (t + u64::from(part)).min(253_402_300_799);
+    assert_eq!(parse_iso8601_utc(with_frac.as_bytes()), Some(expected));
 
     // Lowercase t/z and +/-HH:MM offsets are rejected.
     let lower_t = format!("{year:04}-{month:02}-{day:02}t{h:02}:{m:02}:{s:02}{frac}Z");
@@ -207,10 +211,10 @@ fn configuration_xml_round_trips_and_rejects_truncation(tc: TestCase) {
 fn retention_xml_round_trips_and_rejects_truncation(tc: TestCase) {
     let mut buf = [0u8; 512];
     let retention = if tc.draw(gs::booleans()) {
-        Some(Retention::new(
+        Retention::new(
             draw_mode(&tc),
             tc.draw(gs::integers::<u64>().min_value(0).max_value(TIME_MAX)),
-        ))
+        )
     } else {
         None
     };

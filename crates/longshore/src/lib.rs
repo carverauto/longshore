@@ -284,7 +284,7 @@
 //! let mut body = client.buffer_blocking();
 //! body.as_mut_slice()[..4].copy_from_slice(b"worm");
 //! let lock = ObjectLock::new()
-//!     .with_retention(Some(Retention::new(ObjectLockMode::Compliance, 1_900_000_000)));
+//!     .with_retention(Retention::new(ObjectLockMode::Compliance, 1_900_000_000));
 //! let opts = Put::default().with_object_lock(lock);
 //! let (put, _body) = client.put("audit/log.bin", body, 4, &opts, Budget::UNLIMITED).wait();
 //! if let Ok(report) = put {

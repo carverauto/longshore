@@ -104,9 +104,10 @@ fn probe_iso8601_and_add_utc_years_boundaries() {
     assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00z"), None);
 
     assert_eq!(parse_iso8601_utc(b"1970-01-01T00:00:60Z"), Some(59));
+    // A fraction of the leap second rounds up to the next whole second.
     assert_eq!(
         parse_iso8601_utc(b"2026-01-01T23:59:60.123456789Z"),
-        parse_iso8601_utc(b"2026-01-01T23:59:59Z")
+        parse_iso8601_utc(b"2026-01-02T00:00:00Z")
     );
 
     assert_eq!(parse_iso8601_utc(b"2026-01-01T00:00:00.Z"), None);
@@ -132,7 +133,8 @@ fn probe_xml_parser_edge_cases() {
     let expected = Retention::new(
         ObjectLockMode::Compliance,
         parse_iso8601_utc(b"2030-01-01T00:00:00Z").unwrap(),
-    );
+    )
+    .unwrap();
     assert_eq!(
         Retention::parse(
             b"<Retention><Mode><!-- x -->COMPLIANCE</Mode><RetainUntilDate>2030-01-01T00:00:00Z</RetainUntilDate></Retention>"
@@ -181,7 +183,7 @@ fn probe_xml_writer_exact_buffer_boundaries() {
         None
     );
 
-    let ret = Retention::new(ObjectLockMode::Governance, 1_800_000_000);
+    let ret = Retention::new(ObjectLockMode::Governance, 1_800_000_000).unwrap();
     let n_ret = write_retention(&mut big, Some(&ret)).unwrap();
     assert_eq!(write_retention(&mut big[..n_ret], Some(&ret)), Some(n_ret));
     assert_eq!(write_retention(&mut big[..n_ret - 1], Some(&ret)), None);
@@ -206,7 +208,7 @@ fn probe_put_options_overrides() {
 
     let put = Put::default().with_object_lock(
         ObjectLock::new()
-            .with_retention(Some(Retention::new(ObjectLockMode::Governance, t1)))
+            .with_retention(Retention::new(ObjectLockMode::Governance, t1))
             .with_legal_hold(Some(LegalHold::On)),
     );
     let opts = Options::new()
@@ -263,7 +265,7 @@ fn probe_options_only_and_content_md5_replaces_crc() {
 
     let n_ret = write_retention(
         w.io.buf(TX),
-        Some(&Retention::new(ObjectLockMode::Governance, t2 + 10)),
+        Some(&Retention::new(ObjectLockMode::Governance, t2 + 10).unwrap()),
     )
     .unwrap() as u32;
     let md5_opts = Options::new()
@@ -323,7 +325,7 @@ fn probe_max_version_id_url_encoded_alloc_guard() {
 
     let n_ret = write_retention(
         w.io.buf(TX),
-        Some(&Retention::new(ObjectLockMode::Governance, t2)),
+        Some(&Retention::new(ObjectLockMode::Governance, t2).unwrap()),
     )
     .unwrap() as u32;
     let tok2 = next_token(&w);
@@ -374,7 +376,7 @@ fn probe_copy_onto_locked_key_does_not_copy_lock() {
     let until = w.io.unix_secs() + 600;
     let src_put = Put::default().with_object_lock(
         ObjectLock::new()
-            .with_retention(Some(Retention::new(ObjectLockMode::Compliance, until)))
+            .with_retention(Retention::new(ObjectLockMode::Compliance, until))
             .with_legal_hold(Some(LegalHold::On)),
     );
     w.fill_tx(LEN, 10);
@@ -387,7 +389,7 @@ fn probe_copy_onto_locked_key_does_not_copy_lock() {
         200
     );
     let dst_put = Put::default().with_object_lock(
-        ObjectLock::new().with_retention(Some(Retention::new(ObjectLockMode::Compliance, until))),
+        ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Compliance, until)),
     );
     let tok2 = next_token(&w);
     let dst_v1 = drive_sealed(&mut w, |s3, io| {

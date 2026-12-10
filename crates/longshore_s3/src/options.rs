@@ -335,7 +335,13 @@ impl Options {
     }
 
     /// Send `x-amz-object-lock-retain-until-date` formatted as UTC ISO-8601.
+    /// Returns `None` past `9999-12-31T23:59:59Z`
+    /// ([`ISO8601_MAX_SECS`](crate::time::ISO8601_MAX_SECS)), which the
+    /// format cannot say.
     pub fn object_lock_retain_until_date(self, unix_secs: u64) -> Option<Options> {
+        if unix_secs > crate::time::ISO8601_MAX_SECS {
+            return None;
+        }
         let formatted = iso8601_utc(unix_secs);
         self.push(
             Naming::Plain,

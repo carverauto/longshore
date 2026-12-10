@@ -142,7 +142,7 @@ mod threaded {
             .unwrap()
             .as_secs()
             + 3600;
-        let ret = Retention::new(ObjectLockMode::Governance, future_secs);
+        let ret = Retention::new(ObjectLockMode::Governance, future_secs).unwrap();
         let cfg = ObjectLockConfiguration::enabled(None);
         let lock = ObjectLock::new()
             .with_retention(Some(ret))

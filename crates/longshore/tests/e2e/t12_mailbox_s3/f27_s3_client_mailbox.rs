@@ -175,6 +175,20 @@ fn t1_f27_5_unedited_s3_client_model_tests_pass() {
         "client_model failed:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    // Every client model test must run and pass: a test dropped or
+    // `#[ignore]`d would lower this count. Read from the test runner's own
+    // summary line, not from the source.
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let passed: Vec<&str> = stdout
+        .lines()
+        .filter_map(|l| l.strip_prefix("test result: ok. "))
+        .filter_map(|l| l.split(" passed").next())
+        .collect();
+    assert_eq!(
+        passed,
+        ["14"],
+        "expected all 14 client_model tests to run and pass:\n{stdout}"
+    );
 }
 
 #[cfg(all(feature = "fault-injection", target_os = "linux"))]

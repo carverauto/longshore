@@ -15,16 +15,31 @@ use crate::time::parse_iso8601_utc;
 const DEPTH_MAX: usize = 16;
 const LEAF_MAX: usize = 64;
 
+/// What a handler makes of an element it is told has opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Element {
+    /// A value it reads: its text is collected and handed to `on_leaf`.
+    Leaf,
+    /// A known element that holds only elements: text in it is malformed.
+    Container,
+    /// An element it does not know, kept for later S3 fields: its contents
+    /// are passed over.
+    Skip,
+}
+
 trait XmlHandler {
-    fn on_open(&mut self, path: &[&[u8]]) -> Result<bool, ObjectLockError>;
+    fn on_open(&mut self, path: &[&[u8]]) -> Result<Element, ObjectLockError>;
     fn on_leaf(&mut self, path: &[&[u8]], val: &[u8]) -> Result<(), ObjectLockError>;
 }
 
 struct LegalHoldFields(Option<LegalHold>);
 
 impl XmlHandler for LegalHoldFields {
-    fn on_open(&mut self, path: &[&[u8]]) -> Result<bool, ObjectLockError> {
-        Ok(matches!(path, [b"LegalHold", b"Status"]))
+    fn on_open(&mut self, path: &[&[u8]]) -> Result<Element, ObjectLockError> {
+        Ok(match path {
+            [b"LegalHold", b"Status"] => Element::Leaf,
+            _ => Element::Skip,
+        })
     }
 
     fn on_leaf(&mut self, path: &[&[u8]], val: &[u8]) -> Result<(), ObjectLockError> {
@@ -51,8 +66,11 @@ struct RetentionFields {
 }
 
 impl XmlHandler for RetentionFields {
-    fn on_open(&mut self, path: &[&[u8]]) -> Result<bool, ObjectLockError> {
-        Ok(matches!(path, [b"Retention", b"Mode" | b"RetainUntilDate"]))
+    fn on_open(&mut self, path: &[&[u8]]) -> Result<Element, ObjectLockError> {
+        Ok(match path {
+            [b"Retention", b"Mode" | b"RetainUntilDate"] => Element::Leaf,
+            _ => Element::Skip,
+        })
     }
 
     fn on_leaf(&mut self, path: &[&[u8]], val: &[u8]) -> Result<(), ObjectLockError> {
@@ -100,27 +118,27 @@ struct CfgFields {
 }
 
 impl XmlHandler for CfgFields {
-    fn on_open(&mut self, path: &[&[u8]]) -> Result<bool, ObjectLockError> {
+    fn on_open(&mut self, path: &[&[u8]]) -> Result<Element, ObjectLockError> {
         match path {
             [b"ObjectLockConfiguration", b"ObjectLockEnabled"]
             | [b"ObjectLockConfiguration", b"Rule", b"DefaultRetention", b"Mode" | b"Days" | b"Years"] => {
-                Ok(true)
+                Ok(Element::Leaf)
             }
             [b"ObjectLockConfiguration", b"Rule"] => {
                 if self.seen_rule {
                     return Err(ObjectLockError::Malformed);
                 }
                 self.seen_rule = true;
-                Ok(false)
+                Ok(Element::Container)
             }
             [b"ObjectLockConfiguration", b"Rule", b"DefaultRetention"] => {
                 if self.seen_default {
                     return Err(ObjectLockError::Malformed);
                 }
                 self.seen_default = true;
-                Ok(false)
+                Ok(Element::Container)
             }
-            _ => Ok(false),
+            _ => Ok(Element::Skip),
         }
     }
 
@@ -245,6 +263,9 @@ impl Leaf {
 
 struct Walk<'a> {
     open: [&'a [u8]; DEPTH_MAX],
+    /// Whether each open element holds only elements (the expected root,
+    /// and the containers a handler names), so text in it is malformed.
+    container: [bool; DEPTH_MAX],
     depth: usize,
     root_seen: bool,
     wrong_root: bool,
@@ -256,6 +277,7 @@ impl<'a> Walk<'a> {
     const fn new() -> Self {
         Walk {
             open: [b""; DEPTH_MAX],
+            container: [false; DEPTH_MAX],
             depth: 0,
             root_seen: false,
             wrong_root: false,
@@ -277,7 +299,7 @@ impl<'a> Walk<'a> {
                     l.push_text(text);
                 }
             }
-        } else if self.depth == 1 && !self.wrong_root && non_ws {
+        } else if non_ws && self.container[self.depth - 1] {
             return Err(ObjectLockError::Malformed);
         }
         Ok(())
@@ -302,15 +324,22 @@ impl<'a> Walk<'a> {
             .get_mut(self.depth)
             .ok_or(ObjectLockError::Malformed)?;
         *slot = name;
+        let mut container = false;
         if let Some((_, ref mut l)) = self.leaf {
             l.plain = false;
-        } else if !self.wrong_root && handler.on_open(&self.open[..=self.depth])? {
-            if closes {
-                handler.on_leaf(&self.open[..=self.depth], b"")?;
-            } else {
-                self.leaf = Some((self.depth + 1, Leaf::new()));
+        } else if self.wrong_root {
+            // Another kind of document: only its form is checked.
+        } else if self.depth == 0 {
+            container = true;
+        } else {
+            match handler.on_open(&self.open[..=self.depth])? {
+                Element::Leaf if closes => handler.on_leaf(&self.open[..=self.depth], b"")?,
+                Element::Leaf => self.leaf = Some((self.depth + 1, Leaf::new())),
+                Element::Container => container = true,
+                Element::Skip => {}
             }
         }
+        self.container[self.depth] = container;
         if !closes {
             self.depth += 1;
         } else if self.depth == 0 {

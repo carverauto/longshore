@@ -100,7 +100,7 @@ fn client_retention_legal_hold_and_erase_version() {
 
     let mut buf = r.buffer();
     fill(&mut buf, 2);
-    let gov_ret = Retention::new(ObjectLockMode::Governance, t0 + 120);
+    let gov_ret = Retention::new(ObjectLockMode::Governance, t0 + 120).unwrap();
     let lock = ObjectLock::new()
         .with_retention(Some(gov_ret))
         .with_legal_hold(Some(LegalHold::On));
@@ -205,7 +205,7 @@ fn client_undersized_scratch_buffer_returns_error_too_long() {
     };
     assert_eq!(r1, Err(Error::TooLong));
 
-    let ret = Retention::new(ObjectLockMode::Governance, 1_800_000_000);
+    let ret = Retention::new(ObjectLockMode::Governance, 1_800_000_000).unwrap();
     let Poll::Ready((r2, buf)) =
         pin!(client.put_object_retention("k", None, Some(&ret), false, buf, once())).poll(&mut cx)
     else {

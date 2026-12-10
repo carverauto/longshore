@@ -295,7 +295,7 @@ fn subresource_query_conflicts_and_error_semantics() {
         assert_eq!(unset.status, "HTTP/1.1 404 Not Found");
         assert!(unset
             .text()
-            .contains("ObjectLockConfigurationNotFoundError"));
+            .contains("<Code>NoSuchObjectLockConfiguration</Code>"));
     }
 
     let bad_xml = w.exchange(&with_body(

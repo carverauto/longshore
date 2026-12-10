@@ -127,12 +127,17 @@ fn unix(year: u64, month: u64, day: u64, (hour, minute, second): (u64, u64, u64)
     Some(days * 86_400 + hour * 3600 + minute * 60 + second.min(59))
 }
 
-/// Largest Unix timestamp representable as a 4-digit ISO-8601 year (`9999-12-31T23:59:59Z`).
-const ISO8601_MAX_SECS: u64 = 253_402_300_799;
+/// Largest Unix timestamp representable as a 4-digit ISO-8601 year
+/// (`9999-12-31T23:59:59Z`). [`Retention::new`](crate::object_lock::Retention::new)
+/// and [`Options::object_lock_retain_until_date`](crate::Options::object_lock_retain_until_date)
+/// refuse retain-until instants past it.
+pub const ISO8601_MAX_SECS: u64 = 253_402_300_799;
 
 /// `YYYY-MM-DDTHH:MM:SSZ` for a Unix time in seconds, as S3 Object Lock
 /// uses in `x-amz-object-lock-retain-until-date` and `<RetainUntilDate>`.
-/// Instants past `9999-12-31T23:59:59Z` clamp to `9999-12-31T23:59:59Z`.
+/// Instants past `9999-12-31T23:59:59Z` clamp to `9999-12-31T23:59:59Z`;
+/// the Object Lock constructors refuse such instants, so a caller's date is
+/// never sent changed.
 pub fn iso8601_utc(unix_secs: u64) -> [u8; 20] {
     let clamped = unix_secs.min(ISO8601_MAX_SECS);
     let (year, month, day, _) = civil(clamped / 86_400);
@@ -155,6 +160,9 @@ fn digits_at(text: &[u8], at: usize, width: usize) -> Option<u64> {
 }
 
 /// The Unix time of an ISO-8601 UTC timestamp: `YYYY-MM-DDTHH:MM:SS[.f+]Z`.
+/// A non-zero fraction rounds up to the next whole second (but not past
+/// `9999-12-31T23:59:59Z`), so a retain-until date read back and sent again
+/// never shortens a retention S3 stored with millisecond precision.
 /// `None` for invalid calendar dates, invalid times, pre-1970 instants, >9
 /// fractional digits, or malformed syntax.
 pub fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
@@ -181,17 +189,20 @@ pub fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
         digits_at(text, 17, 2)?,
     );
     let mut rest = &text[19..];
+    let mut part = false;
     if let Some(after_dot) = rest.strip_prefix(b".") {
         let frac_len = after_dot.iter().take_while(|b| b.is_ascii_digit()).count();
         if !(1..=9).contains(&frac_len) {
             return None;
         }
+        part = after_dot[..frac_len].iter().any(|d| *d != b'0');
         rest = &after_dot[frac_len..];
     }
     if rest != b"Z" {
         return None;
     }
-    unix(year, month, day, (hour, minute, second))
+    let whole = unix(year, month, day, (hour, minute, second))?;
+    Some((whole + u64::from(part)).min(ISO8601_MAX_SECS))
 }
 
 /// Add `years` calendar years to a UTC Unix timestamp, clamping Feb 29 to

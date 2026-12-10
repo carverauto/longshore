@@ -8,6 +8,7 @@
 //! header fabrication, and active `COMPLIANCE` delete/shorten/switch refusals.
 
 use super::checks::{budget, write_payload, Runner};
+use super::die::OrDie;
 use super::unix_now;
 use longshore::client::Buffer;
 use longshore::store::object_lock::{ObjectLock, ObjectLockMode, Retention};
@@ -68,10 +69,8 @@ fn put_compliance_variant(
 ) -> (Buffer, Option<VersionId>) {
     let key = format!("{}/{suffix}", r.prefix);
     write_payload(&mut buf, r.payload);
-    let lock = ObjectLock::new().with_retention(Some(Retention::new(
-        ObjectLockMode::Compliance,
-        retain_until,
-    )));
+    let lock =
+        ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Compliance, retain_until));
     let opts = Put::default()
         .with_checksum(checksum)
         .with_object_lock(lock);
@@ -156,7 +155,8 @@ pub(super) fn step4_compliance_refusals(
     );
 
     {
-        let shorter = Retention::new(ObjectLockMode::Compliance, retain_until.saturating_sub(10));
+        let shorter = Retention::new(ObjectLockMode::Compliance, retain_until.saturating_sub(10))
+            .or_die("retain-until within year 9999");
         let (put_short, next_buf) = r
             .client
             .put_object_retention(&key, v_crc, Some(&shorter), true, buf, budget())
@@ -169,7 +169,8 @@ pub(super) fn step4_compliance_refusals(
         );
     }
     {
-        let switch_gov = Retention::new(ObjectLockMode::Governance, retain_until + 60);
+        let switch_gov = Retention::new(ObjectLockMode::Governance, retain_until + 60)
+            .or_die("retain-until within year 9999");
         let (put_gov, next_buf) = r
             .client
             .put_object_retention(&key, v_crc, Some(&switch_gov), true, buf, budget())

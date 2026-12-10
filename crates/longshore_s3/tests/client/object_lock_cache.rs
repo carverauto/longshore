@@ -186,7 +186,7 @@ fn object_lock_operations_bypass_cache_shard_to_origin() {
     fill(&mut buf, 4);
 
     // Put with ObjectLock bypasses cache shard.
-    let ret = Retention::new(ObjectLockMode::Governance, until);
+    let ret = Retention::new(ObjectLockMode::Governance, until).unwrap();
     let lock = ObjectLock::new().with_retention(Some(ret));
     let (r_put, buf) = r.run(r.client.put(
         "worm",
@@ -256,7 +256,7 @@ fn origin_direct_object_lock_writes_invalidate_cache_and_notify_owner() {
 
     let mut buf = r.buffer();
     fill(&mut buf, 7);
-    let ret = Retention::new(ObjectLockMode::Governance, until);
+    let ret = Retention::new(ObjectLockMode::Governance, until).unwrap();
     let lock = ObjectLock::new()
         .with_retention(Some(ret))
         .with_legal_hold(Some(LegalHold::On));
@@ -314,8 +314,7 @@ fn origin_direct_object_lock_writes_invalidate_cache_and_notify_owner() {
 
 fn verify_compliance_lock_notice(r: &mut RoutedLockRig, until: u64, mut buf: Buffer) {
     fill(&mut buf, 8);
-    let comp =
-        ObjectLock::new().with_retention(Some(Retention::new(ObjectLockMode::Compliance, until)));
+    let comp = ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Compliance, until));
     let (comp_put, _buf) = r.run(r.client.put(
         "locked",
         buf,

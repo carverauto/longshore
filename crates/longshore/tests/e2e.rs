@@ -154,7 +154,7 @@ mod object_lock_facade {
 
         let until = r.io.unix_secs() + 60;
         let lock = ObjectLock::new()
-            .with_retention(Some(Retention::new(ObjectLockMode::Compliance, until)))
+            .with_retention(Retention::new(ObjectLockMode::Compliance, until))
             .with_legal_hold(Some(LegalHold::On));
         buf.as_mut_slice()[..4].copy_from_slice(b"worm");
         let (put_res, buf) =

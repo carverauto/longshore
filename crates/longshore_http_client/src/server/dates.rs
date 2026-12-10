@@ -87,12 +87,18 @@ fn put_digits(out: &mut [u8], at: usize, width: usize, mut v: u64) {
     }
 }
 
-/// Format `unix_secs` as `YYYY-MM-DDTHH:MM:SSZ`.
+/// Largest Unix time with a 4-digit year: `9999-12-31T23:59:59Z`.
+const ISO8601_MAX_SECS: u64 = 253_402_300_799;
+
+/// Format `unix_secs` as `YYYY-MM-DDTHH:MM:SSZ`. Instants past
+/// `9999-12-31T23:59:59Z` print as that instant, the latest the format can
+/// say, never as an earlier date in year 9999.
 pub(super) fn iso8601_utc(unix_secs: u64) -> [u8; 20] {
-    let (year, month, day) = civil_from_days(unix_secs / 86_400);
-    let secs = unix_secs % 86_400;
+    let clamped = unix_secs.min(ISO8601_MAX_SECS);
+    let (year, month, day) = civil_from_days(clamped / 86_400);
+    let secs = clamped % 86_400;
     let mut out = *b"0000-00-00T00:00:00Z";
-    put_digits(&mut out, 0, 4, year.min(9999));
+    put_digits(&mut out, 0, 4, year);
     put_digits(&mut out, 5, 2, month);
     put_digits(&mut out, 8, 2, day);
     put_digits(&mut out, 11, 2, secs / 3600);

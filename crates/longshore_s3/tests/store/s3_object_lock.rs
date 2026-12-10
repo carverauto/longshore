@@ -158,7 +158,7 @@ fn put_object_lock_checksums_and_non_fabrication() {
 
     // 1. COMPLIANCE + LegalHold::On with Checksum::Compute (CRC-64/NVME).
     let lock = ObjectLock::new()
-        .with_retention(Some(Retention::new(ObjectLockMode::Compliance, until)))
+        .with_retention(Retention::new(ObjectLockMode::Compliance, until))
         .with_legal_hold(Some(LegalHold::On));
     let a = put_locked(
         &mut w,
@@ -193,7 +193,7 @@ fn put_object_lock_checksums_and_non_fabrication() {
     w.fill_tx(LEN, 2);
     let crc = longshore_crc::crc64_nvme(&w.io.buf(TX)[..LEN as usize]);
     let gov_lock =
-        ObjectLock::new().with_retention(Some(Retention::new(ObjectLockMode::Governance, until)));
+        ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Governance, until));
     let gov_put = Put::default()
         .with_checksum(Checksum::Provided(crc))
         .with_object_lock(gov_lock);
@@ -222,8 +222,7 @@ fn put_object_lock_sha256_content_md5_and_missing_checksum() {
     let sha_put = Put::default()
         .with_checksum(Checksum::Sha256(sum))
         .with_object_lock(
-            ObjectLock::new()
-                .with_retention(Some(Retention::new(ObjectLockMode::Compliance, until))),
+            ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Compliance, until)),
         );
     let tok3 = next_token(&w);
     let a3 = drive_sealed(&mut w, |s3, io| {
@@ -240,7 +239,7 @@ fn put_object_lock_sha256_content_md5_and_missing_checksum() {
 
     // 2. Options Content-MD5 with Checksum::None succeeds; Checksum::None alone fails 400.
     let gov_lock =
-        ObjectLock::new().with_retention(Some(Retention::new(ObjectLockMode::Governance, until)));
+        ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Governance, until));
     let md5_opts = Options::new()
         .header("content-md5", "1B2M2Y8AsgTpgAmY7PhCfg==")
         .unwrap();
@@ -339,7 +338,7 @@ fn retention_mutations_enforce_compliance_and_governance_bypass() {
     let mut w = lock_world(3);
     let t0 = w.io.unix_secs();
 
-    let comp_ret = Retention::new(ObjectLockMode::Compliance, t0 + 100);
+    let comp_ret = Retention::new(ObjectLockMode::Compliance, t0 + 100).unwrap();
     let comp_put =
         Put::default().with_object_lock(ObjectLock::new().with_retention(Some(comp_ret)));
     let cv = put_locked(&mut w, "c", 1, &comp_put, None).version();
@@ -352,7 +351,7 @@ fn retention_mutations_enforce_compliance_and_governance_bypass() {
     );
 
     // Extending COMPLIANCE succeeds; shortening/switching/clearing even with bypass=true fails 403.
-    let ext = Retention::new(ObjectLockMode::Compliance, t0 + 300);
+    let ext = Retention::new(ObjectLockMode::Compliance, t0 + 300).unwrap();
     assert_eq!(
         put_ret(&mut w, "c", cv.as_ref(), Some(&ext), false).status(),
         200
@@ -363,8 +362,8 @@ fn retention_mutations_enforce_compliance_and_governance_bypass() {
         Some(ext)
     );
 
-    let short = Retention::new(ObjectLockMode::Compliance, t0 + 150);
-    let switch = Retention::new(ObjectLockMode::Governance, t0 + 400);
+    let short = Retention::new(ObjectLockMode::Compliance, t0 + 150).unwrap();
+    let switch = Retention::new(ObjectLockMode::Governance, t0 + 400).unwrap();
     for bad_ret in [Some(&short), Some(&switch), None] {
         let refused = put_ret(&mut w, "c", cv.as_ref(), bad_ret, true);
         assert_eq!(refused.status(), 403);
@@ -375,10 +374,10 @@ fn retention_mutations_enforce_compliance_and_governance_bypass() {
     }
 
     // GOVERNANCE requires bypass_governance = true to shorten or clear.
-    let gov_ret = Retention::new(ObjectLockMode::Governance, t0 + 200);
+    let gov_ret = Retention::new(ObjectLockMode::Governance, t0 + 200).unwrap();
     let gov_put = Put::default().with_object_lock(ObjectLock::new().with_retention(Some(gov_ret)));
     let gv = put_locked(&mut w, "g", 2, &gov_put, None).version();
-    let gov_short = Retention::new(ObjectLockMode::Governance, t0 + 50);
+    let gov_short = Retention::new(ObjectLockMode::Governance, t0 + 50).unwrap();
     assert_eq!(
         put_ret(&mut w, "g", gv.as_ref(), Some(&gov_short), false).status(),
         403
@@ -400,7 +399,7 @@ fn legal_hold_blocks_deletion_even_with_bypass_or_expiry() {
     let t0 = w.io.unix_secs();
     let put = Put::default().with_object_lock(
         ObjectLock::new()
-            .with_retention(Some(Retention::new(ObjectLockMode::Governance, t0 + 10)))
+            .with_retention(Retention::new(ObjectLockMode::Governance, t0 + 10))
             .with_legal_hold(Some(LegalHold::On)),
     );
     let ver = put_locked(&mut w, "held", 7, &put, None).version();
@@ -450,7 +449,7 @@ fn erase_version_delete_markers_and_clock_expiry() {
     let until = w.io.unix_secs() + 120;
 
     let comp_put = Put::default().with_object_lock(
-        ObjectLock::new().with_retention(Some(Retention::new(ObjectLockMode::Compliance, until))),
+        ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Compliance, until)),
     );
     let v1 = put_locked(&mut w, "worm", 9, &comp_put, None).version();
     let body = w.io.buf(TX)[..LEN as usize].to_vec();
@@ -469,7 +468,7 @@ fn erase_version_delete_markers_and_clock_expiry() {
     assert_eq!(erase_ver(&mut w, "worm", v1.as_ref(), true).status(), 403);
 
     let gov_put = Put::default().with_object_lock(
-        ObjectLock::new().with_retention(Some(Retention::new(ObjectLockMode::Governance, until))),
+        ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Governance, until)),
     );
     let vg = put_locked(&mut w, "gov", 10, &gov_put, None).version();
     assert_eq!(erase_ver(&mut w, "gov", vg.as_ref(), false).status(), 403);

@@ -85,13 +85,20 @@ pub struct Retention {
 }
 
 impl Retention {
-    /// Create a retention period from a lock mode and UTC retain-until Unix seconds.
+    /// Create a retention period from a lock mode and UTC retain-until Unix
+    /// seconds. Returns `None` past `9999-12-31T23:59:59Z`
+    /// ([`ISO8601_MAX_SECS`](crate::time::ISO8601_MAX_SECS)), the latest
+    /// instant S3's date format can say, so the date sent is always the one
+    /// asked for.
     #[inline]
-    pub const fn new(mode: ObjectLockMode, retain_until_secs: u64) -> Self {
-        Retention {
+    pub const fn new(mode: ObjectLockMode, retain_until_secs: u64) -> Option<Self> {
+        if retain_until_secs > crate::time::ISO8601_MAX_SECS {
+            return None;
+        }
+        Some(Retention {
             mode,
             retain_until_secs,
-        }
+        })
     }
 
     /// The retention lock mode.

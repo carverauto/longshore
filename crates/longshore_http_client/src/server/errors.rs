@@ -57,10 +57,13 @@ pub(super) const MISSING_OBJECT_LOCK_CONFIG: S3Error = S3Error {
     message: "Object Lock configuration does not exist for this bucket",
 };
 
+/// What S3 answers `GET ?retention` or `GET ?legal-hold` with on a
+/// version that has neither: `NoSuchObjectLockConfiguration`, not the
+/// bucket-level `ObjectLockConfigurationNotFoundError`.
 pub(super) const MISSING_OBJECT_LOCK_STATE: S3Error = S3Error {
     status: 404,
     reason: "Not Found",
-    code: "ObjectLockConfigurationNotFoundError",
+    code: "NoSuchObjectLockConfiguration",
     message: "The specified object does not have an Object Lock configuration",
 };
 

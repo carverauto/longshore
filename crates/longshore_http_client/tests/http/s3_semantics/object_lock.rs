@@ -378,3 +378,25 @@ fn default_retention_days_and_leap_year_clamping() {
         Some("2029-02-28T12:00:00Z")
     );
 }
+
+/// A default retention that ends past year 9999 is reported as the latest
+/// instant the ISO-8601 format can say, `9999-12-31T23:59:59Z`, never as an
+/// earlier date in year 9999 (which would understate what is enforced).
+#[test]
+fn default_retention_past_year_9999_reports_the_latest_date() {
+    let mut w = LockWorld::new(103, 8);
+    w.server
+        .enable_object_lock(Some((LockMode::Governance, LockPeriod::Days(u32::MAX))));
+    let put = w.exchange(&with_body("PUT", "/far", &[CHECKSUM], b"data"));
+    assert_eq!(put.status, "HTTP/1.1 200 OK");
+    let head = w.exchange(&request("HEAD", "/far", &[]));
+    assert_eq!(
+        head.header("x-amz-object-lock-retain-until-date"),
+        Some("9999-12-31T23:59:59Z")
+    );
+    let got = w.exchange(&request("GET", "/far?retention", &[]));
+    assert_eq!(got.status, "HTTP/1.1 200 OK");
+    assert!(got
+        .text()
+        .contains("<RetainUntilDate>9999-12-31T23:59:59Z</RetainUntilDate>"));
+}

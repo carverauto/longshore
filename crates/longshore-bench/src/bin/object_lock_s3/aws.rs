@@ -309,12 +309,19 @@ pub(super) fn verify_no_leftover_buckets(expected_deleted: &str) {
         "text",
     ])
     .or_die("aws s3api list-buckets");
-    let leftover: Vec<&str> = list
-        .split_whitespace()
-        .filter(|name| *name == expected_deleted || name.starts_with("longshore-ol-verify-"))
-        .collect();
-    if !leftover.is_empty() {
-        die(format_args!("leftover test buckets remain: {leftover:?}"));
+    if list.split_whitespace().any(|name| name == expected_deleted) {
+        die(format_args!(
+            "this run's bucket {expected_deleted} was not deleted"
+        ));
     }
-    println!("cleanup: verified zero leftover longshore-ol-verify-* buckets");
+    println!("cleanup: verified this run's bucket {expected_deleted} is gone");
+    // Other runs' buckets (a concurrent run, or one an aborted run left
+    // behind during the COMPLIANCE wait) are not this run's failure.
+    let others: Vec<&str> = list
+        .split_whitespace()
+        .filter(|name| name.starts_with("longshore-ol-verify-"))
+        .collect();
+    if !others.is_empty() {
+        eprintln!("cleanup warning: other longshore-ol-verify-* buckets exist: {others:?}");
+    }
 }

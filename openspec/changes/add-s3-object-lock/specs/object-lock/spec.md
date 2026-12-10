@@ -15,6 +15,18 @@ The library SHALL provide `Copy`, allocation-free types for S3 Object Lock modes
 - **WHEN** an `ObjectLockConfiguration` XML document specifies `Days` equal to `0`, both `Days` and `Years`, or a root element other than `ObjectLockConfiguration`
 - **THEN** parsing returns `Err(ObjectLockError::Malformed)` or `Err(ObjectLockError::NotAnObjectLockDocument)`
 
+#### Scenario: Text inside a known container is rejected
+- **WHEN** an `ObjectLockConfiguration` document has text directly inside `Rule` or `DefaultRetention`, outside any leaf element
+- **THEN** parsing returns `Err(ObjectLockError::Malformed)`, while text inside an element the parser does not know is passed over
+
+#### Scenario: Retain-until dates past year 9999 are refused
+- **WHEN** `Retention::new` or `Options::object_lock_retain_until_date` is given an instant past `9999-12-31T23:59:59Z`
+- **THEN** it returns `None` instead of sending a different date
+
+#### Scenario: Fractional retain-until dates round up
+- **WHEN** a `RetainUntilDate` or `x-amz-object-lock-retain-until-date` carries a non-zero fraction of a second
+- **THEN** it parses to the next whole second, so sending the value back never shortens the retention
+
 ### Requirement: Bucket and object lock operations on S3 and Client
 The store and the shareable client SHALL provide reported operations for `GetObjectLockConfiguration`, `PutObjectLockConfiguration`, `GetObjectRetention`, `PutObjectRetention` (with optional `versionId` and `bypass_governance`), `GetObjectLegalHold`, `PutObjectLegalHold` (with optional `versionId`), and `erase_version` (with optional `versionId` and `bypass_governance`), as well as `*_with` forms accepting `Options` on `S3`. Every `PUT` Object Lock operation SHALL send `x-amz-checksum-crc64nvme` computed over the XML body unless `Options` already supplies a payload integrity header, and SHALL refuse Google Cloud Storage before sending.
 
@@ -32,6 +44,10 @@ The store and the shareable client SHALL provide reported operations for `GetObj
 
 ### Requirement: In-tree server and simulator Object Lock enforcement
 The in-tree HTTP server (`Server`) and `SimIo` SHALL enforce S3 Object Lock rules deterministically against `Io::unix_secs()`, including virtual clock advancement (`SimIo::advance_ns`, `SimIo::advance_secs`), multi-version object storage when Object Lock is enabled, default retention application, payload checksum verification, `COMPLIANCE` vs `GOVERNANCE` deletion and retention-shortening refusals (`403 AccessDenied`), `x-amz-bypass-governance-retention: true` bypass, and legal hold enforcement, while leaving behavior unchanged when Object Lock is not enabled on the server.
+
+#### Scenario: Version without retention or legal hold
+- **WHEN** `GET ?retention` or `GET ?legal-hold` names an object version that has neither
+- **THEN** the server answers `404` with code `NoSuchObjectLockConfiguration`, as S3 does, distinct from the bucket-level `ObjectLockConfigurationNotFoundError`
 
 #### Scenario: Active COMPLIANCE lock refuses deletion and retention shortening
 - **WHEN** an object version is stored with `COMPLIANCE` retention until `T` and `Io::unix_secs() < T`

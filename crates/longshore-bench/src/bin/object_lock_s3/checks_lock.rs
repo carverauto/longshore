@@ -97,7 +97,7 @@ pub(super) fn step5_governance_and_legal_hold(r: &mut Runner<'_>, mut buf: Buffe
     let key = format!("{}/governance-hold", r.prefix);
     write_payload(&mut buf, r.payload);
     let lock = ObjectLock::new()
-        .with_retention(Some(Retention::new(ObjectLockMode::Governance, gov_until)))
+        .with_retention(Retention::new(ObjectLockMode::Governance, gov_until))
         .with_legal_hold(Some(LegalHold::On));
     let opts = Put::default()
         .with_checksum(Checksum::Compute)
@@ -132,8 +132,8 @@ pub(super) fn step5_governance_retention_bypass(r: &mut Runner<'_>, mut buf: Buf
     let gov_until = unix_now() + 300;
     let key = format!("{}/governance-only", r.prefix);
     write_payload(&mut buf, r.payload);
-    let lock = ObjectLock::new()
-        .with_retention(Some(Retention::new(ObjectLockMode::Governance, gov_until)));
+    let lock =
+        ObjectLock::new().with_retention(Retention::new(ObjectLockMode::Governance, gov_until));
     let opts = Put::default()
         .with_checksum(Checksum::Compute)
         .with_object_lock(lock);

@@ -124,10 +124,11 @@ fn formats_and_parses_iso8601_utc() {
     ] {
         assert_eq!(parse_iso8601_utc(&iso8601_utc(t)), Some(t));
     }
-    // Fractional seconds (1..=9 digits) and leap second.
+    // Fractional seconds (1..=9 digits): a non-zero fraction rounds up to the
+    // next second, a zero one does not; and the leap second.
     assert_eq!(
         parse_iso8601_utc(b"2026-11-12T00:00:00.123456789Z"),
-        Some(1_794_441_600)
+        Some(1_794_441_601)
     );
     assert_eq!(
         parse_iso8601_utc(b"2026-11-12T00:00:00.000Z"),

@@ -82,7 +82,7 @@ fn retention_writes_and_parses_some_and_none() {
     );
     assert_eq!(write_retention(&mut buf[..n_empty - 1], None), None);
 
-    let r = Retention::new(ObjectLockMode::Governance, 1_794_441_600);
+    let r = Retention::new(ObjectLockMode::Governance, 1_794_441_600).unwrap();
     let n = write_retention(&mut buf, Some(&r)).unwrap();
     assert!(core::str::from_utf8(&buf[..n])
         .unwrap()
@@ -157,6 +157,9 @@ fn rejects_wrong_roots_and_malformed_documents() {
         b"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention><Mode>GOVERNANCE</Mode><Days>0</Days></DefaultRetention></Rule></ObjectLockConfiguration>",
         b"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention><Mode>GOVERNANCE</Mode><Days>1</Days><Years>1</Years></DefaultRetention></Rule></ObjectLockConfiguration>",
         b"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention><Mode>GOVERNANCE</Mode><Days>1</Days></DefaultRetention></Rule><Rule/></ObjectLockConfiguration>",
+        b"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule>junk<DefaultRetention><Mode>GOVERNANCE</Mode><Days>1</Days></DefaultRetention></Rule></ObjectLockConfiguration>",
+        b"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention><Mode>GOVERNANCE</Mode>junk<Days>1</Days></DefaultRetention></Rule></ObjectLockConfiguration>",
+        b"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention><Mode>GOVERNANCE</Mode><Days>1</Days></DefaultRetention>junk</Rule></ObjectLockConfiguration>",
     ] {
         assert_eq!(
             ObjectLockConfiguration::parse(bad_cfg),
@@ -195,4 +198,58 @@ fn rejects_wrong_roots_and_malformed_documents() {
             String::from_utf8_lossy(bad_hold)
         );
     }
+}
+
+/// Text inside an element the parser does not know is passed over, so a
+/// field S3 adds later does not make a document malformed; text inside the
+/// known containers (`Rule`, `DefaultRetention`) is refused.
+#[test]
+fn text_in_unknown_elements_is_passed_over() {
+    let doc = b"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled>\
+        <FutureField>some value</FutureField>\
+        <Rule><DefaultRetention><Mode>GOVERNANCE</Mode><Days>3</Days>\
+        <FutureLimit>9</FutureLimit></DefaultRetention></Rule></ObjectLockConfiguration>";
+    assert_eq!(
+        ObjectLockConfiguration::parse(doc),
+        Ok(ObjectLockConfiguration::enabled(DefaultRetention::new(
+            ObjectLockMode::Governance,
+            DefaultRetentionPeriod::Days(3)
+        )))
+    );
+}
+
+/// `9999-12-31T23:59:59Z` is the latest instant S3's date format can say;
+/// a retain-until date past it is refused rather than sent as another date.
+#[test]
+fn retention_past_year_9999_is_refused() {
+    let last = 253_402_300_799; // 9999-12-31T23:59:59Z
+    let r = Retention::new(ObjectLockMode::Compliance, last).unwrap();
+    let mut buf = [0u8; 256];
+    let n = write_retention(&mut buf, Some(&r)).unwrap();
+    assert!(core::str::from_utf8(&buf[..n])
+        .unwrap()
+        .contains("<RetainUntilDate>9999-12-31T23:59:59Z</RetainUntilDate>"));
+    assert_eq!(Retention::new(ObjectLockMode::Compliance, last + 1), None);
+}
+
+/// A retain-until date S3 stored with milliseconds reads back as the next
+/// whole second, so sending it again never shortens the retention (which
+/// S3 refuses on a COMPLIANCE object).
+#[test]
+fn fractional_retain_until_rounds_up() {
+    let doc = |date: &str| {
+        format!("<Retention><Mode>COMPLIANCE</Mode><RetainUntilDate>{date}</RetainUntilDate></Retention>")
+    };
+    let at = |date: &str| {
+        Retention::parse(doc(date).as_bytes())
+            .unwrap()
+            .unwrap()
+            .retain_until_secs()
+    };
+    // 2026-11-12T12:00:00Z is 1_794_484_800.
+    assert_eq!(at("2026-11-12T12:00:00Z"), 1_794_484_800);
+    assert_eq!(at("2026-11-12T12:00:00.000Z"), 1_794_484_800);
+    assert_eq!(at("2026-11-12T12:00:00.500Z"), 1_794_484_801);
+    assert_eq!(at("2026-11-12T12:00:00.001Z"), 1_794_484_801);
+    assert_eq!(at("9999-12-31T23:59:59.5Z"), 253_402_300_799);
 }
