@@ -129,7 +129,7 @@ fn unix(year: u64, month: u64, day: u64, (hour, minute, second): (u64, u64, u64)
 
 /// Largest Unix timestamp representable as a 4-digit ISO-8601 year
 /// (`9999-12-31T23:59:59Z`). [`Retention::new`](crate::object_lock::Retention::new)
-/// and [`Options::object_lock_retain_until_date`](crate::Options::object_lock_retain_until_date)
+/// and [`Options::object_lock_retain_until_date`](crate::options::Options::object_lock_retain_until_date)
 /// refuse retain-until instants past it.
 pub const ISO8601_MAX_SECS: u64 = 253_402_300_799;
 

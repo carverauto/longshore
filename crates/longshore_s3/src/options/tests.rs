@@ -283,3 +283,19 @@ fn object_lock_helpers_emit_plain_amz_headers() {
     assert!(o.header("x-amz-object-lock-legal-hold", "OFF").is_none());
     assert!(o.bypass_governance_retention(true).is_none());
 }
+
+#[test]
+fn object_lock_retain_until_date_refuses_instants_past_year_9999() {
+    let last = crate::time::ISO8601_MAX_SECS;
+    let at_max = Options::new().object_lock_retain_until_date(last).unwrap();
+    assert_eq!(
+        at_max.plain("x-amz-object-lock-retain-until-date"),
+        Some("9999-12-31T23:59:59Z")
+    );
+    assert!(Options::new()
+        .object_lock_retain_until_date(last + 1)
+        .is_none());
+    assert!(Options::new()
+        .object_lock_retain_until_date(u64::MAX)
+        .is_none());
+}
