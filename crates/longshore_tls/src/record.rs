@@ -202,7 +202,8 @@ impl Direction {
             || self.has_secret
     }
 
-    /// Records processed so far.
+    /// Records processed so far under the current keys (reset to 0 by
+    /// [`Direction::update_keys`]).
     pub fn sequence(&self) -> u64 {
         self.seq
     }
