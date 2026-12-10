@@ -173,8 +173,6 @@ Built in this repository but not yet published or part of `longshore`:
   program `longshore-cached`. Waiting on measurements against Amazon S3.
 - [`longshore_wal`][c-wal]: a write-ahead log for programs that keep their
   own state. In development.
-- [`longshore_statechart`][c-statechart]: hierarchical state machines
-  declared once and checked at compile time. In development.
 
 ## Documentation
 
@@ -187,7 +185,8 @@ Built in this repository but not yet published or part of `longshore`:
 - [TLS and crypto providers][tls]: choosing a provider, and what the build
   needs
 - [The I/O layer][io], [TCP connections][tcp], [Files][file], [The
-  write-ahead log][wal], [State machines][statechart]
+  write-ahead log][wal]; state machines (`statechart!`) are
+  [`ultrastate_graph`][statechart], in its own repository
 - [Running in containers][containers]
 - [Measurements][benchmarks] and [how to run the benchmarks][bench]
 
@@ -226,7 +225,7 @@ Licensed under the [Apache License 2.0](LICENSE).
 [wal]: https://github.com/carverauto/longshore/blob/main/docs/wal.md
 [limits]: https://github.com/carverauto/longshore/blob/main/docs/limits.md
 [results]: https://github.com/carverauto/longshore/tree/main/bench/results
-[statechart]: https://github.com/carverauto/longshore/blob/main/docs/statechart.md
+[statechart]: https://github.com/ultragraphdb/ultrastate/blob/main/docs/ultrastate_graph.md
 [status]: https://github.com/carverauto/longshore/blob/main/docs/status.md
 [testing]: https://github.com/carverauto/longshore/blob/main/docs/testing.md
 [c-cache]: https://github.com/carverauto/longshore/blob/main/crates/longshore_s3_cache/README.md
@@ -237,7 +236,6 @@ Licensed under the [Apache License 2.0](LICENSE).
 [c-http]: https://github.com/carverauto/longshore/blob/main/crates/longshore_http_client/README.md
 [c-mailbox]: https://github.com/carverauto/longshore/blob/main/crates/longshore_mailbox/README.md
 [c-s3]: https://github.com/carverauto/longshore/blob/main/crates/longshore_s3/README.md
-[c-statechart]: https://github.com/carverauto/longshore/blob/main/crates/longshore_statechart/README.md
 [c-stream]: https://github.com/carverauto/longshore/blob/main/crates/longshore_stream/README.md
 [c-tcp]: https://github.com/carverauto/longshore/blob/main/crates/longshore_tcp/README.md
 [c-tls]: https://github.com/carverauto/longshore/blob/main/crates/longshore_tls/README.md
