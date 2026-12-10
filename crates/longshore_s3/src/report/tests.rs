@@ -75,5 +75,5 @@ fn base64_decodes_a_sha256_header_value() {
 #[test]
 fn an_outcome_is_as_large_as_stated() {
     let size = core::mem::size_of::<crate::s3::Outcome>();
-    assert_eq!(size, 2632, "an Outcome is {size} bytes");
+    assert_eq!(size, 2648, "an Outcome is {size} bytes");
 }

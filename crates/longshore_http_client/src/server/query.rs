@@ -47,6 +47,12 @@ pub(super) struct ObjectQuery {
     pub(super) part: Part,
     /// `tagging`: the request is about the object's tags.
     pub(super) tagging: bool,
+    /// `retention`: the request is about the object's Object Lock retention.
+    pub(super) retention: bool,
+    /// `legal-hold`: the request is about the object's Object Lock legal hold.
+    pub(super) legal_hold: bool,
+    /// Conflicting subresources were sent in the same query.
+    pub(super) conflicting: bool,
     /// At least one `response-*` parameter was given.
     pub(super) overrides: bool,
     /// A value is not one a response could carry.
@@ -60,6 +66,9 @@ impl ObjectQuery {
         version: 0,
         part: Part::Whole,
         tagging: false,
+        retention: false,
+        legal_hold: false,
+        conflicting: false,
         overrides: false,
         bad: false,
     };
@@ -70,6 +79,7 @@ impl ObjectQuery {
     pub(super) fn read(method: &[u8], query: &[u8]) -> Option<ObjectQuery> {
         let read_like = matches!(method, b"GET" | b"HEAD");
         let tags_like = matches!(method, b"GET" | b"PUT" | b"DELETE");
+        let lock_like = matches!(method, b"GET" | b"PUT");
         if !read_like && !tags_like {
             return None;
         }
@@ -89,6 +99,8 @@ impl ObjectQuery {
                 b"versionId" => q.version = version(v),
                 b"x-id" => {}
                 b"tagging" if tags_like => q.tagging = true,
+                b"retention" if lock_like => q.retention = true,
+                b"legal-hold" if lock_like => q.legal_hold = true,
                 b"partNumber" if read_like => {
                     q.part = core::str::from_utf8(v)
                         .ok()
@@ -102,6 +114,12 @@ impl ObjectQuery {
                 _ => return None,
             }
         }
+        let has_lock = q.retention || q.legal_hold;
+        let subresources = u8::from(q.tagging)
+            + u8::from(q.retention)
+            + u8::from(q.legal_hold)
+            + u8::from(q.part != Part::Whole);
+        q.conflicting = has_lock && subresources > 1;
         Some(q)
     }
 }

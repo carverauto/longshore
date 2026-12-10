@@ -54,6 +54,7 @@ impl Digest for Server {
             session_token,
             verify,
             versions,
+            object_lock,
             encrypts,
             sha256,
             // Counts for the owner; the server never reads them.
@@ -85,6 +86,7 @@ impl Digest for Server {
         d.add(&session_token);
         d.add(&verify);
         d.add(&versions);
+        d.add(&object_lock);
         d.add(&encrypts);
         d.add(&sha256);
         d.add(&requests);
@@ -107,6 +109,7 @@ impl Digest for super::object::Object {
             describing,
             describing_len,
             kept,
+            lock,
             tags,
             tags_len,
             tags_count,
@@ -145,6 +148,7 @@ impl Digest for super::object::Object {
         d.add(&tag);
         d.add(&describing[..*describing_len]);
         d.add(&kept);
+        d.add(&lock);
         d.add(&tags[..*tags_len]);
         d.add(&tags_count);
         // What a `GetPart` of the upload it was completed from reads.

@@ -670,8 +670,15 @@ deadline (200 ms unless set) and how often the map is asked for (5 s
 unless set).
 
 - Reads (`fetch`, `stat`, `head`, `get`) and writes (`store`, `erase`,
-  `put`, and a copy, through the owner of its destination) go to the
-  owner. Multipart uploads and listings go to the origin.
+  plain `put` without Object Lock headers, and a copy, through the owner of
+  its destination) go to the owner. Multipart uploads, listings, `get_part`,
+  `put` carrying Object Lock headers, and Object Lock operations
+  (`get_object_lock_configuration`, `put_object_lock_configuration`,
+  `get_object_retention`, `put_object_retention`, `get_object_legal_hold`,
+  `put_object_legal_hold`, `erase_version`) go directly to the origin.
+  Key-mutating Object Lock operations (`put` with Object Lock,
+  `put_object_retention`, `put_object_legal_hold`, `erase_version`) enter
+  the written table below so the owner is invalidated with a notice.
 - An operation the shard could not take (no connection, a 503, nothing
   sent) goes to the origin at once. A read the shard has not answered by
   the deadline is cancelled and sent to the origin. A write sent and not

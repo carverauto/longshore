@@ -87,6 +87,7 @@ mod get_part;
 mod head;
 mod kind;
 mod multipart_ops;
+mod object_lock;
 mod object_ops;
 mod outcome;
 mod provider;

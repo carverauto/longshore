@@ -8,6 +8,7 @@
 use super::consts::{DESCRIBING_MAX, TARGET_MAX};
 use super::identity;
 use super::multipart::{PARTS_MAX, TAG_LEN};
+use super::object_lock::ObjectLockState;
 
 /// An object slot in the store's table, with room for one buffer of data.
 pub(super) struct Object {
@@ -25,6 +26,8 @@ pub(super) struct Object {
     pub(super) describing_len: usize,
     /// Its version, encryption and SHA-256.
     pub(super) kept: identity::Kept,
+    /// Its Object Lock retention and legal hold state.
+    pub(super) lock: ObjectLockState,
     /// Its tags: the `Tagging` document they were put with.
     pub(super) tags: [u8; TAGS_MAX],
     pub(super) tags_len: usize,
@@ -61,6 +64,7 @@ impl Object {
             describing: [0; DESCRIBING_MAX],
             describing_len: 0,
             kept: Default::default(),
+            lock: ObjectLockState::default(),
             tags: [0; TAGS_MAX],
             tags_len: 0,
             tags_count: 0,

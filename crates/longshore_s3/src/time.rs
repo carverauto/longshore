@@ -127,5 +127,102 @@ fn unix(year: u64, month: u64, day: u64, (hour, minute, second): (u64, u64, u64)
     Some(days * 86_400 + hour * 3600 + minute * 60 + second.min(59))
 }
 
+/// Largest Unix timestamp representable as a 4-digit ISO-8601 year
+/// (`9999-12-31T23:59:59Z`). [`Retention::new`](crate::object_lock::Retention::new)
+/// and [`Options::object_lock_retain_until_date`](crate::options::Options::object_lock_retain_until_date)
+/// refuse retain-until instants past it.
+pub const ISO8601_MAX_SECS: u64 = 253_402_300_799;
+
+/// `YYYY-MM-DDTHH:MM:SSZ` for a Unix time in seconds, as S3 Object Lock
+/// uses in `x-amz-object-lock-retain-until-date` and `<RetainUntilDate>`.
+/// Instants past `9999-12-31T23:59:59Z` clamp to `9999-12-31T23:59:59Z`;
+/// the Object Lock constructors refuse such instants, so a caller's date is
+/// never sent changed.
+pub fn iso8601_utc(unix_secs: u64) -> [u8; 20] {
+    let clamped = unix_secs.min(ISO8601_MAX_SECS);
+    let (year, month, day, _) = civil(clamped / 86_400);
+    let secs = clamped % 86_400;
+    let mut out = *b"0000-00-00T00:00:00Z";
+    put(&mut out, 0, 4, year);
+    put(&mut out, 5, 2, month);
+    put(&mut out, 8, 2, day);
+    put(&mut out, 11, 2, secs / 3600);
+    put(&mut out, 14, 2, secs / 60 % 60);
+    put(&mut out, 17, 2, secs % 60);
+    out
+}
+
+/// Parse `width` ASCII digits starting at `at`.
+fn digits_at(text: &[u8], at: usize, width: usize) -> Option<u64> {
+    text.get(at..at + width)?.iter().try_fold(0u64, |n, d| {
+        d.is_ascii_digit().then(|| n * 10 + u64::from(d - b'0'))
+    })
+}
+
+/// The Unix time of an ISO-8601 UTC timestamp: `YYYY-MM-DDTHH:MM:SS[.f+]Z`.
+/// A non-zero fraction rounds up to the next whole second (but not past
+/// `9999-12-31T23:59:59Z`), so a retain-until date read back and sent again
+/// never shortens a retention S3 stored with millisecond precision.
+/// `None` for invalid calendar dates, invalid times, pre-1970 instants, >9
+/// fractional digits, or malformed syntax.
+pub fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
+    if text.len() < 20
+        || text[4] != b'-'
+        || text[7] != b'-'
+        || text[10] != b'T'
+        || text[13] != b':'
+        || text[16] != b':'
+    {
+        return None;
+    }
+    let (year, month, day) = (
+        digits_at(text, 0, 4)?,
+        digits_at(text, 5, 2)?,
+        digits_at(text, 8, 2)?,
+    );
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    let (hour, minute, second) = (
+        digits_at(text, 11, 2)?,
+        digits_at(text, 14, 2)?,
+        digits_at(text, 17, 2)?,
+    );
+    let mut rest = &text[19..];
+    let mut part = false;
+    if let Some(after_dot) = rest.strip_prefix(b".") {
+        let frac_len = after_dot.iter().take_while(|b| b.is_ascii_digit()).count();
+        if !(1..=9).contains(&frac_len) {
+            return None;
+        }
+        part = after_dot[..frac_len].iter().any(|d| *d != b'0');
+        rest = &after_dot[frac_len..];
+    }
+    if rest != b"Z" {
+        return None;
+    }
+    let whole = unix(year, month, day, (hour, minute, second))?;
+    Some((whole + u64::from(part)).min(ISO8601_MAX_SECS))
+}
+
+/// Add `years` calendar years to a UTC Unix timestamp, clamping Feb 29 to
+/// Feb 28 in non-leap target years. `None` on overflow past year 9999.
+pub fn add_utc_years(unix_secs: u64, years: u32) -> Option<u64> {
+    let (year, month, day, _) = civil(unix_secs / 86_400);
+    let new_year = year.checked_add(u64::from(years))?;
+    if new_year > 9999 {
+        return None;
+    }
+    let is_leap = new_year.is_multiple_of(4)
+        && (!new_year.is_multiple_of(100) || new_year.is_multiple_of(400));
+    let new_day = if month == 2 && day == 29 && !is_leap {
+        28
+    } else {
+        day
+    };
+    let day_secs = unix(new_year, month, new_day, (0, 0, 0))?;
+    day_secs.checked_add(unix_secs % 86_400)
+}
+
 #[cfg(test)]
 mod tests;

@@ -45,9 +45,11 @@ pub(super) struct Request {
     /// The multipart upload the request belongs to, and its part number.
     pub upload: Option<UploadId>,
     pub number: u32,
-    /// For `head` and `get`: the object that must be found.
+    /// For `head`, `get`, and versioned Object Lock operations: the object
+    /// (or version) that must be found.
     pub expect: Expect,
-    /// For `put`, `head` and `get`: how far the operation may go.
+    /// For reported operations (`put`, `head`, `get`, `get_part`, and Object
+    /// Lock): how far the operation may go.
     pub budget: Budget,
     /// Whether the request belongs to an upload stream.
     pub stream: Streamed,
@@ -139,6 +141,24 @@ pub(super) enum Kind {
         delimiter: Option<u8>,
         max_keys: u16,
         next: bool,
+    },
+    /// Read bucket Object Lock configuration (`GET /?object-lock`).
+    GetObjectLockConfiguration,
+    /// Set bucket Object Lock configuration (`PUT /?object-lock`).
+    PutObjectLockConfiguration,
+    /// Read an object version's retention (`GET /<key>?retention`).
+    GetObjectRetention,
+    /// Set an object version's retention (`PUT /<key>?retention`).
+    PutObjectRetention {
+        bypass_governance: bool,
+    },
+    /// Read an object version's legal hold (`GET /<key>?legal-hold`).
+    GetObjectLegalHold,
+    /// Set an object version's legal hold (`PUT /<key>?legal-hold`).
+    PutObjectLegalHold,
+    /// Delete an object or version, reporting the exact store answer.
+    EraseVersion {
+        bypass_governance: bool,
     },
 }
 

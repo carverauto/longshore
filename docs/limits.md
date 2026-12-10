@@ -37,14 +37,18 @@ Files named in backticks, such as `m20-preference-and-comparison.md`, are in [`b
   signed with them stops working when they do, whatever its own expiry.
 - A multipart upload that is neither completed nor aborted keeps its parts
   in the store. A bucket rule that expires incomplete uploads is the backstop.
-- `put`, `head` and `get` have been run against one real store, Linode
-  Object Storage, three times from AArch64 and x86-64
-  (`m24-put-head-get-linode.md`). It honours
-  `If-None-Match` and `If-Match` and serves ranges exactly. It reports
-  every object as encrypted whether or not that was asked for, and it
-  neither checks nor returns the SHA-256 or the CRC-64 sent with a write:
-  a body sent with the SHA-256 of other bytes was stored. On such a store
-  only reading the bytes back proves them. Amazon S3 has not been run.
+- `put`, `head` and `get` have been run through `exact_s3` three times
+  against Linode Object Storage from AArch64 and x86-64
+  (`m24-put-head-get-linode.md`) and once against Amazon S3 from AArch64
+  (`m40-amazon-s3-us-east-1.md`). Linode honours `If-None-Match` and
+  `If-Match` and serves ranges exactly, but reports every object as
+  encrypted whether or not that was asked for and neither checks nor
+  returns the SHA-256 or CRC-64 sent with a write: a body sent with the
+  SHA-256 of other bytes was stored, so on such a store only reading the
+  bytes back proves them. Amazon S3 checked and returned both checksums
+  and refused the wrong SHA-256 (400); `put`, `head`, `get`, and the S3
+  Object Lock operations with CRC-64/NVME and caller SHA-256 were also
+  verified once against Amazon S3 (`object-lock-amazon-s3-us-east-1.md`).
 - A request counts as sent once its head is handed to the kernel. That does
   not prove the store received it, so some requests reported as of unknown
   outcome never arrived. "Not sent" is certain.

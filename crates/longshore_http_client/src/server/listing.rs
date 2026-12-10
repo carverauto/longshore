@@ -67,11 +67,12 @@ impl Server {
     fn next_key(&self, prefix: &[u8], last: &[u8]) -> Option<(Key, u32, [u8; multipart::TAG_LEN])> {
         let mut best: Option<(Key, u32, [u8; multipart::TAG_LEN])> = None;
         // Parts of uploads in progress are not objects yet.
-        for o in self
-            .objects
-            .iter()
-            .filter(|o| o.live() && !o.target[..o.target_len].contains(&b'?'))
-        {
+        for (_, o) in self.objects.iter().enumerate().filter(|(slot, o)| {
+            o.live()
+                && !o.target[..o.target_len].contains(&b'?')
+                && (self.object_lock.is_none()
+                    || self.find(&o.target[..o.target_len]) == Some(*slot))
+        }) {
             let mut key = [0u8; TARGET_MAX];
             let len = percent_decode(&o.target[1..o.target_len], &mut key);
             let k = &key[..len];

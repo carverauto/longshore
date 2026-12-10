@@ -35,7 +35,9 @@ mod spec;
 
 use core::task::Poll;
 use history::History;
-use longshore_s3::client::{Buffer, Client, Error};
+use longshore_s3::client::{Budget, Buffer, Client, Error};
+use longshore_s3::object_lock::{LegalHold, ObjectLock};
+use longshore_s3::report::{End, Put, Report};
 use machine::*;
 use spec::{COp, CRet, Lanes};
 
@@ -110,6 +112,47 @@ fn store_future(
     let real = !body.is_empty();
     h.record(t, COp::Store(real), || {
         let (r, body) = block_on(client.store(key, body, len));
+        ((r, body), CRet::Done(r))
+    })
+}
+
+fn report_to_unit(r: Result<Report, Error>) -> Result<(), Error> {
+    match r {
+        Ok(report) => match report.end() {
+            End::Answered(_) => Ok(()),
+            End::NotSent(_) | End::Unknown(_) => Err(Error::Closed),
+        },
+        Err(e) => Err(e),
+    }
+}
+
+fn erase_version(h: &H, t: usize, client: &Client, key: &str) -> Result<(), Error> {
+    h.record(t, COp::Erase, || {
+        let r = report_to_unit(
+            client
+                .erase_version(key, None, true, Budget::UNLIMITED)
+                .wait(),
+        );
+        (r, CRet::Done(r))
+    })
+}
+
+fn put_locked(
+    h: &H,
+    t: usize,
+    client: &Client,
+    key: &str,
+    body: Buffer,
+    len: usize,
+) -> (Result<(), Error>, Buffer) {
+    let real = !body.is_empty();
+    let options =
+        Put::default().with_object_lock(ObjectLock::new().with_legal_hold(Some(LegalHold::On)));
+    h.record(t, COp::Store(real), || {
+        let (r, body) = client
+            .put(key, body, len, &options, Budget::UNLIMITED)
+            .wait();
+        let r = report_to_unit(r);
         ((r, body), CRet::Done(r))
     })
 }
@@ -344,6 +387,50 @@ fn with_one_lane_failing_an_erase_ends_and_the_next_runs_on_the_other() {
         t.join().unwrap();
         w.failed(0);
         assert_eq!(erase(&h, 0, w.client(), "c"), Ok(()));
+        w.end();
+        h.assert_consistent();
+    });
+}
+
+#[test]
+fn with_one_lane_failing_an_erase_version_ends_and_the_next_runs_on_the_other() {
+    model_within(1, || {
+        let failing = Fate::Fail {
+            quiet: true,
+            after_turns: 0,
+        };
+        let h: H = History::new(Lanes::new(2, 1));
+        let w = World::new(&[failing, Fate::Serve], 1, 1, &h);
+        let other = w.client().clone();
+        let a = h.clone();
+        let t = spawn(move || ended(erase_version(&a, 1, &other, "a")));
+        ended(erase_version(&h, 0, w.client(), "b"));
+        t.join().unwrap();
+        w.failed(0);
+        assert_eq!(erase_version(&h, 0, w.client(), "c"), Ok(()));
+        w.end();
+        h.assert_consistent();
+    });
+}
+
+#[test]
+fn two_callers_share_one_buffer_with_locked_put() {
+    model(|| {
+        let h: H = History::new(Lanes::new(1, 1));
+        let w = World::new(&[Fate::Serve], 2, 1, &h);
+        let other = w.client().clone();
+        let a = h.clone();
+        let t = spawn(move || {
+            let body = buffer_future(&a, 1, &other);
+            let (stored, body) = put_locked(&a, 1, &other, "a", body, 100);
+            assert_eq!(stored, Ok(()));
+            give_back(&a, 1, body);
+        });
+        let body = buffer(&h, 0, w.client());
+        let (stored, body) = put_locked(&h, 0, w.client(), "b", body, 100);
+        assert_eq!(stored, Ok(()));
+        give_back(&h, 0, body);
+        t.join().unwrap();
         w.end();
         h.assert_consistent();
     });

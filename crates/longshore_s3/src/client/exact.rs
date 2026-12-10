@@ -14,7 +14,7 @@ use crate::s3::Outcome;
 use longshore_common::io::Io;
 use std::time::Instant;
 
-/// How far one `put`, `head` or `get` may go.
+/// How far one reported operation may go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
     pub(crate) attempts: u32,
@@ -58,7 +58,7 @@ impl Budget {
 
 /// The report of an operation that ends with one. Anything else means
 /// nothing was sent.
-fn report_of(finished: &Finished, _: u32) -> Result<Report, Error> {
+pub(super) fn report_of(finished: &Finished, _: u32) -> Result<Report, Error> {
     match finished {
         Finished::Outcome(Outcome::Report(report)) => Ok(*report),
         other @ (Finished::Outcome(_) | Finished::Rejected(_) | Finished::Closed) => {

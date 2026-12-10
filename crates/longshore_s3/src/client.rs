@@ -13,6 +13,7 @@ mod error;
 mod exact;
 mod lane;
 mod multipart;
+mod object_lock;
 mod pending;
 mod query;
 use longshore_mailbox::sync;
@@ -381,7 +382,11 @@ fn copy_request(from_key: &str, to_key: &str) -> Result<Request, Error> {
 /// Build the request for `key`, or say why it cannot be sent.
 fn request(op: u32, key: &str, kind: Kind, buf: u32, len: u32) -> Result<Request, Error> {
     // A listing's key is its prefix, and the empty prefix lists everything.
-    let empty_ok = matches!(kind, Kind::List { .. });
+    // Bucket-level Object Lock configuration also targets the bucket itself.
+    let empty_ok = matches!(
+        kind,
+        Kind::List { .. } | Kind::GetObjectLockConfiguration | Kind::PutObjectLockConfiguration
+    );
     if (key.is_empty() && !empty_ok) || key.len() > KEY_MAX {
         return Err(Error::BadKey);
     }

@@ -36,7 +36,9 @@ Every operation returns a value that is a `Future` and also has a blocking
 threads. When no buffer or operation slot is free a call waits. It has
 store, conditional store, fetch, ranged fetch, erase, `copy`, `stat`, listing,
 multipart upload, upload and download streams, the copying forms
-`store_from` and `fetch_into`, and the reporting `put`, `head` and `get`.
+`store_from` and `fetch_into`, and the reporting `put`, `head`, `get`,
+`get_part`, and S3 Object Lock operations (bucket lock configuration,
+object retention, legal hold, and `erase_version`).
 Batch erase and presigned URLs are on the low-level API only. The
 module documentation of `longshore::client` says which form to pick, and
 `crates/longshore_s3/examples/` has a program for each.
@@ -104,10 +106,12 @@ match put.expect("an error means nothing was sent").end() {
 - `Err` means nothing was sent. Once a request may have gone out the result
   is a report.
 - An answer holds what the response carried: status, `ETag`, version id,
-  request id, length, `Content-Range`, encryption and checksums. A header
-  the store did not send is `None`. Nothing is filled in from what was
-  asked for, so a store that ignores a request for encryption shows as an
-  answer without it.
+  request id, length, `Content-Range`, encryption, checksums, upload status,
+  and Object Lock headers (`object_lock_mode`, `object_lock_retain_until`,
+  `object_lock_legal_hold`). A header the store did not send is `None`.
+  Nothing is filled in from what was asked for, so a store that ignores a
+  request for encryption or omits lock headers on a `put` shows as an
+  answer without them; an unparseable header sets `malformed()`.
 - `Report::request` is evidence of the request that was handed to the
   kernel: its method, its date, the names of its signed headers and the
   SHA-256 of the canonical request the signature covers, which
@@ -183,6 +187,35 @@ loop {
   not checked: the store's checksum is of the whole part. Amazon S3 returns
   one for a part of an upload in progress, and none once the upload is
   completed, when a whole part is reported unchecked (`verified: None`).
+
+### S3 Object Lock
+
+S3 Object Lock builds on the reported operations, using the `Copy`,
+allocation-free types and XML codecs in `longshore::store::object_lock`:
+
+- `Put::with_object_lock` sends `x-amz-object-lock-mode` (`GOVERNANCE` or
+  `COMPLIANCE`), `x-amz-object-lock-retain-until-date` (UTC Unix seconds
+  formatted as ISO-8601), and `x-amz-object-lock-legal-hold` (`ON` or `OFF`)
+  on `put`. `Put::default()` sends a non-cryptographic CRC-64/NVME checksum
+  (`Checksum::Compute`), satisfying S3's integrity requirement without
+  hashing the body cryptographically; callers may also pass
+  `Checksum::Provided` or a precomputed `Checksum::Sha256`. `Answer`
+  surfaces Object Lock headers returned by `head` and `get` and never
+  fabricates headers omitted by the store.
+- `get_object_lock_configuration`, `put_object_lock_configuration`,
+  `get_object_retention`, `put_object_retention`, `get_object_legal_hold`,
+  `put_object_legal_hold`, and `erase_version` (with optional `VersionId`
+  and `bypass_governance` for `x-amz-bypass-governance-retention: true`)
+  each take a `Budget` and return a `Report`. The XML `PUT` operations send
+  CRC-64/NVME over their payload by default. Google Cloud Storage refuses
+  them before anything is sent.
+- On a client built with `Builder::cache`, all Object Lock operations and
+  any `put` carrying Object Lock options bypass cache shards directly to
+  the origin. When a key-mutating Object Lock operation (`put` with
+  `ObjectLock`, `put_object_retention`, `put_object_legal_hold`, or
+  `erase_version`) completes, the client records the key and notifies its
+  cache owner (`?x-longshore-notice`) so later reads do not see stale
+  cached data.
 
 ## Settings
 

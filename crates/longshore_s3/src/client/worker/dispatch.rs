@@ -96,19 +96,19 @@ impl Worker {
         let buf = BufId::new(self.layout.first_buffer.get() + r.buf);
         let sent = submit(&mut self.s3, io, r, (key, buf), None);
         match sent {
-            Ok(()) => self.running[r.op as usize] = true,
-            Err(e) => {
+            Ok(()) => {
                 if let Some(route) = self.route.as_mut() {
-                    route.origin_ended(r.op, &Finished::Rejected(e));
+                    route.origin_sent(r);
                 }
-                self.answer(r.op, &Finished::Rejected(e));
+                self.running[r.op as usize] = true;
             }
+            Err(e) => self.answer(r.op, &Finished::Rejected(e)),
         }
     }
 }
 
 /// Submit `r` on `s3`, its key `key` and its buffer `buf`; the deadline
-/// of a `put`, `head` or `get` is `limit` if given, the caller's if not.
+/// of a reported operation is `limit` if given, the caller's if not.
 fn submit<IO: Io>(
     s3: &mut crate::s3::S3,
     io: &mut IO,
@@ -133,17 +133,9 @@ fn submit<IO: Io>(
             Some((from, to)) => s3.copy(io, token, from, to),
             None => Err(crate::s3::SubmitError::BadKey),
         },
-        Kind::Begin { checksums } => s3.multipart_begin(io, token, key, checksums),
-        Kind::Part { checksum } => match &r.upload {
-            Some(upload) => {
-                s3.multipart_store_part(io, token, key, upload, r.number, buf, r.len, checksum)
-            }
-            None => Err(crate::s3::SubmitError::BadPart),
-        },
-        Kind::Complete => match &r.upload {
-            Some(upload) => s3.multipart_complete(io, token, key, upload, buf, r.len, None),
-            None => Err(crate::s3::SubmitError::BadPart),
-        },
+        Kind::Begin { .. } | Kind::Part { .. } | Kind::Complete | Kind::Abort => {
+            submit_multipart(s3, io, r, (key, buf))
+        }
         Kind::Put { options } => {
             let limit = limit();
             s3.put(io, token, key, buf, r.len, &options, limit)
@@ -178,9 +170,109 @@ fn submit<IO: Io>(
             next.then_some(r.len),
             buf,
         ),
+        Kind::GetObjectLockConfiguration
+        | Kind::PutObjectLockConfiguration
+        | Kind::GetObjectRetention
+        | Kind::PutObjectRetention { .. }
+        | Kind::GetObjectLegalHold
+        | Kind::PutObjectLegalHold
+        | Kind::EraseVersion { .. } => {
+            let limit = limit();
+            submit_object_lock(s3, io, r, (key, buf), limit)
+        }
+    }
+}
+
+fn submit_multipart<IO: Io>(
+    s3: &mut crate::s3::S3,
+    io: &mut IO,
+    r: &Request,
+    (key, buf): (&str, BufId),
+) -> Result<(), crate::s3::SubmitError> {
+    let token = u64::from(r.op);
+    match r.kind {
+        Kind::Begin { checksums } => s3.multipart_begin(io, token, key, checksums),
+        Kind::Part { checksum } => match &r.upload {
+            Some(upload) => {
+                s3.multipart_store_part(io, token, key, upload, r.number, buf, r.len, checksum)
+            }
+            None => Err(crate::s3::SubmitError::BadPart),
+        },
+        Kind::Complete => match &r.upload {
+            Some(upload) => s3.multipart_complete(io, token, key, upload, buf, r.len, None),
+            None => Err(crate::s3::SubmitError::BadPart),
+        },
         Kind::Abort => match &r.upload {
             Some(upload) => s3.multipart_abort(io, token, key, upload),
             None => Err(crate::s3::SubmitError::BadPart),
         },
+        Kind::Store { .. }
+        | Kind::Fetch { .. }
+        | Kind::Erase
+        | Kind::Copy { .. }
+        | Kind::Put { .. }
+        | Kind::Head
+        | Kind::Get { .. }
+        | Kind::GetPart { .. }
+        | Kind::Stat { .. }
+        | Kind::List { .. }
+        | Kind::GetObjectLockConfiguration
+        | Kind::PutObjectLockConfiguration
+        | Kind::GetObjectRetention
+        | Kind::PutObjectRetention { .. }
+        | Kind::GetObjectLegalHold
+        | Kind::PutObjectLegalHold
+        | Kind::EraseVersion { .. } => {
+            unreachable!("submit_multipart only handles multipart kinds")
+        }
+    }
+}
+
+fn submit_object_lock<IO: Io>(
+    s3: &mut crate::s3::S3,
+    io: &mut IO,
+    r: &Request,
+    (key, buf): (&str, BufId),
+    limit: crate::report::Limit,
+) -> Result<(), crate::s3::SubmitError> {
+    let token = u64::from(r.op);
+    let version = r.expect.version.as_ref();
+    match r.kind {
+        Kind::GetObjectLockConfiguration => s3.get_object_lock_configuration(io, token, buf, limit),
+        Kind::PutObjectLockConfiguration => {
+            s3.put_object_lock_configuration(io, token, buf, r.len, limit)
+        }
+        Kind::GetObjectRetention => s3.get_object_retention(io, token, key, version, buf, limit),
+        Kind::PutObjectRetention { bypass_governance } => s3.put_object_retention(
+            io,
+            token,
+            key,
+            version,
+            buf,
+            r.len,
+            bypass_governance,
+            limit,
+        ),
+        Kind::GetObjectLegalHold => s3.get_object_legal_hold(io, token, key, version, buf, limit),
+        Kind::PutObjectLegalHold => {
+            s3.put_object_legal_hold(io, token, key, version, buf, r.len, limit)
+        }
+        Kind::EraseVersion { bypass_governance } => {
+            s3.erase_version(io, token, key, version, bypass_governance, limit)
+        }
+        Kind::Store { .. }
+        | Kind::Fetch { .. }
+        | Kind::Erase
+        | Kind::Copy { .. }
+        | Kind::Begin { .. }
+        | Kind::Part { .. }
+        | Kind::Complete
+        | Kind::Abort
+        | Kind::Put { .. }
+        | Kind::Head
+        | Kind::Get { .. }
+        | Kind::GetPart { .. }
+        | Kind::Stat { .. }
+        | Kind::List { .. } => unreachable!("submit_object_lock only handles Object Lock kinds"),
     }
 }

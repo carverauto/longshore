@@ -12,7 +12,7 @@
 // includes `multipart.rs` by its path.
 #[path = "answer/scan.rs"]
 mod scan;
-use scan::{is_xml_ws, reference, Scan, Tok};
+pub(crate) use scan::{is_xml_ws, reference, Scan, Tok};
 
 /// The longest error code [`copy_answer`] reads: `s3::CODE_MAX`, which
 /// the store holds it to.

@@ -241,17 +241,20 @@ impl Server {
         }
         let id = self.uploads[upload.entry];
         self.end_upload(upload);
-        let tag = self.store_assembled(upload.path, total);
+        let (tag, slot) = self.store_assembled(upload.path, total, io.unix_secs());
         // Kept for a `GetPart` of the completed upload; of parts not
         // numbered 1 to `count`, none is served (`Object::parts`).
         let consecutive = listed[..count]
             .iter()
             .zip(1..)
             .all(|((n, _, _), k)| *n == k);
-        if let Some(slot) = self.find(upload.path) {
-            let o = &mut self.objects[slot];
-            let parts = if consecutive { count as u8 } else { 0 };
-            (o.upload, o.part_lens, o.parts) = (id, lens, parts);
+        let o = &mut self.objects[slot];
+        let parts = if consecutive { count as u8 } else { 0 };
+        (o.upload, o.part_lens, o.parts) = (id, lens, parts);
+        if self.object_lock.is_some() {
+            self.conns[i]
+                .asked
+                .set_reply_lines(slot as u32, identity::Lines::Version);
         }
         if apply_then_close {
             return self.close(io, i);
@@ -310,16 +313,33 @@ impl Server {
         Ok(total)
     }
 
-    /// Store the `total` assembled bytes as the object `path`: its tag.
-    fn store_assembled(&mut self, path: &[u8], total: usize) -> [u8; TAG_LEN] {
+    /// Store the `total` assembled bytes as the object `path`: its tag and slot.
+    fn store_assembled(&mut self, path: &[u8], total: usize, now: u64) -> ([u8; TAG_LEN], usize) {
         #[expect(
             clippy::expect_used,
             reason = "the object's parts were just freed, so a slot is free"
         )]
-        let slot = self
-            .find(path)
-            .or_else(|| self.objects.iter().position(|o| !o.used))
-            .expect("the parts just freed leave room");
+        let slot = if self.object_lock.is_some() {
+            self.objects.iter().position(|o| !o.used)
+        } else {
+            self.find(path)
+                .or_else(|| self.objects.iter().position(|o| !o.used))
+        }
+        .expect("the parts just freed leave room");
+        let kept = if self.object_lock.is_some() {
+            identity::Kept {
+                version: self.next_version(),
+                ..identity::Kept::default()
+            }
+        } else {
+            Default::default()
+        };
+        let lock = if self.object_lock.is_some() {
+            self.default_lock_state(now)
+        } else {
+            object_lock::ObjectLockState::default()
+        };
+        let checksum = self.cfg.checksum().map(|sum| sum(&self.assembly[..total]));
         let o = &mut self.objects[slot];
         o.data[..total].copy_from_slice(&self.assembly[..total]);
         o.target[..path.len()].copy_from_slice(path);
@@ -329,12 +349,11 @@ impl Server {
         o.data_digest.set(None);
         o.used = true;
         o.describing_len = 0;
-        o.kept = Default::default();
+        o.kept = kept;
+        o.lock = lock;
         o.untag();
-        // A store that keeps checksums has one for the assembled object
-        // whether or not the request claimed it.
-        o.checksum = self.cfg.checksum().map(|sum| sum(&o.data[..total]));
-        o.tag
+        o.checksum = checksum;
+        (o.tag, slot)
     }
 }
 

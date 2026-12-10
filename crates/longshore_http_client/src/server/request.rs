@@ -22,9 +22,10 @@ impl Server {
         let method = head.method(buf);
         let target = in_bucket(head.target(buf), self.bucket.as_bytes());
         let authorized = self.authorizes(buf, head);
+        let ignore_lock_describing = self.object_lock.is_some();
         let c = &mut self.conns[i];
         let too_long = c.note_target(buf, head.fields(), method, target);
-        c.note_fields(buf, head.fields());
+        c.note_fields(buf, head.fields(), ignore_lock_describing);
         c.authorized = authorized;
         too_long
     }
@@ -122,7 +123,7 @@ impl Conn {
 
     /// Keep what the request's other headers ask for, and forget what the
     /// last response carried.
-    fn note_fields(&mut self, buf: &[u8], fields: &Fields) {
+    fn note_fields(&mut self, buf: &[u8], fields: &Fields, ignore_lock_describing: bool) {
         self.close_after = fields.close();
         self.if_none_match = fields.header(buf, "if-none-match") == Some(b"*")
             || fields.header(buf, "x-goog-if-generation-match") == Some(b"0");
@@ -130,7 +131,13 @@ impl Conn {
         self.reply_checksum = None;
         self.reply_tag = None;
         self.reply_object = None;
-        self.note_describing(&buf[..fields.head_len()]);
+        let head = &buf[..fields.head_len()];
+        self.note_describing(head, ignore_lock_describing);
+        self.has_integrity_header = has_integrity_header(head);
+        self.bypass_governance = fields
+            .header(buf, "x-amz-bypass-governance-retention")
+            .is_some_and(|v| v.eq_ignore_ascii_case(b"true"));
+        self.lock_headers = object_lock::LockHeaders::read(|name| fields.header(buf, name));
         self.metadata_replace = fields
             .header(buf, "x-amz-metadata-directive")
             .is_some_and(|v| v.eq_ignore_ascii_case(b"REPLACE"));
@@ -166,6 +173,34 @@ impl Conn {
             None => (None, None),
         };
     }
+}
+
+/// Whether the request head carries a `Content-MD5` or `x-amz-checksum-*`
+/// payload integrity header (other than `algorithm`, `mode`, or `type`).
+fn has_integrity_header(head: &[u8]) -> bool {
+    for line in head.split(|b| *b == b'\n').skip(1) {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let Some(colon) = line.iter().position(|b| *b == b':') else {
+            continue;
+        };
+        let name = &line[..colon];
+        let value = line[colon + 1..].trim_ascii();
+        if value.is_empty() {
+            continue;
+        }
+        if name.eq_ignore_ascii_case(b"content-md5") {
+            return true;
+        }
+        if name.len() > 15
+            && name[..15].eq_ignore_ascii_case(b"x-amz-checksum-")
+            && !name.eq_ignore_ascii_case(b"x-amz-checksum-algorithm")
+            && !name.eq_ignore_ascii_case(b"x-amz-checksum-mode")
+            && !name.eq_ignore_ascii_case(b"x-amz-checksum-type")
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// The checksum the request claims for its body: S3's CRC-64/NVME as sent,

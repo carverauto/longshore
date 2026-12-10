@@ -54,6 +54,8 @@ pub struct Server {
     verify: Option<VerifyFn>,
     /// The last version id given out, if objects are given them.
     versions: Option<u32>,
+    /// Bucket Object Lock configuration, if enabled.
+    object_lock: Option<object_lock::ObjectLockConfig>,
     /// Objects are encrypted when a request asks for it.
     encrypts: bool,
     /// With `Some`, the SHA-256 header value a stored body must carry.
@@ -83,6 +85,7 @@ mod identity;
 mod listing;
 mod multipart;
 mod object;
+mod object_lock;
 mod objects;
 mod query;
 mod reads;
@@ -101,6 +104,7 @@ use conn::Conn;
 use consts::{DESCRIBING_MAX, K_CLOSE, K_RECV, K_SEND, LIST_TARGET_MAX, SCRIPT_MAX, TARGET_MAX};
 pub use identity::Sha256Fn;
 use object::Object;
+pub use object_lock::{HoldStatus, LockMode, LockPeriod};
 pub use request::VerifyFn;
 pub use server_config::{ChecksumFn, ServerConfig};
 pub use server_config_builder::ServerConfigBuilder;
@@ -219,10 +223,8 @@ impl Server {
 
     /// Stored size of an object, for assertions.
     pub fn object_len(&self, target: &str) -> Option<u32> {
-        self.objects
-            .iter()
-            .find(|o| o.live() && &o.target[..o.target_len] == target.as_bytes())
-            .map(|o| o.len)
+        self.find_live(target.as_bytes())
+            .map(|slot| self.objects[slot].len)
     }
 
     /// Store `bytes` as the object `target` names, as a PUT would, but
@@ -232,8 +234,12 @@ impl Server {
     /// the target is too long, or every object slot holds another.
     pub fn store_object(&mut self, target: &str, bytes: &[u8]) -> Option<&[u8]> {
         let fits = bytes.len() <= self.cfg.buffer_size() as usize && target.len() <= TARGET_MAX;
-        let found = self.find(target.as_bytes());
-        let slot = found.or_else(|| self.objects.iter().position(|o| !o.used))?;
+        let slot = if self.object_lock.is_some() {
+            self.objects.iter().position(|o| !o.used)?
+        } else {
+            let found = self.find(target.as_bytes());
+            found.or_else(|| self.objects.iter().position(|o| !o.used))?
+        };
         if !fits {
             return None;
         }
@@ -244,6 +250,9 @@ impl Server {
         o.target[..target.len()].copy_from_slice(target.as_bytes());
         (o.target_len, o.len, o.used) = (target.len(), bytes.len() as u32, true);
         (o.tag, o.kept, o.checksum, o.describing_len) = (multipart::tag(bytes), kept, checksum, 0);
+        o.lock = object_lock::ObjectLockState::default();
+        o.parts = 0;
+        o.untag();
         o.data_digest.set(None);
         Some(&self.objects[slot].tag[..])
     }
@@ -255,10 +264,8 @@ impl Server {
 
     /// Stored bytes of an object, for assertions.
     pub fn object(&self, target: &str) -> Option<&[u8]> {
-        self.objects
-            .iter()
-            .find(|o| o.live() && &o.target[..o.target_len] == target.as_bytes())
-            .map(|o| &o.data[..o.len as usize])
+        self.find_live(target.as_bytes())
+            .map(|slot| &self.objects[slot].data[..self.objects[slot].len as usize])
     }
 
     fn sock(&self, i: usize) -> Sock {

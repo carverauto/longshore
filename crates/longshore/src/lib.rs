@@ -247,6 +247,54 @@
 //! [`store::report::Report`] of what was sent and what the store answered,
 //! without turning a status into success or failure.
 //!
+//! ## Object Lock
+//!
+//! S3 Object Lock (WORM retention and legal holds) builds on those reported
+//! operations across [`client::Client`] and [`store::s3::S3`]:
+//!
+//! - [`store::report::Put::with_object_lock`] attaches
+//!   [`store::object_lock::ObjectLock`] retention (`GOVERNANCE` or
+//!   `COMPLIANCE`, UTC Unix seconds) and legal hold (`ON` or `OFF`) headers
+//!   to `put`. Absent headers are never fabricated on
+//!   [`store::report::Answer`]: `object_lock_mode`,
+//!   `object_lock_retain_until`, and `object_lock_legal_hold` reflect only
+//!   what the store returned on `head` and `get`.
+//! - Bucket and object control-plane methods
+//!   ([`client::Client::get_object_lock_configuration`],
+//!   [`client::Client::put_object_lock_configuration`],
+//!   [`client::Client::get_object_retention`],
+//!   [`client::Client::put_object_retention`],
+//!   [`client::Client::get_object_legal_hold`],
+//!   [`client::Client::put_object_legal_hold`], and
+//!   [`client::Client::erase_version`] with optional `bypass_governance`)
+//!   and lock-carrying `put` requests bypass cache shards and hit origin
+//!   directly, notifying the key's cache owner (`?x-longshore-notice`) when
+//!   mutating an object or its lock headers.
+//! - Payloads are never hashed cryptographically inside `longshore`;
+//!   [`store::report::Put::default`] sends a CRC-64/NVME checksum (or a
+//!   caller-supplied `Checksum::Sha256` / `Options` integrity header), and
+//!   Object Lock XML puts send CRC-64/NVME by default.
+//!
+//! ```no_run
+//! # use longshore::client::{Budget, Builder};
+//! # use longshore::store::creds::Credentials;
+//! # use longshore::store::object_lock::{ObjectLock, ObjectLockMode, Retention};
+//! # use longshore::store::report::{End, Expect, Put};
+//! # let client = Builder::new("b.s3.us-east-1.amazonaws.com", "us-east-1", Credentials::new("K", "S").unwrap()).build().unwrap();
+//! let mut body = client.buffer_blocking();
+//! body.as_mut_slice()[..4].copy_from_slice(b"worm");
+//! let lock = ObjectLock::new()
+//!     .with_retention(Retention::new(ObjectLockMode::Compliance, 1_900_000_000));
+//! let opts = Put::default().with_object_lock(lock);
+//! let (put, _body) = client.put("audit/log.bin", body, 4, &opts, Budget::UNLIMITED).wait();
+//! if let Ok(report) = put {
+//!     if let End::Answered(ans) = report.end() {
+//!         let head = client.head("audit/log.bin", &Expect::default().with_version(ans.version()), Budget::UNLIMITED).wait();
+//!         let _ = head;
+//!     }
+//! }
+//! ```
+//!
 //! ## Credentials that change
 //!
 //! Temporary credentials expire. Give the builder a file and each I/O

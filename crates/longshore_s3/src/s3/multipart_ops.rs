@@ -318,7 +318,14 @@ impl S3 {
             | Kind::Abort
             | Kind::Stat
             | Kind::EraseMany
-            | Kind::Forward { .. } => None,
+            | Kind::Forward { .. }
+            | Kind::GetObjectLockConfiguration
+            | Kind::PutObjectLockConfiguration
+            | Kind::GetObjectRetention
+            | Kind::PutObjectRetention { .. }
+            | Kind::GetObjectLegalHold
+            | Kind::PutObjectLegalHold
+            | Kind::EraseVersion { .. } => None,
         }
     }
 }

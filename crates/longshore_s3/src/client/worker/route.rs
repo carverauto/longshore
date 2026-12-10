@@ -6,16 +6,20 @@
 //! Reading and writing through a cache: a lane's second store, whose
 //! operations each go to the shard of the cache that owns their key.
 //!
-//! A fetch, a stat, a `head`, a `get`, a store, an erase and a `put` of a
-//! key go to its owner. A read the owner has not answered by the
-//! deadline is cancelled, and once the kernel has let go of its buffer the
-//! same read goes to the origin in it; one the owner could not take (no
-//! connection, 503) goes there at once. A write goes the same way when it
-//! was not sent; a write sent and not answered is the caller's unknown
-//! outcome. Uploads in parts and listings go to the origin.
+//! A fetch, a stat, a `head`, a `get`, a store, an erase, a copy (by
+//! destination) and a plain `put` (without Object Lock headers) of a key go
+//! to its owner. A read the owner has not answered by the deadline is
+//! cancelled, and once the kernel has let go of its buffer the same read
+//! goes to the origin in it; one the owner could not take (no connection,
+//! 503) goes there at once. A write goes the same way when it was not sent;
+//! a write sent and not answered is the caller's unknown outcome. Uploads in
+//! parts, listings, `get_part`, `put` carrying Object Lock headers, and
+//! Object Lock operations go directly to the origin.
 //!
-//! A key written at the origin is kept in a table of the lane's: read from
-//! the origin while it is there, and told to its owner
+//! A key mutated at the origin directly (including a failed-over write, a
+//! `put` carrying Object Lock headers, `put_object_retention`,
+//! `put_object_legal_hold`, or `erase_version`) is kept in a table of the
+//! lane's: read from the origin while it is there, and told to its owner
 //! (`POST /<bucket>/<key>?x-longshore-notice`) on the lane's schedule
 //! until the owner takes it. A table that is full sends every read of the
 //! lane to the origin until it has room.
@@ -143,7 +147,7 @@ impl Route {
             r.kind,
             Kind::Fetch { .. } | Kind::Stat { .. } | Kind::Head | Kind::Get { .. }
         );
-        let write = is_write(r.kind);
+        let write = is_routed_write(r.kind);
         if !(read || write) || (read && (self.overflow || self.is_written(key))) {
             return None;
         }
@@ -209,15 +213,19 @@ impl Route {
             // Written through its owner: the owner knows.
             self.unwrite(r.object_key());
         }
-        // Kept while it goes to the origin: a write done there is noticed.
-        if again {
-            self.held[op as usize] = Some(r);
-        }
         again.then_some(r)
     }
 
-    /// Operation `op` at the origin ended as `finished`: a write the owner
-    /// could not take, done there, is kept for a notice.
+    /// Operation `r` was submitted to the origin: keep it if it may mutate
+    /// an object at its key, so its owner can be told once it completes.
+    pub(super) fn origin_sent(&mut self, r: &Request) {
+        if mutates_object(r.kind) {
+            self.held[r.op as usize] = Some(*r);
+        }
+    }
+
+    /// Operation `op` at the origin ended as `finished`: a write done there
+    /// is kept for a notice.
     pub(super) fn origin_ended(&mut self, op: u32, finished: &Finished) {
         if let Some(r) = self.held.get_mut(op as usize).and_then(Option::take) {
             self.wrote_around(&r, finished);
@@ -229,10 +237,10 @@ impl Route {
         matches!(self.sides.get(op), Some(Side::Cache { .. }))
     }
 
-    /// A write of `r` at the origin, after its owner could not take it,
-    /// ended with `outcome`: keep its key for a notice if it was done.
+    /// A write of `r` at the origin ended with `outcome`: keep its key for a
+    /// notice if it may have changed the object.
     fn wrote_around(&mut self, r: &Request, outcome: &Finished) {
-        if !is_write(r.kind) {
+        if !mutates_object(r.kind) {
             return;
         }
         let key = r.object_key();
@@ -375,12 +383,49 @@ fn done(outcome: &Outcome) -> bool {
     }
 }
 
-/// Whether requests of `kind` change the object at their key: a store, an
-/// erase, a `put` and a copy (its destination).
-fn is_write(kind: Kind) -> bool {
+/// Whether requests of `kind` change the object at their key and may route
+/// through the cache: a store, an erase, a plain `put` without Object Lock
+/// headers, and a copy (its destination).
+fn is_routed_write(kind: Kind) -> bool {
+    match kind {
+        Kind::Store { .. } | Kind::Erase | Kind::Copy { .. } => true,
+        Kind::Put { options } => {
+            let lock = options.object_lock();
+            lock.retention().is_none() && lock.legal_hold().is_none()
+        }
+        Kind::Fetch { .. }
+        | Kind::Begin { .. }
+        | Kind::Part { .. }
+        | Kind::Complete
+        | Kind::Abort
+        | Kind::Head
+        | Kind::Get { .. }
+        | Kind::GetPart { .. }
+        | Kind::Stat { .. }
+        | Kind::List { .. }
+        | Kind::GetObjectLockConfiguration
+        | Kind::PutObjectLockConfiguration
+        | Kind::GetObjectRetention
+        | Kind::PutObjectRetention { .. }
+        | Kind::GetObjectLegalHold
+        | Kind::PutObjectLegalHold
+        | Kind::EraseVersion { .. } => false,
+    }
+}
+
+/// Whether requests of `kind` mutate the object or its lock headers at
+/// `Request::object_key` and therefore must invalidate the key's cache owner
+/// when executed at the origin.
+fn mutates_object(kind: Kind) -> bool {
     matches!(
         kind,
-        Kind::Store { .. } | Kind::Erase | Kind::Put { .. } | Kind::Copy { .. }
+        Kind::Store { .. }
+            | Kind::Erase
+            | Kind::Copy { .. }
+            | Kind::Put { .. }
+            | Kind::PutObjectRetention { .. }
+            | Kind::PutObjectLegalHold
+            | Kind::EraseVersion { .. }
     )
 }
 

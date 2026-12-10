@@ -376,7 +376,14 @@ fn succeeded(s: &Slot, result: Result<client::Response, Error>, verified: bool) 
             len: result.map_or(0, |r| r.body_len()),
         },
         // It ends with a report, as `put`, `head` and `get` do.
-        Kind::Forward { .. } => Outcome::Fatal(Fatal::BadResponse),
+        Kind::Forward { .. }
+        | Kind::GetObjectLockConfiguration
+        | Kind::PutObjectLockConfiguration
+        | Kind::GetObjectRetention
+        | Kind::PutObjectRetention { .. }
+        | Kind::GetObjectLegalHold
+        | Kind::PutObjectLegalHold
+        | Kind::EraseVersion { .. } => Outcome::Fatal(Fatal::BadResponse),
     }
 }
 

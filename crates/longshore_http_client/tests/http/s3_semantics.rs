@@ -22,6 +22,15 @@ mod get_part;
 #[path = "s3_semantics/keys.rs"]
 mod keys;
 #[cfg(test)]
+#[path = "s3_semantics/object_lock.rs"]
+mod object_lock;
+#[cfg(test)]
+#[path = "s3_semantics/object_lock_batch.rs"]
+mod object_lock_batch;
+#[cfg(test)]
+#[path = "s3_semantics/object_lock_enforcement.rs"]
+mod object_lock_enforcement;
+#[cfg(test)]
 #[path = "s3_semantics/origin.rs"]
 mod origin;
 #[cfg(test)]

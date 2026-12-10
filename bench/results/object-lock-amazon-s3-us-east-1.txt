@@ -1,0 +1,56 @@
+target: bucket=longshore-ol-verify-1796803770-45869 region=us-east-1 endpoint=s3.us-east-1.amazonaws.com tls=true path_style=false ephemeral=true
+PASS step1 get_object_lock_configuration: status=200 version=- mode=None retain_until=None legal_hold=None body_len=184 malformed=false sent=1 unanswered=0
+PASS step1 config enabled without default retention: enabled=true default=None
+PASS step2 put_object_lock_configuration (GOVERNANCE 1d): status=200 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step2 readback object lock config: status=200 version=- mode=None retain_until=None legal_hold=None body_len=271 malformed=false sent=1 unanswered=0
+PASS step2 config matches 1d GOVERNANCE: Ok(ObjectLockConfiguration { enabled: true, default_retention: Some(DefaultRetention { mode: Governance, period: Days(1) }) })
+PASS step2 put without explicit lock headers: status=200 version=Vd3pM2qcz3O74_dZsjBEjAHOg_nKxzNz mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step2 put Answer does not fabricate lock headers: mode=None retain_until=None legal_hold=None
+PASS step2 head default-retention object: status=200 version=Vd3pM2qcz3O74_dZsjBEjAHOg_nKxzNz mode=Some(Governance) retain_until=Some(1796890176) legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step2 head inherited GOVERNANCE default retention: mode=Some(Governance) retain_until=Some(1796890176)
+PASS step2 get_object_retention: status=200 version=- mode=None retain_until=None legal_hold=None body_len=192 malformed=false sent=1 unanswered=0
+PASS step2 retention XML confirms GOVERNANCE: bytes=192
+PASS step2 clear bucket default retention: status=200 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step2 erase without bypass refused: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step2 erase with bypass_governance=true: status=204 version=Vd3pM2qcz3O74_dZsjBEjAHOg_nKxzNz mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step3 put COMPLIANCE (CRC-64/NVME): status=200 version=d.ZesIMcBKs7VQK2WzBPvAwj_gomnJrR mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step3 CRC-64/NVME put Answer no lock fabrication: mode=None retain_until=None legal_hold=None
+PASS step3 CRC-64 header returned: Some([74, 78, 49, 122, 118, 116, 75, 51, 89, 120, 48, 61])
+PASS step3 CRC-64/NVME head: status=200 version=d.ZesIMcBKs7VQK2WzBPvAwj_gomnJrR mode=Some(Compliance) retain_until=Some(1796803821) legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step3 CRC-64/NVME head headers exact: mode=Some(Compliance) retain_until=Some(1796803821) sha256_ok=true
+PASS step3 CRC-64/NVME get: status=200 version=d.ZesIMcBKs7VQK2WzBPvAwj_gomnJrR mode=Some(Compliance) retain_until=Some(1796803821) legal_hold=None body_len=4096 malformed=false sent=1 unanswered=0
+PASS step3 CRC-64/NVME get body and lock headers match: body_ok=true lock_ok=true sha_ok=true
+PASS step3 put COMPLIANCE (caller SHA-256): status=200 version=t.B8_90LKuPc43qJZFkqNaY5KhFMqA.4 mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step3 caller SHA-256 put Answer no lock fabrication: mode=None retain_until=None legal_hold=None
+PASS step3 SHA-256 header matches: present=true
+PASS step3 caller SHA-256 head: status=200 version=t.B8_90LKuPc43qJZFkqNaY5KhFMqA.4 mode=Some(Compliance) retain_until=Some(1796803821) legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step3 caller SHA-256 head headers exact: mode=Some(Compliance) retain_until=Some(1796803821) sha256_ok=true
+PASS step3 caller SHA-256 get: status=200 version=t.B8_90LKuPc43qJZFkqNaY5KhFMqA.4 mode=Some(Compliance) retain_until=Some(1796803821) legal_hold=None body_len=4096 malformed=false sent=1 unanswered=0
+PASS step3 caller SHA-256 get body and lock headers match: body_ok=true lock_ok=true sha_ok=true
+PASS step4 erase COMPLIANCE without bypass: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step4 erase COMPLIANCE even with bypass=true: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step4 shorten COMPLIANCE even with bypass=true: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step4 switch COMPLIANCE->GOVERNANCE refused: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step4 clear COMPLIANCE retention refused: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5 put GOVERNANCE + LegalHold::On: status=200 version=VbjyW8uJE11hXS3uOqL9YUUEMjvPB5oz mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5 put Answer no lock fabrication: mode=None retain_until=None legal_hold=None
+PASS step5 head GOVERNANCE + LegalHold::On: status=200 version=VbjyW8uJE11hXS3uOqL9YUUEMjvPB5oz mode=Some(Governance) retain_until=Some(1796804077) legal_hold=Some(On) body_len=0 malformed=false sent=1 unanswered=0
+PASS step5 head confirms GOVERNANCE + LegalHold::On: mode=Some(Governance) retain_until=Some(1796804077) legal_hold=Some(On)
+PASS step5 get_object_legal_hold (On): status=200 version=- mode=None retain_until=None legal_hold=None body_len=129 malformed=false sent=1 unanswered=0
+PASS step5 legal hold XML parsed as On: Ok(On)
+PASS step5 erase with bypass=true blocked by LegalHold::On: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5 put_object_legal_hold(Off): status=200 version=VbjyW8uJE11hXS3uOqL9YUUEMjvPB5oz mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5 get_object_legal_hold (Off): status=200 version=- mode=None retain_until=None legal_hold=None body_len=130 malformed=false sent=1 unanswered=0
+PASS step5 legal hold parsed as Off: Ok(Off)
+PASS step5 erase after LegalHold::Off with bypass=true: status=204 version=VbjyW8uJE11hXS3uOqL9YUUEMjvPB5oz mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5b put GOVERNANCE (no legal hold): status=200 version=DRcbaRQ0NDgnP8jdZ21tko9mtxHljzvB mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5b clear GOVERNANCE without bypass refused: status=403 version=- mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5b clear GOVERNANCE with bypass=true: status=200 version=DRcbaRQ0NDgnP8jdZ21tko9mtxHljzvB mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step5b erase after GOVERNANCE retention cleared: status=204 version=DRcbaRQ0NDgnP8jdZ21tko9mtxHljzvB mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+step6: waiting 46s until COMPLIANCE retention expires...
+PASS step6 erase expired compliance-crc64: status=204 version=d.ZesIMcBKs7VQK2WzBPvAwj_gomnJrR mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+PASS step6 erase expired compliance-sha256: status=204 version=t.B8_90LKuPc43qJZFkqNaY5KhFMqA.4 mode=None retain_until=None legal_hold=None body_len=0 malformed=false sent=1 unanswered=0
+cleanup: deleted temporary bucket longshore-ol-verify-1796803770-45869
+cleanup: verified zero leftover longshore-ol-verify-* buckets
+summary: passed=50 failed=0
+ok object_lock_s3

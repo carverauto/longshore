@@ -65,3 +65,109 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
 }
+
+/// Proleptic Gregorian `(year, month, day)` for a day count since `1970-01-01`.
+fn civil_from_days(days: u64) -> (u64, u64, u64) {
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z % 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + u64::from(month <= 2);
+    (year, month, day)
+}
+
+fn put_digits(out: &mut [u8], at: usize, width: usize, mut v: u64) {
+    for i in (0..width).rev() {
+        out[at + i] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+}
+
+/// Largest Unix time with a 4-digit year: `9999-12-31T23:59:59Z`.
+const ISO8601_MAX_SECS: u64 = 253_402_300_799;
+
+/// Format `unix_secs` as `YYYY-MM-DDTHH:MM:SSZ`. Instants past
+/// `9999-12-31T23:59:59Z` print as that instant, the latest the format can
+/// say, never as an earlier date in year 9999.
+pub(super) fn iso8601_utc(unix_secs: u64) -> [u8; 20] {
+    let clamped = unix_secs.min(ISO8601_MAX_SECS);
+    let (year, month, day) = civil_from_days(clamped / 86_400);
+    let secs = clamped % 86_400;
+    let mut out = *b"0000-00-00T00:00:00Z";
+    put_digits(&mut out, 0, 4, year);
+    put_digits(&mut out, 5, 2, month);
+    put_digits(&mut out, 8, 2, day);
+    put_digits(&mut out, 11, 2, secs / 3600);
+    put_digits(&mut out, 14, 2, secs / 60 % 60);
+    put_digits(&mut out, 17, 2, secs % 60);
+    out
+}
+
+/// Parse `YYYY-MM-DDTHH:MM:SS[.f+]Z` into UTC Unix seconds.
+pub(super) fn parse_iso8601_utc(text: &[u8]) -> Option<u64> {
+    if text.len() < 20
+        || text[4] != b'-'
+        || text[7] != b'-'
+        || text[10] != b'T'
+        || text[13] != b':'
+        || text[16] != b':'
+    {
+        return None;
+    }
+    let (year, month, day) = (
+        digits(&text[0..4])?,
+        digits(&text[5..7])?,
+        digits(&text[8..10])?,
+    );
+    let (hour, minute, second) = (
+        digits(&text[11..13])?,
+        digits(&text[14..16])?,
+        digits(&text[17..19])?,
+    );
+    if year < 1970
+        || !(1..=12).contains(&month)
+        || day == 0
+        || day > days_in_month(year, month)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    let mut rest = &text[19..];
+    if let Some(after_dot) = rest.strip_prefix(b".") {
+        let frac = after_dot.iter().take_while(|b| b.is_ascii_digit()).count();
+        if !(1..=9).contains(&frac) {
+            return None;
+        }
+        rest = &after_dot[frac..];
+    }
+    if rest != b"Z" {
+        return None;
+    }
+    let days = days_from_civil(year, month, day);
+    let secs = days
+        .checked_mul(86_400)?
+        .checked_add(hour * 3600 + minute * 60 + second.min(59))?;
+    u64::try_from(secs).ok()
+}
+
+/// Add `years` calendar years in UTC, clamping Feb 29 to Feb 28 in non-leap years.
+pub(super) fn add_utc_years(unix_secs: u64, years: u32) -> Option<u64> {
+    let (year, month, day) = civil_from_days(unix_secs / 86_400);
+    let target_year = year.checked_add(u64::from(years))?;
+    if target_year > 9999 {
+        return None;
+    }
+    let target_year_i = i64::try_from(target_year).ok()?;
+    let month_i = i64::try_from(month).ok()?;
+    let max_day = u64::try_from(days_in_month(target_year_i, month_i)).ok()?;
+    let clamped_day = i64::try_from(day.min(max_day)).ok()?;
+    let days = days_from_civil(target_year_i, month_i, clamped_day);
+    let days_u = u64::try_from(days).ok()?;
+    days_u.checked_mul(86_400)?.checked_add(unix_secs % 86_400)
+}

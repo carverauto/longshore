@@ -3,13 +3,14 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Getters for what `put`, `head` and `get` report: [`Report`], [`Answer`], [`ContentRange`] and [`Signed`].
+//! Getters for what reported operations return: [`Report`], [`Answer`], [`ContentRange`] and [`Signed`].
 
 use super::{
     Answer, ContentRange, ETag, End, Report, RequestId, ServerEncryption, Signed, UploadStatus,
     VersionId, SIGNED_HEADERS_MAX,
 };
 use crate::multipart::Fixed;
+use crate::object_lock::{LegalHold, ObjectLockMode};
 
 impl Report {
     /// How the operation ended.
@@ -104,9 +105,30 @@ impl Answer {
         self.upload_status
     }
 
-    /// Bytes of response body written into the caller's buffer. They are
-    /// the object's bytes only when `status` is 200 or 206. Always zero for
-    /// `put` and `head`.
+    /// `x-amz-object-lock-mode`, as returned by `head` or `get`.
+    #[inline]
+    pub const fn object_lock_mode(self) -> Option<ObjectLockMode> {
+        self.object_lock_mode
+    }
+
+    /// `x-amz-object-lock-retain-until-date` parsed as Unix seconds UTC, as
+    /// returned by `head` or `get`.
+    #[inline]
+    pub const fn object_lock_retain_until(self) -> Option<u64> {
+        self.object_lock_retain_until
+    }
+
+    /// `x-amz-object-lock-legal-hold`, as returned by `head` or `get`.
+    #[inline]
+    pub const fn object_lock_legal_hold(self) -> Option<LegalHold> {
+        self.object_lock_legal_hold
+    }
+
+    /// Bytes of response body written into the caller's buffer. For `get` and
+    /// `get_part`, they are object bytes only when `status` is 200 or 206; for
+    /// Object Lock `GET` operations, they are the XML document bytes. Always
+    /// zero for operations without a response buffer (such as `put`, `head`,
+    /// `erase_version`, and Object Lock `PUT` operations).
     #[inline]
     pub const fn body_len(self) -> u32 {
         self.body_len
@@ -147,7 +169,7 @@ impl ContentRange {
     }
 }
 impl Signed {
-    /// `PUT`, `HEAD` or `GET`.
+    /// HTTP method signed (e.g. `PUT`, `HEAD`, `GET`, `DELETE`, or `POST`).
     #[inline]
     pub const fn method(self) -> &'static str {
         self.method

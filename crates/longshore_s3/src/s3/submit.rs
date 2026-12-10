@@ -48,8 +48,16 @@ impl S3 {
         s.attempts_max = self.cfg.attempts_max;
         s.stream = None;
         (s.sha256, s.exact) = (None, None);
-        // Only a request sent on as it came may be of the bucket itself.
-        if key.is_empty() && !matches!(kind, Kind::Forward { .. }) {
+        // Only a request sent on as it came, or bucket-level Object Lock
+        // configuration, may be of the bucket itself.
+        if key.is_empty()
+            && !matches!(
+                kind,
+                Kind::Forward { .. }
+                    | Kind::GetObjectLockConfiguration
+                    | Kind::PutObjectLockConfiguration
+            )
+        {
             return Err(SubmitError::BadKey);
         }
         let at = root.len();
@@ -73,14 +81,19 @@ impl S3 {
             }
             s.sha256 = Some(digest);
         }
+        let crc_body = kind.stores_bytes()
+            || matches!(
+                kind,
+                Kind::PutObjectLockConfiguration
+                    | Kind::PutObjectRetention { .. }
+                    | Kind::PutObjectLegalHold
+            );
         s.crc = match (checksum, body) {
             (Checksum::Provided(crc), _) => Some(crc),
-            (Checksum::Compute, Some((buf, len))) if kind.stores_bytes() => {
-                Some(match self.cfg.vendor {
-                    Vendor::S3 => longshore_crc::crc64_nvme(&io.buf(buf)[..len as usize]),
-                    Vendor::Gcs => u64::from(longshore_crc::crc32c(&io.buf(buf)[..len as usize])),
-                })
-            }
+            (Checksum::Compute, Some((buf, len))) if crc_body => Some(match self.cfg.vendor {
+                Vendor::S3 => longshore_crc::crc64_nvme(&io.buf(buf)[..len as usize]),
+                Vendor::Gcs => u64::from(longshore_crc::crc32c(&io.buf(buf)[..len as usize])),
+            }),
             _ => None,
         };
         Ok(i)
@@ -121,8 +134,8 @@ impl S3 {
     /// value among them replaces the one the slot would send: it sends none
     /// of its own, and so has none to compare a stored object's with.
     /// `Content-MD5` replaces nothing: the slot keeps its CRC for retries
-    /// and comparisons (a batch erase only leaves its header off, in
-    /// `s3_signed`).
+    /// and comparisons (a batch erase or Object Lock XML put only leaves
+    /// its header off, in `s3_signed`).
     pub(super) fn give_options(&mut self, i: usize, options: &Options) {
         self.options[i].assign(options);
         if options.is_once() {
