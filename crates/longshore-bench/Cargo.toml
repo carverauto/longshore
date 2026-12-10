@@ -14,8 +14,6 @@ longshore.workspace = true
 # The write-ahead log, for `wal_bench` everywhere and `wal_uring` on Linux;
 # not in the facade until it is done.
 longshore_wal.workspace = true
-# The machine of the `statechart` bench; without its counting.
-longshore_statechart.workspace = true
 
 # The other check and benchmark programs in src/bin drive the rings, so they
 # are Linux-only (io_uring); elsewhere they build to a stub that uses none
@@ -106,13 +104,6 @@ test = true
 
 [[bench]]
 name = "tcp_coalescing"
-harness = false
-test = true
-
-# Dispatch through `statechart!` against the same machine written by hand.
-[[bench]]
-name = "statechart"
-path = "benches/statechart/main.rs"
 harness = false
 test = true
 

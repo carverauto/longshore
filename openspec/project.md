@@ -6,7 +6,7 @@ with a portable POSIX readiness backend (`kqueue` on macOS, `epoll` on Linux
 hosts without `io_uring`). It moves large amounts of data with little CPU. It
 talks to Amazon S3, S3-compatible stores and Google Cloud Storage, and carries
 protocols that run straight over TCP, and does file I/O for programs that
-keep their own data on disk. It is thirteen small crates, and a fourteenth,
+keep their own data on disk. It is twelve small crates, and a thirteenth,
 `longshore`, that gathers them under one name.
 
 ## Tech Stack
@@ -23,6 +23,14 @@ keep their own data on disk. It is thirteen small crates, and a fourteenth,
 - `longshore_crc`'s own x86-64 and AArch64 kernels for CRC-64/NVME and CRC-32C
   (zero external dependencies; `crc-fast` is a dev/bench oracle only), `ring`
   for SHA-256 and HMAC
+- `stategraph` (`statechart!`: hierarchical state machines declared once,
+  static dispatch, a constant graph of their rows checked at compile time,
+  coverage counters, drawings), a git dependency on the repository
+  `ultragraphdb/ultrastate`, following its `main` (the commit held in
+  `Cargo.lock`); built here as
+  `longshore_statechart` by `add-statechart` and moved there on 2026-12-10.
+  Only unpublished crates (`longshore_wal`) may depend on it until it is
+  published
 - `loom` (`--cfg longshore_model`) for concurrency model checking of
   `longshore_mailbox` and `longshore_s3::client`
 
@@ -64,7 +72,7 @@ either redesigned or left out.
 - Every source file carries the Apache 2.0 header (`scripts/license-headers.py`)
 
 ### Architecture Patterns
-- Fourteen workspace crates: `longshore_common` (`io`, `sim`), `longshore_crc`
+- Thirteen workspace crates: `longshore_common` (`io`, `sim`), `longshore_crc`
   (`checksum`), `longshore_dns` (`dns`), `longshore_stream` (`stream`),
   `longshore_http_client` (`http`), `longshore_tls` (`tls`, behind the
   default-on `tls` Cargo feature), `longshore_mailbox` (`mailbox`),
@@ -84,15 +92,9 @@ either redesigned or left out.
   chunks of one pool file, with one sync for every log, a table that is
   the authority on each log's extent, an opening that reports what
   it found and holds what it cannot vouch for, and a log's life a
-  machine declared with `statechart!`; built by `add-wal`, and
+  machine declared with `statechart!` (`stategraph`, see Tech Stack); built by `add-wal`, and
   neither re-exported nor published yet, `publish = false`, though
   its explorations pass and it has been measured on a real drive),
-  `longshore_statechart` (`statechart!`, a hierarchical state machine
-  declared once: static dispatch, a constant graph of its rows whose
-  rules are checked when the crate is compiled, counters of what a run
-  took; no dependency; built by `add-statechart`, and neither
-  re-exported nor published, `publish = false`, until a published crate
-  needs it),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across

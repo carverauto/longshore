@@ -15,7 +15,6 @@ members = [
     "crates/longshore_tcp",
     "crates/longshore_tls",
     "crates/longshore_wal",
-    "crates/longshore_statechart",
     "crates/longshore-bench",
 ]
 
@@ -44,13 +43,18 @@ longshore_s3 = { path = "crates/longshore_s3", version = "=0.5.0", default-featu
 # check programs only.
 longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = false }
 longshore_wal = { path = "crates/longshore_wal", default-features = false }
-# Not published: a dependency of what is not published either.
-longshore_statechart = { path = "crates/longshore_statechart" }
 longshore_stream = { path = "crates/longshore_stream", version = "=0.5.0", default-features = false }
 longshore_tcp = { path = "crates/longshore_tcp", version = "=0.5.0", default-features = false }
 longshore_tls = { path = "crates/longshore_tls", version = "=0.5.0", default-features = false }
 
 # External Dependencies
+# Hierarchical state machines (`statechart!`), moved from longshore's own
+# `longshore_statechart` to the repository ultrastate on 2026-12-10. It
+# follows that repository's `main`; Cargo.lock holds the commit, and
+# `cargo update -p stategraph` moves it. A git dependency, so only crates
+# that are not published (`longshore_wal`) may use it until stategraph is
+# on crates.io.
+stategraph = { git = "https://github.com/ultragraphdb/ultrastate.git", branch = "main" }
 aws-lc-sys = "0.47"
 ring = { version = "0.17", default-features = false }
 # 0.23.48 at least: it deprecates the ring provider, which longshore_tls

@@ -124,8 +124,7 @@ on unseen: HTTP heads and chunked bodies (`longshore_http_client`), DNS
 messages (`longshore_dns`), the checksums (`longshore_crc`, but for the
 kernels of one architecture), TLS records (`longshore_tls`), the S3
 store's answers, header values, files and signature checks
-(`longshore_s3`), the statechart notation's checker
-(`longshore_statechart`) and the write-ahead log's opening of its pool:
+(`longshore_s3`) and the write-ahead log's opening of its pool:
 reading it, choosing between copies, walking each log, judging it, and
 the codecs of its entries and header (`longshore_wal`).
 `.cargo/mutants.toml` names the files. Each mutant runs against its own
