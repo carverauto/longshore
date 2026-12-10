@@ -94,8 +94,10 @@ impl Stream {
 #[cfg(feature = "tls-core")]
 impl Tls {
     /// Open every complete record already received, then read again without
-    /// waiting. Session tickets are expected at any time and are skipped.
-    /// Application data is not, and an alert ends the connection.
+    /// waiting. Post-handshake `NewSessionTicket` and `KeyUpdate` messages
+    /// are expected at any time and applied (rotating `rx` keys and marking
+    /// a reciprocal `tx` update pending if requested). Application data is
+    /// not, and an alert or invalid handshake framing ends the connection.
     fn idle_step<IO: Io>(&mut self, io: &mut IO, sock: Sock, token: Token) -> IdleCheck {
         if self.spill_len > 0 {
             return IdleCheck::Dirty;

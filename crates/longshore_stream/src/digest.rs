@@ -12,7 +12,8 @@
 //! with seeded randomness its state is a function of the bytes it wrote
 //! and read, which the stream folds as they pass (`heard`); after the
 //! handshake the keys are a function of the same bytes, so each direction
-//! goes in by its provider and sequence number, and the fold stays.
+//! goes in by its provider, sequence number and key-update count, and the
+//! fold stays.
 
 use crate::stream::Stream;
 #[cfg(feature = "tls-core")]
