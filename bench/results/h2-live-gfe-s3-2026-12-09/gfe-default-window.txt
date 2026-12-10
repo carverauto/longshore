@@ -1,0 +1,928 @@
+[  0.045] Connected
+The negotiated protocol: h2
+[  0.097] send SETTINGS frame <length=18, flags=0x00, stream_id=0>
+          (niv=3)
+          [SETTINGS_MAX_CONCURRENT_STREAMS(0x03):100]
+          [SETTINGS_INITIAL_WINDOW_SIZE(0x04):65535]
+          [SETTINGS_NO_RFC7540_PRIORITIES(0x09):1]
+[  0.098] send HEADERS frame <length=91, flags=0x05, stream_id=1>
+          ; END_STREAM | END_HEADERS
+          (padlen=0)
+          ; Open new stream
+          :method: GET
+          :path: /gcp-public-data-landsat/index.csv.gz
+          :scheme: https
+          :authority: storage.googleapis.com
+          priority: u=3
+          accept: */*
+          accept-encoding: gzip, deflate
+          user-agent: nghttp2/1.71.0
+          range: bytes=0-4194303
+[  0.125] recv SETTINGS frame <length=18, flags=0x00, stream_id=0>
+          (niv=3)
+          [SETTINGS_MAX_CONCURRENT_STREAMS(0x03):100]
+          [SETTINGS_INITIAL_WINDOW_SIZE(0x04):1048576]
+          [SETTINGS_MAX_HEADER_LIST_SIZE(0x06):65536]
+[  0.125] recv WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=983041)
+[  0.125] recv SETTINGS frame <length=0, flags=0x01, stream_id=0>
+          ; ACK
+          (niv=0)
+[  0.125] send SETTINGS frame <length=0, flags=0x01, stream_id=0>
+          ; ACK
+          (niv=0)
+[  0.220] recv (stream_id=1) :status: 206
+[  0.220] recv (stream_id=1) content-type: text/csv
+[  0.220] recv (stream_id=1) x-guploader-uploadid: AFy3sg1g0BjcwOsafbMvRgbLqoqdh6LyN2DAs2eR9H-lVOtY50zqjkqGcehDO0iDo7bPfGcO
+[  0.220] recv (stream_id=1) expires: Wed, 09 Dec 2026 21:40:00 GMT
+[  0.220] recv (stream_id=1) date: Wed, 09 Dec 2026 20:40:00 GMT
+[  0.220] recv (stream_id=1) cache-control: public, max-age=3600
+[  0.220] recv (stream_id=1) last-modified: Thu, 20 Jan 2022 04:05:43 GMT
+[  0.220] recv (stream_id=1) etag: "122bc69b382c53301d2face6b69d3347"
+[  0.220] recv (stream_id=1) x-goog-generation: 1642651542972116
+[  0.220] recv (stream_id=1) x-goog-metageneration: 1
+[  0.220] recv (stream_id=1) x-goog-stored-content-encoding: identity
+[  0.220] recv (stream_id=1) x-goog-stored-content-length: 767466786
+[  0.221] recv (stream_id=1) x-goog-hash: crc32c=FnKFFQ==
+[  0.221] recv (stream_id=1) x-goog-hash: md5=EivGmzgsUzAdL6zmtp0zRw==
+[  0.221] recv (stream_id=1) x-goog-storage-class: STANDARD
+[  0.221] recv (stream_id=1) accept-ranges: bytes
+[  0.221] recv (stream_id=1) content-range: bytes 0-4194303/767466786
+[  0.221] recv (stream_id=1) content-length: 4194304
+[  0.221] recv (stream_id=1) server: UploadServer
+[  0.221] recv (stream_id=1) alt-svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+[  0.221] recv HEADERS frame <length=466, flags=0x04, stream_id=1>
+          ; END_HEADERS
+          (padlen=0)
+          ; First response header
+[  0.227] recv DATA frame <length=15097, flags=0x00, stream_id=1>
+[  0.247] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.247] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=47865)
+[  0.247] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=47865)
+[  0.261] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.270] recv DATA frame <length=16372, flags=0x00, stream_id=1>
+[  0.270] recv DATA frame <length=1298, flags=0x00, stream_id=1>
+[  0.282] recv DATA frame <length=15086, flags=0x00, stream_id=1>
+[  0.282] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=49140)
+[  0.282] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=49140)
+[  0.287] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.294] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.294] recv DATA frame <length=11, flags=0x00, stream_id=1>
+[  0.311] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32779)
+[  0.311] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32779)
+[  0.314] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.316] recv DATA frame <length=16373, flags=0x00, stream_id=1>
+[  0.321] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.341] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=49140)
+[  0.341] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=49140)
+[  0.343] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.343] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.344] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.344] recv DATA frame <length=10, flags=0x00, stream_id=1>
+[  0.376] recv DATA frame <length=16374, flags=0x00, stream_id=1>
+[  0.376] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.376] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.376] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32769)
+[  0.376] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32769)
+[  0.431] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.432] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.432] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.432] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.432] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.432] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.432] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.462] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.471] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.471] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.471] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.471] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32769)
+[  0.471] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32769)
+[  0.500] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.540] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.540] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.540] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.540] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.540] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.540] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.540] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.570] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.570] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.570] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32769)
+[  0.570] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32769)
+[  0.574] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.578] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.582] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.598] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.599] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.599] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.602] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.602] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.602] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.604] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.627] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.627] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.627] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.627] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.633] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.633] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.646] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.646] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.646] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.646] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.658] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.658] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.658] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.658] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.659] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.702] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.702] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.702] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  0.702] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  0.702] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.702] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  0.702] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.703] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.703] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.703] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.733] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  0.733] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.733] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32771)
+[  0.733] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32771)
+[  0.736] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.738] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.743] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  0.762] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  0.762] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.762] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.763] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.763] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.763] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.766] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.795] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.795] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.795] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32769)
+[  0.795] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32769)
+[  0.796] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.798] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.801] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.821] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.821] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.821] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.825] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.825] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.825] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.826] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.851] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.851] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.851] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.851] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.853] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  0.853] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  0.857] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.857] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.857] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.857] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.882] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.882] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.882] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.882] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.884] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  0.889] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  0.889] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.889] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.889] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.891] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  0.912] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  0.913] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.913] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.914] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.915] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  0.915] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  0.919] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.919] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.919] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  0.919] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  0.942] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  0.942] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.942] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  0.942] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  0.944] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  0.945] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  0.950] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  0.950] recv DATA frame <length=16379, flags=0x00, stream_id=1>
+[  0.950] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  0.950] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.045] recv DATA frame <length=5, flags=0x00, stream_id=1>
+[  1.045] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.045] recv DATA frame <length=16379, flags=0x00, stream_id=1>
+[  1.045] recv DATA frame <length=5, flags=0x00, stream_id=1>
+[  1.045] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.045] recv DATA frame <length=16378, flags=0x00, stream_id=1>
+[  1.046] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.046] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.046] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.046] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.074] recv DATA frame <length=6, flags=0x00, stream_id=1>
+[  1.075] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.075] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.075] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32774)
+[  1.075] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32774)
+[  1.082] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.082] recv DATA frame <length=16377, flags=0x00, stream_id=1>
+[  1.104] recv DATA frame <length=7, flags=0x00, stream_id=1>
+[  1.104] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.104] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.107] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.107] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  1.107] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.107] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.137] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  1.141] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.141] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  1.141] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  1.141] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.141] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  1.141] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.141] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.141] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.141] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.170] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  1.176] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.176] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.176] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32770)
+[  1.176] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32770)
+[  1.181] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.181] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  1.203] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  1.203] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.203] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.210] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.210] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  1.210] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.210] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.239] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  1.239] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.239] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  1.239] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  1.239] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.239] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.243] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.243] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  1.243] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.243] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.270] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  1.274] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.274] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  1.274] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  1.274] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.274] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.276] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.276] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  1.276] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.276] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.307] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  1.307] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.307] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  1.307] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  1.307] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.307] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.312] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.312] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  1.312] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.312] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.336] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  1.338] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.338] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  1.338] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.338] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.342] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  1.346] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.346] recv DATA frame <length=16379, flags=0x00, stream_id=1>
+[  1.346] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.346] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.366] recv DATA frame <length=5, flags=0x00, stream_id=1>
+[  1.373] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.373] recv DATA frame <length=16379, flags=0x00, stream_id=1>
+[  1.373] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.373] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.418] recv DATA frame <length=5, flags=0x00, stream_id=1>
+[  1.418] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.418] recv DATA frame <length=16378, flags=0x00, stream_id=1>
+[  1.418] recv DATA frame <length=6, flags=0x00, stream_id=1>
+[  1.418] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.418] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.419] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.419] recv DATA frame <length=16378, flags=0x00, stream_id=1>
+[  1.419] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.419] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.448] recv DATA frame <length=6, flags=0x00, stream_id=1>
+[  1.450] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.450] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.450] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32774)
+[  1.450] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32774)
+[  1.455] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.455] recv DATA frame <length=16377, flags=0x00, stream_id=1>
+[  1.482] recv DATA frame <length=7, flags=0x00, stream_id=1>
+[  1.482] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.482] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.485] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.485] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  1.485] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.485] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.510] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  1.512] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.512] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  1.512] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.512] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.517] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  1.519] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.519] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  1.519] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.519] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.539] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  1.542] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.542] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  1.542] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.542] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.548] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  1.551] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.551] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  1.551] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.551] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.819] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  1.819] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.819] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  1.819] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  1.819] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.819] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  1.819] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.819] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.819] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.819] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  1.848] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  1.851] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.851] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.851] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32772)
+[  1.851] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32772)
+[  1.855] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.855] recv DATA frame <length=16379, flags=0x00, stream_id=1>
+[  1.879] recv DATA frame <length=5, flags=0x00, stream_id=1>
+[  1.879] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  1.879] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  1.882] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  1.882] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  1.882] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  1.882] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  2.124] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  2.124] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.124] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  2.124] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  2.124] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.124] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  2.124] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  2.124] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  2.124] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  2.124] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  2.154] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  2.157] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.157] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.157] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32770)
+[  2.157] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32770)
+[  2.159] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.159] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  2.186] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  2.186] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  2.186] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  2.189] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.189] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  2.189] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  2.189] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  2.384] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  2.384] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.384] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  2.384] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  2.384] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.384] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  2.384] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  2.384] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  2.384] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  2.384] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  2.417] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  2.417] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.417] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.417] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32770)
+[  2.417] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32770)
+[  2.424] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.425] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  2.475] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  2.476] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.476] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  2.476] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  2.476] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  2.476] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  2.476] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  2.869] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  2.869] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.869] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.869] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  2.869] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  2.869] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32769)
+[  2.869] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32769)
+[  3.153] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  3.153] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  3.153] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  3.153] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  3.153] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  3.153] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  3.153] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  3.372] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  3.372] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  3.372] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  3.372] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  3.372] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  3.372] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32769)
+[  3.372] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32769)
+[  3.401] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  3.402] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  3.402] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  3.412] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  3.412] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  3.412] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  3.412] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  3.781] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  3.782] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  3.782] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  3.782] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  3.782] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  3.782] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  3.782] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  3.782] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  3.782] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  3.782] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  4.044] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  4.044] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.044] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.044] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.045] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  4.045] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32770)
+[  4.045] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32770)
+[  4.263] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  4.264] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.264] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  4.264] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  4.264] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  4.264] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  4.264] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  4.292] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  4.296] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.299] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.299] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32769)
+[  4.299] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32769)
+[  4.303] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.303] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  4.331] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  4.331] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  4.331] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  4.333] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.333] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  4.333] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  4.333] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  4.665] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  4.668] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.668] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  4.672] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  4.672] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.672] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  4.672] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  4.672] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  4.672] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  4.672] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  4.905] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  4.906] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.906] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.906] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.906] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  4.906] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32770)
+[  4.906] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32770)
+[  4.935] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  4.935] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  4.935] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  4.938] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  4.938] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  4.938] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  4.938] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  4.962] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  5.169] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.169] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  5.169] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  5.169] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.170] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  5.170] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  5.170] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  5.170] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  5.170] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  5.198] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  5.208] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.208] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.208] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.208] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  5.208] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32770)
+[  5.208] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32770)
+[  5.236] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  5.236] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  5.236] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  5.247] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.247] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  5.247] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  5.247] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  5.423] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  5.423] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.423] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  5.423] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  5.424] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  5.430] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  5.487] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.487] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  5.487] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  5.487] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  5.487] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  5.513] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.513] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  5.513] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  5.513] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  5.519] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  5.549] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.549] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  5.549] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  5.549] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  5.549] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  5.577] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.577] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  5.577] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  5.577] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  5.577] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  5.889] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  5.889] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  5.889] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  5.889] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  5.889] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.007] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.007] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  6.007] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  6.007] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.007] recv DATA frame <length=16379, flags=0x00, stream_id=1>
+[  6.007] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.007] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.007] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.007] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.035] recv DATA frame <length=5, flags=0x00, stream_id=1>
+[  6.040] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.040] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.040] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32773)
+[  6.040] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32773)
+[  6.042] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.042] recv DATA frame <length=16378, flags=0x00, stream_id=1>
+[  6.069] recv DATA frame <length=6, flags=0x00, stream_id=1>
+[  6.069] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.069] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.075] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.075] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  6.075] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.075] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.098] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  6.102] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.102] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  6.102] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.102] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.109] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  6.109] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.109] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  6.109] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.109] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.132] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  6.134] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.134] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  6.134] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.134] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.140] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  6.142] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.142] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  6.142] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.142] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.161] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  6.164] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.164] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  6.164] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.164] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.168] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  6.175] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.175] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  6.175] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.175] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.308] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  6.308] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.308] recv DATA frame <length=16380, flags=0x00, stream_id=1>
+[  6.308] recv DATA frame <length=4, flags=0x00, stream_id=1>
+[  6.308] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.308] recv DATA frame <length=16379, flags=0x00, stream_id=1>
+[  6.308] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.308] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.308] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.308] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.337] recv DATA frame <length=5, flags=0x00, stream_id=1>
+[  6.342] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.342] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.342] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32773)
+[  6.342] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32773)
+[  6.352] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.352] recv DATA frame <length=16378, flags=0x00, stream_id=1>
+[  6.370] recv DATA frame <length=6, flags=0x00, stream_id=1>
+[  6.370] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.370] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.377] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.378] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  6.378] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.378] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.400] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  6.512] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.512] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  6.512] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  6.512] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.512] recv DATA frame <length=16382, flags=0x00, stream_id=1>
+[  6.512] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.512] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.512] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.512] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.548] recv DATA frame <length=2, flags=0x00, stream_id=1>
+[  6.555] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.555] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.555] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.555] recv DATA frame <length=16381, flags=0x00, stream_id=1>
+[  6.555] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32770)
+[  6.555] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32770)
+[  6.584] recv DATA frame <length=3, flags=0x00, stream_id=1>
+[  6.584] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32768)
+[  6.584] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32768)
+[  6.587] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.587] recv DATA frame <length=16383, flags=0x00, stream_id=1>
+[  6.587] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=0>
+          (window_size_increment=32767)
+[  6.587] send WINDOW_UPDATE frame <length=4, flags=0x00, stream_id=1>
+          (window_size_increment=32767)
+[  6.619] recv DATA frame <length=1, flags=0x00, stream_id=1>
+[  6.619] recv DATA frame <length=16384, flags=0x00, stream_id=1>
+[  6.619] recv DATA frame <length=1299, flags=0x00, stream_id=1>
+[  6.619] recv DATA frame <length=0, flags=0x01, stream_id=1>
+          ; END_STREAM
+[  6.619] send GOAWAY frame <length=8, flags=0x00, stream_id=0>
+          (last_stream_id=0, error_code=NO_ERROR(0x00), opaque_data(0)=[])
