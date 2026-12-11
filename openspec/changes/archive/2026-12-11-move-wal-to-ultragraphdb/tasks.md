@@ -15,7 +15,7 @@
 
 ## 3. UltraGraphDB side (prepared; its maintainer commits)
 - [x] 3.1 Draft UltraGraphDB's change (name in its stage scheme) recording the arrival of the WAL and of the VSR plan
-- [x] 3.2 Workspace: the crate as a member; git dependencies on longshore (`longshore_common`, `longshore_crc`, `longshore_file`, `longshore_explore`), ultrastate and the stateright fork; a temporary `[patch]` to this branch
+- [x] 3.2 Workspace: the crate as a member; git dependencies on longshore (`longshore_common`, `longshore_crc`, `longshore_file`, `longshore_explore`), ultrastate and the stateright fork; a temporary `[patch]` to this branch, dropped: UltraGraphDB takes no `[patch]` and pins a commit of upstream `main` by `rev`, as it does compio
 - [x] 3.3 Edition 2024, UltraGraphDB's lints and `clippy.toml`, the crate's `BUILD.bazel` and its git crates in Bazel's crate universe, `ATTRIBUTION.md`
 - [x] 3.4 Bench programs, fuzz targets into UltraGraphDB's `fuzz/` workspace, exploration and mutation runs into its `makefile`
 - [x] 3.5 Run there: units, properties, allocation, contract (263 tests), the explorations on macOS (counts equal the baseline), the comm check of the equivalent mutants, both fuzz targets for 30 s. Not run, as the move changed no behaviour: the deliberate bugs, the Linux container, a mutation run, `wal_uring`
@@ -32,6 +32,6 @@
 ## 5. Checks and delivery
 - [x] 5.1 fmt, clippy with `--all-features` and `--no-default-features`, `scripts/license-headers.py --check`, docs, tests of the touched crates, `openspec validate move-wal-to-ultragraphdb --strict`
 - [x] 5.2 Delete what is left of `crates/longshore_wal/` (the git-ignored `draft/`), after every check and before the merge into `main` (asked by the maintainer)
-- [ ] 5.3 Merge into `main` (one `--no-ff` commit), push to the fork, then the upstream PR closing #96 (no gate: the maintainer waived it, as the branch only removes and moves code)
-- [ ] 5.4 UltraGraphDB drops the `[patch]` and pins upstream `main`; its maintainer commits
-- [ ] 5.5 Archive this change
+- [x] 5.3 Merge into `main` (one `--no-ff` commit), push to the fork, then the upstream PR closing #96 (no gate: the maintainer waived it, as the branch only removes and moves code): carverauto/longshore#97, merged as `dab7974f`
+- [x] 5.4 UltraGraphDB pins upstream `main` (`dab7974f`) with no `[patch]`; the integration, with its patches regenerated there, is done in the UltraGraphDB repository by its maintainer
+- [x] 5.5 Archive this change
