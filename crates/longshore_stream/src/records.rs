@@ -192,7 +192,9 @@ impl Tls {
                 break;
             };
             match ctype {
-                CONTENT_APPLICATION_DATA if self.post_hs.in_progress() => {
+                // RFC 8446 §5.1: nothing may come between the fragments of a
+                // handshake message, not even an alert.
+                CONTENT_APPLICATION_DATA | CONTENT_ALERT if self.post_hs.in_progress() => {
                     return Step::Tls(TlsError::BadRecord);
                 }
                 CONTENT_APPLICATION_DATA if direct => produced += n as u32,

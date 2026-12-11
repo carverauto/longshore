@@ -357,7 +357,11 @@ impl crate::stream::Tls {
             .open(&src[at..at + len], &mut out[to..to + needed])
             .map_err(|_| TlsError::Record)?;
         match ctype {
-            CONTENT_APPLICATION_DATA if self.post_hs.in_progress() => Err(TlsError::BadRecord),
+            // RFC 8446 §5.1: nothing may come between the fragments of a
+            // handshake message, not even an alert.
+            CONTENT_APPLICATION_DATA | CONTENT_ALERT if self.post_hs.in_progress() => {
+                Err(TlsError::BadRecord)
+            }
             CONTENT_APPLICATION_DATA => Ok(Opened::Data(n as u32)),
             CONTENT_HANDSHAKE => {
                 self.post_hs.feed(

@@ -17,6 +17,7 @@ mod error;
 #[cfg(feature = "tls-core")]
 mod handshake;
 mod idle;
+mod key_update;
 #[cfg(feature = "tls-core")]
 mod post_handshake;
 #[cfg(feature = "tls-core")]

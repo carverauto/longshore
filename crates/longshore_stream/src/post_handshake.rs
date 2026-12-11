@@ -79,6 +79,9 @@ impl PostHandshake {
                 }
                 let msg_type = self.hdr[0];
                 let msg_len = u32::from_be_bytes([0, self.hdr[1], self.hdr[2], self.hdr[3]]);
+                // A finished header is no part of the state: clear it so
+                // states that differ only in a header already parsed are one.
+                self.hdr = [0; 4];
                 self.hdr_len = 0;
                 match msg_type {
                     HANDSHAKE_NEW_SESSION_TICKET => {
@@ -126,6 +129,10 @@ impl PostHandshake {
                     pos += take;
                     self.rem -= take as u32;
                 }
+            }
+            // Likewise the type of a message already finished.
+            if self.rem == 0 {
+                self.msg_type = 0;
             }
         }
         Ok(())

@@ -82,6 +82,13 @@ impl Rustls {
 
     /// Re-key for the current `role` from a TLS 1.3 traffic secret (RFC 8446 §7.3).
     /// Returns the derived 12-byte IV on success.
+    ///
+    /// This takes the key from `rustls::internal`, which is not part of
+    /// rustls's stable interface. The public API cannot do the same: the only
+    /// public way to build an `AeadKey` is `From<[u8; 32]>`, which is always
+    /// 32 bytes long, and rustls's AES-128-GCM encrypter unwraps a key of any
+    /// other length than 16. If a rustls 0.23 release moves these functions,
+    /// the `rustls` provider stops compiling. It does not fail at run time.
     pub(super) fn update_from_secret(&mut self, suite: Suite, secret: &[u8]) -> Option<[u8; 12]> {
         let role = self.role?;
         let s = tls13_suite(suite)?;
