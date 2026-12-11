@@ -32,6 +32,6 @@
 ## 5. Checks and delivery
 - [x] 5.1 fmt, clippy with `--all-features` and `--no-default-features`, `scripts/license-headers.py --check`, docs, tests of the touched crates, `openspec validate move-wal-to-ultragraphdb --strict`
 - [x] 5.2 Delete what is left of `crates/longshore_wal/` (the git-ignored `draft/`), after every check and before the merge into `main` (asked by the maintainer)
-- [ ] 5.3 no-mistakes gate with its PR against the fork, merged; then the upstream PR closing #96
+- [ ] 5.3 Merge into `main` (one `--no-ff` commit), push to the fork, then the upstream PR closing #96 (no gate: the maintainer waived it, as the branch only removes and moves code)
 - [ ] 5.4 UltraGraphDB drops the `[patch]` and pins upstream `main`; its maintainer commits
 - [ ] 5.5 Archive this change
