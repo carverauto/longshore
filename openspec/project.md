@@ -23,14 +23,6 @@ keep their own data on disk. It is twelve small crates, and a thirteenth,
 - `longshore_crc`'s own x86-64 and AArch64 kernels for CRC-64/NVME and CRC-32C
   (zero external dependencies; `crc-fast` is a dev/bench oracle only), `ring`
   for SHA-256 and HMAC
-- `ultrastate_graph` (`statechart!`: hierarchical state machines declared once,
-  static dispatch, a constant graph of their rows checked at compile time,
-  coverage counters, drawings), a git dependency on the repository
-  `ultragraphdb/ultrastate`, following its `main` (the commit held in
-  `Cargo.lock`); built here as
-  `longshore_statechart` by `add-statechart` and moved there on 2026-12-10.
-  Only unpublished crates (`longshore_wal`) may depend on it until it is
-  published
 - `loom` (`--cfg longshore_model`) for concurrency model checking of
   `longshore_mailbox` and `longshore_s3::client`
 
@@ -87,14 +79,11 @@ either redesigned or left out.
   documented in `crates/longshore_s3_cache/docs/`; built by `add-s3-cache`,
   and neither re-exported nor published, `publish = false`, until
   `verify-s3-cache` has measured it on Amazon S3 and run its full mutation
-  run), `longshore_wal` (`Logs`, a write-ahead log planned and driven
-  like `Files`: logs of entries in a format their user declares, in
-  chunks of one pool file, with one sync for every log, a table that is
-  the authority on each log's extent, an opening that reports what
-  it found and holds what it cannot vouch for, and a log's life a
-  machine declared with `statechart!` (`ultrastate_graph`, see Tech Stack); built by `add-wal`, and
-  neither re-exported nor published yet, `publish = false`, though
-  its explorations pass and it has been measured on a real drive),
+  run), `longshore_explore` (the explorer of the explorations: every list of
+  answers to the simulator's decisions within a scenario's bounds, and the
+  history the `loom` checks are judged by; `publish = false`, as it
+  depends on the stateright fork, and named only as a development
+  dependency),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across

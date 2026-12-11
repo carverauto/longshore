@@ -11,7 +11,7 @@ there, built on longshore's generic crates.
 ## What Changes
 - **BREAKING (unpublished crate):** `crates/longshore_wal` leaves the
   workspace. Its git history moves with it into UltraGraphDB, as do its
-  benchmark programs (`wal_bench`, `wal_uring`), its fuzz targets
+  benchmark programs (`wal_bench`, `wal_uring`, `bench/spikes/wal`), its fuzz targets
   (`wal_blocks`, `wal_open`), its measurements (`bench/results/wal-*`) and
   `docs/wal.md`. It was `publish = false` and not re-exported, so no
   published API changes.
@@ -26,8 +26,10 @@ there, built on longshore's generic crates.
 - The `ultrastate_graph` workspace dependency goes, since the WAL was its
   only user.
 - `write-ahead-log` is removed as a capability. In `model-checking`,
-  *Log explored* and *Coverage from a statechart* are removed, and the
-  explorer's form as a crate is added.
+  *Log explored* is removed, *Coverage from a statechart* loses its
+  sentence naming the WAL's machine as the first (it stays for the
+  machines `add-http2` plans), and the explorer's form as a crate is
+  added.
 - `openspec/project.md`, `README.md`, `docs/testing.md`,
   `.cargo/mutants.toml`, `scripts/test-explore.sh`,
   `scripts/test-mutants.sh`, `scripts/changed_test.py`, `fuzz/` and

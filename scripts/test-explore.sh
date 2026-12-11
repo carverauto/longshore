@@ -104,8 +104,6 @@ rest() {
     explore longshore_mailbox mailbox_seq
     explore longshore_mailbox mailbox_seq_slots
     explore longshore_file file_model explored::
-    # The write-ahead log: its model's explorations, and a pool's creation.
-    explore longshore_wal wal_model explored:: creating::
     # With the seeded handshake, for its explorations over TLS.
     FEATURES=seeded-tls
     explore longshore_tcp tcp_model explored::
@@ -205,34 +203,6 @@ if [ "$mutants" -eq 1 ]; then
         a_stop_delivered_twice_is_found
     mutant file_sync_reports_unsynced longshore_file file_model \
         explored::tests::a_failed_sync_reported_done_is_found
-    # The write-ahead log's, as the requirement *Log explored* lists them.
-    # Read on descriptor 3, so that nothing the loop runs (cargo, the test)
-    # reads the list from its standard input.
-    while read -r bug found <&3; do
-        mutant "$bug" longshore_wal wal_model "$found"
-    done 3<<'EOF'
-wal_flushed_past_durable explored::bugs::flushed_raised_past_an_entry_not_durable_is_found
-wal_table_flushed_unsynced explored::bugs::a_table_entry_with_a_flushed_no_barrier_made_durable_is_found
-wal_sync_before_tables explored::bugs::a_sync_before_its_table_writes_completed_is_found
-wal_barrier_raises_truncated explored::bugs::a_barrier_raising_flushed_of_a_log_truncated_under_it_is_found
-wal_walk_past_target explored::bugs::a_restart_reading_beyond_the_target_is_found
-wal_tail_without_target explored::bugs::a_tail_taken_without_arriving_at_the_target_is_found
-wal_missing_not_held explored::bugs::a_log_with_ops_missing_opened_without_being_held_is_found
-wal_held_entry_rewritten explored::bugs::a_held_logs_entry_changed_in_more_than_its_mark_is_found
-wal_repair_before_mark explored::bugs::a_repair_of_an_open_log_before_its_mark_is_durable_is_found
-wal_open_reports_unsynced explored::bugs::an_opening_that_reports_before_it_has_synced_is_found
-wal_truncate_in_flight explored::bugs::a_truncation_with_a_write_in_flight_is_found
-wal_append_before_truncated explored::bugs::appends_before_a_truncations_barrier_completed_are_found
-wal_dropped_chunk_free explored::bugs::a_dropped_chunk_taken_before_its_barrier_completed_is_found
-wal_copy_by_lower_number explored::bugs::a_table_block_chosen_by_the_lower_number_is_found
-wal_record_of_another_log explored::bugs::a_record_of_another_log_taken_for_a_logs_own_is_found
-wal_hold_lost_on_rewrite explored::bugs::a_hold_lost_when_a_barrier_writes_its_block_is_found
-wal_held_takes_others_chunk explored::bugs::a_held_log_repairing_into_another_logs_chunk_is_found
-wal_remove_before_record explored::bugs::a_removal_that_does_not_wait_for_a_record_write_is_found
-wal_header_before_table creating::tests::the_header_written_before_the_table_is_durable_is_found
-wal_append_into_others_chunk explored::bugs::an_append_into_a_chunk_another_log_owns_is_found
-wal_target_past_in_flight explored::bugs::a_target_past_a_write_in_flight_is_found
-EOF
     mutant tcp_frame_tail_dropped longshore_tcp tcp_model \
         explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
     mutant s3_retry_past_limit longshore_s3 store_s3_explore \
