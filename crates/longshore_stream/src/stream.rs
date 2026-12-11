@@ -11,6 +11,8 @@
 //! whose content does not fit the space left in the destination, which is
 //! opened where it lies and copied out.
 
+#[cfg(feature = "tls-core")]
+use crate::post_handshake::PostHandshake;
 use crate::TlsError;
 use longshore_common::io::{BufId, Io, Op, Sock, Token};
 #[cfg(feature = "tls-core")]
@@ -71,6 +73,11 @@ pub(super) struct Tls {
     pub(super) dst_max: u32,
     /// The peer sent a close alert.
     pub(super) closed: bool,
+    /// Post-handshake message parser (`NewSessionTicket`, `KeyUpdate`) and counts.
+    pub(super) post_hs: PostHandshake,
+    /// The peer sent `KeyUpdate(update_requested)`: our next send must emit
+    /// `KeyUpdate(update_not_requested)` and rotate `tx` keys first.
+    pub(super) tx_key_update_pending: bool,
     /// A handshake has been started on the current connection; until then,
     /// and after `reset`, the stream is plain.
     pub(super) active: bool,
@@ -148,6 +155,8 @@ impl Stream {
             dst_off: 0,
             dst_max: 0,
             closed: false,
+            post_hs: PostHandshake::new(),
+            tx_key_update_pending: false,
             active: false,
             #[cfg(feature = "sim")]
             heard: 0,
@@ -220,6 +229,8 @@ impl Stream {
             t.tx.clear();
             t.tx_error = None;
             t.rx.clear();
+            t.post_hs.reset();
+            t.tx_key_update_pending = false;
             (
                 t.rx_start,
                 t.rx_end,

@@ -226,5 +226,9 @@ if [ "$mutants" -eq 1 ]; then
     FEATURES=seeded-tls,sim
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found
+    mutant tls_key_update_ignored longshore_stream stream_tls_explore \
+        scenario::tests::an_ignored_key_update_is_found
+    mutant tls_key_update_no_reply longshore_stream stream_tls_explore \
+        scenario::tests::an_unanswered_key_update_request_is_found
     FEATURES=
 fi

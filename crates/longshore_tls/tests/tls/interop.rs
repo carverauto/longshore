@@ -12,7 +12,8 @@
 
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
 use longshore_tls::record::{
-    record_len, Direction, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE, OVERHEAD,
+    record_len, Direction, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE, HANDSHAKE_KEY_UPDATE,
+    KEY_UPDATE_NOT_REQUESTED, KEY_UPDATE_REQUESTED, OVERHEAD,
 };
 #[cfg(feature = "aws-lc")]
 use rustls::crypto::aws_lc_rs::default_provider;
@@ -264,4 +265,99 @@ fn the_client_offers_the_aes_gcm_suites_and_nothing_else() {
         suites(&ClientSetup::with_roots(&[&cert]).unwrap()),
         [AES_128, AES_256]
     );
+}
+
+/// Open records from `bytes`, applying any `KeyUpdate` matching `expect_flag`
+/// and returning `(saw_key_update, application_data)`.
+#[cfg(test)]
+fn open_with_key_update(rx: &mut Direction, mut bytes: &[u8], expect_flag: u8) -> (bool, Vec<u8>) {
+    let mut out = vec![0u8; 20_000];
+    let mut saw_ku = false;
+    let mut data = Vec::new();
+    let expected = [HANDSHAKE_KEY_UPDATE, 0, 0, 1, expect_flag];
+    while !bytes.is_empty() {
+        let len = record_len(bytes).unwrap().expect("whole record");
+        let (ctype, n) = rx.open(&bytes[..len], &mut out).unwrap();
+        bytes = &bytes[len..];
+        match ctype {
+            CONTENT_HANDSHAKE if out[..n] == expected => {
+                rx.update_keys().unwrap();
+                assert_eq!(rx.sequence(), 0);
+                saw_ku = true;
+            }
+            CONTENT_APPLICATION_DATA => data.extend_from_slice(&out[..n]),
+            other => panic!("unexpected record type {other}"),
+        }
+    }
+    (saw_ku, data)
+}
+
+/// Seal a `KeyUpdate(flag)`, rotate `tx`, send `msg`, and assert `peer` reads it.
+#[cfg(test)]
+fn send_key_update_and_data(tx: &mut Direction, peer: &mut Connection, flag: u8, msg: &[u8]) {
+    let mut rec = vec![0u8; 256];
+    let ku = [HANDSHAKE_KEY_UPDATE, 0, 0, 1, flag];
+    let ku_len = tx.seal(CONTENT_HANDSHAKE, &ku, &mut rec).unwrap();
+    feed(peer, &rec[..ku_len]);
+    tx.update_keys().unwrap();
+    assert_eq!(tx.sequence(), 0);
+    let data_len = tx.seal(CONTENT_APPLICATION_DATA, msg, &mut rec).unwrap();
+    feed(peer, &rec[..data_len]);
+    let mut read_buf = [0u8; 64];
+    let got = peer.reader().read(&mut read_buf).unwrap();
+    assert_eq!(&read_buf[..got], msg);
+}
+
+/// Real TLS 1.3 KeyUpdate interop against rustls for both AES-128-GCM and
+/// AES-256-GCM: rustls initiates `refresh_traffic_keys()` (sending
+/// `KeyUpdate(update_requested)`), our client rotates both directions and
+/// answers, then our client initiates `KeyUpdate(update_requested)` and
+/// rustls follows and replies.
+#[test]
+fn key_update_interoperates_with_rustls_in_both_directions_for_each_suite() {
+    let (cert, key) = identity();
+    let setup = ClientSetup::with_roots(&[&cert]).unwrap();
+    for suite in [
+        CipherSuite::TLS13_AES_128_GCM_SHA256,
+        CipherSuite::TLS13_AES_256_GCM_SHA384,
+    ] {
+        let mut server = rustls_server(&cert, &key, suite);
+        let mut client = Handshake::client(&setup, NAME).unwrap();
+        let mut from_server = handshake(&mut client, &mut server);
+        assert_eq!(suite_of(&server), suite);
+        let (mut tx, mut rx) = (Direction::new(), Direction::new());
+        client.finish(&mut tx, &mut rx).unwrap();
+
+        for (ctype, _) in open_all(&mut rx, &from_server) {
+            assert_eq!(ctype, CONTENT_HANDSHAKE);
+        }
+        from_server.clear();
+
+        // 1. rustls server initiates KeyUpdate(update_requested) and writes data.
+        server.refresh_traffic_keys().unwrap();
+        server.writer().write_all(b"after server update").unwrap();
+        drain(&mut server, &mut from_server);
+        let (got_ku, got_data) = open_with_key_update(&mut rx, &from_server, KEY_UPDATE_REQUESTED);
+        assert!(got_ku, "{suite:?}: rustls must send KeyUpdate");
+        assert_eq!(got_data, b"after server update");
+
+        // Answer with KeyUpdate(update_not_requested), rotate tx, and send data.
+        send_key_update_and_data(
+            &mut tx,
+            &mut server,
+            KEY_UPDATE_NOT_REQUESTED,
+            b"client rotated",
+        );
+
+        // 2. Client initiates KeyUpdate(update_requested); rustls follows and replies.
+        send_key_update_and_data(&mut tx, &mut server, KEY_UPDATE_REQUESTED, b"second gen");
+        from_server.clear();
+        server.writer().write_all(b"server acked").unwrap();
+        drain(&mut server, &mut from_server);
+        let (saw_reply, got_ack) =
+            open_with_key_update(&mut rx, &from_server, KEY_UPDATE_NOT_REQUESTED);
+        assert!(saw_reply, "{suite:?}: rustls must reply with KeyUpdate");
+        assert_eq!(got_ack, b"server acked");
+        assert_eq!((tx.key_updates(), rx.key_updates()), (2, 2));
+    }
 }

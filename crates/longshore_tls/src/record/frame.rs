@@ -28,13 +28,25 @@ pub const CONTENT_ALERT: u8 = 21;
 /// Content type of a handshake message.
 pub const CONTENT_HANDSHAKE: u8 = 22;
 
+/// Handshake message type for `NewSessionTicket` (RFC 8446 §4.6.1).
+pub const HANDSHAKE_NEW_SESSION_TICKET: u8 = 4;
+/// Handshake message type for `KeyUpdate` (RFC 8446 §4.6.3).
+pub const HANDSHAKE_KEY_UPDATE: u8 = 24;
+/// `KeyUpdateRequest.update_not_requested` (RFC 8446 §4.6.3).
+pub const KEY_UPDATE_NOT_REQUESTED: u8 = 0;
+/// `KeyUpdateRequest.update_requested` (RFC 8446 §4.6.3).
+pub const KEY_UPDATE_REQUESTED: u8 = 1;
+/// Wire length of a TLS 1.3 `KeyUpdate` handshake message (4-byte header + 1-byte flag).
+pub const KEY_UPDATE_LEN: usize = 5;
+
 /// The most records one set of traffic keys may protect, in each direction.
 ///
 /// AES-GCM loses its security margin after about 2^24.5 full-size records
-/// under one key (RFC 8446, section 5.5), roughly 390 GB. This layer does
-/// not rotate keys with KeyUpdate; it refuses to go past 2^24 records, and
-/// its users retire a connection at [`KEY_RECORDS_RETIRE`], well before
-/// that, so that a new connection brings new keys.
+/// under one key (RFC 8446, section 5.5), roughly 390 GB. This layer refuses
+/// to go past 2^24 records under one key; callers either rotate keys with
+/// [`crate::record::Direction::update_keys`] (resetting the sequence number
+/// to 0) or retire a connection at [`KEY_RECORDS_RETIRE`], well before that,
+/// so that a new connection brings new keys.
 pub const KEY_RECORDS_MAX: u64 = 1 << 24;
 /// Past this many records in either direction a connection should carry no
 /// further requests. Half the hard limit: about 137 GB of full-size records,
@@ -58,6 +70,15 @@ impl Suite {
         match self {
             Suite::Aes128Gcm => 16,
             Suite::Aes256Gcm => 32,
+        }
+    }
+
+    /// Length of the suite's hash and TLS 1.3 traffic secret in bytes
+    /// (SHA-256 for AES-128-GCM, SHA-384 for AES-256-GCM).
+    pub fn secret_len(self) -> usize {
+        match self {
+            Suite::Aes128Gcm => 32,
+            Suite::Aes256Gcm => 48,
         }
     }
 }

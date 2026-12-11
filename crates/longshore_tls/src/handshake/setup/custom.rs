@@ -134,6 +134,7 @@ impl ClientSetup {
             return Err(TlsError::Setup);
         }
         config.enable_secret_extraction = true;
+        config.key_log = crate::handshake::keylog::wrap(config.key_log);
         config.enable_early_data = false;
         config.resumption = rustls::client::Resumption::disabled();
         Ok(ClientSetup(Arc::new(config), provider))
@@ -205,6 +206,7 @@ impl ServerSetup {
             return Err(TlsError::Setup);
         }
         config.enable_secret_extraction = true;
+        config.key_log = crate::handshake::keylog::wrap(config.key_log);
         config.max_early_data_size = 0;
         config.send_tls13_tickets = 0;
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});

@@ -24,9 +24,10 @@ Files named in backticks, such as `m20-preference-and-comparison.md`, are in [`b
   there, with no output kept: a connection the client had closed stayed
   listed as established for about 30 seconds and then went. On Linux 7.0 it
   went at once. Linux 6.6 has not been run.
-- TLS keys are never updated in place. A connection is retired after 2^23
-  records and the next request handshakes again. If a server updates its
-  keys in the middle of a connection, the request is retried on a new one.
+- The HTTP/1.1 client does not initiate TLS `KeyUpdate` on its own; a
+  connection is retired after 2^23 records under one set of keys and the
+  next request handshakes again. Server-initiated `KeyUpdate` is handled
+  in place without ending the connection.
 - If a server sends extra bytes after a complete response and they arrive
   in a later read, the client does not notice. It does catch them when they
   arrive in the same read.

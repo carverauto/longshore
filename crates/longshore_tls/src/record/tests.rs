@@ -20,6 +20,12 @@ fn clearing_wipes_the_key_schedule_not_just_the_flag() {
             assert!(!d.holds_key_material());
             assert_eq!(d.provider(), None);
             d.set_keys_with(provider, suite, key, &[7; 12], 0).unwrap();
+            let secret = [0xabu8; 48];
+            d.set_traffic_secret(suite, &secret[..suite.secret_len()])
+                .unwrap();
+            assert!(d.can_update_keys());
+            d.update_keys().unwrap();
+            assert_eq!(d.key_updates(), 1);
             assert!(d.holds_key_material());
             assert_eq!(d.provider(), Some(provider));
             d.clear();
@@ -27,6 +33,8 @@ fn clearing_wipes_the_key_schedule_not_just_the_flag() {
                 !d.holds_key_material(),
                 "{provider:?} {suite:?}: key material left behind"
             );
+            assert!(!d.can_update_keys());
+            assert_eq!(d.key_updates(), 0);
             assert_eq!(d.provider(), None);
             assert_eq!(d.seal(23, b"x", &mut [0u8; 64]), Err(RecordError::BadKey));
         }

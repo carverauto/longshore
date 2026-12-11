@@ -198,6 +198,7 @@ impl ClientSetup {
             .with_root_certificates(roots)
             .with_no_client_auth();
         config.enable_secret_extraction = true;
+        config.key_log = crate::handshake::keylog::wrap(config.key_log);
         // No tickets are stored: every connection does a full handshake.
         config.resumption = rustls::client::Resumption::disabled();
         Ok(ClientSetup(Arc::new(config), provider))
@@ -257,6 +258,7 @@ impl ServerSetup {
             .with_single_cert(chain, key)
             .map_err(|_| TlsError::Setup)?;
         config.enable_secret_extraction = true;
+        config.key_log = crate::handshake::keylog::wrap(config.key_log);
         Ok(config)
     }
 

@@ -12,7 +12,7 @@ use longshore_common::io::{BufId, Io, Op, EAGAIN};
 #[cfg(feature = "tls-core")]
 use longshore_common::io::{Sock, Token};
 #[cfg(feature = "tls-core")]
-use longshore_tls::record::{record_len, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE};
+use longshore_tls::record::{record_len, CONTENT_APPLICATION_DATA, CONTENT_HANDSHAKE, HEADER_LEN};
 
 /// What a connection that should be silent turned out to hold.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -94,8 +94,10 @@ impl Stream {
 #[cfg(feature = "tls-core")]
 impl Tls {
     /// Open every complete record already received, then read again without
-    /// waiting. Session tickets are expected at any time and are skipped.
-    /// Application data is not, and an alert ends the connection.
+    /// waiting. Post-handshake `NewSessionTicket` and `KeyUpdate` messages
+    /// are expected at any time and applied (rotating `rx` keys and marking
+    /// a reciprocal `tx` update pending if requested). Application data is
+    /// not, and an alert or invalid handshake framing ends the connection.
     fn idle_step<IO: Io>(&mut self, io: &mut IO, sock: Sock, token: Token) -> IdleCheck {
         if self.spill_len > 0 {
             return IdleCheck::Dirty;
@@ -111,7 +113,22 @@ impl Tls {
                 Ok(_) => break,
             };
             match self.rx.open_in_place(&mut avail[..len]) {
-                Ok((CONTENT_HANDSHAKE, _)) => {}
+                Ok((CONTENT_HANDSHAKE, n)) => {
+                    if self
+                        .post_hs
+                        .feed(
+                            &avail[HEADER_LEN..HEADER_LEN + n],
+                            &mut self.rx,
+                            &mut self.tx_key_update_pending,
+                        )
+                        .is_err()
+                    {
+                        return IdleCheck::Closed;
+                    }
+                }
+                Ok((CONTENT_APPLICATION_DATA, _)) if self.post_hs.in_progress() => {
+                    return IdleCheck::Closed;
+                }
                 // A record of padding alone carries nothing.
                 Ok((CONTENT_APPLICATION_DATA, 0)) => {}
                 Ok((CONTENT_APPLICATION_DATA, _)) => return IdleCheck::Dirty,
