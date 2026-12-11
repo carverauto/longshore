@@ -1,0 +1,21 @@
+[package]
+name = "longshore_explore"
+description = "The explorer of longshore's explorations: every state of a scenario within its bounds, on the simulator, with stateright"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository = "https://github.com/carverauto/longshore"
+readme = "README.md"
+# Never published: it depends on the stateright fork, a git dependency.
+# Published crates name it only under `[dev-dependencies]` by path, which
+# `cargo package` leaves out. Other repositories take it as a git dependency.
+publish = false
+
+[dependencies]
+longshore_common = { workspace = true, features = ["sim"] }
+# The model checker, from the fork that fixes its timeout and `is_done()`.
+stateright.workspace = true
+
+[lints]
+workspace = true

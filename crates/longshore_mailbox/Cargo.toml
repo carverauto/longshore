@@ -30,6 +30,8 @@ longshore_common = { workspace = true, features = ["sim"] }
 longshore_mailbox = { path = ".", default-features = false, features = ["sim"] }
 # The model checker of the reference model and the explorations.
 stateright.workspace = true
+# The explorer (a git dependency inside; left out of the published manifest).
+longshore_explore.workspace = true
 
 [[test]]
 name = "mailbox_queue"

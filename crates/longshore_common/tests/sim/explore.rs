@@ -10,14 +10,14 @@
 //! reaches, and a digest that leaves out a field.
 
 #[cfg(test)]
-#[path = "../explore/mod.rs"]
-mod explore;
+use longshore_explore as explore;
 
 /// The snapshot explorer keeps a world in an arena this allocator gives it;
 /// everything else goes to the system's.
 #[cfg(unix)]
 #[global_allocator]
-static ALLOC: explore::arena::Arena<std::alloc::System> = explore::arena::Arena(std::alloc::System);
+static ALLOC: explore::arena::Arena<std::alloc::System> =
+    explore::arena::Arena::new(std::alloc::System);
 
 use explore::{
     check, explore, replay_broken, Bounds, Failure, Limit, Scenario, Seen, Stepped, FINISHED,

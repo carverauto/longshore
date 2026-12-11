@@ -24,9 +24,8 @@ fault-injection = []
 # out of the published crate, and a crate cannot name itself on the registry.
 longshore_common = { path = ".", default-features = false, features = ["sim"] }
 hegeltest.workspace = true
-# The model checker of the explorations (tests/explore), from the fork that
-# fixes its timeout and is_done(); left out of the published crate.
-stateright.workspace = true
+# The explorer (a git dependency inside; left out of the published manifest).
+longshore_explore.workspace = true
 
 [[test]]
 name = "io_extents_turn"

@@ -69,6 +69,8 @@ longshore_s3_cache = { path = ".", default-features = false, features = ["sim"] 
 # tester the loom model's histories are judged by (a git fork; left out of
 # the published manifest).
 stateright.workspace = true
+# The explorer (a git dependency inside; left out of the published manifest).
+longshore_explore.workspace = true
 # Turns the simulator on for this crate's own tests.
 longshore_common = { workspace = true, features = ["sim"] }
 # What shares the ring with a cache: another set's files, and the

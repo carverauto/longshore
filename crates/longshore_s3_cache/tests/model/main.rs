@@ -27,8 +27,7 @@ use stateright::semantics::SequentialSpec;
 use std::sync::Arc;
 
 #[cfg(test)]
-#[path = "../../../longshore_common/tests/explore/history.rs"]
-mod history;
+use longshore_explore::history;
 
 use history::History;
 
