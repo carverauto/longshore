@@ -131,11 +131,12 @@ either redesigned or left out.
   with `loom` for `longshore_mailbox` `mailbox_model`, `longshore_s3`
   `client_model` and `longshore_s3_cache` `cache_model`); each test records every call and its result, and its
   history must be one a sequential spec can give, judged by stateright's
-  linearizability tester (`tests/explore/history.rs`)
+  linearizability tester (`longshore_explore::history`)
 - Exhaustive explorations via `scripts/test-explore.sh` (stateright from the
   fork `marvin-hansen/stateright`, a development dependency only): the
   simulator asks every random decision of a `Chooser`, seeded or scripted,
-  and the explorer (`longshore_common/tests/explore`) runs the real code
+  and the explorer (`longshore_explore`, an unpublished crate that tests
+  name as a development dependency) runs the real code
   for every list of answers within stated bounds on faults, departures from
   the first order of completions and steps, merging states by a digest that
   leaves out what only records history, and auditing each first merge. It

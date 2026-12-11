@@ -31,8 +31,8 @@ longshore_file = { workspace = true, features = ["sim"] }
 hegeltest.workspace = true
 # The machine's counters and its drawing, for the coverage run.
 ultrastate_graph = { workspace = true, features = ["cover", "draw"] }
-# The explorer the log model's explorations run in.
-stateright.workspace = true
+# The explorer (a git dependency inside; left out of the published manifest).
+longshore_explore.workspace = true
 
 [[test]]
 name = "wal_units"

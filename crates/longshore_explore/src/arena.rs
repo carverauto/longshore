@@ -48,7 +48,15 @@ thread_local! {
 /// The global allocator of an exploration binary that the snapshot
 /// explorer can run in, around the allocator `A` that serves everything
 /// outside a thread's arena.
-pub struct Arena<A>(pub A);
+pub struct Arena<A>(A);
+
+impl<A> Arena<A> {
+    /// The arena around `inner`, which serves everything outside a
+    /// thread's arena; `const`, for a `#[global_allocator]` static.
+    pub const fn new(inner: A) -> Arena<A> {
+        Arena(inner)
+    }
+}
 
 /// Whether this binary allocates through [`Arena`]: set by its first
 /// allocation of all.

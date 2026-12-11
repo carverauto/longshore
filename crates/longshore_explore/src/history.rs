@@ -11,7 +11,7 @@
 //!
 //! The tester sits behind a std `Mutex`. Under `loom`, which runs one
 //! thread at a time and does not see std primitives, recording adds no
-//! interleavings. Included by tests with `#[path]`.
+//! interleavings.
 
 use core::fmt::Debug;
 use stateright::semantics::{ConsistencyTester, LinearizabilityTester, SequentialSpec};

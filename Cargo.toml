@@ -6,6 +6,7 @@ members = [
     "crates/longshore_common",
     "crates/longshore_crc",
     "crates/longshore_dns",
+    "crates/longshore_explore",
     "crates/longshore_file",
     "crates/longshore_http_client",
     "crates/longshore_mailbox",
@@ -43,6 +44,9 @@ longshore_s3 = { path = "crates/longshore_s3", version = "=0.5.0", default-featu
 # check programs only.
 longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = false }
 longshore_wal = { path = "crates/longshore_wal", default-features = false }
+# Never published (it depends on the stateright fork): the explorer, named
+# only under `[dev-dependencies]`, which `cargo package` leaves out.
+longshore_explore = { path = "crates/longshore_explore" }
 longshore_stream = { path = "crates/longshore_stream", version = "=0.5.0", default-features = false }
 longshore_tcp = { path = "crates/longshore_tcp", version = "=0.5.0", default-features = false }
 longshore_tls = { path = "crates/longshore_tls", version = "=0.5.0", default-features = false }

@@ -223,6 +223,7 @@ impl Bounds {
         self
     }
 
+    /// Whether a run may come back to a state it passed.
     pub fn allows_repeats(&self) -> bool {
         self.repeats
     }
@@ -235,6 +236,7 @@ impl Bounds {
         self
     }
 
+    /// The bound on departures from the first order of completions, if any.
     pub fn order_budget(&self) -> Option<u32> {
         self.orders
     }
@@ -303,10 +305,12 @@ impl Bounds {
         self
     }
 
+    /// The most faults in a run.
     pub fn fault_budget(&self) -> u32 {
         self.faults
     }
 
+    /// The most steps in a run.
     pub fn steps_max(&self) -> u32 {
         self.steps
     }
@@ -325,22 +329,27 @@ impl Bounds {
         self.timeout * scale
     }
 
+    /// The most states generated before the exploration fails.
     pub fn states_max(&self) -> usize {
         self.states
     }
 
+    /// The threads it explores on.
     pub fn thread_count(&self) -> usize {
         self.threads
     }
 
+    /// The runs that audit each first merge.
     pub fn audit_runs(&self) -> u32 {
         self.audit_runs
     }
 
+    /// The steps of each audit run.
     pub fn audit_steps(&self) -> u32 {
         self.audit_steps
     }
 
+    /// Whether it samples random runs instead of visiting every state.
     pub fn is_sampling(&self) -> bool {
         self.sampling
     }

@@ -13,12 +13,24 @@
 //! breaks a property. [`replay_broken`] replays such a list as an ordinary
 //! test.
 //!
-//! Included by tests with `#[path]`; stateright is a development
-//! dependency only.
+//! A crate of its own, never published, which tests name as a
+//! development dependency: longshore's explorations by path, and other
+//! repositories' as a git dependency. A test binary that explores installs
+//! [`arena::Arena`] as its global allocator. [`history`] judges the
+//! histories of the `loom` model checks.
+
+// A test harness: a broken scenario, a property that breaks or a world
+// that cannot be copied stops the test that runs it, by design.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a harness for tests, which stop on what they cannot go on from"
+)]
 
 #[cfg(unix)]
 pub mod arena;
 mod audit;
+pub mod history;
 mod model;
 mod replay;
 mod run;

@@ -8,13 +8,7 @@
 //! seeded so that each replay of a run is the same run.
 
 #[cfg(test)]
-#[path = "../../../longshore_common/tests/explore/mod.rs"]
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "the explorer is shared by every exploration; this one uses part of it"
-)]
-mod explore;
+use longshore_explore as explore;
 #[cfg(test)]
 #[path = "tls_explore/scenario.rs"]
 mod scenario;

@@ -8,13 +8,7 @@
 //! -- --seed N --steps M --shrink` replays it and cuts it down.
 
 #[cfg(test)]
-#[path = "../../../longshore_common/tests/explore/mod.rs"]
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "the explorer is shared by every exploration; this one uses part of it"
-)]
-mod explore;
+use longshore_explore as explore;
 #[cfg(test)]
 #[path = "model/explored.rs"]
 mod explored;
@@ -32,7 +26,7 @@ static ALLOC: longshore_common::io::alloc_guard::Guard = longshore_common::io::a
 #[cfg(all(test, unix))]
 #[global_allocator]
 static ALLOC: explore::arena::Arena<longshore_common::io::alloc_guard::Guard> =
-    explore::arena::Arena(longshore_common::io::alloc_guard::Guard);
+    explore::arena::Arena::new(longshore_common::io::alloc_guard::Guard);
 use model::drive::{run_in, Stats};
 use model::steps::{from_bytes, generate, Kind, STEP_BYTES};
 use model::world::Campaign;

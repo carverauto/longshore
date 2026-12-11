@@ -39,9 +39,8 @@ longshore_tls = { workspace = true, optional = true }
 [dev-dependencies]
 # Its own digests, for the explorations.
 longshore_tcp = { path = ".", default-features = false, features = ["sim"] }
-# The model checker the explorations run on (a git fork; left out of the
-# published manifest).
-stateright.workspace = true
+# The explorer (a git dependency inside; left out of the published manifest).
+longshore_explore.workspace = true
 # Turns the simulator on for this crate's own tests.
 longshore_common = { workspace = true, features = ["sim"] }
 hegeltest.workspace = true

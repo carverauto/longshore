@@ -63,15 +63,20 @@ pub enum Failure {
     /// It stopped at a limit before visiting every state: `states` distinct,
     /// `generated` in all.
     NotCovered {
+        /// The distinct states visited.
         states: usize,
+        /// The states generated, those merged away included.
         generated: usize,
+        /// The limit it stopped at.
         limit: Limit,
     },
     /// Two lists merged into one state behaved differently later.
     Audit(Vec<String>),
     /// A property broke; the shortest list of answers that breaks it.
     Broken {
+        /// The property that broke.
         property: &'static str,
+        /// The shortest list of answers that breaks it.
         answers: Vec<u16>,
     },
     /// No state reached this case.

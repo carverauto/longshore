@@ -14,7 +14,9 @@ use stateright::{Model, Property};
 
 /// The properties every exploration has, beside its scenario's own.
 pub const FINISHED: &str = "finishes within its bound on steps";
+/// A run never comes back to a state it passed.
 pub const NO_CYCLE: &str = "never comes back to a state it passed";
+/// A run ends with nothing pending and every call answered.
 pub const SETTLED: &str = "ends with nothing pending and every call answered";
 
 /// A scenario explored.

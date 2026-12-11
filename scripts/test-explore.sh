@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Runs the explorations: every state of a scenario within its bounds, with
-# stateright, on the simulator (crates/longshore_common/tests/explore).
+# stateright, on the simulator (the explorer, crates/longshore_explore).
 #
 #   scripts/test-explore.sh            the explorations and the explorer's
 #                                      self-tests

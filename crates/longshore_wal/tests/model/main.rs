@@ -14,14 +14,15 @@
 //! failure replays with `WAL_MODEL=campaign:seed`; `WAL_MODEL_SEEDS=n`
 //! runs more seeds. The explorations (`explored`) ask every decision of a
 //! short run on three logs of the explorer
-//! (`longshore_common/tests/explore`), which answers it in every way its
+//! (`longshore_explore`), which answers it in every way its
 //! bounds allow; they run in release by `scripts/test-explore.sh`.
 
 /// The explorer walks the tree of an exploration's runs on one world,
 /// kept in an arena this allocator gives it.
 #[cfg(all(test, unix))]
 #[global_allocator]
-static ALLOC: explore::arena::Arena<std::alloc::System> = explore::arena::Arena(std::alloc::System);
+static ALLOC: explore::arena::Arena<std::alloc::System> =
+    explore::arena::Arena::new(std::alloc::System);
 
 #[cfg(test)]
 #[path = "../units/rig.rs"]
@@ -29,13 +30,7 @@ static ALLOC: explore::arena::Arena<std::alloc::System> = explore::arena::Arena(
 mod rig;
 
 #[cfg(test)]
-#[path = "../../../longshore_common/tests/explore/mod.rs"]
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "the explorer is shared by every exploration; this one uses part of it"
-)]
-mod explore;
+use longshore_explore as explore;
 
 #[cfg(test)]
 mod acts;

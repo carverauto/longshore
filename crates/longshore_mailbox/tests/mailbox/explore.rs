@@ -11,19 +11,14 @@
 //! memory orderings of the atomics are the `loom` tests' to check.
 
 #[cfg(test)]
-#[path = "../../../longshore_common/tests/explore/mod.rs"]
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "the explorer is shared by every exploration; this one uses part of it"
-)]
-mod explore;
+use longshore_explore as explore;
 
 /// The snapshot explorer keeps a world in an arena this allocator gives it;
 /// everything else goes to the system's.
 #[cfg(all(test, unix))]
 #[global_allocator]
-static ALLOC: explore::arena::Arena<std::alloc::System> = explore::arena::Arena(std::alloc::System);
+static ALLOC: explore::arena::Arena<std::alloc::System> =
+    explore::arena::Arena::new(std::alloc::System);
 #[cfg(test)]
 #[path = "reference.rs"]
 #[expect(
