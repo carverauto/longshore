@@ -255,13 +255,11 @@ dependencies = [
  "libfuzzer-sys",
  "longshore_common",
  "longshore_crc",
- "longshore_file",
  "longshore_http_client",
  "longshore_s3",
  "longshore_s3_cache",
  "longshore_tcp",
  "longshore_tls",
- "longshore_wal",
  "rcgen",
  "rustls",
 ]
@@ -357,16 +355,6 @@ dependencies = [
  "ring",
  "rustls",
  "webpki-roots",
-]
-
-[[package]]
-name = "longshore_wal"
-version = "0.5.0"
-dependencies = [
- "longshore_common",
- "longshore_crc",
- "longshore_file",
- "ultrastate_graph",
 ]
 
 [[package]]
@@ -805,11 +793,6 @@ dependencies = [
  "tracing-core",
  "tracing-log",
 ]
-
-[[package]]
-name = "ultrastate_graph"
-version = "0.1.0"
-source = "git+https://github.com/ultragraphdb/ultrastate.git?branch=main#9aa8d1db2622d21f04237c6d7ad7c0dae8961951"
 
 [[package]]
 name = "unicode-ident"

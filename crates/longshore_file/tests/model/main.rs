@@ -25,7 +25,7 @@ static ALLOC: longshore_common::io::alloc_guard::Guard = longshore_common::io::a
 #[cfg(all(test, unix))]
 #[global_allocator]
 static ALLOC: explore::arena::Arena<longshore_common::io::alloc_guard::Guard> =
-    explore::arena::Arena(longshore_common::io::alloc_guard::Guard);
+    explore::arena::Arena::new(longshore_common::io::alloc_guard::Guard);
 
 #[cfg(test)]
 mod baseline;
@@ -36,13 +36,7 @@ mod checks;
 #[cfg(test)]
 mod events;
 #[cfg(test)]
-#[path = "../../../longshore_common/tests/explore/mod.rs"]
-#[expect(
-    dead_code,
-    unused_imports,
-    reason = "the explorer is shared by every exploration; this one uses part of it"
-)]
-mod explore;
+use longshore_explore as explore;
 #[cfg(test)]
 mod explored;
 #[cfg(test)]

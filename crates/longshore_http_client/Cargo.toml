@@ -42,8 +42,8 @@ longshore_common = { workspace = true, features = ["sim"] }
 # dependency out of the published crate: this crate's own `sim` feature,
 # for the exploration's digests.
 longshore_http_client = { path = ".", default-features = false, features = ["sim"] }
-# The model checker of the exploration (tests/http/explore.rs).
-stateright.workspace = true
+# The explorer (a git dependency inside; left out of the published manifest).
+longshore_explore.workspace = true
 hegeltest.workspace = true
 # Test certificates.
 rcgen.workspace = true
