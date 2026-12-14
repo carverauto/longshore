@@ -31,6 +31,12 @@ pub(crate) enum Phase {
     /// It is in place: when nothing is in flight to the old log, the new
     /// one is the log.
     Swap,
+    /// The new log is the log: the directory it lies in is being opened,
+    /// synced and closed, so that its name holds and the old log is gone
+    /// for good.
+    DirOpen,
+    DirSync,
+    DirClose,
     /// Given up while the new file was being made: when it is made, it
     /// is closed.
     Unmade,

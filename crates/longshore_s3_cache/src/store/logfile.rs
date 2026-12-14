@@ -75,6 +75,11 @@ pub(crate) enum Step {
     Base,
     /// It is being renamed over the old one.
     Rename,
+    /// The directory it lies in is being opened, synced and closed, so
+    /// that its name holds and the log it replaced is gone for good.
+    DirOpen,
+    DirSync,
+    DirClose,
     /// The tier runs, and appends as it goes.
     Run,
 }

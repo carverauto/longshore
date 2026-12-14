@@ -216,18 +216,18 @@ pub struct StoreConfig {
 
 /// The files of a disk tier of `s`, planned into `limits`: one a drive,
 /// with an operation slot for every read and write in flight. A log adds
-/// two files, the one taken back or in use and the one written; three
-/// operations, for an append to each of the two and the rename; and one
-/// path, to rename it.
+/// three files, the one taken back or in use, the one written, and the
+/// directory they lie in, which a start, a rewrite and a planned stop
+/// sync, one at a time; three operations, for an append to each of the
+/// two and the rename, or the directory's; and one path, to rename it.
 fn plan_disk(limits: Limits, s: &StoreSizes) -> Result<(Limits, FileConfig), ConfigError> {
     if s.drives == 0 || s.drives > s.disk || s.reads == 0 || s.writes == 0 {
         return Err(ConfigError::Disk);
     }
-    let (logs, saves) = (u32::from(s.log), u32::from(s.save));
+    let logs = u32::from(s.log);
     let more = |n: u32, by: u32| n.checked_add(by).ok_or(ConfigError::Tokens);
     let ops = more(more(s.reads, s.writes)?, 3 * logs)?;
-    // And one for the directory a planned stop syncs, one at a time.
-    let sizes = FileSizes::new(more(s.drives, 2 * logs + saves)?, ops)
+    let sizes = FileSizes::new(more(s.drives, 3 * logs)?, ops)
         .with_shared(ops)
         .with_paths(logs)
         .with_sequence_max(1)

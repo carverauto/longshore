@@ -118,6 +118,9 @@ impl<P: Placement> Store<P> {
             | Phase::Base
             | Phase::Level
             | Phase::Both
+            | Phase::DirOpen
+            | Phase::DirSync
+            | Phase::DirClose
             | Phase::Unmade
             | Phase::Drop => self.log_failed(io, x, why),
         }

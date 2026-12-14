@@ -162,6 +162,7 @@ impl<P: Placement> Store<P> {
                 Job::Rebase => self.rewrite_stepped(io, x, (file, result)),
                 Job::Mirror => self.rewrite_mirrored(io, x, result),
                 Job::Swap => self.rewrite_renamed(io, x, result),
+                Job::Settle => self.rewrite_settled(io, (file, result)),
                 Job::Unmake => self.rewrite_closed(),
                 Job::Stop => self.stop_stepped(io, x, (file, result)),
                 Job::Write { disk, chunk } => self.wrote(x, (disk, chunk), result.is_ok()),
