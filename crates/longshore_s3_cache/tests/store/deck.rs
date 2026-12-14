@@ -350,6 +350,13 @@ impl<P: Placement> Deck<P> {
             len: bytes.len() as u32,
             file_off: at,
         });
+        // Synced, so that a power loss keeps it as written: what a test
+        // writes stands for what was on the disk, not for a write the
+        // power may take back.
+        self.raw(Op::FileSync {
+            slot,
+            datasync: true,
+        });
         self.raw(Op::FileClose { slot });
     }
 

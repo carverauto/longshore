@@ -24,25 +24,21 @@ impl SimDisk {
         if trimmed.is_empty() || dst.is_empty() {
             return Err(-EINVAL);
         }
-        let mut out = 0usize;
-        if trimmed[0] != b'/' {
-            dst[0] = b'/';
-            out = 1;
-        }
-        let mut prev_slash = false;
-        for &b in trimmed {
-            if b == b'/' && prev_slash {
-                continue;
-            }
-            prev_slash = b == b'/';
-            if out >= dst.len() {
+        // A relative path is the root's, the one working directory; `.`
+        // names the directory it is in, as it does on any POSIX system.
+        dst[0] = b'/';
+        let mut out = 1usize;
+        let parts = trimmed.split(|b| *b == b'/');
+        for part in parts.filter(|part| !part.is_empty() && *part != b".") {
+            let sep = usize::from(out > 1);
+            if out + sep + part.len() > dst.len() {
                 return Err(-ENAMETOOLONG);
             }
-            dst[out] = b;
-            out += 1;
-        }
-        while out > 1 && dst[out - 1] == b'/' {
-            out -= 1;
+            if sep == 1 {
+                dst[out] = b'/';
+            }
+            dst[out + sep..out + sep + part.len()].copy_from_slice(part);
+            out += sep + part.len();
         }
         Ok(out)
     }

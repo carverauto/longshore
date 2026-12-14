@@ -21,7 +21,10 @@
 //!
 //! The new log is written under a temporary name and renamed over the old
 //! one when it is whole, so that a process killed at any point here
-//! leaves a log that is true: the old one, or the new.
+//! leaves a log that is true: the old one, or the new. The directory it
+//! lies in is synced then, before the tier is ready, so that the name
+//! holds and the log it replaced is gone for good: starts that follow
+//! one another leave no old logs behind on the disk.
 
 use super::format::{record, seal, Entry, Header, Owner, Record, RECORD_HEAD};
 use super::logfile::Step;
@@ -101,7 +104,13 @@ impl<P: Placement> Store<P> {
                 (log.off, log.step) = (Header::LEN as u64, Step::Base);
                 self.log_pump(io, x);
             }
-            (Step::Rename, Ok(_)) => {
+            (Step::Rename, Ok(_)) => self.settle_new(io, Step::DirOpen),
+            (Step::DirOpen, Ok(_)) => {
+                log.dir = file;
+                self.settle_new(io, Step::DirSync);
+            }
+            (Step::DirSync, Ok(_)) => self.settle_new(io, Step::DirClose),
+            (Step::DirClose, _) => {
                 log.step = Step::Run;
                 tier.ready();
             }
@@ -112,7 +121,9 @@ impl<P: Placement> Store<P> {
                 | Step::ClaimSync(_)
                 | Step::NewOpen
                 | Step::NewHead
-                | Step::Rename,
+                | Step::Rename
+                | Step::DirOpen
+                | Step::DirSync,
                 Err(why),
             ) => {
                 tier.fail(io, why);

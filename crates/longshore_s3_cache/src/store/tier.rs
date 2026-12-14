@@ -62,6 +62,9 @@ pub(crate) enum Job {
     Mirror,
     /// Its rename over the log in use.
     Swap,
+    /// The open, sync or close of the directory the log lies in, once
+    /// the new log has taken the old one's place.
+    Settle,
     /// The close of the new log of a rewrite that was given up.
     Unmake,
     /// A step of ending a planned stop: a sync, or the mark.
@@ -165,6 +168,7 @@ impl Tier {
             | Job::Rebase
             | Job::Mirror
             | Job::Swap
+            | Job::Settle
             | Job::Unmake
             | Job::Stop => None,
         })

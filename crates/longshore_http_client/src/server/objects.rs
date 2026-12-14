@@ -83,7 +83,9 @@ impl Server {
                 b"PUT" => self.put_object_lock_config(io, i, c, apply_then_close),
                 _ => self.status(io, i, 405, "Method Not Allowed", 0, 0, true),
             }
-        } else if method == b"PUT" && c.copy_source_len > 0 {
+        } else if method == b"PUT" && c.copy_source_len > 0 && !c.query.about_object() {
+            // A copy: unless a subresource names what the PUT is about,
+            // which S3 answers whatever copy header comes with it.
             self.copy(io, i, apply_then_close);
         } else if method == b"GET" && is_listing {
             self.list(io, i);

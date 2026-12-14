@@ -96,6 +96,26 @@ fn a_log_past_its_bound_is_rewritten_and_the_next_is_due_when_it_has_doubled() {
 }
 
 #[test]
+fn rewrites_in_a_row_leave_no_old_log_behind() {
+    // Each rewrite syncs the log's directory once the new log is the log:
+    // the log it replaced is gone, and the disk, with room for eight
+    // files, has room for the next.
+    let (mut s, mut x, mut io) = store();
+    for n in 1..=20 {
+        re(&mut s).at = 1;
+        let _: u32 = rest(&mut s, &mut x, &mut io);
+        assert_eq!(re(&mut s).phase, Phase::Idle, "rewrite {n} is over");
+        assert_eq!(
+            (s.counts().log_rewrites(), s.counts().log_rewrites_failed()),
+            (n, 0),
+            "rewrite {n}"
+        );
+        assert!(s.tier.as_ref().unwrap().log.as_ref().unwrap().dir.is_none());
+    }
+    assert_eq!(s.disk_state(), DiskState::Ready);
+}
+
+#[test]
 fn a_rewrite_is_begun_only_by_a_tier_that_runs_and_has_numbers_left() {
     let begun = |change: &dyn Fn(&mut Store<Clock>)| {
         let (mut s, mut x, mut io) = store();

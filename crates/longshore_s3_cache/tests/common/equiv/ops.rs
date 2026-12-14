@@ -54,7 +54,11 @@ pub struct Pending {
 /// How long the harness waits for a request to be answered.
 const PATIENCE_NS: u64 = 5_000 * MS;
 
-/// `len` bytes of their own, the `n`th object written.
+/// `len` bytes of their own, the `n`th object written: its first byte
+/// is `n`, so that no two writes of a run are of the same bytes, one
+/// byte long or more, as long as it writes fewer than 256 times. Two of
+/// the same bytes would have one ETag, and the history could not tell
+/// whose lines describe the version.
 fn bytes(n: u64, len: usize) -> Vec<u8> {
     let word = |at: usize| {
         let mut x = (n << 32) ^ at as u64;
@@ -64,6 +68,9 @@ fn bytes(n: u64, len: usize) -> Vec<u8> {
     };
     let mut out: Vec<u8> = (0..len.div_ceil(8)).flat_map(word).collect();
     out.truncate(len);
+    if let Some(first) = out.first_mut() {
+        *first = n as u8;
+    }
     out
 }
 

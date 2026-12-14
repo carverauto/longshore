@@ -131,3 +131,27 @@ fn tags_too_long_malformed_or_of_a_missing_key_are_refused() {
         assert_eq!(a.text(), no_such_key("gone"));
     }
 }
+
+#[test]
+fn a_put_of_tags_with_a_copy_header_is_about_the_tags() {
+    // S3 answers a PUT of `?tagging` as PutObjectTagging whatever else it
+    // carries: a copy header does not make it a copy.
+    let mut o = Origin::new(43);
+    let _: Answer = o.exchange(&with_body("PUT", "/k", &[], b"hello"));
+    let _: Answer = o.exchange(&with_body("PUT", "/other", &[], b"other"));
+    let copy = ["x-amz-copy-source: /bucket/other"];
+    let tagged = o.exchange(&with_body("PUT", "/k?tagging", &copy, TAGS.as_bytes()));
+    assert_eq!(tagged.status, "HTTP/1.1 200 OK");
+    assert_eq!(tagged.text(), "", "no CopyObjectResult");
+    assert_eq!(o.exchange(&request("GET", "/k?tagging", &[])).text(), TAGS);
+    assert_eq!(
+        o.server().object("/k"),
+        Some(&b"hello"[..]),
+        "nothing copied"
+    );
+    let empty = o.exchange(&with_body("PUT", "/k?tagging", &copy, b""));
+    assert_eq!(
+        empty.status, "HTTP/1.1 400 Bad Request",
+        "an empty tag set is no document"
+    );
+}

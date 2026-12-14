@@ -130,9 +130,10 @@ fn a_notice_during_a_response_ends_it_failed_and_it_is_excused() {
     // notice of it. The notice forgets the path, and the response in
     // flight ends as failed: a change, as far as the cache can tell. The
     // first byte sets the run up (no faults, no misbehaviour, no
-    // restarts, seed 14); the rest is the script.
+    // restarts, seed 4, which meets the notice with the response since a
+    // start syncs its log's directory); the rest is the script.
     let input = [
-        0x70u8, 0x41, 0x01, 0x01, 0xde, 0x00, 0x01, 0x09, 0x00, 0x44, 0x2e, 0x36, 0x31, 0x22, 0x1d,
+        0x20u8, 0x41, 0x01, 0x01, 0xde, 0x00, 0x01, 0x09, 0x00, 0x44, 0x2e, 0x36, 0x31, 0x22, 0x1d,
     ];
     let setup = Setup {
         seed: u64::from(input[0] >> 3),
@@ -143,6 +144,25 @@ fn a_notice_during_a_response_ends_it_failed_and_it_is_excused() {
     };
     let t = run(&setup, &mut Bytes(&input[1..])).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((t.cut, t.excused, t.errors), (1, 1, 0), "{t:?}");
+}
+
+#[test]
+fn restarts_in_a_row_leave_no_old_log_behind() {
+    // `cache_equiv`'s scheduled runs from 2026-12-08: a start renamed its
+    // new log over the old one and synced no directory, so each log it
+    // replaced stayed on the disk, which has room for sixteen files; the
+    // fifteenth restart in a row found none for its new log, and its tier
+    // went off with `NoSpace`. Each start syncs the directory now.
+    let script = [0xffu8; 2 * 40];
+    let setup = Setup {
+        seed: 31,
+        faults: Faults::NONE,
+        misbehave: false,
+        restarts: true,
+        keys: &ALL,
+    };
+    let t = run(&setup, &mut Bytes(&script)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(t.restarts, 40, "{t:?}");
 }
 
 #[test]

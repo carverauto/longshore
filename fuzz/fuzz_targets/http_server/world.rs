@@ -254,13 +254,18 @@ impl World {
     }
 }
 
+/// Whether `answer` is an object read back: its answer describes it with
+/// `Last-Modified`, and it carries the bytes it was stored with, which
+/// may be anything, any document of the server's among them.
+fn read_back(answer: &Answer) -> bool {
+    answer.status < 400 && answer.header("last-modified").is_some()
+}
+
 /// An error answer is an error document whose code goes with its
-/// status; any other answer the server writes is not one. An object read
-/// back, whose answer describes it with `Last-Modified`, carries the
-/// bytes it was stored with, which may be anything, an error document's
-/// among them.
+/// status; any other answer the server writes is not one, and an object
+/// read back is no answer of the server's own.
 fn refusal(answer: &Answer) {
-    if answer.status < 400 && answer.header("last-modified").is_some() {
+    if read_back(answer) {
         return;
     }
     let body = answer.body();
@@ -329,8 +334,12 @@ fn overrides(a: &Asked, answer: &Answer) {
 
 /// A key a document names is the request's: the key of `NoSuchKey` and
 /// of a new upload, as its path gave it, and a key a batch delete
-/// refuses, one its body named.
+/// refuses, one its body named. An object read back names nothing, even
+/// when the bytes it was stored with look like such a document.
 fn named(a: &Asked, answer: &Answer) {
+    if read_back(answer) {
+        return;
+    }
     let body = answer.body();
     let path = a.target.split(|b| *b == b'?').next().unwrap_or_default();
     let path = path.strip_prefix(b"/").unwrap_or(path);
