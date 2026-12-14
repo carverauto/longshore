@@ -30,7 +30,11 @@ impl World {
             .filter(|h| h.from.step <= end.step && h.held_since(step) && h.held_since_ns(ns))
             .collect();
         let answer = oracle::parse(got);
-        let (judged, of) = oracle::judge(shape, answer.as_ref(), &allowed, all)?;
+        // A read the cache relays, of a key under no mode or of one whose
+        // fetch the origin refused, is answered as the origin answered
+        // it: with less than the range asked, once it was told to.
+        let passed = self.books.scripted > 0;
+        let (judged, of) = oracle::judge((shape, passed), answer.as_ref(), &allowed, all)?;
         let t = &mut self.tally;
         t.reads += 1;
         // A version the origin had replaced before the read began: what
