@@ -394,12 +394,13 @@ fn a_stop_with_power_lost_twice_anywhere_keeps_the_invariants() {
 
 #[test]
 #[cfg_attr(
-    not(longshore_mutant = "cache_mark_not_retracted"),
-    ignore = "needs --cfg longshore_mutant=\"cache_mark_not_retracted\""
+    not(longshore_mutant = "cache_start_dir_not_synced"),
+    ignore = "needs --cfg longshore_mutant=\"cache_start_dir_not_synced\""
 )]
-fn a_mark_left_to_stand_while_chunks_are_written_again_is_found() {
-    // A stop, a start that takes its log back and writes chunks again,
-    // and power lost: the log of the stop is there again, mark and all.
+fn a_start_ready_before_its_directory_is_synced_is_found() {
+    // A stop, a start that takes its log back, renames its own over it
+    // and writes chunks again with the rename not synced, and power
+    // lost: the log of the stop is there again, mark and all.
     let scenario = stops(1, (End::Power, End::Kill), 1);
     let failure = check(&scenario).unwrap_err();
     let Failure::Broken { property, answers } = &failure else {

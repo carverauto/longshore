@@ -15,18 +15,18 @@
 //! this run's or does not match them.
 //!
 //! A log that ends in the mark of a planned stop is taken back after a
-//! reboot too: everything it names was synced. The start that takes it
-//! back writes over the mark and syncs that before it writes a chunk, so
-//! that no later start finds a mark that is no longer true.
+//! reboot too: everything it names was synced.
 //!
 //! The new log is written under a temporary name and renamed over the old
 //! one when it is whole, so that a process killed at any point here
 //! leaves a log that is true: the old one, or the new. The directory it
 //! lies in is synced then, before the tier is ready, so that the name
 //! holds and the log it replaced is gone for good: starts that follow
-//! one another leave no old logs behind on the disk.
+//! one another leave no old logs behind on the disk, and no start finds
+//! again a mark that chunks written since have made untrue. Until then no
+//! chunk is written, and the old log, mark and all, is as true as it was.
 
-use super::format::{record, seal, Entry, Header, Owner, Record, RECORD_HEAD};
+use super::format::{record, Header, Owner, Record, RECORD_HEAD};
 use super::logfile::Step;
 use super::tier::{DiskState, Job};
 use super::{Placement, Store};
@@ -88,9 +88,7 @@ impl<P: Placement> Store<P> {
                 (log.got, log.at) = (n as usize, 0);
                 self.replay_on(io, x);
             }
-            (Step::Retract, Ok(_)) => self.sync_boot(io, None, Step::RetractSync),
-            (Step::RetractSync, Ok(_)) => self.close_old(io, x),
-            (Step::Claim(drive), Ok(_)) => self.sync_boot(io, Some(drive), Step::ClaimSync(drive)),
+            (Step::Claim(drive), Ok(_)) => self.sync_boot(io, drive, Step::ClaimSync(drive)),
             (Step::ClaimSync(drive), Ok(_)) if drive + 1 < drives => {
                 self.claim(io, x, drive + 1);
             }
@@ -104,7 +102,19 @@ impl<P: Placement> Store<P> {
                 (log.off, log.step) = (Header::LEN as u64, Step::Base);
                 self.log_pump(io, x);
             }
-            (Step::Rename, Ok(_)) => self.settle_new(io, Step::DirOpen),
+            (Step::Rename, Ok(_)) => {
+                // A deliberate bug the explorations must find: the tier
+                // is ready before the directory is synced, so that power
+                // lost later can bring back the log the new one replaced,
+                // mark and all, while chunks are written again.
+                #[cfg(longshore_mutant = "cache_start_dir_not_synced")]
+                {
+                    log.step = Step::Run;
+                    tier.ready();
+                }
+                #[cfg(not(longshore_mutant = "cache_start_dir_not_synced"))]
+                self.settle_new(io, Step::DirOpen);
+            }
             (Step::DirOpen, Ok(_)) => {
                 log.dir = file;
                 self.settle_new(io, Step::DirSync);
@@ -115,9 +125,7 @@ impl<P: Placement> Store<P> {
                 tier.ready();
             }
             (
-                Step::Retract
-                | Step::RetractSync
-                | Step::Claim(_)
+                Step::Claim(_)
                 | Step::ClaimSync(_)
                 | Step::NewOpen
                 | Step::NewHead
@@ -241,8 +249,6 @@ impl<P: Placement> Store<P> {
             let read = record(&io.buf(buffer.buf())[at..got], block - RECORD_HEAD);
             match read {
                 Record::Whole { entries, len } => {
-                    // Where a mark is, should this be one.
-                    log.mark_at = log.pos + at as u64;
                     if !self.replay(entries) {
                         return self.cold(io, x);
                     }
@@ -253,24 +259,13 @@ impl<P: Placement> Store<P> {
                 // The read reached the log's end: what is cut is the
                 // last append of a process that was killed.
                 Record::Cut if got < block => {
-                    // A log of another boot must end in its mark, or in
-                    // what a start of this boot wrote over it, and with
-                    // nothing behind that.
-                    if log.foreign && !((log.marked || log.retracted) && at == got) {
+                    // A log of another boot must end in its mark, with
+                    // nothing behind it.
+                    if log.foreign && !(log.marked && at == got) {
                         return self.cold(io, x);
                     }
-                    let marked = log.marked;
-                    // A deliberate bug the explorations must find: the
-                    // mark is left to stand while chunks are written
-                    // again.
-                    #[cfg(longshore_mutant = "cache_mark_not_retracted")]
-                    let marked = core::cmp::min(marked, false);
                     self.replayed();
-                    return if marked {
-                        self.retract(io, x)
-                    } else {
-                        self.close_old(io, x)
-                    };
+                    return self.close_old(io, x);
                 }
                 Record::Cut => {
                     log.pos += at as u64;
@@ -281,47 +276,12 @@ impl<P: Placement> Store<P> {
         }
     }
 
-    /// The log that is taken back ends in the mark of a planned stop:
-    /// write over the mark, and sync that, before anything else is
-    /// written. From here chunks will be written again; a start after a
-    /// crash must not find a mark that says they were not.
-    fn retract<IO: Io>(&mut self, io: &mut IO, x: &mut Extents) {
+    /// Sync the cache file of `drive` as step `step` of the start.
+    fn sync_boot<IO: Io>(&mut self, io: &mut IO, drive: u32, step: Step) {
         let Some(tier) = self.tier.as_mut() else {
             return;
         };
-        let Some(log) = tier.log.as_mut() else {
-            return;
-        };
-        let (Some(old), Some(buffer)) = (log.old, log.buffers[1]) else {
-            return;
-        };
-        let over = Entry::Retracted { boot: log.boot };
-        let len = RECORD_HEAD + over.len();
-        let record = &mut io.buf(buffer.buf())[..len];
-        over.put(&mut record[RECORD_HEAD..]);
-        seal(record);
-        match tier
-            .files
-            .write_at(io, x, old, (buffer, 0, len as u32), log.mark_at)
-        {
-            Ok(ticket) => {
-                tier.jobs[ticket.index() as usize] = Job::Boot;
-                log.step = Step::Retract;
-            }
-            Err(why) => tier.fail(io, why),
-        }
-    }
-
-    /// Sync the cache file of `drive`, or the old log, as step `step` of
-    /// the start.
-    fn sync_boot<IO: Io>(&mut self, io: &mut IO, drive: Option<u32>, step: Step) {
-        let Some(tier) = self.tier.as_mut() else {
-            return;
-        };
-        let file = match drive {
-            Some(drive) => tier.drive(drive),
-            None => tier.log.as_ref().and_then(|log| log.old),
-        };
+        let file = tier.drive(drive);
         let Some(log) = tier.log.as_mut() else {
             return;
         };
