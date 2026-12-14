@@ -25,6 +25,10 @@
 //!   So the new log, too, names no chunk that is written again; and when
 //!   what it had in its own chunk is appended, it is renamed.
 //!
+//! Once the new log is the log, the directory it lies in is synced, so
+//! that its name holds and the old log is gone for good; a step of that
+//! which fails leaves the log as it is, in place and true either way.
+//!
 //! Killed at any point, the next start finds the old log or the new,
 //! each whole and true. A step that fails leaves the old log in use,
 //! and the next rewrite is tried when the log has grown some more. While
@@ -80,6 +84,9 @@ impl<P: Placement> Store<P> {
             | Phase::Head
             | Phase::Rename
             | Phase::Swap
+            | Phase::DirOpen
+            | Phase::DirSync
+            | Phase::DirClose
             | Phase::Unmade
             | Phase::Drop => {}
         }
@@ -191,7 +198,7 @@ impl<P: Placement> Store<P> {
                 | Phase::Drop,
                 Ok(_),
             )
-            | (Phase::Idle, _)
+            | (Phase::Idle | Phase::DirOpen | Phase::DirSync | Phase::DirClose, _)
             | (Phase::Drop, Err(_)) => self.rewrite_pump(io, x),
         }
     }

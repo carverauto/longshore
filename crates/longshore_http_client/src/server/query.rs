@@ -73,6 +73,12 @@ impl ObjectQuery {
         bad: false,
     };
 
+    /// Whether a subresource names what the request is about: the
+    /// object's tags, its retention or its legal hold.
+    pub(super) const fn about_object(&self) -> bool {
+        self.tagging || self.retention || self.legal_hold
+    }
+
     /// Read `query`, the bytes after a `?`, of a `method` request on an
     /// object. `None` if a parameter is not one S3 serves on the object
     /// for that method.

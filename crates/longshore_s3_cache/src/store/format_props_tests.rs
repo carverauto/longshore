@@ -33,7 +33,7 @@ fn text(tc: &TestCase, most: usize) -> &'static [u8] {
 /// Any entry of any kind with any fields.
 fn entry(tc: &TestCase) -> Entry<'static> {
     let n = || tc.draw(gs::integers::<u32>());
-    match tc.draw(gs::integers::<u8>().max_value(6)) {
+    match tc.draw(gs::integers::<u8>().max_value(5)) {
         0 => Entry::Path {
             slot: n(),
             size: tc.draw(gs::integers::<u64>()),
@@ -59,7 +59,6 @@ fn entry(tc: &TestCase) -> Entry<'static> {
             rank: n(),
         },
         4 => Entry::Mark,
-        5 => Entry::Retracted { boot: id(tc) },
         _ => Entry::Saving,
     }
 }

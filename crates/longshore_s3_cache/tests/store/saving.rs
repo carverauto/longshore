@@ -83,6 +83,7 @@ fn a_planned_stop_writes_what_is_in_memory_and_marks_the_log() {
     let (mut d, v) = warm();
     d.s.store.policy_mut().save_next = vec![chunk(2), chunk(0), chunk(3), chunk(1)];
     let before = d.s.store.log_bytes();
+    let appended = d.s.store.counts().log_appends();
     assert_eq!(d.save(), Ok(()));
     assert!(!d.s.store.at_rest());
     assert_eq!(d.s.store.disk_state(), DiskState::Ready);
@@ -96,13 +97,15 @@ fn a_planned_stop_writes_what_is_in_memory_and_marks_the_log() {
         4,
         "every chunk of the memory tier is free"
     );
-    // Four records, each eight bytes and its entries: that a stop
-    // begins; the object and the two blocks written first; the two
-    // written next; and the mark.
+    // Its entries: that a stop begins, the object, the four blocks it
+    // wrote, and the mark; each record eight bytes more. The blocks are
+    // said in as many records as their writes ended apart, and the mark
+    // in one of its own, which the stop appends.
     let object = 20 + "etag-a".len() as u64 + 1;
-    let records = [1, object + 2 * 25, 2 * 25, 1];
-    let said: u64 = records.iter().map(|entries| 8 + entries).sum();
-    assert_eq!(d.s.store.log_bytes(), before + said);
+    let entries = 1 + object + 4 * 25 + 1;
+    let records = d.s.store.counts().log_appends() - appended + 1;
+    assert!((4..=6).contains(&records), "{records} records");
+    assert_eq!(d.s.store.log_bytes(), before + entries + 8 * records);
     // Each left memory and came to disk.
     let told = d.s.store.policy_mut().take();
     let left = told.iter().filter(|t| matches!(t, Told::Leave(_))).count();

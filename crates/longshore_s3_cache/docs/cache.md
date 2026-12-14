@@ -713,8 +713,9 @@ A stop, on `SIGTERM` or `SIGINT`:
 A second signal stops at once.
 
 A log that ends in its mark is taken back after a reboot too. The start
-that takes it back retracts the mark with a sync before any chunk is
-written again. The saved blocks are disk blocks from the first request,
+that takes it back puts its own log in that one's place and syncs the
+directory before any chunk is written again, so that the marked log is
+gone for good. The saved blocks are disk blocks from the first request,
 and are brought back to memory in the saved order by the store's own reads,
 behind every request. Under `through` and `ttl` each kept path is confirmed
 once before its first hit; under `immutable` it is served.

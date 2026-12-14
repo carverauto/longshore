@@ -15,7 +15,7 @@ use super::relog::{Doubt, Phase};
 use super::tier::Job;
 use super::{Placement, Store};
 use longshore_common::io::extents::{Extent, Extents};
-use longshore_common::io::Io;
+use longshore_common::io::{Io, OpenFlags};
 use longshore_file::{File, FileError};
 
 impl<P: Placement> Store<P> {
@@ -64,6 +64,9 @@ impl<P: Placement> Store<P> {
             | Phase::Base
             | Phase::Level
             | Phase::Both
+            | Phase::DirOpen
+            | Phase::DirSync
+            | Phase::DirClose
             | Phase::Unmade
             | Phase::Drop => self.rewrite_give_up(io, x),
         }
@@ -116,7 +119,8 @@ impl<P: Placement> Store<P> {
     }
 
     /// When the new log is in place and no record is in flight to the
-    /// old one: the new one is the log, and the old one is closed.
+    /// old one: the new one is the log, the old one is closed, and the
+    /// directory they lie in is synced.
     pub(super) fn rewrite_swap<IO: Io>(&mut self, io: &mut IO) {
         let Some(tier) = self.tier.as_mut() else {
             return;
@@ -136,6 +140,58 @@ impl<P: Placement> Store<P> {
             tier.close(io, old);
         }
         self.counts.log_rewrites += 1;
+        self.rewrite_settle(io, Phase::DirOpen);
+    }
+
+    /// Open the directory the log lies in, sync it, or close it, as
+    /// phase `phase` of the rewrite. A step that cannot be asked for
+    /// ends it: a sync with the directory closed.
+    fn rewrite_settle<IO: Io>(&mut self, io: &mut IO, phase: Phase) {
+        let Some(tier) = self.tier.as_mut() else {
+            return;
+        };
+        let drives = tier.shape.drives;
+        let Some(log) = tier.log.as_mut() else {
+            return;
+        };
+        let started = if phase == Phase::DirOpen {
+            let flags = OpenFlags::NONE.with_read(true).with_directory(true);
+            Some(tier.files.open(io, log.dir_path(drives), flags))
+        } else if phase == Phase::DirSync {
+            log.dir.map(|dir| tier.files.sync(io, dir, false))
+        } else {
+            log.dir.take().map(|dir| tier.files.close(io, dir))
+        };
+        if let Some(Ok(ticket)) = started {
+            tier.jobs[ticket.index() as usize] = Job::Settle;
+            log.re.phase = phase;
+        } else if phase == Phase::DirSync {
+            self.rewrite_settle(io, Phase::DirClose);
+        } else {
+            log.re.phase = Phase::Idle;
+        }
+    }
+
+    /// A step of syncing the log's directory after a rewrite ended: the
+    /// next is taken whatever came of a sync, since the log is in place
+    /// and true either way, and the next planned stop syncs it again.
+    pub(super) fn rewrite_settled<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        (file, result): (Option<File>, Result<u64, FileError>),
+    ) {
+        let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) else {
+            return;
+        };
+        match (log.re.phase, result) {
+            (Phase::DirOpen, Ok(_)) => {
+                log.dir = file;
+                self.rewrite_settle(io, Phase::DirSync);
+            }
+            (Phase::DirSync, _) => self.rewrite_settle(io, Phase::DirClose),
+            (Phase::DirOpen, Err(_)) | (Phase::DirClose, _) => log.re.phase = Phase::Idle,
+            _ => {}
+        }
     }
 
     /// A step of the rewrite failed, or the old log did: the old log
@@ -145,7 +201,17 @@ impl<P: Placement> Store<P> {
         let Some(log) = self.tier.as_mut().and_then(|tier| tier.log.as_mut()) else {
             return;
         };
-        if matches!(log.re.phase, Phase::Idle | Phase::Unmade | Phase::Drop) {
+        // Over already, or the new log is the log and its directory is
+        // being synced.
+        if matches!(
+            log.re.phase,
+            Phase::Idle
+                | Phase::Unmade
+                | Phase::Drop
+                | Phase::DirOpen
+                | Phase::DirSync
+                | Phase::DirClose
+        ) {
             return;
         }
         (log.re.fill, log.re.flying, log.re.half, log.re.tail) = (0, 0, 0, None);

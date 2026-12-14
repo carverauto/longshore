@@ -102,8 +102,12 @@ pub enum Judged {
 }
 
 /// Whether `answer` to a read asking `shape` is one `held` could give:
-/// `Some(judged)`, or `None` if not.
-fn one(shape: Shape, answer: &Answer<'_>, held: &Held) -> Option<Judged> {
+/// `Some(judged)`, or `None` if not. With `passed`, a read the origin
+/// answered and the cache passed on as it came, a 206 may describe less
+/// than the range asked, inside it, as its `Content-Range` says, and a
+/// read of a range may be answered with a 200 of the whole version:
+/// what an origin that misbehaves sends.
+fn one((shape, passed): (Shape, bool), answer: &Answer<'_>, held: &Held) -> Option<Judged> {
     let Some(bytes) = held.body.as_deref() else {
         return (answer.status == 404).then_some(Judged::Absent);
     };
@@ -129,9 +133,16 @@ fn one(shape: Shape, answer: &Answer<'_>, held: &Held) -> Option<Judged> {
             return range.resolve(len).is_none().then_some(Judged::Served);
         }
         (Shape::Whole, 200) => (0, len - 1),
+        (Shape::Part(_), 200) if passed => (0, len - 1),
         (Shape::Part(range), 206) => {
             let (first, last) = range.resolve(len)?;
-            (answer.range == Some((first, last, len))).then_some((first, last))?
+            match answer.range? {
+                (from, to, size) if (from, to) == (first, last) && size == len => (from, to),
+                (from, to, size) if passed && size == len && first <= from && to <= last => {
+                    (from <= to).then_some((from, to))?
+                }
+                _ => return None,
+            }
         }
         (Shape::Whole | Shape::Head | Shape::Part(_), _) => return None,
     };
@@ -147,9 +158,10 @@ fn one(shape: Shape, answer: &Answer<'_>, held: &Held) -> Option<Judged> {
 
 /// Judge `answer` to a read asking `shape`, against the versions it may
 /// be of, `allowed`, and every version of its key, `all`, for a report;
-/// with the version it is of, if it is of one.
+/// with the version it is of, if it is of one. `passed`: the read is
+/// answered as the origin answered it (`one`).
 pub fn judge<'h>(
-    shape: Shape,
+    shape: (Shape, bool),
     answer: Option<&Answer<'_>>,
     allowed: &[&'h Held],
     all: &[Held],

@@ -180,7 +180,7 @@ fn a_disk_tier_that_does_not_fit_the_backend_is_refused() {
 }
 
 #[test]
-fn a_log_adds_three_chunks_two_files_and_three_operations_of_its_own() {
+fn a_log_adds_three_chunks_three_files_and_three_operations_of_its_own() {
     let sizes = StoreSizes::new(4, 4)
         .with_block(BLOCK_MIN)
         .with_disk(9, 3)
@@ -196,11 +196,12 @@ fn a_log_adds_three_chunks_two_files_and_three_operations_of_its_own() {
     assert_eq!(limits.aligned_buffers(), plain.aligned_buffers() + 3);
     assert_eq!(logged.extents(&limits).count(), 7);
     // The old log and the new are open together, while one is taken
-    // back and while one is rewritten; an append to each of them is in
+    // back and while one is rewritten, and the directory they lie in
+    // after the rename, to sync it; an append to each of them is in
     // flight then, and the rename.
-    assert_eq!(limits.files_max(), plain.files_max() + 2);
-    assert_eq!(limits.ops_max(), plain.ops_max() + 2 + 3 + 1);
-    assert_eq!(logged.tokens(), without.tokens() + 2 * 2 + 3 + 1);
+    assert_eq!(limits.files_max(), plain.files_max() + 3);
+    assert_eq!(limits.ops_max(), plain.ops_max() + 3 + 3 + 1);
+    assert_eq!(logged.tokens(), without.tokens() + 2 * 3 + 3 + 1);
     // It is rewritten past sixteen blocks, unless the plan says where.
     assert_eq!(logged.log_most(), 16 * u64::from(BLOCK_MIN));
     let (_, bound) = StoreConfig::plan(with_small(), sizes.with_log().with_log_most(4096)).unwrap();
@@ -246,7 +247,7 @@ fn a_memory_tier_is_saved_only_where_it_fits_and_is_found_again() {
         "nothing to save"
     );
     // A stop syncs the directory each of its files lies in, one at a
-    // time: a file slot more.
+    // time, in the slot a log has for its own directory: no file more.
     let files = |planned| {
         StoreConfig::plan(with_small(), planned)
             .unwrap()
@@ -255,6 +256,6 @@ fn a_memory_tier_is_saved_only_where_it_fits_and_is_found_again() {
     };
     assert_eq!(
         files(sizes(4, 4).with_log().with_save()),
-        files(sizes(4, 4).with_log()) + 1
+        files(sizes(4, 4).with_log())
     );
 }
