@@ -26,6 +26,30 @@ mod reclaim;
 mod sync_fail;
 
 #[test]
+fn a_dot_names_the_directory_it_is_in() {
+    // A relative path is the root's, and `.` the directory it is in: a
+    // directory named so opens and syncs, and a file named through one
+    // is the file named without it.
+    let mut sim = make_sim(5, 512, 16, 16 * 1024);
+    let mut out = Completions::new(16);
+    mkdir_path(&mut sim, &mut out, 1, "/d");
+    sync_dir_path(&mut sim, &mut out, 10, ".");
+    sync_dir_path(&mut sim, &mut out, 20, "/d/.");
+    let (slot, create) = (FileSlot::new(0), rw_create());
+    assert_eq!(
+        open_path(&mut sim, &mut out, 30, slot, "./d/./f", create),
+        0
+    );
+    let close = Op::FileClose { slot };
+    assert_eq!(drive(&mut sim, &mut out, 31, close), 0);
+    assert_eq!(
+        open_path(&mut sim, &mut out, 32, slot, "/d/f", rw_open()),
+        0
+    );
+    assert_eq!(drive(&mut sim, &mut out, 33, close), 0);
+}
+
+#[test]
 fn open_file_survives_unlink_and_rename_and_cross_dir_rename_sync() {
     let mut sim = make_sim(5, 512, 16, 16 * 1024);
     let mut out = Completions::new(16);
