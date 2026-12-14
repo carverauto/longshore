@@ -91,6 +91,16 @@ exclude_re = [
     # blank around it. The tests hang on it, as they must.
     "crates/longshore_http_client/src/head\\.rs:.*replace \\+= with \\*= in header_line",
     "crates/longshore_http_client/src/head\\.rs:.*replace -= with /= in header_line",
+    # Taking a log back: replacing the replay with nothing leaves the
+    # start with nothing in flight and never ready, and reading a log cut
+    # at its end as cut in the middle (the guard `got < block` false, or
+    # its `<` turned to `==` or `>`) reads on at the end for ever. The
+    # program waits for its disk tier until it is ready or off, as long
+    # as a log of any size takes to read; the tests hang on it, as they
+    # must.
+    "crates/longshore_s3_cache/src/store/boot\\.rs:.*replace Store<P>::replay_on with \\(\\)",
+    "crates/longshore_s3_cache/src/store/boot\\.rs:.*replace match guard got < block with false in Store<P>::replay_on",
+    "crates/longshore_s3_cache/src/store/boot\\.rs:.*replace < with (==|>) in Store<P>::replay_on",
     # Erasing a record direction's keys when it is dropped: once dropped,
     # no safe code can read what is left, so no test can tell.
     "crates/longshore_tls/src/record\\.rs:.*replace <impl Drop for Direction>::drop with \\(\\)",

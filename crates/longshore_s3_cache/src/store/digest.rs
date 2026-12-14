@@ -307,8 +307,6 @@ impl Digest for Log {
             names,
             name_len,
             marked,
-            mark_at,
-            retracted,
             foreign,
             stop,
             owes_saving,
@@ -339,7 +337,7 @@ impl Digest for Log {
         } = re;
         d.add(&(out, seq, phase, new, buffer, own, own_flying));
         d.add(&(new_off, part, doubt, attempt, due, half, tail));
-        d.add(&(marked, retracted, stop, owes_saving, rank, dir));
+        d.add(&(marked, stop, owes_saving, rank, dir));
         d.add(&dir_lens);
         for (i, len) in dir_lens.iter().enumerate() {
             let from = i * names.len();
@@ -358,7 +356,7 @@ impl Digest for Log {
         d.add(&owner);
         // Where the old log is read matters while it is read.
         let reading = matches!(step, Step::OldHead | Step::Owner(_) | Step::Replay);
-        d.add(&reading.then_some((pos, got, at, mark_at, foreign)));
+        d.add(&reading.then_some((pos, got, at, foreign)));
         d.add(&names[..*name_len]);
     }
 }

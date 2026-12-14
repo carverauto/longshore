@@ -26,7 +26,7 @@ impl<P: Placement> Store<P> {
             tier.disk.clear();
             (tier.saved, tier.restored) = (0, 0);
             if let Some(log) = tier.log.as_mut() {
-                (log.marked, log.retracted) = (false, false);
+                log.marked = false;
             }
         }
     }
@@ -36,10 +36,9 @@ impl<P: Placement> Store<P> {
     pub(super) fn replay(&mut self, mut entries: &[u8]) -> bool {
         let whole = entries.len();
         while !entries.is_empty() {
-            // The mark of a planned stop ends a log, and so does what a
-            // start of this boot wrote over it: nothing follows.
+            // The mark of a planned stop ends a log: nothing follows.
             let ended = self.tier.as_ref().and_then(|tier| tier.log.as_ref());
-            if ended.is_some_and(|log| log.marked || log.retracted) {
+            if ended.is_some_and(|log| log.marked) {
                 return false;
             }
             let Some((entry, rest)) = Entry::get(entries) else {
@@ -70,26 +69,14 @@ impl<P: Placement> Store<P> {
                     rank,
                 } => rank != 0 && self.replay_add(slot, block, (chunk, len, crc), rank),
                 Entry::Free { chunk } => self.replay_free(chunk),
-                // A stop writes its mark as a record of its own: that is
-                // where the start that takes it back writes over it.
+                // A stop writes its mark as a record of its own, once
+                // everything before it is synced.
                 Entry::Mark => {
                     let alone = entries.len() == whole && rest.is_empty();
                     let log = self.tier.as_mut().and_then(|tier| tier.log.as_mut());
                     alone
                         && log.is_some_and(|log| {
                             log.marked = true;
-                            true
-                        })
-                }
-                // Written over a mark, and so a record of its own. By a
-                // start of another boot it says nothing: chunks may have
-                // been written since.
-                Entry::Retracted { boot } => {
-                    let alone = entries.len() == whole && rest.is_empty();
-                    let log = self.tier.as_mut().and_then(|tier| tier.log.as_mut());
-                    alone
-                        && log.is_some_and(|log| {
-                            log.retracted = boot == log.boot;
                             true
                         })
                 }

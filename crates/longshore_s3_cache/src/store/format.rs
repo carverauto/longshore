@@ -238,12 +238,6 @@ pub(crate) enum Entry<'a> {
     /// A planned stop ended here: every chunk the log names was synced,
     /// and the log up to this entry. Nothing follows it.
     Mark,
-    /// Where a mark was, and is no more: the start that found the mark
-    /// wrote this over it, and synced it, before it wrote anything else.
-    /// It names the boot it was written in: until that boot ends, and
-    /// while this log is still the one in place, no chunk has been
-    /// written since the mark, and the log is as true as it was.
-    Retracted { boot: Id },
     /// A planned stop begins: the places an earlier stop gave its blocks
     /// end here, and the saved blocks that follow are this stop's.
     Saving,
@@ -254,7 +248,8 @@ const ADD: u8 = 2;
 const FREE: u8 = 3;
 const SAVED: u8 = 4;
 const MARK: u8 = 5;
-const RETRACTED: u8 = 6;
+// 6 named a record that a start wrote over a mark; no longer written,
+// and no longer read.
 const SAVING: u8 = 7;
 
 impl<'a> Entry<'a> {
@@ -274,7 +269,6 @@ impl<'a> Entry<'a> {
             Entry::Add { .. } => 21,
             Entry::Free { .. } => 5,
             Entry::Saved { .. } => 25,
-            Entry::Retracted { .. } => 17,
             Entry::Mark | Entry::Saving => 1,
         }
     }
@@ -333,10 +327,6 @@ impl<'a> Entry<'a> {
                 }
             }
             Entry::Mark => w.bytes(&[MARK]),
-            Entry::Retracted { boot } => {
-                w.bytes(&[RETRACTED]);
-                w.bytes(&boot);
-            }
             Entry::Saving => w.bytes(&[SAVING]),
         }
     }
@@ -383,7 +373,6 @@ impl<'a> Entry<'a> {
                 rank: r.u32()?,
             },
             MARK => Entry::Mark,
-            RETRACTED => Entry::Retracted { boot: r.id()? },
             SAVING => Entry::Saving,
             _ => return None,
         };

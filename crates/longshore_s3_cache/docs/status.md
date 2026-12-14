@@ -74,7 +74,7 @@ cargo test -p longshore_s3_cache              # simulation, units, the allocatio
   through and around the cache; two nodes whose maps change around a
   relayed request. Each has a deliberate bug that must be found:
   `cache_short_send_starts_over`, `cache_stale_write_believed`,
-  `cache_log_before_write`, `cache_mark_not_retracted`,
+  `cache_log_before_write`, `cache_start_dir_not_synced`,
   `cache_fill_without_if_match`, `cache_hold_released_early`,
   `cache_write_not_forgotten`, `cache_hop_unmarked`. They run on macOS and
   in the Linux container.

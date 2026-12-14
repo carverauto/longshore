@@ -142,8 +142,11 @@ fn a_start_that_takes_no_log_back_makes_the_files_its_own_for_good() {
 fn a_start_that_fails_comes_to_rest_and_leaves_the_stop_whole_or_nothing() {
     // Each operation of the start after a stop, failed in turn. A tier
     // that is off wrote no chunk: the start after it finds every block
-    // the stop saved while the mark stands, and none once it is written
-    // over, whatever the log was still owed when the tier went off.
+    // the stop saved while the marked log is the one in place, and none
+    // once a start's own log has taken its place, whatever the log was
+    // still owed when the tier went off. Its own log takes that place
+    // for good only with the sync of the directory, and a tier that went
+    // off before that sync was done leaves the marked log after a reboot.
     let (mut failed, mut whole, mut cold, mut working) = (0, 0, 0, 0);
     for failing in 1..400 {
         let (d, v) = stopped();
@@ -196,7 +199,7 @@ fn a_start_that_fails_comes_to_rest_and_leaves_the_stop_whole_or_nothing() {
             some => panic!("operation {failing}: {some} blocks"),
         }
     }
-    assert!(whole >= 4 && cold >= 4, "{whole} whole, {cold} cold");
+    assert!(whole >= 4, "{whole} whole, {cold} cold");
     assert!(working >= 4, "{working} starts that went on");
 }
 

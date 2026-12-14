@@ -213,8 +213,8 @@ if [ "$mutants" -eq 1 ]; then
         a_write_believed_after_its_block_was_dropped_is_found
     mutant cache_log_before_write longshore_s3_cache cache_explore \
         a_block_said_to_the_log_before_it_is_written_is_found
-    mutant cache_mark_not_retracted longshore_s3_cache cache_explore \
-        a_mark_left_to_stand_while_chunks_are_written_again_is_found
+    mutant cache_start_dir_not_synced longshore_s3_cache cache_explore \
+        a_start_ready_before_its_directory_is_synced_is_found
     mutant cache_fill_without_if_match longshore_s3_cache cache_explore \
         fills::a_fill_without_if_match_is_found
     mutant cache_hold_released_early longshore_s3_cache cache_explore \

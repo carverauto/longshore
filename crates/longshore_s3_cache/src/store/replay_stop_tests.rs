@@ -120,26 +120,6 @@ fn the_mark_of_a_planned_stop_ends_a_log() {
     assert!(!takes(&log));
     assert!(!takes(&[Entry::Mark, Entry::Free { chunk: 1 }]));
     assert!(takes(&[Entry::Mark]));
-    // What a start of this boot wrote over a mark ends the log as the
-    // mark did, and is no mark; it too is a record of its own.
-    let ended = |of: &Store<Clock>| of.tier.as_ref().unwrap().log.as_ref().unwrap().retracted;
-    let here = Entry::Retracted { boot: [0; 16] };
-    let (mut again, _) = store();
-    assert!(again.replay(&bytes(&true_log())));
-    assert!(again.replay(&bytes(&[here])));
-    assert!(ended(&again) && !marked(&again));
-    assert!(!again.replay(&bytes(&[Entry::Free { chunk: 1 }])));
-    assert!(!takes(&[here, Entry::Free { chunk: 1 }]));
-    assert!(
-        !takes(&[path(2, b"a", 2 * B), here]),
-        "behind another entry of its record"
-    );
-    // What a start of another boot wrote there says nothing of now.
-    let (mut other, _) = store();
-    assert!(other.replay(&bytes(&[Entry::Retracted { boot: [9; 16] }])));
-    assert!(!ended(&other) && !marked(&other));
-    again.forget_all();
-    assert!(!ended(&again));
     // A store that forgets all forgets the mark.
     s.forget_all();
     assert!(!marked(&s));

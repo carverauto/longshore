@@ -104,8 +104,9 @@ pub enum Judged {
 /// Whether `answer` to a read asking `shape` is one `held` could give:
 /// `Some(judged)`, or `None` if not. With `passed`, a read the origin
 /// answered and the cache passed on as it came, a 206 may describe less
-/// than the range asked, inside it: what an origin that misbehaves
-/// sends, as its `Content-Range` says.
+/// than the range asked, inside it, as its `Content-Range` says, and a
+/// read of a range may be answered with a 200 of the whole version:
+/// what an origin that misbehaves sends.
 fn one((shape, passed): (Shape, bool), answer: &Answer<'_>, held: &Held) -> Option<Judged> {
     let Some(bytes) = held.body.as_deref() else {
         return (answer.status == 404).then_some(Judged::Absent);
@@ -132,6 +133,7 @@ fn one((shape, passed): (Shape, bool), answer: &Answer<'_>, held: &Held) -> Opti
             return range.resolve(len).is_none().then_some(Judged::Served);
         }
         (Shape::Whole, 200) => (0, len - 1),
+        (Shape::Part(_), 200) if passed => (0, len - 1),
         (Shape::Part(range), 206) => {
             let (first, last) = range.resolve(len)?;
             match answer.range? {
