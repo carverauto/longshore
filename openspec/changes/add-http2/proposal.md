@@ -87,8 +87,9 @@ on it. Two later changes follow:
     advertised.
   - **Statecharts**: a connection's life and a stream's states are
     declared with `statechart!`.
-  - **A test server** behind `sim`: an HTTP/2 server connection driven
-    over `Io`, scriptable with faults. Later changes build fake gRPC
+  - **A test server**, `longshore_h2::server`, an ordinary module as
+    HTTP/1.1's is: an HTTP/2 server connection driven over `Io`,
+    scriptable with faults. Later changes build fake gRPC
     services on it.
 - **`Io`**: a `stream_rings` buffer class in `Limits`, so HTTP/2's
   stream rings do not set the size of every large buffer on a shared
