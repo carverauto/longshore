@@ -22,7 +22,7 @@
 //! match, so a change that forgot to mark its slot is found at once.
 
 use super::SimDisk;
-use crate::sim::digest::{Digest, Digester};
+use crate::digest::{Digest, Digester};
 
 impl Digest for SimDisk {
     fn digest(&self, d: &mut Digester) {

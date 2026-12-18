@@ -64,7 +64,6 @@ mod check;
 mod claims;
 mod confirm;
 mod counts;
-#[cfg(feature = "sim")]
 mod digest;
 mod ended;
 mod fills;

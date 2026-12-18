@@ -9,9 +9,9 @@
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::peer::End;
 use crate::rig::{denied_closing, Rig, ETAG, GET_CLOSE};
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
 use longshore_common::sim::choose::{Asked, Chooser, Fault};
-use longshore_common::sim::digest::{Digest, Digester};
 use longshore_common::sim::Faults;
 
 pub const ONCE: &str =

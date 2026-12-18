@@ -54,7 +54,6 @@ impl Events {
     }
 
     /// The events kept, the oldest first.
-    #[cfg(feature = "sim")]
     pub(crate) fn iter(&self) -> impl Iterator<Item = Event> + '_ {
         (0..self.len).filter_map(|k| self.queue[(self.at + k) % EVENTS])
     }

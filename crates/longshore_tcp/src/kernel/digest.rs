@@ -3,11 +3,10 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! The kernel transport in a model checker's digest. Only with the `sim`
-//! feature.
+//! The kernel transport in a model checker's digest.
 
 use super::KernelTransport;
-use longshore_common::sim::digest::{Digest, Digester};
+use longshore_common::digest::{Digest, Digester};
 
 use longshore_common::io::Io;
 

@@ -9,7 +9,7 @@
 //! operation left is written again before it is read.
 
 use super::{OState, OpRec, Ring, Stack};
-use longshore_common::sim::digest::{Digest, Digester};
+use longshore_common::digest::{Digest, Digester};
 
 impl Digest for Ring {
     fn digest(&self, d: &mut Digester) {

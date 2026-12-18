@@ -7,10 +7,10 @@
 //! a log on simulated drives, an origin of two objects, and a driver's
 //! hands, which fetch blocks, ask for them, and judge what they get.
 
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::{BufId, Completions, Io, Limits};
 use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::{Digest, Digester};
 use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_s3_cache::store::{
     Clock, DiskState, Fate, MemoryVictim, Path, Placement, Store, StoreConfig, StoreSizes, Version,

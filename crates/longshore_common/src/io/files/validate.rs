@@ -195,7 +195,7 @@ fn check_rw(
 
 /// One span of a gathered write's list: `(buffer, offset, length)` number
 /// `i` of the list in `pool` at `at`.
-pub(crate) fn span_at(pool: &[u8], at: usize, i: u32) -> (BufId, u32, u32) {
+pub fn span_at(pool: &[u8], at: usize, i: u32) -> (BufId, u32, u32) {
     let word = |k: usize| {
         let from = at + i as usize * 12 + 4 * k;
         u32::from_le_bytes([pool[from], pool[from + 1], pool[from + 2], pool[from + 3]])

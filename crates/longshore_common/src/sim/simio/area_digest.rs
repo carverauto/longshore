@@ -6,7 +6,7 @@
 //! The receive area in a digest.
 
 use super::Area;
-use crate::sim::digest::{Digest, Digester};
+use crate::digest::{Digest, Digester};
 use core::hash::Hasher;
 
 /// The area in a digest: the page stacks by what they hold, and where

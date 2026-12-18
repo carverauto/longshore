@@ -27,7 +27,6 @@ mod secure;
 use secure::Secure;
 
 mod cover;
-#[cfg(feature = "sim")]
 #[path = "kernel/digest.rs"]
 mod digest;
 mod transport;

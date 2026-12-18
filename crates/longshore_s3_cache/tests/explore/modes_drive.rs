@@ -19,9 +19,9 @@
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::serving_drive::{Run, BOOKS, BYTES, MOVING, ONCE, OWNED, REST};
 use crate::serving_world::{Plan, World};
+use longshore_common::digest::Digester;
 use longshore_common::io::Io;
 use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
 use longshore_common::sim::Faults;
 use longshore_s3_cache::fill::FillSizes;
 use longshore_s3_cache::store::Path;

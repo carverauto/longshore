@@ -18,8 +18,8 @@
 
 use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Seen, Stepped};
 use crate::fills_world::World;
+use longshore_common::digest::Digester;
 use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::Digester;
 use longshore_common::sim::Faults;
 use longshore_s3_cache::fill::FillSizes;
 use std::time::Duration;

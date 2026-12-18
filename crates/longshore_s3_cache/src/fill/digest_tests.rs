@@ -13,9 +13,9 @@ use crate::fill::fills::{Fills, Kind, Leg, Stage, NONE};
 use crate::fill::judge::Asked;
 use crate::fill::{FillSizes, Outcome};
 use crate::store::Version;
+use longshore_common::digest::digest_of;
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::BufId;
-use longshore_common::sim::digest::digest_of;
 
 /// The bytes of a block, as the cache's store is planned with them.
 const BLOCK: u32 = 4096;

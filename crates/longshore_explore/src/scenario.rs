@@ -6,8 +6,8 @@
 //! What an exploration explores: the real code, stepped by a driver whose
 //! every decision is asked of a scripted chooser.
 
+use longshore_common::digest::Digester;
 use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
 use std::time::Duration;
 
 /// The most invariants, and the most coverage cases, one scenario names.

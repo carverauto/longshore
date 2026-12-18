@@ -12,7 +12,7 @@
 #[cfg(test)]
 mod common;
 use common::*;
-use longshore_common::sim::digest::{Digest, Digester};
+use longshore_common::digest::{Digest, Digester};
 use longshore_s3::options::Options;
 use longshore_s3::report::{Expect, Limit, Put};
 use longshore_s3::s3::{SaidBody, SaidHead};

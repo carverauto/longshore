@@ -11,8 +11,8 @@
 use super::{Pairs, FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, NETWORK, RESET};
 use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
 use crate::key_update::KeyUpdatePairs;
+use longshore_common::digest::Digester;
 use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
 use std::time::Duration;
 
 fn bounds(faults: u32, orders: u32) -> Bounds {

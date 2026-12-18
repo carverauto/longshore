@@ -3,16 +3,15 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! What of a cache goes into a model checker's digest. Only with the `sim`
-//! feature.
+//! What of a cache goes into a model checker's digest.
 
 use crate::access::Access;
 use crate::cache::Cache;
 use crate::conn::State;
 use crate::request::Kind;
 use crate::uploads::Up;
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
-use longshore_common::sim::digest::{Digest, Digester};
 
 impl Cache {
     /// Every buffer of the cache, and every chunk of its store. A digest
@@ -22,6 +21,9 @@ impl Cache {
     /// cache never reads again, and a chunk keeps the bytes of the last
     /// block it held, either of which would tell apart two caches that
     /// behave alike.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn dead_buffers(&self) -> impl Iterator<Item = BufId> + '_ {
         let own = (0..self.conns.len()).flat_map(|i| [self.rx(i), self.tx(i)]);
         own.chain(self.tls_buffers())
@@ -33,6 +35,9 @@ impl Cache {
     /// of the next request waits behind it; the part of an answer's head
     /// not sent yet; the bytes of a piece of a body still to be sent; the
     /// store's own, and the chunks the fills land in.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn live_spans(&self) -> impl Iterator<Item = (BufId, u32, u32)> + '_ {
         let heads = self.conns.iter().enumerate().filter_map(|(i, c)| {
             let rx = (self.rx(i), 0, c.head_len + c.ahead);

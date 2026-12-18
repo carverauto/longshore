@@ -98,6 +98,11 @@ impl ListenOpts {
         self
     }
 
+    /// Whether these options ask for `SO_REUSEPORT`.
+    pub const fn reuse_port(self) -> bool {
+        self.reuse_port
+    }
+
     /// With this many connections allowed to wait to be accepted (at least 1).
     #[must_use]
     pub const fn with_backlog(mut self, backlog: u32) -> ListenOpts {

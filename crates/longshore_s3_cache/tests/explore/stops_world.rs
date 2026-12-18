@@ -7,8 +7,8 @@
 //! that plays the cache and the machine it runs on.
 
 use crate::stage::{Checked, Got, Stage};
+use longshore_common::digest::Digester;
 use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
 use longshore_common::sim::Faults;
 use longshore_s3_cache::store::{DiskFiles, StoreEvent, StoreSizes, Version, BLOCK_MIN};
 

@@ -107,19 +107,16 @@ impl Captures {
 
     /// Slot `i`'s answer, in a model checker's digest: what it holds and
     /// its bytes, not which region holds them.
-    #[cfg(feature = "sim")]
-    pub(super) fn digest_slot(&self, i: usize, d: &mut longshore_common::sim::digest::Digester) {
+    pub(super) fn digest_slot(&self, i: usize, d: &mut longshore_common::digest::Digester) {
         self.digest_region(self.region[i], d);
     }
 
     /// The polled operation's answer, in a model checker's digest.
-    #[cfg(feature = "sim")]
-    pub(super) fn digest_polled(&self, d: &mut longshore_common::sim::digest::Digester) {
+    pub(super) fn digest_polled(&self, d: &mut longshore_common::digest::Digester) {
         self.digest_region(self.polled, d);
     }
 
-    #[cfg(feature = "sim")]
-    fn digest_region(&self, region: u16, d: &mut longshore_common::sim::digest::Digester) {
+    fn digest_region(&self, region: u16, d: &mut longshore_common::digest::Digester) {
         let kept = self.kept[usize::from(region)];
         let at = usize::from(region) * self.size;
         d.add(&kept);

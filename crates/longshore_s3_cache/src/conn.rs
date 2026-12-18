@@ -307,7 +307,6 @@ impl Write {
     }
 
     /// Whether the call takes a body. Read by the digest only.
-    #[cfg(feature = "sim")]
     pub(crate) const fn has_body(&self) -> bool {
         matches!(
             self.kind,

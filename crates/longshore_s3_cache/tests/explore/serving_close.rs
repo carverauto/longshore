@@ -20,8 +20,8 @@ use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::peer::At;
 use crate::serving_drive::{Run, INVARIANTS};
 use crate::serving_world::{Act, Plan, World, BLOCK};
+use longshore_common::digest::Digester;
 use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
 use longshore_common::sim::Faults;
 use longshore_s3_cache::fill::FillSizes;
 

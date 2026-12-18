@@ -7,9 +7,9 @@
 //! scripted, it takes its answers from a list, asks only what has more than
 //! one answer, keeps to its fault budget, and says where the list ran out.
 
+use longshore_common::digest::digest_of;
 use longshore_common::io::{Completions, Limits};
 use longshore_common::sim::choose::{Asked, Chooser, Decision, Fault, Kind, Script};
-use longshore_common::sim::digest::digest_of;
 use longshore_common::sim::prng::Prng;
 use longshore_common::sim::scenario::echo;
 use longshore_common::sim::{Faults, SimIo};

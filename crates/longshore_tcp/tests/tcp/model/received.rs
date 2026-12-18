@@ -201,8 +201,8 @@ impl Run {
 
 /// What the copies were checked against goes in; the scratch it reads
 /// into is filled before every use.
-impl longshore_common::sim::digest::Digest for Paged {
-    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+impl longshore_common::digest::Digest for Paged {
+    fn digest(&self, d: &mut longshore_common::digest::Digester) {
         let Paged { scratch: _, copied } = self;
         d.add(&copied);
     }

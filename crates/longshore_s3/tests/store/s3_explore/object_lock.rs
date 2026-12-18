@@ -18,9 +18,9 @@
 use crate::creds_world::MS;
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::setup::{store, turn};
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io};
 use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::{Digest, Digester};
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server};
 use longshore_s3::multipart::Fixed;

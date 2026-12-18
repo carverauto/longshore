@@ -23,8 +23,8 @@ use explore::{
     check, explore, replay_broken, Bounds, Failure, Limit, Scenario, Seen, Stepped, FINISHED,
     NO_CYCLE, SETTLED,
 };
+use longshore_common::digest::Digester;
 use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::Digester;
 use std::time::Duration;
 
 #[derive(Clone, Copy)]

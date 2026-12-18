@@ -12,6 +12,7 @@
 //!   kernel in tests, with virtual sockets, files and time.
 
 pub mod diag;
+pub mod digest;
 pub mod io;
 #[cfg(any(test, feature = "sim"))]
 pub mod sim;

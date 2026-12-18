@@ -3,9 +3,9 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! What of a stream goes into a model checker's digest of the simulator
-//! (`longshore_common::sim::digest`). The bytes in its buffers are the
-//! simulator's, and go in with them.
+//! What of a stream goes into a model checker's digest
+//! (`longshore_common::digest`). The bytes in its buffers are the
+//! backend's, and go in with them.
 //!
 //! A plain stream is its socket and tokens. A TLS stream adds where each
 //! direction stands. rustls cannot be looked into while it handshakes, but
@@ -13,16 +13,18 @@
 //! and read, which the stream folds as they pass (`heard`); after the
 //! handshake the keys are a function of the same bytes, so each direction
 //! goes in by its provider, sequence number and key-update count, and the
-//! fold stays.
+//! fold stays. The fold stands for the handshake only if its randomness is
+//! seeded, so it is kept under the feature `seeded-tls` alone; without it,
+//! a TLS stream's digest says nothing of its handshake but whether it runs.
 
 use crate::stream::Stream;
 #[cfg(feature = "tls-core")]
 use crate::stream::Tls;
-use longshore_common::sim::digest::{Digest, Digester};
+use longshore_common::digest::{Digest, Digester};
 
 /// Fold `bytes`, written (`side` 1) or read (`side` 2) by the handshake,
 /// into `heard`: FNV-1a over the side, the length and the bytes.
-#[cfg(feature = "tls-core")]
+#[cfg(feature = "seeded-tls")]
 pub(crate) fn fold(heard: &mut u64, side: u8, bytes: &[u8]) {
     const PRIME: u64 = 0x0000_0100_0000_01b3;
     if bytes.is_empty() {
@@ -92,6 +94,7 @@ impl Digest for Tls {
             post_hs,
             tx_key_update_pending,
             active,
+            #[cfg(feature = "seeded-tls")]
             heard,
         } = self;
         // Whether the handshake runs; what it has done is in `heard`.
@@ -122,7 +125,11 @@ impl Digest for Tls {
             post_hs.rem,
             tx_key_update_pending,
         ));
-        d.add(&(dst, dst_off, dst_max, closed, active, heard));
+        // A tuple's fields go in one after another, so `heard` after the
+        // tuple digests as it would inside it.
+        d.add(&(dst, dst_off, dst_max, closed, active));
+        #[cfg(feature = "seeded-tls")]
+        d.add(heard);
     }
 }
 
@@ -133,6 +140,9 @@ impl Stream {
     /// yet opened, the content opened and not yet handed out. Everything
     /// else in them is written before it is read; a digest that leaves the
     /// buffers out takes these instead. Empty for a plain stream.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn live(&self) -> [(longshore_common::io::BufId, u32, u32); 3] {
         let none = (longshore_common::io::BufId::new(0), 0, 0);
         match self.tls.as_ref() {

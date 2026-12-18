@@ -6,7 +6,7 @@
 //! A chooser in a digest and in a message.
 
 use super::Chooser;
-use crate::sim::digest::{Digest, Digester};
+use crate::digest::{Digest, Digester};
 use core::hash::Hasher;
 
 /// What of a chooser goes into a digest: what decides its later answers.

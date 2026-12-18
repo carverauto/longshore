@@ -76,7 +76,6 @@ mod capture;
 mod checksum;
 mod config;
 mod consts;
-#[cfg(feature = "sim")]
 #[path = "s3/digest.rs"]
 mod digest;
 mod exact;

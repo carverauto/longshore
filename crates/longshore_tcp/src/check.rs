@@ -22,7 +22,6 @@ use longshore_common::io::{Completion, Completions, Io, Limits, Op, Token};
 use std::collections::VecDeque;
 
 pub mod conformance;
-#[cfg(feature = "sim")]
 mod digest;
 mod ending;
 mod exchange;

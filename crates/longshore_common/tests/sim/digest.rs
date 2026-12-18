@@ -7,9 +7,9 @@
 //! they were reached, different when anything that changes what happens
 //! next differs, and blind to what only records the way there.
 
+use longshore_common::digest::{digest_of, Digester};
 use longshore_common::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Sock, Token};
 use longshore_common::sim::choose::{Chooser, Script};
-use longshore_common::sim::digest::{digest_of, Digester};
 use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What of the fills goes into a model checker's digest: everything that
-//! can change what they do next. Only with the `sim` feature.
+//! can change what they do next.
 //!
 //! Every field of every part is named, so that a new one cannot be left
 //! out without a decision.
@@ -12,8 +12,8 @@
 use super::claims::{Claims, WaiterSlot, NONE};
 use super::fills::{Fills, Kind, Slot, Stage};
 use super::keys::Keys;
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
-use longshore_common::sim::digest::{Digest, Digester};
 
 impl Fills {
     /// The bytes the fills will read again, as buffer, start and end:
@@ -23,6 +23,9 @@ impl Fills {
     /// beside the store's own.
     ///
     /// [`Store::dead_buffers`]: crate::store::Store::dead_buffers
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn live_spans(&self, block: u32) -> impl Iterator<Item = (BufId, u32, u32)> + '_ {
         self.held().map(move |chunk| (chunk.buf(), 0, block))
     }

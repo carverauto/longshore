@@ -3,8 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! What of the answer cells goes into a model checker's digest. Only with
-//! `sim`.
+//! What of the answer cells goes into a model checker's digest.
 
 use super::Cells;
 use crate::sync::unpoisoned;

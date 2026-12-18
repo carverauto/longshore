@@ -4,15 +4,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What of the client goes into a model checker's digest, and what a
-//! driver may see of its connections. Only with the `sim` feature.
+//! driver may see of its connections.
 
 use super::{Client, Conn, State};
 use core::hash::{Hash, Hasher};
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
-use longshore_common::sim::digest::{Digest, Digester};
 
 /// Where one of the pool's connections is in its exchange, for a model
 /// checker's driver.
+///
+/// For tests and model checkers; not covered by the crate's stability
+/// promise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Phase {
     /// No connection.
@@ -45,6 +48,9 @@ impl Client {
     /// The buffers whose bytes the client writes before it reads them
     /// again: the head buffers of connections that are idle or closed. A
     /// digest of the simulator may leave them out.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn dead_buffers(&self) -> impl Iterator<Item = BufId> + '_ {
         self.conns
             .iter()
@@ -55,6 +61,9 @@ impl Client {
 
     /// Each connection's phase, and the token of the request it carries or
     /// last carried.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn phases(&self) -> impl Iterator<Item = (Phase, u64)> + '_ {
         self.conns.iter().map(|c| {
             let phase = match c.state {

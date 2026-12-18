@@ -391,6 +391,5 @@ pub const fn ticket(e: Event) -> Ticket {
     ticket
 }
 
-#[cfg(feature = "sim")]
 #[path = "rig_digest.rs"]
 mod digest;

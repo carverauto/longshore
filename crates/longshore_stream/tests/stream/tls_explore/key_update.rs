@@ -12,9 +12,9 @@
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::scenario::{FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, RESET};
 use crate::world::{Flip, LEN};
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 use longshore_common::sim::choose::{Asked, Chooser, Fault};
-use longshore_common::sim::digest::{Digest, Digester};
 use longshore_common::sim::{Faults, SimIo};
 use longshore_stream::Stream;
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};

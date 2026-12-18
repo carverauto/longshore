@@ -76,7 +76,6 @@ mod consts;
 mod dates;
 mod deletes;
 mod describing;
-#[cfg(feature = "sim")]
 mod digest;
 mod errors;
 mod events;

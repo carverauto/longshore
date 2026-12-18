@@ -25,10 +25,10 @@
 use crate::creds_world::{file, KEY_A, KEY_B, MS, TX};
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::setup::{store, turn};
+use longshore_common::digest::Digest;
+use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Completions, FileId, Io};
 use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::Digest;
-use longshore_common::sim::digest::Digester;
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server};
 use longshore_s3::s3::{Checksum, Done, Outcome, S3};

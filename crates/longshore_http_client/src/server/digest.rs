@@ -3,18 +3,20 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! What of the server goes into a model checker's digest. Only with the
-//! `sim` feature.
+//! What of the server goes into a model checker's digest.
 
 use super::state::State;
 use super::Server;
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
-use longshore_common::sim::digest::{Digest, Digester};
 
 impl Server {
     /// The buffers whose bytes the server writes before it reads them
     /// again: those of connections that are free or waiting to accept. A
     /// digest of the simulator may leave them out.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn dead_buffers(&self) -> impl Iterator<Item = BufId> + '_ {
         self.conns
             .iter()

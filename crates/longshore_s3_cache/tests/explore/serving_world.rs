@@ -21,9 +21,9 @@
 use crate::peer::{At, End, Peer, PEER_TOKENS};
 use crate::rig::{client, origin, ADDR, MS, ORIGIN_ADDR};
 use crate::serving_io::Watched;
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::{Digest, Digester};
 use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Server, ServerConfig};
 use longshore_s3_cache::fill::FillSizes;

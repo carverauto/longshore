@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What of a store goes into a model checker's digest: everything that
-//! can change what it does next. Only with the `sim` feature.
+//! can change what it does next.
 //!
 //! Every field of every part is named, so that a new one cannot be left
 //! out without a decision.
@@ -20,8 +20,8 @@ use super::relog::Relog;
 use super::tier::Tier;
 use super::{Placement, Store};
 use core::hash::{Hash, Hasher};
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
-use longshore_common::sim::digest::{Digest, Digester};
 
 impl<P: Placement> Store<P> {
     /// Every chunk of the store. A digest of the simulator leaves them
@@ -29,6 +29,9 @@ impl<P: Placement> Store<P> {
     /// that holds no block still has the bytes of the last one it held,
     /// which the store never reads again and which would tell apart two
     /// stores that behave alike.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn dead_buffers(&self) -> impl Iterator<Item = BufId> + '_ {
         (0..self.owners.len() as u32).map(|at| BufId::new(self.first + at))
     }
@@ -36,6 +39,9 @@ impl<P: Placement> Store<P> {
     /// The bytes the store will read again, as buffer, start and end: the
     /// block in each chunk that holds one, the entries of a log not yet
     /// appended, and what was read of an old log and is not yet applied.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn live_spans(&self) -> impl Iterator<Item = (BufId, u32, u32)> + '_ {
         let block = self.cfg.block();
         let owned = self.owners.iter().enumerate();

@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What of the virtual world goes into the simulator's digest
-//! ([`crate::sim::digest`]). Each struct names every field, so that a new
+//! ([`crate::digest`]). Each struct names every field, so that a new
 //! one cannot be left out without a decision.
 
 use super::{SimSock, Virtual, SOCK_BUF};
-use crate::sim::digest::{Digest, Digester};
+use crate::digest::{Digest, Digester};
 use core::hash::Hasher;
 
 impl Digest for Virtual {

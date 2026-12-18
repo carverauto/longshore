@@ -3,10 +3,10 @@
 - [ ] 0.2 Record the baseline at its first commit: the names of all tests (`-- --list` in each build CI runs), the trace hashes, the states and time of every exploration, and the 17 deliberate bugs found, on macOS and in the Linux container
 
 ## 1. The digest as ordinary code
-- [ ] 1.1 `longshore_common::digest`: `Digest`, `Digester` and `digest_of` in every build; the engine's digest for any world that has one; the documentation says what it is for and that its value is not stable
-- [ ] 1.2 `Engine::limits`, `ListenOpts::reuse_port`, `Engine::reset_for_power_loss` and `files::span_at` public
-- [ ] 1.3 The digests of `longshore_file`, `longshore_http_client`, `longshore_mailbox`, `longshore_s3`, `longshore_s3_cache`, `longshore_stream` and `longshore_tcp` without the feature; the three files of the `check` modules for any `Io` that has a digest
-- [ ] 1.4 `heard` and its fold under `seeded-tls`
+- [x] 1.1 `longshore_common::digest`: `Digest`, `Digester` and `digest_of` in every build; the engine's digest for any world that has one; the documentation says what it is for and that its value is not stable
+- [x] 1.2 `Engine::limits`, `ListenOpts::reuse_port`, `Engine::reset_for_power_loss` and `files::span_at` public
+- [x] 1.3 The digests of `longshore_file`, `longshore_http_client`, `longshore_mailbox`, `longshore_s3`, `longshore_s3_cache`, `longshore_stream` and `longshore_tcp` without the feature; the three files of the `check` modules for any `Io` that has a digest
+- [x] 1.4 `heard` and its fold under `seeded-tls`
 
 ## 2. The simulator as a crate
 - [ ] 2.1 `git mv` `crates/longshore_common/src/sim` and `tests/sim` to `crates/longshore_sim`; `publish = false`, license headers, README, lints

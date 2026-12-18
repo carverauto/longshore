@@ -33,7 +33,6 @@ use state::{Chunk, ConnState, Keep, ListenerState, Socket, St, TxSpan, NONE};
 
 mod conn;
 mod cover;
-#[cfg(feature = "sim")]
 #[path = "net/digest.rs"]
 mod digest;
 mod ending;

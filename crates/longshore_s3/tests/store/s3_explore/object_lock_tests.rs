@@ -7,8 +7,8 @@
 
 use super::{ObjectLocks, World};
 use crate::explore::{explore, Bounds, Scenario, Stepped};
+use longshore_common::digest::Digester;
 use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
 use longshore_s3::report::End;
 use longshore_s3::s3::Outcome;
 use std::time::Duration;

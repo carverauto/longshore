@@ -54,7 +54,6 @@ mod client_config_builder;
 mod client_config_error;
 mod conn;
 mod consts;
-#[cfg(feature = "sim")]
 mod digest;
 mod done;
 mod error;
@@ -78,7 +77,6 @@ pub use client_config_error::ClientConfigError;
 use conn::Conn;
 use consts::{DRAIN_MAX, K_CANCEL, K_CLOSE, K_CONNECT, K_RECV, K_SEND, K_WAIT};
 pub use consts::{TLS_BUFFER_MIN, TLS_RECORDS_MAX};
-#[cfg(feature = "sim")]
 pub use digest::Phase;
 pub use done::Done;
 pub use error::Error;
