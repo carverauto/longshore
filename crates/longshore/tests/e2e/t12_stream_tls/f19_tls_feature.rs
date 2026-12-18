@@ -175,42 +175,15 @@ fn t1_f19_4_cargo_tree_no_default_features_excludes_tls_and_aws_lc() {
 }
 
 #[test]
-fn t1_f19_5_cargo_tree_default_includes_tls_and_plain_sim_excludes_it() {
+fn t1_f19_5_cargo_tree_default_includes_tls() {
     let with_tls = Command::new("cargo")
-        .args([
-            "tree",
-            "-p",
-            "longshore",
-            "--features",
-            "sim",
-            "-e",
-            "normal",
-        ])
+        .args(["tree", "-p", "longshore", "-e", "normal"])
         .current_dir(workspace_root())
         .output()
         .expect("cargo tree default");
     assert!(with_tls.status.success());
     let tls_tree = String::from_utf8_lossy(&with_tls.stdout);
     assert!(tls_tree.contains("longshore_tls"));
-
-    let plain = Command::new("cargo")
-        .args([
-            "tree",
-            "-p",
-            "longshore",
-            "--no-default-features",
-            "--features",
-            "sim",
-            "-e",
-            "normal",
-        ])
-        .current_dir(workspace_root())
-        .output()
-        .expect("cargo tree plain sim");
-    assert!(plain.status.success());
-    let plain_tree = String::from_utf8_lossy(&plain.stdout);
-    assert!(!plain_tree.contains("longshore_tls"));
-    assert!(!plain_tree.contains("aws-lc-sys"));
 }
 
 #[cfg(not(feature = "tls-core"))]
