@@ -19,7 +19,7 @@ mod reference;
 use reference::checks::ONE_HOLDER;
 use reference::checks::{CASES, PROPERTIES};
 use reference::{Op, Reference};
-use stateright::{Checker, Model, Property};
+use ultrastate_sweep::{Model, Property};
 
 /// Every enabled call is an action; the state is the reference itself.
 #[derive(Clone)]
@@ -90,13 +90,16 @@ fn every_order_of_calls_keeps_the_mailboxs_properties() {
         .threads(std::thread::available_parallelism().map_or(1, usize::from))
         .spawn_bfs()
         .join();
+    let receipt = checker.receipt();
     println!(
-        "reference: {} states, deepest {}; three callers, two slots, a queue of two",
-        checker.unique_state_count(),
-        checker.max_depth()
+        "reference: {} states, depth {}; three callers, two slots, a queue of two",
+        receipt.states(),
+        receipt.depth()
     );
     #[cfg(not(longshore_mutant = "mailbox_tag_leaks_slot"))]
-    checker.assert_properties();
+    if let Err(e) = checker.assert_properties() {
+        panic!("{e}");
+    }
     #[cfg(longshore_mutant = "mailbox_tag_leaks_slot")]
     assert!(
         checker.discovery(ONE_HOLDER).is_some(),

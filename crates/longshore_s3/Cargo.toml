@@ -50,10 +50,9 @@ loom.workspace = true
 workspace = true
 
 [dev-dependencies]
-# The linearizability tester the loom tests' histories are judged by.
-stateright.workspace = true
-# The explorer (a git dependency inside; left out of the published manifest).
-longshore_explore.workspace = true
+# The explorer, and the linearizability tester the loom tests' histories
+# are judged by (a git dependency; left out of the published manifest).
+ultrastate_sweep.workspace = true
 # The simulator (by path; left out of the published manifest).
 longshore_sim.workspace = true
 hegeltest.workspace = true

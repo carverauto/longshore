@@ -19,10 +19,6 @@ longshore_common.workspace = true
 # The simulated disk and the chooser (a git dependency).
 ultrastate_sim.workspace = true
 
-[dev-dependencies]
-# The explorer (a git dependency inside).
-longshore_explore.workspace = true
-
 [[test]]
 name = "sim_echo"
 path = "tests/echo.rs"
@@ -38,10 +34,6 @@ path = "tests/choose.rs"
 [[test]]
 name = "sim_digest"
 path = "tests/digest.rs"
-
-[[test]]
-name = "sim_explore"
-path = "tests/explore.rs"
 
 [[test]]
 name = "sim_armed_faults"

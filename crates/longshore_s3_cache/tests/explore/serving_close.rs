@@ -16,7 +16,7 @@
 //! The cache lets go of every hold, the fetch goes on for whoever still
 //! waits, the slot is freed, and the other client is answered whole.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::peer::At;
 use crate::serving_drive::{Run, INVARIANTS};
 use crate::serving_world::{Act, Plan, World, BLOCK};
@@ -141,8 +141,13 @@ impl Closed {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Closing {}
+
 impl Scenario for Closing {
-    type Run = Closed;
+    type World = Closed;
 
     fn build(&self, chooser: Chooser) -> Closed {
         let mut world = World::new(&plan(), chooser);
@@ -159,6 +164,16 @@ impl Scenario for Closing {
 
     fn chooser<'r>(&self, c: &'r Closed) -> &'r Chooser {
         c.run.world.io.sim.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, c: &'r mut Closed) -> &'r mut Chooser {
+        c.run.world.io.sim.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &Closed, _: &Closed) -> Option<bool> {
+        None
     }
 
     fn step(&self, c: &mut Closed) -> Stepped {
@@ -181,8 +196,11 @@ impl Scenario for Closing {
         Stepped::Going
     }
 
-    fn digest(&self, c: &Closed, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, c: &Closed, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         c.run.digest(d);
+        into.add(&d.digest());
     }
 
     fn seen(&self, c: &Closed) -> Seen {
@@ -205,19 +223,20 @@ impl Scenario for Closing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::explore::{explore, replay_broken};
+    use crate::covered;
+    use crate::explore::replay;
     use crate::serving_drive::measure;
     use longshore_sim::choose::Kind;
-    use std::time::Duration;
 
     /// What the backend chooses on its own takes its usual course.
     fn closing(orders: u32) -> Closing {
         let bounds = Bounds::new()
-            .usual(&[Kind::Odds, Kind::Wait])
+            .usual(Kind::Odds)
+            .usual(Kind::Wait)
             .faults(0)
             .orders(orders)
-            .steps(300)
-            .timeout(Duration::from_secs(600))
+            .depth(300)
+            .timeout(crate::limit(600))
             .states(200_000_000);
         Closing::new(bounds)
     }
@@ -231,7 +250,7 @@ mod tests {
 
     #[test]
     fn a_list_of_answers_that_breaks_nothing_of_a_hang_up_replays_clean() {
-        assert!(replay_broken(&closing(1), &[]).is_empty());
+        assert!(replay(&closing(1), &[]).broken().is_empty());
     }
 
     #[test]
@@ -240,7 +259,7 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn a_client_hanging_up_anywhere_in_its_answer_reaches_its_cases() {
-        let report = explore(&closing(1).all_cases());
-        assert!(report.states > 1_000, "{report}");
+        let report = covered(&closing(1).all_cases());
+        assert!(report.states() > 1_000, "{report}");
     }
 }

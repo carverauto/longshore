@@ -20,8 +20,8 @@ pub fn measure<S: Scenario>(scenario: &S) -> (Vec<usize>, Seen) {
     let zeros = vec![0; 100_000];
     let mut run = scenario.build(Chooser::scripted(scenario.bounds().script(&zeros)));
     let mut asked = Vec::new();
-    let used = |r: &S::Run| scenario.chooser(r).script().map_or(0, |s| s.used());
-    for _ in 0..scenario.bounds().steps_max() {
+    let used = |r: &S::World| scenario.chooser(r).script().map_or(0, |s| s.used());
+    for _ in 0..scenario.bounds().depth_max() {
         let before = used(&run);
         let stepped = scenario.step(&mut run);
         asked.push(used(&run) - before);

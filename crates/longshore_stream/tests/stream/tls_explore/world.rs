@@ -13,7 +13,7 @@ use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
 use longshore_sim::{Faults, SimIo};
 use longshore_stream::{Step, Stream, TlsError};
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
-use longshore_tls::seeded::{seed, CERT, KEY, NAME};
+use longshore_tls::seeded::{seed, state, CERT, KEY, NAME};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::OnceLock;
 
@@ -133,15 +133,20 @@ pub struct World {
     pub looked: usize,
     pub broken: Option<String>,
     pub ended: bool,
+    /// The faults turned on once connected.
+    pub faults: Faults,
+    /// Whether the first step has connected the pair.
+    pub connected: bool,
+    /// Where this world's seeded sequence stands between its steps.
+    pub draws: u64,
 }
 
 impl World {
-    /// Connected without faults, then `faults` on, and both handshakes
-    /// started. The thread's seed is set first, so the run is the same at
-    /// every replay.
+    /// A listener, an accept and a connect submitted; the first step
+    /// connects (`connect`). The thread's seed is set first, so the run is
+    /// the same at every replay.
     pub fn new(chooser: Chooser, faults: Faults) -> World {
         seed(1);
-        let (cs, ss) = setups();
         let mut io = SimIo::with_chooser(LIMITS, 1, Faults::NONE, chooser);
         let _: SocketAddr = io.listen(LISTENER, ADDR).expect("listen");
         let accept = Op::Accept {
@@ -154,32 +159,13 @@ impl World {
             addr: ADDR,
         };
         io.submit(C_CONN, connect).expect("connect");
-        let mut out = Completions::new(16);
-        let mut up = 0;
-        while up < 2 {
-            io.tick(true, &mut out).expect("tick");
-            while let Some(c) = out.pop() {
-                assert!(c.result() >= 0, "{c:?}");
-                up += 1;
-            }
-        }
-        io.buf(C_TX)[..2 * LEN as usize].copy_from_slice(&message());
-        io.set_faults(faults);
-        io.submit(PATIENCE, Op::Timeout { nanos: PATIENCE_NS })
-            .expect("patience");
-        let mut client = Stream::new(CLIENT, C_SEND, C_RECV)
-            .with_tls_buffers(C_TLS_TX, C_TLS_RX, BUF, BUF, 4096);
-        let mut server = Stream::new(SERVER, S_SEND, S_RECV)
-            .with_tls_buffers(S_TLS_TX, S_TLS_RX, BUF, BUF, 4096);
-        let c_hs = Handshake::client(cs, NAME).expect("client handshake");
-        let s_hs = Handshake::server(ss).expect("server handshake");
-        let c_step = client.start_handshake(&mut io, c_hs);
-        let s_step = server.start_handshake(&mut io, s_hs);
-        let mut w = World {
+        World {
             io,
-            client,
-            server,
-            out,
+            client: Stream::new(CLIENT, C_SEND, C_RECV)
+                .with_tls_buffers(C_TLS_TX, C_TLS_RX, BUF, BUF, 4096),
+            server: Stream::new(SERVER, S_SEND, S_RECV)
+                .with_tls_buffers(S_TLS_TX, S_TLS_RX, BUF, BUF, 4096),
+            out: Completions::new(16),
             c: Course::Handshaking,
             s: Course::Handshaking,
             given: 0,
@@ -189,12 +175,39 @@ impl World {
             looked: 0,
             broken: None,
             ended: false,
-        };
-        w.client_step(c_step);
-        if let Err(why) = w.server_step(s_step) {
-            w.broken = Some(why);
+            faults,
+            connected: false,
+            draws: state(),
         }
-        w
+    }
+
+    /// The first step: connected without faults, then the faults on, and
+    /// both handshakes started. A build may not ask the chooser, and the
+    /// order of the two connections' completions is one of its decisions.
+    pub fn connect(&mut self) {
+        let (cs, ss) = setups();
+        let io = &mut self.io;
+        let mut up = 0;
+        while up < 2 {
+            io.tick(true, &mut self.out).expect("tick");
+            while let Some(c) = self.out.pop() {
+                assert!(c.result() >= 0, "{c:?}");
+                up += 1;
+            }
+        }
+        io.buf(C_TX)[..2 * LEN as usize].copy_from_slice(&message());
+        io.set_faults(self.faults);
+        io.submit(PATIENCE, Op::Timeout { nanos: PATIENCE_NS })
+            .expect("patience");
+        let c_hs = Handshake::client(cs, NAME).expect("client handshake");
+        let s_hs = Handshake::server(ss).expect("server handshake");
+        let c_step = self.client.start_handshake(io, c_hs);
+        let s_step = self.server.start_handshake(io, s_hs);
+        self.connected = true;
+        self.client_step(c_step);
+        if let Err(why) = self.server_step(s_step) {
+            self.broken = Some(why);
+        }
     }
 
     /// Both sides have ended.

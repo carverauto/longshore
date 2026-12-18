@@ -17,7 +17,7 @@ mod seq;
 
 use longshore_mailbox::Recv;
 use seq::{QOp, QRet, Queue};
-use stateright::semantics::{ConsistencyTester, LinearizabilityTester};
+use ultrastate_sweep::{ConsistencyTester, LinearizabilityTester};
 
 #[cfg(test)]
 fn judge(calls: &[(usize, QOp, QRet)]) -> bool {

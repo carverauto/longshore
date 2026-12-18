@@ -23,7 +23,7 @@
 //! every operation has ended.
 
 use crate::creds_world::{file, KEY_A, KEY_B, MS, TX};
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::setup::{store, turn};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
@@ -98,7 +98,7 @@ pub struct Stores {
 impl Stores {
     pub fn new(palette: &'static [Call], calls: usize, bounds: Bounds) -> Stores {
         Stores {
-            bounds: bounds.steps(calls as u32 + 2),
+            bounds: bounds.depth(calls as u32 + 2),
             palette,
             calls,
             ops_max: 2,
@@ -281,8 +281,13 @@ fn finish(w: &mut World) -> Result<(), String> {
     Ok(())
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Stores {}
+
 impl Scenario for Stores {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         let mut w = World::new(chooser, self.attempts_max);
@@ -294,6 +299,16 @@ impl Scenario for Stores {
 
     fn chooser<'r>(&self, w: &'r World) -> &'r Chooser {
         w.io.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, w: &'r mut World) -> &'r mut Chooser {
+        w.io.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
     }
 
     fn step(&self, w: &mut World) -> Stepped {
@@ -318,7 +333,9 @@ impl Scenario for Stores {
         }
     }
 
-    fn digest(&self, w: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, w: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let World {
             io,
             s3,
@@ -344,6 +361,7 @@ impl Scenario for Stores {
         d.add(submitted);
         d.add(done);
         d.add(&(bad, rotated, allowed, calls, broken.is_some(), ended));
+        into.add(&d.digest());
     }
 
     fn seen(&self, w: &World) -> Seen {

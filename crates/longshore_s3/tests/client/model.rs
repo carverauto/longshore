@@ -21,7 +21,8 @@
 #[path = "../store/common/mod.rs"]
 mod common;
 #[cfg(test)]
-use longshore_explore::history;
+#[path = "history.rs"]
+mod history;
 #[cfg(test)]
 #[path = "model/machine.rs"]
 mod machine;

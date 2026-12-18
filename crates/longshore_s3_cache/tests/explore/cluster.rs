@@ -13,7 +13,7 @@
 //! nodes agree after every completion and every poll; and at the end
 //! nothing is open, in flight or held on either node.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::peer::{At, End, Peer};
 use crate::rig::{client, origin, MS};
 use longshore_common::digest::{Digest, Digester};
@@ -330,8 +330,13 @@ impl World {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Cluster {}
+
 impl Scenario for Cluster {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         World::new(chooser, self.faults)
@@ -339,6 +344,16 @@ impl Scenario for Cluster {
 
     fn chooser<'r>(&self, run: &'r World) -> &'r Chooser {
         run.io.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, run: &'r mut World) -> &'r mut Chooser {
+        run.io.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
     }
 
     fn step(&self, run: &mut World) -> Stepped {
@@ -383,7 +398,9 @@ impl Scenario for Cluster {
         }
     }
 
-    fn digest(&self, run: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, run: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let mut dead: Vec<BufId> = run.nodes.iter().flat_map(|n| n.dead_buffers()).collect();
         dead.extend(run.server.dead_buffers());
         dead.extend(run.peer.dead_buffer());
@@ -406,6 +423,7 @@ impl Scenario for Cluster {
             run.broke,
             run.left,
         ));
+        into.add(&d.digest());
     }
 
     fn seen(&self, run: &World) -> Seen {

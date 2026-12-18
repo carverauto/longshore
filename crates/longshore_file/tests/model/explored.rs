@@ -17,7 +17,7 @@
 //! list of answers that led to it replays as an ordinary run.
 
 use super::campaigns::one;
-use super::explore::{Bounds, Scenario, Seen, Stepped};
+use super::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use super::run::{Draws, Explore, Run};
 use super::state::HState;
 use super::world::Campaign;
@@ -82,8 +82,9 @@ pub const DURABLE_IN_FLIGHT: [usize; 5] = [OPEN, WRITE, SYNC, DIR_SYNC, TURNS];
 
 impl Files {
     pub fn new(campaign: Campaign, ops: usize, bounds: Bounds) -> Files {
+        quiet_steps();
         Files {
-            bounds: bounds.steps(ops as u32 + 2),
+            bounds: bounds.depth(ops as u32 + 2),
             campaign,
             ops,
             how: Explore {
@@ -158,7 +159,10 @@ std::thread_local! {
 }
 
 /// Panics during a step are the model's checks failing: kept, not printed.
-/// Panics anywhere else print as they always have.
+/// Panics anywhere else print as they always have. Set when a scenario is
+/// made, before any exploration builds its world in the arena: the
+/// explorer then wraps this hook to run with the arena off, so the message
+/// kept lies outside the world.
 fn quiet_steps() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -178,11 +182,15 @@ pub fn last_failure() -> Option<String> {
     LAST.with(|l| l.borrow_mut().take())
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Files {}
+
 impl Scenario for Files {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
-        quiet_steps();
         let mut run = Run::explored(self.campaign, chooser, self.how, self.log);
         run.trace = self.trace;
         World {
@@ -194,6 +202,16 @@ impl Scenario for Files {
 
     fn chooser<'r>(&self, w: &'r World) -> &'r Chooser {
         w.run.rig.spy().inner().chooser()
+    }
+
+    fn chooser_mut<'r>(&self, w: &'r mut World) -> &'r mut Chooser {
+        w.run.rig.io().inner_mut().chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
     }
 
     fn step(&self, w: &mut World) -> Stepped {
@@ -231,7 +249,9 @@ impl Scenario for Files {
         }
     }
 
-    fn digest(&self, w: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, w: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let r = &w.run;
         r.rig.digest(r.mark, d);
         r.st.digest(d);
@@ -245,6 +265,7 @@ impl Scenario for Files {
         d.add(&r.pages_busy);
         d.add(&w.broken);
         d.add(&w.ended);
+        into.add(&d.digest());
     }
 
     fn seen(&self, w: &World) -> Seen {

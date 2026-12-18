@@ -19,7 +19,7 @@
 //! the begin left behind, as the store documents.
 
 use crate::creds_world::MS;
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::setup::{store, turn};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
@@ -85,7 +85,7 @@ impl Uploads {
     pub fn new(bad_max: u32, bounds: Bounds) -> Uploads {
         Uploads {
             // Begin, the parts, the end, and the judging of it.
-            bounds: bounds.steps(5),
+            bounds: bounds.depth(5),
             bad_max,
             attempts_max: 2,
             cases: &CASES,
@@ -277,8 +277,13 @@ impl World {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Uploads {}
+
 impl Scenario for Uploads {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         let (mut io, s3, server, _) = store(chooser, self.attempts_max, true);
@@ -300,6 +305,16 @@ impl Scenario for Uploads {
 
     fn chooser<'r>(&self, w: &'r World) -> &'r Chooser {
         w.io.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, w: &'r mut World) -> &'r mut Chooser {
+        w.io.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
     }
 
     fn step(&self, w: &mut World) -> Stepped {
@@ -332,7 +347,9 @@ impl Scenario for Uploads {
         }
     }
 
-    fn digest(&self, w: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, w: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let World {
             io,
             s3,
@@ -354,6 +371,7 @@ impl Scenario for Uploads {
         d.add(submitted);
         d.add(done);
         d.add(&(upload, bad, broken.is_some(), ended));
+        into.add(&d.digest());
     }
 
     fn seen(&self, w: &World) -> Seen {

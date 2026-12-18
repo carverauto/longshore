@@ -28,7 +28,6 @@
 use crate::explore::Bounds;
 use crate::modes_drive::{Call, Do, Moding, Promise, Setup, CASES};
 use longshore_sim::choose::Kind;
-use std::time::Duration;
 
 /// One millisecond, in nanoseconds.
 const MS: u64 = 1_000_000;
@@ -69,11 +68,12 @@ const PERIOD: u64 = 50 * MS;
 /// choice multiplies the runs by what changes nothing a mode sees.
 fn bounds(orders: u32) -> Bounds {
     Bounds::new()
-        .usual(&[Kind::Odds, Kind::Wait])
+        .usual(Kind::Odds)
+        .usual(Kind::Wait)
         .faults(0)
         .orders(orders)
-        .steps(400)
-        .timeout(Duration::from_secs(600))
+        .depth(400)
+        .timeout(crate::limit(600))
         .states(200_000_000)
 }
 
@@ -133,7 +133,8 @@ pub fn ttl(orders: u32) -> Moding {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::explore::{check, explore, replay_broken, Failure};
+    use crate::covered;
+    use crate::explore::{explore, replay, ExploreError};
     use crate::modes_drive::FRESH;
     use crate::serving_drive::measure;
 
@@ -156,8 +157,10 @@ mod tests {
 
     #[test]
     fn a_list_of_answers_that_breaks_nothing_of_the_modes_replays_clean() {
-        assert!(replay_broken(&through(&THROUGH_DELETE, 1), &[]).is_empty());
-        assert!(replay_broken(&ttl(1), &[]).is_empty());
+        assert!(replay(&through(&THROUGH_DELETE, 1), &[])
+            .broken()
+            .is_empty());
+        assert!(replay(&ttl(1), &[]).broken().is_empty());
     }
 
     #[test]
@@ -166,8 +169,8 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn a_write_through_against_a_read_reaches_its_cases() {
-        let report = explore(&through(&THROUGH_PUT, 2).cases(&THROUGH_CASES));
-        assert!(report.states > 100, "{report}");
+        let report = covered(&through(&THROUGH_PUT, 2).cases(&THROUGH_CASES));
+        assert!(report.states() > 100, "{report}");
     }
 
     #[test]
@@ -176,8 +179,8 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn a_delete_through_against_a_read_reaches_its_cases() {
-        let report = explore(&through(&THROUGH_DELETE, 2).cases(&DELETE_CASES));
-        assert!(report.states > 100, "{report}");
+        let report = covered(&through(&THROUGH_DELETE, 2).cases(&DELETE_CASES));
+        assert!(report.states() > 100, "{report}");
     }
 
     #[test]
@@ -186,8 +189,8 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn a_first_sight_in_flight_when_a_write_lands_reaches_its_cases() {
-        let report = explore(&sight(1).cases(&SIGHT_CASES));
-        assert!(report.states > 100, "{report}");
+        let report = covered(&sight(1).cases(&SIGHT_CASES));
+        assert!(report.states() > 100, "{report}");
     }
 
     #[test]
@@ -196,8 +199,8 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn validate_against_a_write_around_reaches_its_cases() {
-        let report = explore(&validate(2).cases(&VALIDATE_CASES));
-        assert!(report.states > 100, "{report}");
+        let report = covered(&validate(2).cases(&VALIDATE_CASES));
+        assert!(report.states() > 100, "{report}");
     }
 
     #[test]
@@ -206,8 +209,8 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn ttl_against_a_write_around_reaches_its_cases() {
-        let report = explore(&ttl(1).cases(&TTL_CASES));
-        assert!(report.states > 100, "{report}");
+        let report = covered(&ttl(1).cases(&TTL_CASES));
+        assert!(report.states() > 100, "{report}");
     }
 
     #[test]
@@ -218,11 +221,11 @@ mod tests {
     fn a_path_not_forgotten_before_a_write_is_answered_is_found() {
         // A delete answered, and a read after it served from the cache.
         let scenario = through(&THROUGH_DELETE, 0);
-        let failure = check(&scenario).unwrap_err();
-        let Failure::Broken { property, answers } = &failure else {
+        let failure = explore(&scenario).unwrap_err();
+        let ExploreError::Broken { property, answers } = &failure else {
             panic!("{failure}");
         };
         assert_eq!(*property, FRESH, "{failure}");
-        assert!(replay_broken(&scenario, answers).contains(&FRESH));
+        assert!(replay(&scenario, answers).broken().contains(&FRESH));
     }
 }

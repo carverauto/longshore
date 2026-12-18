@@ -13,7 +13,7 @@ mod spec;
 
 use longshore_s3::client::Error;
 use spec::{COp, CRet, Lanes};
-use stateright::semantics::{ConsistencyTester, LinearizabilityTester};
+use ultrastate_sweep::{ConsistencyTester, LinearizabilityTester};
 
 /// Calls `(thread, op, ret)`, each begun and ended before the next, on one
 /// lane with one buffer.

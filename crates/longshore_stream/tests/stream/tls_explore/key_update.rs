@@ -3,13 +3,13 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Stateright exploration of a TLS stream pair performing a bidirectional
+//! The exploration of a TLS stream pair performing a bidirectional
 //! `KeyUpdate` mid-transfer: client sends record 0, sends
 //! `KeyUpdate(update_requested)`, sends record 1 under its new key, receives
 //! the server's reciprocal `KeyUpdate(update_not_requested)` + reply under the
 //! server's new key, then closes cleanly.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, Scenario, Seen, Stepped};
 use crate::scenario::{FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, RESET};
 use crate::world::{Flip, LEN};
 use longshore_common::digest::{Digest, Digester};
@@ -18,7 +18,7 @@ use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
 use longshore_sim::{Faults, SimIo};
 use longshore_stream::Stream;
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
-use longshore_tls::seeded::{seed, CERT, KEY, NAME};
+use longshore_tls::seeded::{seed, state, CERT, KEY, NAME};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::OnceLock;
 
@@ -104,12 +104,20 @@ pub struct KeyUpdateWorld {
     looked: usize,
     broken: Option<String>,
     ended: bool,
+    /// The faults turned on once connected.
+    faults: Faults,
+    /// Whether the first step has connected the pair.
+    connected: bool,
+    /// Where this world's seeded sequence stands between its steps.
+    draws: u64,
 }
 
 impl KeyUpdateWorld {
+    /// A listener, an accept and a connect submitted; the first step
+    /// connects (`connect`). The thread's seed is set first, so the run is
+    /// the same at every replay.
     fn new(chooser: Chooser, faults: Faults) -> KeyUpdateWorld {
         seed(2);
-        let (cs, ss) = setups();
         let mut io = SimIo::with_chooser(LIMITS, 2, Faults::NONE, chooser);
         let _: SocketAddr = io.listen(LISTENER, ADDR).expect("listen");
         io.submit(
@@ -128,34 +136,13 @@ impl KeyUpdateWorld {
             },
         )
         .expect("connect");
-        let mut out = Completions::new(16);
-        let mut up = 0;
-        while up < 2 {
-            io.tick(true, &mut out).expect("tick");
-            while let Some(c) = out.pop() {
-                assert!(c.result() >= 0, "{c:?}");
-                up += 1;
-            }
-        }
-        io.buf(C_TX)[..2 * LEN as usize].copy_from_slice(&client_message());
-        io.buf(S_RX)[2 * LEN as usize..2 * LEN as usize + REPLY_LEN as usize]
-            .copy_from_slice(&server_reply());
-        io.set_faults(faults);
-        io.submit(PATIENCE, Op::Timeout { nanos: PATIENCE_NS })
-            .expect("patience");
-        let mut client = Stream::new(CLIENT, C_SEND, C_RECV)
-            .with_tls_buffers(C_TLS_TX, C_TLS_RX, BUF, BUF, 4096);
-        let mut server = Stream::new(SERVER, S_SEND, S_RECV)
-            .with_tls_buffers(S_TLS_TX, S_TLS_RX, BUF, BUF, 4096);
-        let c_hs = Handshake::client(cs, NAME).expect("client handshake");
-        let s_hs = Handshake::server(ss).expect("server handshake");
-        let c_step = client.start_handshake(&mut io, c_hs);
-        let s_step = server.start_handshake(&mut io, s_hs);
-        let mut w = KeyUpdateWorld {
+        KeyUpdateWorld {
             io,
-            client,
-            server,
-            out,
+            client: Stream::new(CLIENT, C_SEND, C_RECV)
+                .with_tls_buffers(C_TLS_TX, C_TLS_RX, BUF, BUF, 4096),
+            server: Stream::new(SERVER, S_SEND, S_RECV)
+                .with_tls_buffers(S_TLS_TX, S_TLS_RX, BUF, BUF, 4096),
+            out: Completions::new(16),
             c: ClientCourse::Handshaking,
             s: ServerCourse::Handshaking,
             s_got: 0,
@@ -165,14 +152,43 @@ impl KeyUpdateWorld {
             looked: 0,
             broken: None,
             ended: false,
-        };
-        if let Err(why) = w.client_step(c_step) {
-            w.broken = Some(why);
+            faults,
+            connected: false,
+            draws: state(),
         }
-        if let Err(why) = w.server_step(s_step) {
-            w.broken = Some(why);
+    }
+
+    /// The first step: connected without faults, then the faults on, and
+    /// both handshakes started. A build may not ask the chooser, and the
+    /// order of the two connections' completions is one of its decisions.
+    fn connect(&mut self) {
+        let (cs, ss) = setups();
+        let io = &mut self.io;
+        let mut up = 0;
+        while up < 2 {
+            io.tick(true, &mut self.out).expect("tick");
+            while let Some(c) = self.out.pop() {
+                assert!(c.result() >= 0, "{c:?}");
+                up += 1;
+            }
         }
-        w
+        io.buf(C_TX)[..2 * LEN as usize].copy_from_slice(&client_message());
+        io.buf(S_RX)[2 * LEN as usize..2 * LEN as usize + REPLY_LEN as usize]
+            .copy_from_slice(&server_reply());
+        io.set_faults(self.faults);
+        io.submit(PATIENCE, Op::Timeout { nanos: PATIENCE_NS })
+            .expect("patience");
+        let c_hs = Handshake::client(cs, NAME).expect("client handshake");
+        let s_hs = Handshake::server(ss).expect("server handshake");
+        let c_step = self.client.start_handshake(io, c_hs);
+        let s_step = self.server.start_handshake(io, s_hs);
+        self.connected = true;
+        if let Err(why) = self.client_step(c_step) {
+            self.broken = Some(why);
+        }
+        if let Err(why) = self.server_step(s_step) {
+            self.broken = Some(why);
+        }
     }
 
     fn over(&self) -> bool {
@@ -298,7 +314,7 @@ impl KeyUpdatePairs {
 }
 
 impl Scenario for KeyUpdatePairs {
-    type Run = KeyUpdateWorld;
+    type World = KeyUpdateWorld;
 
     fn build(&self, chooser: Chooser) -> KeyUpdateWorld {
         KeyUpdateWorld::new(chooser, self.faults)
@@ -308,26 +324,44 @@ impl Scenario for KeyUpdatePairs {
         w.io.chooser()
     }
 
-    fn in_arena(&self) -> bool {
-        false
+    fn chooser_mut<'r>(&self, w: &'r mut KeyUpdateWorld) -> &'r mut Chooser {
+        w.io.chooser_mut()
     }
 
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &KeyUpdateWorld, _: &KeyUpdateWorld) -> Option<bool> {
+        None
+    }
+
+    /// A step on the world's own seeded sequence: other worlds the
+    /// explorer builds and steps on this thread in between draw from it
+    /// too.
     fn step(&self, w: &mut KeyUpdateWorld) -> Stepped {
-        let outcome = if w.over() { w.judge() } else { w.tick() };
-        match outcome {
-            Ok(()) if w.over() && !w.ended && w.judge().is_ok() => {
-                w.ended = true;
-                Stepped::Ended
+        seed(w.draws);
+        let stepped = if w.connected {
+            match if w.over() { w.judge() } else { w.tick() } {
+                Ok(()) if w.over() && !w.ended && w.judge().is_ok() => {
+                    w.ended = true;
+                    Stepped::Ended
+                }
+                Ok(()) => Stepped::Going,
+                Err(why) => {
+                    w.broken = Some(why);
+                    Stepped::Ended
+                }
             }
-            Ok(()) => Stepped::Going,
-            Err(why) => {
-                w.broken = Some(why);
-                Stepped::Ended
-            }
-        }
+        } else {
+            w.connect();
+            Stepped::Going
+        };
+        w.draws = state();
+        stepped
     }
 
-    fn digest(&self, w: &KeyUpdateWorld, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, w: &KeyUpdateWorld, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let KeyUpdateWorld {
             io,
             client,
@@ -342,6 +376,9 @@ impl Scenario for KeyUpdatePairs {
             looked: _,
             broken,
             ended,
+            faults: _,
+            connected,
+            draws,
         } = w;
         io.digest_except(&TLS_BUFS, d);
         for (b, from, to) in client.live().into_iter().chain(server.live()) {
@@ -352,6 +389,8 @@ impl Scenario for KeyUpdatePairs {
         server.digest(d);
         out.digest(d);
         d.add(&(c, s, s_got, c_got, reset, flip, broken.is_some(), ended));
+        d.add(&(connected, draws));
+        into.add(&d.digest());
     }
 
     fn seen(&self, w: &KeyUpdateWorld) -> Seen {
