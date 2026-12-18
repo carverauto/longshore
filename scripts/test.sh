@@ -8,7 +8,6 @@
 # machine, the model-checked tests of the client's hand-offs, then the real
 # io_uring checks on a Linux kernel.
 set -eu
-cd "$(dirname "$0")/.."
 
 cargo test --workspace --quiet
 ./scripts/test-model.sh
