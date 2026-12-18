@@ -90,3 +90,69 @@ one build: `stream_tls_explore` 84 or 81 and 94 or 91, and
 reach in their time. The explorer's times sum to 1,547 s (1,492 s after the
 first step, 1,591 s before it), on a machine shared with another session's
 builds.
+
+# Comparison after the move to ultrastate_sweep
+
+`86f7bdd5` and `share-ultrastate-disk` with the explorations on
+`ultrastate_sweep` at UltraState's `78050c4`; on 2026-12-18, macOS only.
+At the user's decision, the cache's explorations were not compared (the
+cache is work in progress; its tests build, also under
+`--cfg longshore_explore`, and its ordinary tests pass), and the run of
+all 17 deliberate bugs is left to CI. The nine outside the cache had
+already run here, and each was found.
+
+## Test names
+`cargo test --workspace -- --list` gives the same tests but the 15 of
+`longshore_sim`'s `sim_explore`, the old explorer's toy, which went with
+it. `ultrastate_sweep` has each but two: `tests/utils/explore_tests.rs`
+(covered and merged, shortest list, unsettled, cycle, repeats allowed,
+case never reached, replays clean, order budget, kind taken as usual),
+`explore_bounds_tests.rs` (depth, states and time bounds),
+`explore_audit_tests.rs` (a field left out of the digest, by behaviour
+too) and `replay_tests.rs` (an answer out of range). Sampled explorations
+and the search on several threads are gone with stateright's checker.
+
+## Results
+| | Before | After |
+|---|---|---|
+| `cargo test --workspace` | all pass | all pass (2,773 passed, 70 ignored) |
+| Tests that pin trace hashes | 6 pass | 6 pass, values unchanged |
+| Deliberate bugs outside the cache | 9 of 9 found | 9 of 9 found; all 17 in CI |
+
+## Explorations
+`scripts/test-explore.sh --part rest`: every exploration covers the same
+states. "Generated" is `events + 1` now (the start, then each answer
+offered), and agrees everywhere the old walk ran:
+
+| Binary | States | Generated |
+|---|---|---|
+| `http_explore` | 3,680; 103,217; 623,800 | 15,503; 283,869; 1,478,954 |
+| `mailbox_reference` | 331,955 | (checker) |
+| `mailbox_explore` | 383,181 | 5,616,706 |
+| `file_model` | 54,797; 126,824; 155,827; 294,262; 396,644 | 110,995; 374,315; 431,062; 898,486; 977,865 |
+| `tcp_model` | 26,080; 28,709; 36,875; 38,736; 103,874; 154,609 | 50,561; 49,506; 59,391; 77,169; 232,089; 339,387 |
+| `store_s3_explore` | 8,728; 19,726; 20,416; 80,469; 232,231 | 14,037; 31,407; 30,455; 121,417; 429,955 |
+| `stream_tls_explore` | 3,946; 24,813; 31,841 | 6,594; 45,305; 59,309 (was 6,405; 43,729; 56,029) |
+
+Differences, each by definition:
+- The TLS stream ran on stateright's breadth-first search, which expands
+  each state once. The walk expands a state again when it reaches it with
+  more steps left, so it offers more answers over the same states.
+- The deepest list: the old walk counted every visit, merged ones too, and
+  one more than the answers; it now reports the answers of the deepest
+  state kept (one or two fewer). The stream's and the reference model's
+  came from a search on several threads and varied from run to run (91,
+  81, 80 and 22); now 90, 80, 76, and a depth of 20 steps.
+- `a_list_of_unsynced_writes_too_small_fails_the_exploration` printed the
+  101 states it covered before the break it must find; a failed
+  exploration prints no count now.
+
+The stream's world now connects in its first step (a build may not ask
+the chooser, and the order of the two connections' completions is a
+decision), and draws its handshakes from a seeded sequence of its own
+(`longshore_tls::seeded::state`), which other worlds built on the thread
+in between leave alone.
+
+The merge audit now follows both lists from the start in four runs of 32
+quiet points, where the old walk followed one from a copy against its
+record. Times were not compared.
