@@ -1,9 +1,13 @@
 longshore
 Copyright 2026 Carver Automation Corporation.
 
-This product includes simulated storage model rules adapted from
-UltraGraphDB (ultragraphdb_transactions_log::SimStorage,
-Copyright (c) 2026 Marvin Hansen, Apache License 2.0), which followed
-Apache Iggy's simulated storage (Apache Software Foundation,
-Apache License 2.0). The implementation in longshore_sim is
-written anew against longshore_common::io::Io.
+The simulator's disk (longshore_sim) is the crate ultrastate_sim of
+UltraState (Copyright (c) 2026 Marvin Hansen, Apache License 2.0), a
+development dependency taken from UltraState's repository and not part of
+any published crate. Its model rules are adapted from UltraGraphDB
+(ultragraphdb_transactions_log::SimStorage, Copyright (c) 2026 Marvin
+Hansen, Apache License 2.0), which followed Apache Iggy's simulated
+storage (Apache Software Foundation, Apache License 2.0). It was first
+written in longshore_sim, against longshore_common::io::Io, and moved to
+UltraState with its chooser; longshore_sim keeps the adapter from
+longshore's file operations to it.

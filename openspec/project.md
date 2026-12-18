@@ -83,8 +83,9 @@ either redesigned or left out.
   answers to the simulator's decisions within a scenario's bounds, and the
   history the `loom` checks are judged by; `publish = false`, as it
   depends on the stateright fork, and named only as a development
-  dependency), `longshore_sim` (the deterministic simulator, `SimIo`;
-  `publish = false`, and named only as a development dependency, except by
+  dependency), `longshore_sim` (the deterministic simulator, `SimIo`, on
+  the disk and the chooser of UltraState's `ultrastate_sim`, a git
+  dependency on its branch `main`; `publish = false`, and named only as a development dependency, except by
   the explorer and the benchmarks),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)

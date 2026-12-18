@@ -149,12 +149,13 @@ jobs:
         with:
           components: clippy
       - name: Lint the explored build
-        # Under --cfg longshore_explore, diagnostics are compiled out: its
-        # code is linted as built, in the explorations' target directory.
+        # Under --cfg longshore_explore and --cfg ultrastate_explore,
+        # diagnostics are compiled out: its code is linted as built, in the
+        # explorations' target directory.
         # Once, in the job that runs most of them.
         if: matrix.lint
         env:
-          RUSTFLAGS: -D warnings --cfg longshore_explore
+          RUSTFLAGS: -D warnings --cfg longshore_explore --cfg ultrastate_explore
         run: |
           cargo clippy -p longshore_common -p longshore_sim -p longshore_http_client -p longshore_mailbox -p longshore_file -p longshore_tcp -p longshore_s3 -p longshore_stream -p longshore_s3_cache \
             --features longshore_stream/seeded-tls,longshore_tcp/seeded-tls \
