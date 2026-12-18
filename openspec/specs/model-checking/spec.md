@@ -13,14 +13,15 @@ list of answers given so far together with the digest of the simulator,
 the digest of the machine under test, and the decision that comes next;
 two states SHALL be the same when those digests and that decision are
 the same, whatever list reached them. Each action SHALL answer the next
-decision, and the next state SHALL be found by replaying the real code
-from the start with the longer list. The scenario's own decisions (which
+decision. The explorer SHALL go on from a copy of the world: kept in an
+arena, or, for a world that holds memory C code allocates, its list of
+answers run again on a fresh world. The scenario's own decisions (which
 call to make next, when to advance time to the next deadline) SHALL be
 asked of the same chooser.
 
 #### Scenario: Every state within the bounds
 - **WHEN** an exploration finishes without reaching its time limit
-- **THEN** every distinct state reachable within its bounds was visited, and it reports the bounds, the number of states and the deepest list
+- **THEN** every distinct state reachable within its bounds was visited, and it reports the bounds, the number of states and the depth
 
 #### Scenario: States merged
 - **WHEN** two lists of answers reach the same digests and the same next decision
@@ -28,15 +29,19 @@ asked of the same chooser.
 
 #### Scenario: Time limit reached
 - **WHEN** an exploration reaches its time limit before visiting every state
-- **THEN** it fails and says that the space was not covered, unless the test is marked as sampling
+- **THEN** it fails and says that the space was not covered
 
 ### Requirement: Digests of explored machines
 Every state machine explored SHALL provide a digest of everything in its
-state that can change what it does next, compiled only with the `sim`
-feature. The exploration SHALL audit merges: when a state is reached a
-second time by a different list, both lists SHALL be extended with the
-same answers for a stated number of steps, and the run SHALL fail if
-their completions, events or digests ever differ.
+state that can change what it does next. The exploration SHALL audit
+merges: the first time a state is reached by a second list, the first
+list SHALL be run again and reach the same digest. Worlds that can be
+compared whole SHALL then be compared field by field. Worlds that cannot,
+such as Longshore's, whose objects have no equality, SHALL be compared
+by what they do: both lists SHALL be followed on with the same answers in
+a stated number of runs, the first answering 0 and the others from
+seeds, for a stated number of quiet points, and the run SHALL fail if
+their digests or what they show ever differ.
 
 #### Scenario: Field left out of a digest
 - **WHEN** a machine's digest leaves out a field that changes what it does next and the exploration reaches two states that differ only in that field
@@ -124,13 +129,13 @@ integration on every pull request within a stated time limit.
 - **WHEN** a pull request is checked
 - **THEN** every exploration runs to completion, and the run fails if one does not
 
-#### Scenario: Fork patched
-- **WHEN** a fix is pushed to the fork's `master` and taken with `cargo update -p stateright`
+#### Scenario: Explorer moved on
+- **WHEN** UltraState's `main` moves on and is taken with `cargo update -p ultrastate_sweep`
 - **THEN** the explorations build and run against it with no other change
 
-#### Scenario: Published without the model checker
-- **WHEN** a crate whose tests use `stateright` is packaged for publishing
-- **THEN** the packaged manifest names no `stateright` dependency and the package verifies
+#### Scenario: Published without the explorer
+- **WHEN** a crate whose tests use `ultrastate_sweep` is packaged for publishing
+- **THEN** the packaged manifest names no `ultrastate_sweep` dependency and the package verifies
 
 ### Requirement: File set explored
 The model checker SHALL explore `longshore_file`'s `Files` on the
@@ -329,25 +334,25 @@ what each model's reachability properties show.
 - **WHEN** a coverage run names a transition as a model's target and the model never takes it
 - **THEN** the run fails, naming the model and the transition
 
-### Requirement: The explorer is a crate
-The explorer SHALL be the crate `longshore_explore`, `publish = false`,
-which every exploration in the workspace names as a development
-dependency instead of including the explorer's source by path, and which
-a program outside the workspace can name as a git dependency on this
-repository. A test binary that explores SHALL install the explorer's arena
-as its global allocator. No published crate SHALL name it except under
-`[dev-dependencies]` by path. The explorer's move to a crate SHALL leave
-every exploration visiting the same states.
+### Requirement: The explorer is UltraState's
+Every exploration in the workspace SHALL run on UltraState's crate
+`ultrastate_sweep`, named only under `[dev-dependencies]` as a git
+dependency on UltraState's branch `main`, the same branch as
+`ultrastate_sim`, so that both resolve to one commit. A test binary that
+explores in the arena SHALL install the explorer's arena as its global
+allocator. The loom histories SHALL be judged by its linearizability
+tester. Moving to it SHALL leave every exploration covering the same
+states, and every deliberate bug found.
 
 #### Scenario: Explorations unchanged by the move
-- **WHEN** the explorations of every crate that used the explorer run before and after it becomes a crate, on macOS and in the Linux container
-- **THEN** each visits the same number of states, and each deliberate bug is still found
+- **WHEN** the explorations run before and after the move
+- **THEN** each covers the same number of states and generates the same number, and each deliberate bug is still found
 
 #### Scenario: Published crates free of it
 - **WHEN** a published crate is packaged
-- **THEN** its manifest names no `longshore_explore`, and the stateright git dependency stays out of it
+- **THEN** its manifest names no `ultrastate_sweep`
 
-#### Scenario: Used from another repository
-- **WHEN** a crate in another repository names `longshore_explore` and `longshore_common` as git dependencies on this repository
-- **THEN** it builds and runs its explorations with them
+#### Scenario: One commit of UltraState
+- **WHEN** the lock file is resolved
+- **THEN** `ultrastate_sim` and `ultrastate_sweep` come from the same commit
 

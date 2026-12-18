@@ -27,7 +27,7 @@
 ## 5. The first comparison
 - [x] 5.1 Against 0.2: no test missing but those of 3.2, the same trace hashes, the same states, the 17 bugs found; the times noted
 - [x] 5.2 fmt, clippy with `--all-features` and `--no-default-features` and under `--cfg longshore_explore`, `scripts/license-headers.py --check`, docs, `cargo package` of every published crate
-- [ ] 5.3 Merge into `main`
+- [x] 5.3 Merge into `main`
 
 ## 6. The disk and the chooser from UltraState (needs `ultrastate_sim` on UltraState's `main`)
 - [x] 6.1 `longshore_sim` names `ultrastate_sim` by the branch `main`; both lock files hold the commit
@@ -40,7 +40,7 @@
 ## 7. Delivery
 - [x] 7.1 The release notes of 0.5.0 (in #103) name the feature's removal and the git dependency to use instead
 - [x] 7.2 Moved to UltraGraphDB: task 3.5 of its change `stage-6-5-tile-store` says what changes when it next raises its commit
-- [ ] 7.3 `openspec validate remove-sim-feature --strict`, merge, and archive this change
+- [x] 7.3 `openspec validate remove-sim-feature --strict`, merge, and archive this change
 
 ## 8. Longshore's explorations on ultrastate_sweep
 - [x] 8.1 `ultrastate_sweep` audits a first merge by behaviour where worlds cannot be compared whole (UltraState `78050c4`)
