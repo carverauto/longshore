@@ -911,8 +911,8 @@ with the client itself.
     while the client still sends, and a server that sends only whole
     frames)
   - with deterministic trace hashes
-- **Stateright** (`model-checking`): the connection explored against the
-  test server, with deliberate bugs each found.
+- **`ultrastate_sweep`** (`model-checking`): the connection explored
+  against the test server, with deliberate bugs each found.
 - **`cargo-mutants`** over `longshore_h2`, configured beside the cache's
   in `.cargo/mutants.toml`.
 - **`alloc_guard`**: the steady state (streams opened, data both ways,

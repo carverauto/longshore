@@ -104,7 +104,7 @@ on it. Two later changes follow:
   - HPACK conformance against RFC 7541 Appendix C and a vendored corpus
   - Fuzz targets for frames, HPACK and the connection
   - Simulation tests with network faults and a misbehaving server
-  - A stateright exploration of the connection, with deliberate bugs it
+  - An exploration of the connection on `ultrastate_sweep`, with deliberate bugs it
     must find
   - `cargo-mutants` over the crate
   - The allocation guard on the steady state, with AWS-LC's allocator
