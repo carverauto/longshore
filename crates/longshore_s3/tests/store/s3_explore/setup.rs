@@ -11,12 +11,12 @@ use crate::creds_world::{
     limits, ADDR, BUF, CONNS, CREDS_BUF, CREDS_TOKEN, HEARTBEAT, KEY_A, MS, REREAD_MS,
 };
 use longshore_common::io::{Completions, FileId, Io, Op, Sock, Token};
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client;
 use longshore_http_client::server::{self, Server};
 use longshore_s3::creds::Credentials;
 use longshore_s3::s3::{Config, CredentialsFile, Endpoint, Validate, S3};
+use longshore_sim::choose::Chooser;
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
 /// The simulator, the store (at most `attempts_max` attempts an

@@ -14,7 +14,6 @@ static ALLOC: longshore::io::alloc_guard::Guard = longshore::io::alloc_guard::Gu
 mod e2e;
 
 #[cfg(test)]
-#[cfg(feature = "sim")]
 mod object_lock_facade {
     use core::future::Future;
     use core::pin::pin;
@@ -23,13 +22,13 @@ mod object_lock_facade {
     use longshore::http::client::ClientConfig;
     use longshore::http::server::{Server, ServerConfig};
     use longshore::io::{BufId, Completions, Io, Limits, Sock};
-    use longshore::sim::{Faults, SimIo};
     use longshore::store::creds::Credentials;
     use longshore::store::object_lock::{
         LegalHold, ObjectLock, ObjectLockConfiguration, ObjectLockMode, Retention,
     };
     use longshore::store::report::{End, Expect, Put, Report, VersionId};
     use longshore::store::s3::{Config, Endpoint, Vendor, S3};
+    use longshore_sim::{Faults, SimIo};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
     use std::time::{Duration, Instant};
 

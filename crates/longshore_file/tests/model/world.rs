@@ -6,10 +6,10 @@
 //! The campaigns, and the set and simulated disk each run is on.
 
 use longshore_common::io::Limits;
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::{DiskConfig, DiskFaults, Faults, SimIo};
 use longshore_file::check::{self, Rig};
 use longshore_file::FileSizes;
+use longshore_sim::choose::Chooser;
+use longshore_sim::{DiskConfig, DiskFaults, Faults, SimIo};
 
 /// Bytes of an extent in the model: two blocks.
 pub const EXTENT: u32 = 8192;

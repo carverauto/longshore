@@ -9,8 +9,8 @@
 use super::{test_limits, Duration};
 use core::task::{Context, Poll, Waker};
 use longshore_common::io::{Completion, Completions, Io, Op, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_mailbox::{mailbox_parked, queue, queue_parked, Config, Recv, SlotWaiter, TryRecv};
+use longshore_sim::{Faults, SimIo};
 
 #[test]
 fn receiver_arm_and_on_completion_handle_busy_foreign_tokens_and_post_close() {

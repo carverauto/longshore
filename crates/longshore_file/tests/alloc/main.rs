@@ -20,8 +20,8 @@ mod tests {
     use super::run::{every_operation, lose_power, Paths};
     use longshore_common::io::alloc_guard::sealed;
     use longshore_common::io::Limits;
-    use longshore_common::sim::{DiskConfig, Faults, SimIo};
     use longshore_file::check::{self, Rig};
+    use longshore_sim::{DiskConfig, Faults, SimIo};
 
     fn sim(l: Limits) -> SimIo {
         let mut s = SimIo::new(l, 3, Faults::NONE);

@@ -2,7 +2,7 @@ Each group ends with a review of its own diff. Its findings are fixed
 before the next group starts.
 
 ## 1. Codecs
-- [ ] 1.1 `crates/longshore_h2`: Apache headers, workspace lints, `publish = false`, not in the facade; the `tls` feature, needing `longshore_tls`'s `aws-lc` provider; the `sim` feature; `openspec/project.md`'s crate list
+- [ ] 1.1 `crates/longshore_h2`: Apache headers, workspace lints, `publish = false`, not in the facade; the `tls` feature, needing `longshore_tls`'s `aws-lc` provider; `longshore_sim` (from `remove-sim-feature`) as a development dependency; `openspec/project.md`'s crate list
 - [ ] 1.2 Frames: a reader of one frame header and payload bounds from borrowed bytes; writers for every frame type into the send area; padding; every size and flag rule of RFC 9113 §6, each failing with the code the RFC names
 - [ ] 1.3 HPACK: the integer and string codecs; Huffman encoding, and decoding from a constant table; the dynamic table as fixed rings; a streaming decoder with bounded memory, decoding each field into a field buffer of `max(decoder table size, head_max)` and copying an indexed name before any eviction (RFC 7541 §4.4); an encoder with `Repeat` and `Sensitive` fields and size updates
 - [ ] 1.4 Conformance: RFC 7541 Appendix C; `hpack-test-case` if its licence allows vendoring it, with the licence recorded, otherwise noted in `design.md`
@@ -38,7 +38,7 @@ before the next group starts.
 - [ ] 3.12 Review of group 3
 
 ## 4. Test server and checks on the simulator
-- [ ] 4.1 The test server behind `sim`: a server connection over `Io`, plain and TLS with ALPN, scriptable responses, trailers and streaming both ways, a misbehaving mode for every row of the bounds table and every protocol error, a response followed by `RST_STREAM(NO_ERROR)`, and a mode that sends only whole frames, waiting for room for one
+- [ ] 4.1 The test server: a server connection over `Io`, plain and TLS with ALPN, scriptable responses, trailers and streaming both ways, a misbehaving mode for every row of the bounds table and every protocol error, a response followed by `RST_STREAM(NO_ERROR)`, and a mode that sends only whole frames, waiting for room for one
 - [ ] 4.2 Simulation tests on `SimIo` with seeded network faults and deterministic trace hashes: unary-shaped and long-lived streams; many streams on one connection; window starvation; a slow consumer, and one holding a message (fills only its own ring, with PING and other streams continuing); GOAWAY at every point of a stream; keepalive timeout; TLS retirement; TLS and cleartext
 - [ ] 4.3 Fuzz target `h2_connection`: a client fed arbitrary server bytes after a valid preface, ending in events or a connection error, within its bounds
 - [ ] 4.4 The exploration (`model-checking`, *HTTP/2 connection explored*) in `scripts/test-explore.sh`, with its deliberate bugs under `--cfg longshore_mutant`, each found; coverage of the stream statechart

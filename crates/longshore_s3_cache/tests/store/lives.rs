@@ -20,8 +20,8 @@ use crate::drives::{Dice, Eager};
 use crate::shelf::{self, BLOCK};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
-use longshore_common::sim::DiskFaults;
 use longshore_s3_cache::store::{Clock, DiskState, StoreEvent, StoreSizes, Version};
+use longshore_sim::DiskFaults;
 
 const WHOLE: usize = BLOCK as usize;
 const KEYS: [&str; 3] = ["a", "b", "c"];

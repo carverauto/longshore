@@ -7,19 +7,15 @@
 //! (`BuildError::Setting` naming `"tls"`) + plain HTTP S3 & `Stream` workload.
 
 use super::super::harness::HttpStoreServer;
-#[cfg(feature = "sim")]
 use super::super::harness::{drive_until, write_pool_bytes};
 #[cfg(not(feature = "tls-core"))]
 use longshore::client::BuildError;
 use longshore::client::Builder;
-#[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
 use longshore::store::creds::Credentials;
 use longshore::stream::TlsError;
-#[cfg(feature = "sim")]
 use longshore::stream::{Step, Stream};
+use longshore_sim::{Faults, SimIo};
 use std::process::Command;
 
 fn test_creds() -> Credentials {
@@ -109,7 +105,6 @@ fn t4_04_plain_http_s3_client_full_lifecycle_and_tls_error_accessible() {
     assert!(store.get_object("plain-bucket/alpha").is_none());
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t4_04_plain_stream_echo_without_tls() {
     let lim = Limits::BASE

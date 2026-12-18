@@ -95,9 +95,8 @@ pub struct Completions {
 }
 
 /// Only the completions held: slots past them are never read.
-#[cfg(any(test, feature = "sim"))]
-impl crate::sim::digest::Digest for Completions {
-    fn digest(&self, d: &mut crate::sim::digest::Digester) {
+impl crate::digest::Digest for Completions {
+    fn digest(&self, d: &mut crate::digest::Digester) {
         d.add(&self.items[..self.len]);
     }
 }
@@ -123,7 +122,6 @@ impl Completions {
     pub fn len(&self) -> usize {
         self.len
     }
-    #[cfg(any(test, feature = "sim"))]
     pub(crate) fn clear(&mut self) {
         self.len = 0;
     }

@@ -176,8 +176,8 @@ impl Inode {
 
 /// An inode by its bytes up to where any changed: past that every array is
 /// as `new` made it, so only the part a run has touched goes in.
-impl longshore_common::sim::digest::Digest for Inode {
-    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+impl longshore_common::digest::Digest for Inode {
+    fn digest(&self, d: &mut longshore_common::digest::Digester) {
         let Inode {
             content,
             known,

@@ -19,13 +19,13 @@ use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::rig::DENIED;
 use crate::serving_drive::{Run, INVARIANTS};
 use crate::serving_world::{Act, Plan, World, REGION};
+use longshore_common::digest::Digester;
 use longshore_common::io::Io;
-use longshore_common::sim::choose::{Asked, Chooser, Fault};
-use longshore_common::sim::digest::Digester;
-use longshore_common::sim::Faults;
 use longshore_s3::sigv4::{authorization, Request, Scope, UNSIGNED_PAYLOAD};
 use longshore_s3::time::amz_date;
 use longshore_s3_cache::fill::FillSizes;
+use longshore_sim::choose::{Asked, Chooser, Fault};
+use longshore_sim::Faults;
 
 pub const NOTHING: &str =
     "a request refused for its signature or its prefix is answered the same whether its object is cached or not there, and nothing of it is asked of the origin";
@@ -259,7 +259,7 @@ mod tests {
     use super::*;
     use crate::explore::{explore, replay_broken};
     use crate::serving_drive::measure;
-    use longshore_common::sim::choose::Kind;
+    use longshore_sim::choose::Kind;
     use std::time::Duration;
 
     /// Within `faults` cut receives and sends and `orders` departures

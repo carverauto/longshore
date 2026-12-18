@@ -10,8 +10,7 @@ use crate::e2e::harness::{drive_until, posix_backend};
 use longshore::io::{BufId, Limits};
 #[cfg(unix)]
 use longshore::io::{Completions, Io, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{scenario::echo, Faults, SimIo};
+use longshore_sim::{scenario::echo, Faults, SimIo};
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -47,7 +46,6 @@ fn t1_f01_1_limits_base_and_default_fields() {
     );
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f01_2_simio_with_limits_base_runs_echo() {
     let limits = Limits::BASE

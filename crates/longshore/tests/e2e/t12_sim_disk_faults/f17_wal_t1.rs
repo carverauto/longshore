@@ -12,7 +12,7 @@ use super::helpers::{
 };
 use longshore::io::alloc_guard::sealed;
 use longshore::io::{Completions, FileSlot, OpenFlags, ECANCELED};
-use longshore::sim::{DiskFaults, PlacedFault};
+use longshore_sim::{DiskFaults, PlacedFault};
 
 /// `T1-F17-1`: Ported `SimStorage` core durability parity across segments and `power_loss()`.
 #[test]

@@ -14,7 +14,7 @@ use super::{
 use longshore::io::{
     BufId, Completion, Completions, FileSlot, Io, Op, OpenFlags, Sock, Token, ECANCELED,
 };
-use longshore::sim::{DiskFaultCounters, DiskFaults, Faults, PlacedFault, SimIo};
+use longshore_sim::{DiskFaultCounters, DiskFaults, Faults, PlacedFault, SimIo};
 
 const EIO: i32 = 5;
 

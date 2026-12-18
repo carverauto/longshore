@@ -21,16 +21,16 @@
 use crate::peer::{At, End, Peer, PEER_TOKENS};
 use crate::rig::{client, origin, ADDR, MS, ORIGIN_ADDR};
 use crate::serving_io::Watched;
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::{Digest, Digester};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Server, ServerConfig};
 use longshore_s3_cache::fill::FillSizes;
 use longshore_s3_cache::keys::{Keys, KeysConfig, KeysSizes};
 use longshore_s3_cache::modes::{Modes, ModesSizes};
 use longshore_s3_cache::store::{Path, StoreSizes, BLOCK_MIN};
 use longshore_s3_cache::{Cache, CacheConfig, CacheSizes, Origin};
+use longshore_sim::choose::{Chooser, Kind};
+use longshore_sim::{Faults, SimIo};
 
 pub const BLOCK: u32 = BLOCK_MIN;
 /// The clients' buffers, and the cache's small ones.

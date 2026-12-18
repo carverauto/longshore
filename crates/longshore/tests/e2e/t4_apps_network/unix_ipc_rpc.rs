@@ -13,9 +13,8 @@ use longshore::io::alloc_guard::sealed;
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
 use longshore::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token, ECANCELED};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
 use longshore::stream::{Step, Stream};
+use longshore_sim::{Faults, SimIo};
 
 fn submit_wait_one_stack<IO: Io>(
     io: &mut IO,
@@ -259,7 +258,6 @@ fn run_unix_ipc_rpc<IO: Io>(io: &mut IO, lim: Limits, socket_path: &str) {
     });
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t4_06_unix_ipc_rpc_sealed_sim() {
     let lim = ipc_limits();

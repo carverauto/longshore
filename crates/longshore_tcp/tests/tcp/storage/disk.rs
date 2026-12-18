@@ -9,7 +9,7 @@
 
 use longshore_common::io::extents::Extent;
 use longshore_common::io::{Completions, FileSlot, Io, Limits, Op, OpenFlags, Token};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 use longshore_tcp::check::STORAGE;
 
 pub(super) const FILE: FileSlot = FileSlot::new(0);

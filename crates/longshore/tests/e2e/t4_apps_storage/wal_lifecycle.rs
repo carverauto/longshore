@@ -14,7 +14,7 @@ use super::super::harness::{submit_and_wait_one, write_nul_path};
 use super::wal_stack::StackWal;
 use longshore::io::alloc_guard::sealed;
 use longshore::io::{Completions, FileSlot, Limits, Op, OpenFlags, Token};
-use longshore::sim::{DiskConfig, DiskFaults, Faults, SimIo};
+use longshore_sim::{DiskConfig, DiskFaults, Faults, SimIo};
 
 const BLOCK_SIZE: u32 = 4096;
 

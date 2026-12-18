@@ -363,6 +363,5 @@ impl<IO: Io> Io for Spy<IO> {
     }
 }
 
-#[cfg(feature = "sim")]
 #[path = "spy_digest.rs"]
 mod digest;

@@ -10,8 +10,8 @@
 mod creds_world;
 use creds_world::*;
 use longshore_common::io::alloc_guard::Guard;
-use longshore_common::sim::Faults;
 use longshore_s3::s3::{KeyPrefix, Outcome, Validate};
+use longshore_sim::Faults;
 
 #[global_allocator]
 static ALLOC: Guard = Guard;

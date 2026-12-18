@@ -11,7 +11,7 @@ use super::helpers::{
     LINUX_EIO, LINUX_ENOSPC, LINUX_EOPNOTSUPP,
 };
 use longshore::io::{BufId, Completions, FileSlot, Op, OpenFlags, Token, ENOENT};
-use longshore::sim::{DiskFaults, PlacedFault, SimIo};
+use longshore_sim::{DiskFaults, PlacedFault, SimIo};
 
 /// With `reserve_refused` and then `punch_refused` at the full rate, a
 /// `FileReserve` fails with `ENOSPC` and a `FilePunch` with `EOPNOTSUPP`.

@@ -58,8 +58,8 @@ mod world;
 pub use script::{Bytes, Seeded, Source, ALL};
 use world::World;
 
-use longshore_common::sim::Faults;
 use longshore_s3_cache::store::BLOCK_MIN;
+use longshore_sim::Faults;
 
 pub const MS: u64 = 1_000_000;
 /// The store's block.

@@ -10,10 +10,10 @@
 
 use longshore_common::io::posix::PosixIo;
 use longshore_common::io::{BufId, Busy, Completions, FileId, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_mailbox::{
     mailbox, queue, queue_parked, queue_with_wake, NoWaker, Recv, TryRecv, TrySendError,
 };
+use longshore_sim::{Faults, SimIo};
 use std::io;
 use std::net::SocketAddr;
 use std::sync::mpsc;

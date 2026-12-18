@@ -11,9 +11,9 @@
 use super::sim::sim;
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{Completion, Io, Limits, Token};
-use longshore_common::sim::SimIo;
 use longshore_file::check::{bytes, rw_create, BLOCK};
 use longshore_file::{Event, FileConfig, FileSizes, Files, Ticket};
+use longshore_sim::SimIo;
 use longshore_tcp::check::{prefix, prefixed, sizes, World, STORAGE};
 use longshore_tcp::{Addr, Conn};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

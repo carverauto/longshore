@@ -5,29 +5,22 @@
 
 //! Feature 18 Tier 1 E2E tests: `longshore_stream` plain & TLS stream operations.
 
-#[cfg(feature = "sim")]
 use super::super::harness::{drive_until, read_pool_bytes, write_pool_bytes};
-#[cfg(all(feature = "sim", feature = "tls-core"))]
+#[cfg(feature = "tls-core")]
 use super::super::harness::{make_tls_identity, TestIdentity};
-#[cfg(all(feature = "sim", feature = "tls-core"))]
+#[cfg(feature = "tls-core")]
 use super::stream_rig::drive_tls_handshakes;
-#[cfg(feature = "sim")]
 use super::stream_rig::{connect_pair_sim, CLIENT, SERVER};
-#[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
-#[cfg(feature = "sim")]
 use longshore::stream::Stream;
-#[cfg(feature = "sim")]
 use longshore::stream::{IdleCheck, Step};
-#[cfg(all(feature = "sim", feature = "tls-core"))]
+#[cfg(feature = "tls-core")]
 use longshore::tls::handshake::Handshake;
+use longshore_sim::{Faults, SimIo};
 use std::process::Command;
 
 /// The client sends `payload` in chunks of up to 4096 bytes and the server
 /// echoes each piece back; returns what the client read back.
-#[cfg(feature = "sim")]
 fn plain_echo(
     io: &mut SimIo,
     out: &mut Completions,
@@ -103,7 +96,6 @@ fn plain_echo(
     echoed
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f18_1_plain_stream_bidirectional_echo() {
     let limits = Limits::BASE
@@ -124,7 +116,7 @@ fn t1_f18_1_plain_stream_bidirectional_echo() {
     assert_eq!(echoed, payload);
 }
 
-#[cfg(all(feature = "sim", feature = "tls-core"))]
+#[cfg(feature = "tls-core")]
 #[test]
 fn t1_f18_2_tls_stream_client_and_server_handshake_and_echo() {
     let ident: TestIdentity = make_tls_identity(&["stream.test"]);
@@ -185,7 +177,7 @@ fn t1_f18_2_tls_stream_client_and_server_handshake_and_echo() {
 
 /// Receives `len` bytes on the server while the client's send completes;
 /// returns whether the send completed and the bytes received.
-#[cfg(all(feature = "sim", feature = "tls-core"))]
+#[cfg(feature = "tls-core")]
 fn recv_big(
     io: &mut SimIo,
     out: &mut Completions,
@@ -239,7 +231,7 @@ fn recv_big(
     (c_done, recvd)
 }
 
-#[cfg(all(feature = "sim", feature = "tls-core"))]
+#[cfg(feature = "tls-core")]
 #[test]
 fn t1_f18_3_tls_stream_batch_clamping_and_zero_copy_threshold() {
     let ident = make_tls_identity(&["batch.test"]);
@@ -282,7 +274,6 @@ fn t1_f18_3_tls_stream_batch_clamping_and_zero_copy_threshold() {
     assert_eq!(recvd, big);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f18_4_stream_idle_check_clean_dirty_and_closed() {
     let limits = Limits::BASE

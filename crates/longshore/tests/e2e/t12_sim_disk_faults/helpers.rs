@@ -9,7 +9,7 @@ use super::super::harness::{
     read_pool_bytes, submit_and_wait_one, write_nul_path, write_pool_bytes, WalConfig,
 };
 use longshore::io::{BufId, Completions, FileSlot, Limits, Op, OpenFlags, Token};
-use longshore::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 use std::path::PathBuf;
 
 pub const LINUX_EIO: i32 = 5;

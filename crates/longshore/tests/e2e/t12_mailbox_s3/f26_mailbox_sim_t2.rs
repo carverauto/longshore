@@ -6,19 +6,13 @@
 //! Feature 26 Tier 2 E2E tests: backpressure, stop, faults, `alloc_guard` & model check failure.
 
 use super::f26_mailbox_sim_t1::workspace_root;
-#[cfg(feature = "sim")]
 use super::f26_mailbox_sim_t1::{run_two_core_ping_pong, CoreTick};
-#[cfg(feature = "sim")]
 use longshore::io::alloc_guard::sealed;
-#[cfg(feature = "sim")]
 use longshore::io::{Completions, Io, Limits, Token};
-#[cfg(feature = "sim")]
 use longshore::mailbox::{queue, TryRecv, TrySendError};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::process::Command;
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f26_1_two_sim_cores_capacity_one_backpressure_replays_cleanly() {
     let run = || -> Vec<u32> {
@@ -61,7 +55,6 @@ fn t2_f26_1_two_sim_cores_capacity_one_backpressure_replays_cleanly() {
     assert_eq!(run(), vec![1, 2, 3, 4, 5]);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f26_2_two_sim_cores_stop_drains_queued_then_rejects_further_sends() {
     let limits = Limits::BASE
@@ -102,7 +95,6 @@ fn t2_f26_2_two_sim_cores_stop_drains_queued_then_rejects_further_sends() {
     );
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f26_3_two_sim_cores_with_network_faults_replay_deterministically() {
     let sched: Vec<CoreTick> = (0..300)
@@ -114,7 +106,6 @@ fn t2_f26_3_two_sim_cores_with_network_faults_replay_deterministically() {
     assert_eq!(r1, r2);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f26_4_two_sim_cores_steady_state_loop_runs_under_alloc_guard() {
     let limits = Limits::BASE

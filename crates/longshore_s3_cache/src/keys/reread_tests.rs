@@ -8,7 +8,7 @@
 use super::super::tests::{check, signed, FILE, READER, REGION, WRITER};
 use super::super::{KeyFault, Keys, KeysConfig, KeysSizes, Refusal};
 use longshore_common::io::{Completion, Completions, FileId, Io, Limits, Op, Token};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 const MS: u64 = 1_000_000;
 const REREAD_MS: u64 = 200;

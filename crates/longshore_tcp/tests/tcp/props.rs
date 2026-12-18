@@ -12,7 +12,7 @@ use hegel::generators as gs;
 use hegel::TestCase;
 use longshore_common::io::extents::{Extent, ExtentError, Extents};
 use longshore_common::io::{BufId, Limits};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_tcp::check::{fail, must, prefixed, sizes, World};
 use longshore_tcp::{
     Addr, Conn, ConnOpts, Framing, HeaderFraming, ListenConfig, Listener, NetError, Rx,

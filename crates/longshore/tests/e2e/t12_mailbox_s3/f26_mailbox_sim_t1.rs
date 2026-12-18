@@ -5,16 +5,11 @@
 
 //! Feature 26 Tier 1 E2E tests: mailbox `sync`, multi-core `SimIo` replay & `test-model.sh`.
 
-#[cfg(feature = "sim")]
 use super::super::harness::{drive_until_nonblocking, write_pool_bytes};
-#[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 use longshore::mailbox::sync::{AtomicU32, UnsafeCell};
-#[cfg(feature = "sim")]
 use longshore::mailbox::{queue, TryRecv};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
-#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::Command;
@@ -24,7 +19,6 @@ pub(super) fn workspace_root() -> PathBuf {
     crate::e2e::harness::workspace_root()
 }
 
-#[cfg(feature = "sim")]
 #[derive(Clone, Copy)]
 pub(super) enum CoreTick {
     A,
@@ -32,7 +26,6 @@ pub(super) enum CoreTick {
 }
 
 /// Gives core B real network traffic: a loopback pair and one 10-byte send.
-#[cfg(feature = "sim")]
 fn connect_and_send_on_core_b(core_b: &mut SimIo, out_b: &mut Completions) {
     let addr: SocketAddr = "192.0.2.26:9600".parse().unwrap();
     let _: SocketAddr = core_b.listen(Sock::new(0), addr).unwrap();
@@ -72,7 +65,6 @@ fn connect_and_send_on_core_b(core_b: &mut SimIo, out_b: &mut Completions) {
         .unwrap();
 }
 
-#[cfg(feature = "sim")]
 pub(super) fn run_two_core_ping_pong(
     seed_a: u64,
     seed_b: u64,
@@ -140,7 +132,6 @@ pub(super) fn run_two_core_ping_pong(
     (b_seen, a_seen, core_a.trace_hash(), core_b.trace_hash())
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f26_1_two_sim_backends_exchange_50_ping_pong_requests_nonblocking() {
     let sched: Vec<CoreTick> = (0..300)
@@ -152,7 +143,6 @@ fn t1_f26_1_two_sim_backends_exchange_50_ping_pong_requests_nonblocking() {
     assert_eq!(a_seen.last().copied(), Some(500));
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f26_2_identical_seeds_and_schedule_produce_identical_traces() {
     let sched: Vec<CoreTick> = (0..300)
@@ -163,7 +153,6 @@ fn t1_f26_2_identical_seeds_and_schedule_produce_identical_traces() {
     assert_eq!(r1, r2);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f26_3_distinct_tick_schedules_produce_deterministic_order_differences() {
     let limits = Limits::BASE

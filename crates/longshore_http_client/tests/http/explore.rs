@@ -25,7 +25,7 @@ static ALLOC: explore::arena::Arena<std::alloc::System> =
 mod pool;
 
 use explore::{check, explore, replay_broken, Bounds, Failure};
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 use pool::Pool;
 use std::time::Duration;
 

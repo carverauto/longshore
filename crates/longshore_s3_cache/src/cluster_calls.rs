@@ -72,7 +72,6 @@ impl Joined {
 
     /// What of it decides what the cache does: its node, its core and the
     /// map it holds, for a digest.
-    #[cfg(feature = "sim")]
     pub(crate) fn state(&self) -> (&Node, u16, &Shards) {
         (&self.own, self.core, &self.map)
     }

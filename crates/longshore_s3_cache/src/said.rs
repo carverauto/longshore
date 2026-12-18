@@ -62,7 +62,6 @@ impl Cache {
     }
 
     /// What of the room of `i` is in use, for a digest.
-    #[cfg(feature = "sim")]
     pub(crate) fn said_of(&self, i: usize) -> &[u8] {
         let w = self.conns[i].write;
         let lines = if w.said_len == HEADS_UNKNOWN {

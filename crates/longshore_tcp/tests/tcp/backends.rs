@@ -8,7 +8,7 @@
 //! (`tcp_uring`) on a real kernel.
 
 use longshore_common::io::posix::PosixIo;
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_tcp::check;
 use std::net::SocketAddr;
 

@@ -11,7 +11,7 @@ use crate::front::{body, get, Front, Plan, BLOCK};
 use crate::peer::End;
 use crate::rig::{ADDR, MS};
 use longshore_common::io::alloc_guard::sealed;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 #[test]
 fn misses_and_hits_allocate_nothing() {

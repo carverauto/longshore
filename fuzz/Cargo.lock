@@ -258,6 +258,7 @@ dependencies = [
  "longshore_http_client",
  "longshore_s3",
  "longshore_s3_cache",
+ "longshore_sim",
  "longshore_tcp",
  "longshore_tls",
  "rcgen",
@@ -329,6 +330,13 @@ dependencies = [
  "longshore_s3",
  "longshore_stream",
  "loom",
+]
+
+[[package]]
+name = "longshore_sim"
+version = "0.5.0"
+dependencies = [
+ "longshore_common",
 ]
 
 [[package]]

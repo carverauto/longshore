@@ -28,8 +28,6 @@ rustls = ["tls-core", "longshore_s3/rustls", "longshore_http_client/rustls", "lo
 # Turned on by `aws-lc`, `ring` or `rustls`: the TLS code itself, without a provider.
 # Not meant to be named on its own.
 tls-core = ["longshore_stream/tls-core", "longshore_tcp/tls-core", "longshore_http_client/tls-core", "longshore_s3/tls-core", "dep:longshore_tls"]
-# The deterministic simulator, for tests: see `longshore_common`.
-sim = ["longshore_common/sim"]
 # Lets a test break a running client's ring: see `longshore_s3`.
 fault-injection = ["longshore_s3/fault-injection"]
 
@@ -46,10 +44,8 @@ longshore_tcp.workspace = true
 longshore_tls = { workspace = true, optional = true }
 
 [dev-dependencies]
-# By path only, with no version: cargo leaves such a development dependency
-# out of the published crate, and turns `sim` on for `tests/e2e` without
-# enabling default `tls` under `--no-default-features`.
-longshore = { path = ".", default-features = false, features = ["sim"] }
+# The simulator (by path; left out of the published manifest).
+longshore_sim.workspace = true
 rcgen.workspace = true
 
 [[test]]
@@ -57,10 +53,9 @@ name = "e2e"
 path = "tests/e2e.rs"
 
 [package.metadata.docs.rs]
-# io_uring is Linux only, and the simulator is part of the documented API.
+# io_uring is Linux only.
 default-target = "x86_64-unknown-linux-gnu"
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
-features = ["sim"]
 
 [lints]
 workspace = true

@@ -10,9 +10,9 @@
 
 use crate::rig::base;
 use longshore_common::io::{Completions, Io, Limits, ListenOpts, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_file::check::Spy;
 use longshore_file::{FileConfig, FileSizes};
+use longshore_sim::{Faults, SimIo};
 
 fn limits() -> Limits {
     FileConfig::plan(base(), FileSizes::new(1, 1)).unwrap().0

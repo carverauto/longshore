@@ -9,7 +9,6 @@ use super::super::harness::{drive_until, write_pool_bytes};
 use super::helpers::{
     chain_limits, close_slot, open_slot, run_on_backends, submit_chain_and_collect, DynIo,
 };
-#[cfg(feature = "sim")]
 use longshore::io::ECANCELED;
 use longshore::io::{BufId, Busy, Completions, FileSlot, Io, Op, OpenFlags, Token};
 
@@ -77,7 +76,6 @@ fn t2_f12_1_chain_atomic_busy_when_insufficient_ops_max() {
 }
 
 /// `T2-F12-2`: Short write in `[FileWrite, FileSync]` ends chain and cancels `FileSync`.
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f12_2_chain_short_write_cancels_sync() {
     let limits = chain_limits(16);
@@ -100,7 +98,7 @@ fn t2_f12_2_chain_short_write_cancels_sync() {
         0
     );
 
-    sim.set_disk_faults(longshore::sim::DiskFaults::NONE.with_short_write(1_000_000));
+    sim.set_disk_faults(longshore_sim::DiskFaults::NONE.with_short_write(1_000_000));
     sim.buf(BufId::new(0))[..4096].fill(0xCD);
     let cs = submit_chain_and_collect(
         &mut sim,

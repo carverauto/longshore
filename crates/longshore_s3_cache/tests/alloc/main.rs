@@ -10,8 +10,8 @@
 //! Its own test binary: the guard is the global allocator here.
 
 use longshore_common::io::alloc_guard::{sealed, Guard};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_s3_cache::{Event, Stopper};
+use longshore_sim::{Faults, SimIo};
 
 #[cfg(test)]
 #[path = "../common/peer.rs"]

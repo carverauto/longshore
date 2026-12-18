@@ -9,11 +9,6 @@ repository = "https://github.com/carverauto/longshore"
 readme = "README.md"
 autotests = false
 
-[features]
-# `Digest` on a mailbox's `Receiver`, for a model checker's digest: the
-# queue, free slots and answer cells. For tests and model checking only.
-sim = ["longshore_common/sim"]
-
 [dependencies]
 longshore_common.workspace = true
 
@@ -24,10 +19,8 @@ loom.workspace = true
 workspace = true
 
 [dev-dependencies]
-longshore_common = { workspace = true, features = ["sim"] }
-# By path only, with no version, as cargo leaves such a development
-# dependency out of the published crate: this crate's own `sim` feature.
-longshore_mailbox = { path = ".", default-features = false, features = ["sim"] }
+# The simulator (by path; left out of the published manifest).
+longshore_sim.workspace = true
 # The model checker of the reference model and the explorations.
 stateright.workspace = true
 # The explorer (a git dependency inside; left out of the published manifest).

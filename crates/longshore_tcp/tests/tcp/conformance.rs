@@ -8,7 +8,7 @@
 //! on the portable backend. The ring runs it from `tcp_uring`.
 
 use longshore_common::io::posix::PosixIo;
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_tcp::check::conformance::{run_all, run_zc};
 use std::net::SocketAddr;
 

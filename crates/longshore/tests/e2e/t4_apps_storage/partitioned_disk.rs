@@ -9,7 +9,7 @@
 use super::super::harness::{write_nul_path, write_pool_bytes};
 use longshore::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token};
 use longshore::mailbox::{mailbox, Config, Receiver, Sender, TryRecv};
-use longshore::sim::{DiskConfig, DiskFaults, Faults, SimIo};
+use longshore_sim::{DiskConfig, DiskFaults, Faults, SimIo};
 
 pub(super) const BLOCK: u32 = 4096;
 

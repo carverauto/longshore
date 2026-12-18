@@ -15,7 +15,6 @@
 # different build of everything, so it has a target directory of its own.
 # Runs anywhere the simulator does, macOS included. About a minute once built.
 set -eu
-cd "$(dirname "$0")/.."
 
 RUSTFLAGS="${RUSTFLAGS:-} --cfg longshore_model" \
     cargo test -p longshore_mailbox --release --target-dir target/model \

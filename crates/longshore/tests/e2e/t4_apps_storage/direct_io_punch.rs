@@ -11,7 +11,7 @@ use super::super::harness::{
 };
 use longshore::io::files::file_size;
 use longshore::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token, EINVAL};
-use longshore::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 #[cfg(target_os = "macos")]
 const EOPNOTSUPP: i32 = 95;

@@ -24,7 +24,6 @@
 # If a kernel cannot be reached, here or on one of those machines, the
 # script fails: the io_uring path is never silently skipped.
 set -eu
-cd "$(dirname "$0")/.."
 
 IMAGE="rust:1-bookworm"
 PROGRAMS="contract_uring server_uring tcp_uring file_uring files_uring echo_uring http_uring dns_uring client_uring cache_uring"
@@ -75,9 +74,9 @@ stage() {
     # shellcheck disable=SC2086
     cargo build --release --quiet $target_flag -p longshore-bench --features fault-injection $bins || return 1
     # shellcheck disable=SC2086
-    e2e_fi=$(e2e_bin $target_flag -p longshore --features "sim,fault-injection" --test e2e) || return 1
+    e2e_fi=$(e2e_bin $target_flag -p longshore --features fault-injection --test e2e) || return 1
     # shellcheck disable=SC2086
-    e2e_notls=$(e2e_bin $target_flag -p longshore --no-default-features --features sim --test e2e) || return 1
+    e2e_notls=$(e2e_bin $target_flag -p longshore --no-default-features --test e2e) || return 1
     [ -n "$e2e_fi" ] || return 1
     [ -x "$e2e_fi" ] || return 1
     [ -n "$e2e_notls" ] || return 1
@@ -85,8 +84,8 @@ stage() {
     rm -rf "$staged" || return 1
     mkdir -p "$staged" || return 1
     for p in $PROGRAMS $FAULT_PROGRAMS; do cp "$out/$p" "$staged/" || return 1; done
-    cp "$e2e_fi" "$staged/e2e_sim_fi" || return 1
-    cp "$e2e_notls" "$staged/e2e_notls_sim" || return 1
+    cp "$e2e_fi" "$staged/e2e_fi" || return 1
+    cp "$e2e_notls" "$staged/e2e_notls" || return 1
     cp scripts/linux-checks.sh "$staged/" || return 1
 }
 

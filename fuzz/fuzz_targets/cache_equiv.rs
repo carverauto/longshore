@@ -22,7 +22,7 @@
 //! bytes an operation (`script::next`), at most `OPS` of them.
 
 use libfuzzer_sys::fuzz_target;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 #[path = "../../crates/longshore_s3_cache/tests/common/peer.rs"]
 #[allow(dead_code)]

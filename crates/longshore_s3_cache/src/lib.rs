@@ -92,7 +92,6 @@ mod config;
 mod conn;
 mod consistency;
 mod counts;
-#[cfg(feature = "sim")]
 mod digest;
 mod event;
 pub mod fill;

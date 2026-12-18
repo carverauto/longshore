@@ -29,7 +29,7 @@ impl Stream {
         }
         t.handshake = Some(handshake);
         t.active = true;
-        #[cfg(feature = "sim")]
+        #[cfg(feature = "seeded-tls")]
         {
             t.heard = 0;
         }
@@ -50,7 +50,7 @@ impl Stream {
                 return Step::Tls(TlsError::Handshake);
             };
             let n = hs.write(&mut io.buf(t.tx_buf)[..t.cap as usize]);
-            #[cfg(feature = "sim")]
+            #[cfg(feature = "seeded-tls")]
             crate::digest::fold(&mut t.heard, 1, &io.buf(t.tx_buf)[..n]);
             if n > 0 {
                 (t.cipher_len, t.cipher_sent) = (n as u32, 0);
@@ -79,7 +79,7 @@ impl Stream {
                 Ok(consumed) => consumed as u32,
                 Err(e) => return Step::Tls(e.into()),
             };
-            #[cfg(feature = "sim")]
+            #[cfg(feature = "seeded-tls")]
             crate::digest::fold(
                 &mut t.heard,
                 2,

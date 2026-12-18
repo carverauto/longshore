@@ -11,7 +11,7 @@ use crate::e2e::harness::{drive_until, submit_and_wait_one};
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token, ECANCELED};
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 use std::time::Instant;
 

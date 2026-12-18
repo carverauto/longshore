@@ -10,8 +10,8 @@ use crate::deck::{self, Deck, HEAD, SECTOR, WRITES};
 use crate::scripted::{Scripted, Told};
 use crate::shelf::BLOCK;
 use longshore_common::io::extents::Extent;
-use longshore_common::sim::PlacedFault;
 use longshore_s3_cache::store::{Clock, StoreError, Version};
+use longshore_sim::PlacedFault;
 
 /// A deck of `memory` chunks and a disk tier of `disk` chunks on one
 /// drive, with the test's policy.

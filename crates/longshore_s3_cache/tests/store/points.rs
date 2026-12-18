@@ -12,8 +12,8 @@ use crate::deck::Deck;
 use crate::restoring::stopped;
 use crate::saving::{cached, chunk, sizes, warm};
 use crate::scripted::Scripted;
-use longshore_common::sim::PlacedFault;
 use longshore_s3_cache::store::{DiskState, StoreEvent, Version};
+use longshore_sim::PlacedFault;
 
 /// A deck warm with four blocks, a stop of all four begun and run for at
 /// most `ticks` ticks.

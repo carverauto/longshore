@@ -439,12 +439,13 @@ names. Every limit SHALL be a planned setting with a default.
 - **WHEN** a client is fed any sequence of bytes after a valid server preface
 - **THEN** it reports events or ends the connection with an error, without a panic and within its planned memory
 
-### Requirement: Test server behind sim
-`longshore_h2` SHALL provide, behind the `sim` feature, an HTTP/2 server
-connection driven over `Io`. It SHALL work plain and over TLS with ALPN,
-and its responses SHALL be scriptable: heads, bodies, trailers and
-streams in both directions. It SHALL have a misbehaving mode for every
-bound and every protocol error the client must handle.
+### Requirement: Test server
+`longshore_h2` SHALL provide, for tests, an HTTP/2 server connection
+driven over `Io`, in a module that no feature gates. It SHALL work plain
+and over TLS with ALPN, and its responses SHALL be scriptable: heads,
+bodies, trailers and streams in both directions. It SHALL have a
+misbehaving mode for every bound and every protocol error the client must
+handle.
 
 #### Scenario: Scripted fault
 - **WHEN** a test scripts the server to send GOAWAY after stream 3's head

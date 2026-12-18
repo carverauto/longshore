@@ -165,7 +165,7 @@ fn a_put_longer_than_a_block_is_relayed_to_its_owner_whole() {
 /// A shard whose clients' requests for `key`, owned by its other core,
 /// go over its own Unix-domain socket and come back to it, on `seed`'s
 /// network with `faults`: its key.
-fn looped(seed: u64, faults: longshore_common::sim::Faults) -> (Front, String) {
+fn looped(seed: u64, faults: longshore_sim::Faults) -> (Front, String) {
     let mut plan = Plan::new(2, 16);
     (plan.conns, plan.shards, plan.seed, plan.faults) = (4, true, seed, faults);
     let mut f = Front::new(plan);
@@ -197,7 +197,7 @@ fn settle(f: &mut Front, seed: u64, key: &str) {
 #[test]
 fn relays_through_faults_that_break_nothing_lose_nothing() {
     use crate::peer::End;
-    let faults = longshore_common::sim::Faults::NONE
+    let faults = longshore_sim::Faults::NONE
         .with_short_send(200_000)
         .with_partial_recv(200_000)
         .with_delay(100_000);
@@ -235,7 +235,7 @@ fn relays_through_faults_that_break_nothing_lose_nothing() {
 
 #[test]
 fn relays_through_resets_corrupt_nothing_and_hold_nothing() {
-    let faults = longshore_common::sim::Faults::NONE
+    let faults = longshore_sim::Faults::NONE
         .with_short_send(100_000)
         .with_partial_recv(100_000)
         .with_delay(50_000)

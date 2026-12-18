@@ -11,9 +11,9 @@
 //! completion: a buffer written while a send still reads it is a send
 //! that would have carried other bytes.
 
+use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Busy, Completion, Completions, FileId, Io, Op, Sock, Token};
-use longshore_common::sim::digest::Digester;
-use longshore_common::sim::SimIo;
+use longshore_sim::SimIo;
 use std::io;
 use std::net::SocketAddr;
 

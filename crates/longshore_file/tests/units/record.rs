@@ -8,7 +8,7 @@
 //! when, rather than only what it reported.
 
 use longshore_common::io::{BufId, Busy, Completion, Completions, FileId, Io, Op, Sock, Token};
-use longshore_common::sim::SimIo;
+use longshore_sim::SimIo;
 use std::net::SocketAddr;
 use std::ops::{Deref, DerefMut};
 

@@ -13,7 +13,7 @@ use super::{
 use longshore_common::io::{
     Completion, Completions, Io, Limits, Op, Token, EAGAIN, ECONNRESET, EPIPE,
 };
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_stream::{IdleCheck, Step, Stream, TlsError};
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

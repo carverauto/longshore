@@ -11,9 +11,9 @@
 use super::drive::{parts, Drive, WHOLE};
 use super::origin::{body, World, BLOCK, PATHS};
 use super::paths::{known, mark, rest, Run, A, CHUNKS, FILLED, ONCE, ROOM, SIZES, TAIL, THREE};
-use longshore_common::sim::Faults;
 use longshore_http_client::server::Behavior;
 use longshore_s3_cache::store::{Path, StoreSizes, Version};
+use longshore_sim::Faults;
 
 /// Request 1 asks which object is at `key` while the origin treats its
 /// next request as `scripted`: an object of three blocks is at `a`.

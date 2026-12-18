@@ -9,7 +9,7 @@ use super::helpers::{
     close_file, make_fault_sim, open_file, read_file_vec, sync_file, write_file, LINUX_EIO,
 };
 use longshore::io::{Completions, FileSlot, OpenFlags};
-use longshore::sim::{DiskFaults, SimIo};
+use longshore_sim::{DiskFaults, SimIo};
 
 /// `T1-F16-1`: All 11 `DiskFaults` rates at 0 draw zero RNG values and preserve `trace_hash()`.
 #[test]

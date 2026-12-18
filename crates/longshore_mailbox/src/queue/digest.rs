@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! What of a queue goes into a model checker's digest. Only with `sim`.
+//! What of a queue goes into a model checker's digest.
 
 use super::{Entry, QueueReceiver, CLOSED, COUNT_MASK, STOPPED};
 use crate::sync::Ordering;

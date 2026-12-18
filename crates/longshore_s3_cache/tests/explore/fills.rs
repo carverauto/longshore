@@ -18,10 +18,10 @@
 
 use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Seen, Stepped};
 use crate::fills_world::World;
-use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::Digester;
-use longshore_common::sim::Faults;
+use longshore_common::digest::Digester;
 use longshore_s3_cache::fill::FillSizes;
+use longshore_sim::choose::{Chooser, Kind};
+use longshore_sim::Faults;
 use std::time::Duration;
 
 pub const BYTES: &str = "a block the fills enter is the bytes of the version it is entered under";

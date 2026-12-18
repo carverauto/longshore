@@ -14,14 +14,14 @@
 
 use super::peer::{Peer, PEER_TOKENS};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client::ClientConfigBuilder;
 use longshore_s3::creds::Credentials;
 use longshore_s3::s3::{Config, Endpoint, Vendor, S3};
 use longshore_s3_cache::fill::FillSizes;
 use longshore_s3_cache::store::{Path, StoreSizes, BLOCK_MIN};
 use longshore_s3_cache::{Cache, CacheConfig, CacheSizes, Origin, Stopper};
+use longshore_sim::choose::Chooser;
+use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub const MS: u64 = 1_000_000;

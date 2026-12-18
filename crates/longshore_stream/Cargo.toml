@@ -26,9 +26,6 @@ rustls = ["tls-core", "longshore_tls/rustls"]
 # Turned on by `aws-lc`, `ring` or `rustls`: the TLS code itself, without a provider.
 # Not meant to be named on its own.
 tls-core = ["dep:longshore_tls"]
-# What the simulator's digest needs of a stream: `Digest`, plain or TLS.
-# For tests and model checking only.
-sim = ["longshore_common/sim"]
 # TLS whose handshakes draw every random from a seed
 # (`longshore_tls::seeded`), for the simulator's explorations only. A
 # predictable handshake is a vulnerability: no feature of the facade
@@ -40,8 +37,8 @@ longshore_common.workspace = true
 longshore_tls = { workspace = true, optional = true }
 
 [dev-dependencies]
-# Turns the simulator on for this crate's own tests.
-longshore_common = { workspace = true, features = ["sim"] }
+# The simulator (by path; left out of the published manifest).
+longshore_sim.workspace = true
 rcgen.workspace = true
 # The explorer (a git dependency inside; left out of the published manifest).
 longshore_explore.workspace = true
@@ -57,7 +54,7 @@ path = "tests/stream/tls.rs"
 [[test]]
 name = "stream_tls_explore"
 path = "tests/stream/tls_explore.rs"
-required-features = ["seeded-tls", "sim"]
+required-features = ["seeded-tls"]
 
 [[test]]
 name = "stream_ring"

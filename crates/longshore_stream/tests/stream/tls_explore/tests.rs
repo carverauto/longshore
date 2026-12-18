@@ -11,8 +11,8 @@
 use super::{Pairs, FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, NETWORK, RESET};
 use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
 use crate::key_update::KeyUpdatePairs;
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
+use longshore_common::digest::Digester;
+use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
 fn bounds(faults: u32, orders: u32) -> Bounds {
@@ -141,7 +141,7 @@ fn an_unanswered_key_update_request_is_found() {
 
 /// One list of answers an exploration printed, replayed:
 /// `TLS_EXPLORE=<faults>:<orders>:0,0,1 cargo test -p longshore_stream
-/// --release --features seeded-tls,sim --test stream_tls_explore replay
+/// --release --features seeded-tls --test stream_tls_explore replay
 /// -- --ignored --nocapture`.
 #[test]
 #[ignore = "replays a list of answers named in TLS_EXPLORE"]

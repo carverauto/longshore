@@ -10,8 +10,8 @@
 use crate::rig::{disk, pattern, rw, Rig};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::{Io, OpenFlags};
-use longshore_common::sim::{DiskFaults, Faults, PlacedFault, SimIo};
 use longshore_file::{ErrorKind, File, FileError, FileSizes, Step, Ticket};
+use longshore_sim::{DiskFaults, Faults, PlacedFault, SimIo};
 
 /// Reads `len` bytes of `f` from `off` and checks they are `src`'s first
 /// `len` bytes.

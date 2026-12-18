@@ -7,21 +7,14 @@
 
 #[cfg(unix)]
 use super::super::harness::posix_backend;
-#[cfg(any(feature = "sim", unix))]
 use super::super::harness::{drive_until, read_pool_bytes, write_pool_bytes};
-#[cfg(any(feature = "sim", unix))]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
-#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 use std::collections::BTreeSet;
-#[cfg(feature = "sim")]
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-#[cfg(feature = "sim")]
 pub(super) const ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 21)), 9100);
 
-#[cfg(feature = "sim")]
 pub(super) fn armed_limits(accept_len: u32, ring_bufs: u32) -> Limits {
     Limits::BASE
         .with_sockets_max(16 + accept_len)
@@ -34,7 +27,6 @@ pub(super) fn armed_limits(accept_len: u32, ring_bufs: u32) -> Limits {
         .with_ring_buffer_size(1024)
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f21_1_armed_accept_confines_slots_to_range_and_stays_armed() {
     let mut io = SimIo::new(armed_limits(4, 4), 2101, Faults::default());
@@ -75,7 +67,6 @@ fn t1_f21_1_armed_accept_confines_slots_to_range_and_stays_armed() {
     assert_eq!(slots.len(), 3);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f21_2_idle_armed_recv_connections_consume_zero_ring_buffers() {
     let limits = Limits::BASE
@@ -148,7 +139,6 @@ fn t1_f21_2_idle_armed_recv_connections_consume_zero_ring_buffers() {
     io.give_back(id);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f21_3_armed_recv_reads_in_place_across_five_sockets() {
     let mut io = SimIo::new(armed_limits(8, 8), 2103, Faults::default());
@@ -286,7 +276,6 @@ fn t1_f21_4_give_back_recycles_ring_buffer_ids_without_leak() {
     assert_eq!(seen_ids.len(), 5);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f21_5_peer_close_ends_armed_recv_with_zero_and_none() {
     let mut io = SimIo::new(armed_limits(4, 2), 2105, Faults::default());

@@ -7,7 +7,7 @@
 //! as two components share one ring.
 
 use longshore_common::io::{Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_tcp::{
     Config, Conn, ConnOpts, Event, Frame, Framing, HeaderFraming, KernelTransport, ListenConfig,
     Listener, Net, Rx, SendError, Sizes, Why,

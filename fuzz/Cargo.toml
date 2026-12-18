@@ -4,7 +4,7 @@
 # On macOS add `-s none`: the nightly AddressSanitizer runtime hangs at startup there.
 # The parsers and `longshore_tcp` contain no unsafe code, so bounds errors
 # still surface as panics; the simulator under `tcp_model_steps` is in
-# `longshore_common`, which does, and is fuzzed with the sanitizer on Linux.
+# `longshore_sim`, which does, and is fuzzed with the sanitizer on Linux.
 [package]
 name = "longshore-fuzz"
 version = "0.0.0"
@@ -35,7 +35,8 @@ longshore_tls = { path = "../crates/longshore_tls", features = ["aws-lc", "ring"
 # neither depends on the checksum crate. The model test's own source is
 # compiled into `tcp_model_steps`.
 longshore_tcp = { path = "../crates/longshore_tcp", default-features = false }
-longshore_common = { path = "../crates/longshore_common", features = ["sim"] }
+longshore_common = { path = "../crates/longshore_common" }
+longshore_sim = { path = "../crates/longshore_sim" }
 # Request heads, which the cache's request, range and condition readers
 # take parsed, the chunked decoder of `http_chunked`, and the in-tree
 # object server `http_server` sends requests to; without TLS. That

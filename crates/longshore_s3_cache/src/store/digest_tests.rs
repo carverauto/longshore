@@ -12,9 +12,9 @@ use crate::store::disk::Disk;
 use crate::store::fifo::Fifo;
 use crate::store::logfile::Step;
 use crate::store::{Clock, Placement, Store, StoreConfig, StoreSizes, BLOCK_MIN};
+use longshore_common::digest::digest_of;
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{BufId, Limits};
-use longshore_common::sim::digest::digest_of;
 
 const BLOCK: u32 = BLOCK_MIN;
 

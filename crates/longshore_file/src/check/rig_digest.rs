@@ -7,12 +7,15 @@
 //! set, the extents, and what the rig holds between a turn and its caller.
 
 use super::Rig;
-use longshore_common::sim::digest::{Digest, Digester};
-use longshore_common::sim::SimIo;
+use longshore_common::digest::{Digest, Digester};
+use longshore_common::io::Io;
 
-impl Rig<SimIo> {
+impl<IO: Io + Digest> Rig<IO> {
     /// Add what can change what comes next, the caller having judged every
     /// operation before number `since` (see `Spy::digest`).
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn digest(&self, since: u64, d: &mut Digester) {
         let Rig {
             io,

@@ -23,7 +23,7 @@
 
 use super::{prefix, prefixed, send, sizes, SimNet, World, ADDR};
 use longshore_common::io::{Completions, Io, Limits};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_tcp::{
     Config, Conn, ConnOpts, Event, Framing, KernelTransport, ListenConfig, Listener, Net, NetError,
 };

@@ -15,10 +15,10 @@ use super::drive::Drive;
 use super::origin::{body, World, MS};
 use super::sighting::{confirmed, object};
 use longshore_common::io::Io;
-use longshore_common::sim::Faults;
 use longshore_http_client::server::Behavior;
 use longshore_s3_cache::fill::{Failure, FillError, FillSizes, Outcome};
 use longshore_s3_cache::store::{Path, ETAG_MOST};
+use longshore_sim::Faults;
 
 fn failed(tag: u64, why: Failure) -> [(u64, Outcome); 1] {
     [(tag, Outcome::Failed(why))]

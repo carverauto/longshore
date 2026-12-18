@@ -8,11 +8,11 @@
 
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::{BufId, Completions, FileId, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client;
 use longshore_http_client::server::{self, Server};
 use longshore_s3::creds::Credentials;
 use longshore_s3::s3::{Checksum, Config, CredentialsFile, Done, Endpoint, Validate, S3};
+use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub const CONNS: u32 = 3;

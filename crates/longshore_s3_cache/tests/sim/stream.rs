@@ -9,8 +9,8 @@
 
 use crate::front::{body, call, get, Front, Plan, BLOCK, OBJECT_MOST};
 use crate::writes::{ask, etag_of};
-use longshore_common::sim::Faults;
 use longshore_http_client::server::Behavior;
+use longshore_sim::Faults;
 
 const MS: u64 = 1_000_000;
 

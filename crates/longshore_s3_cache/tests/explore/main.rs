@@ -92,7 +92,7 @@ mod tiers;
 
 use cluster::Cluster;
 use explore::{check, explore, replay_broken, Bounds, Failure};
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 use serving::Serving;
 use std::time::Duration;
 use stops::{End, Stops};

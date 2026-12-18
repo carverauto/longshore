@@ -42,8 +42,8 @@ and opens records with one of three providers (`aws-lc` by default,
     and gRPC endpoints) before `add-grpc` starts
 - Non-Goals:
   - HTTP/2 over TLS with the `ring` or `rustls` providers (see *TLS*)
-  - an HTTP/2 server for users; the server here is a test fixture behind
-    `sim`, like the S3 test server
+  - an HTTP/2 server for users; the server here is a test fixture, in a
+    module documented as one, like `longshore_http_client::server`
   - HTTP/2 for S3 or for Google Cloud Storage's XML API
   - server push
   - PRIORITY and RFC 9218 priorities

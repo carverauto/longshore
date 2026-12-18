@@ -13,7 +13,9 @@ readme = "README.md"
 publish = false
 
 [dependencies]
-longshore_common = { workspace = true, features = ["sim"] }
+longshore_common.workspace = true
+# The simulator the explorations run on.
+longshore_sim.workspace = true
 # The model checker, from the fork that fixes its timeout and `is_done()`.
 stateright.workspace = true
 

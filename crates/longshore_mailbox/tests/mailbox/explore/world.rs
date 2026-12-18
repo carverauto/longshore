@@ -15,13 +15,13 @@ use crate::reference::{
 use core::future::Future;
 use core::pin::Pin;
 use core::task::{Context, Poll, Waker};
+use longshore_common::digest::Digest;
+use longshore_common::digest::Digester;
 use longshore_common::io::Token;
-use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::digest::Digest;
-use longshore_common::sim::digest::Digester;
 use longshore_mailbox::{
     mailbox_parked, CallFuture, Config, Receiver, Recv, Sender, SlotWaiter, TryRecv, TrySendError,
 };
+use longshore_sim::choose::{Chooser, Kind};
 
 pub const SAME: &str = "the real mailbox returns what the reference returns";
 const INVARIANTS: [&str; 6] = [

@@ -9,15 +9,15 @@
 //! the requests of a cache, which read blocks of an object that changes
 //! underneath them.
 
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{BufId, Completions, Io, Op, Token};
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::{Digest, Digester};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server};
 use longshore_s3::s3::S3;
 use longshore_s3_cache::fill::{Failure, FillSizes, Fills, Outcome, Parts, Waiter};
 use longshore_s3_cache::store::{block_count, block_len, Clock, Path, Store, Version, BLOCK_MIN};
+use longshore_sim::choose::Chooser;
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
 use crate::fills_setup::{client, object, origin, plan, ADDR, MS};

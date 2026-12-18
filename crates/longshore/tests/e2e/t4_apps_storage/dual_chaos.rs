@@ -8,7 +8,7 @@
 
 use super::super::harness::{submit_and_wait_one, write_nul_path, write_pool_bytes};
 use longshore::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Sock, Token};
-use longshore::sim::{DiskConfig, DiskFaults, Faults, SimIo};
+use longshore_sim::{DiskConfig, DiskFaults, Faults, SimIo};
 
 const BLOCK: u32 = 4096;
 

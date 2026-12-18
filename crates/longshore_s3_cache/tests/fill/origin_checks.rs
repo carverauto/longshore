@@ -11,12 +11,12 @@
 use super::origin::{body, World, ATTEMPTS, BLOCK, OBJECT_MOST, REQUESTS, STORE_AT};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::{BufId, Io};
-use longshore_common::sim::Faults;
 use longshore_http_client::client::Error;
 use longshore_http_client::server::Behavior;
 use longshore_s3::report::{Answer, Cause, ETag, End, Expect, Limit, Report};
 use longshore_s3::s3::{Done, Outcome};
 use longshore_s3_cache::store::StoreSizes;
+use longshore_sim::Faults;
 
 const ONCE: Limit = Limit::new(1, None);
 const WHOLE: usize = BLOCK as usize;

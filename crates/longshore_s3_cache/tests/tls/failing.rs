@@ -15,7 +15,7 @@ use crate::rig::MS;
 use crate::serving::{ask, both, exchange};
 use crate::stage::{identity, Stage};
 use longshore_common::io::Io;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 #[test]
 fn a_client_that_stops_reading_over_tls_is_closed_at_the_bound_and_its_chunks_let_go() {

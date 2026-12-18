@@ -5,21 +5,14 @@
 
 //! Feature 23 Tier 2 E2E tests: armed faults, `alloc_guard`, peer EOF & CI wiring.
 
-#[cfg(any(feature = "sim", target_os = "linux"))]
 use super::super::harness::drive_until;
-#[cfg(feature = "sim")]
 use super::super::harness::{read_pool_bytes, write_pool_bytes};
-#[cfg(any(feature = "sim", target_os = "linux"))]
 use super::f23_server_shared_t1a::server_limits;
-#[cfg(feature = "sim")]
 use longshore::io::alloc_guard::sealed;
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
-#[cfg(any(feature = "sim", target_os = "linux"))]
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
-#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
 #[cfg(target_os = "linux")]
@@ -27,7 +20,6 @@ const EPERM: i32 = 1;
 #[cfg(target_os = "linux")]
 const ENOSYS: i32 = 38;
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f23_1_sim_armed_accept_under_connect_refused_produces_only_valid_slots() {
     let faults = Faults::NONE.with_connect_refused(500_000);
@@ -75,7 +67,6 @@ fn t2_f23_1_sim_armed_accept_under_connect_refused_produces_only_valid_slots() {
     assert!(accepted > 0 && refused > 0);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f23_2_sim_armed_recv_observes_bit_flip_in_ring_buffer() {
     let faults = Faults::NONE.with_bit_flip(500_000);
@@ -140,7 +131,6 @@ fn t2_f23_2_sim_armed_recv_observes_bit_flip_in_ring_buffer() {
 
 /// Connects `Sock(1)` to `addr` and returns the socket the armed accept
 /// (`Token(1)`) handed over for it.
-#[cfg(feature = "sim")]
 fn connect_to_armed_accept(
     io: &mut SimIo,
     out: &mut Completions,
@@ -172,7 +162,6 @@ fn connect_to_armed_accept(
 
 /// Arms a recv on `srv`, sends 4 bytes from `Sock(1)` and gives the ring
 /// buffer that received them back.
-#[cfg(feature = "sim")]
 fn armed_recv_and_give_back(io: &mut SimIo, out: &mut Completions, srv: Sock, round: u64) {
     io.submit(Token::new(100 + round), Op::ArmedRecv { sock: srv })
         .unwrap();
@@ -201,7 +190,6 @@ fn armed_recv_and_give_back(io: &mut SimIo, out: &mut Completions, srv: Sock, ro
 }
 
 /// Closes both ends and waits for the two closes and the armed recv's end.
-#[cfg(feature = "sim")]
 fn close_both_ends(io: &mut SimIo, out: &mut Completions, srv: Sock, round: u64) {
     io.submit(Token::new(300 + round), Op::Close { sock: srv })
         .unwrap();
@@ -218,7 +206,6 @@ fn close_both_ends(io: &mut SimIo, out: &mut Completions, srv: Sock, round: u64)
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f23_3_sim_armed_accept_recv_give_back_close_runs_under_alloc_guard() {
     let mut io = SimIo::new(server_limits(), 2313, Faults::default());

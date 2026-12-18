@@ -16,8 +16,7 @@ use longshore::io::uring::UringIo;
 use longshore::io::{Completions, Io, Limits};
 #[cfg(unix)]
 use longshore::io::{Op, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::Command;
@@ -29,7 +28,6 @@ pub(super) fn workspace_root() -> PathBuf {
 pub(super) fn for_each_backend(
     mut run: impl FnMut(&mut dyn FnMut(Limits) -> Box<dyn Io>, SocketAddr),
 ) {
-    #[cfg(feature = "sim")]
     {
         let sim_addr: SocketAddr = "192.0.2.50:443".parse().unwrap();
         run(
@@ -51,7 +49,6 @@ pub(super) fn for_each_backend(
 
 #[test]
 fn t1_f05_1_shared_one_completion_across_backends() {
-    #[cfg(feature = "sim")]
     {
         let addr: SocketAddr = "192.0.2.51:443".parse().unwrap();
         contract::one_completion_and_echo(&mut |l| SimIo::new(l, 1, Faults::default()), addr);
@@ -70,7 +67,6 @@ fn t1_f05_1_shared_one_completion_across_backends() {
 
 #[test]
 fn t1_f05_2_shared_busy_backpressure_across_backends() {
-    #[cfg(feature = "sim")]
     contract::capacity_busy(&mut |l| SimIo::new(l, 2, Faults::default()));
     #[cfg(unix)]
     contract::capacity_busy(&mut |l| posix_backend(l).expect("posix"));
@@ -80,7 +76,6 @@ fn t1_f05_2_shared_busy_backpressure_across_backends() {
 
 #[test]
 fn t1_f05_3_shared_timers_and_wake_across_backends() {
-    #[cfg(feature = "sim")]
     {
         contract::timers(&mut |l| SimIo::new(l, 3, Faults::default()));
         contract::wake_ready(&mut |l| SimIo::new(l, 3, Faults::default()));
@@ -121,7 +116,6 @@ fn t1_f05_4_shared_loopback_echo_short_sends_partial_recvs() {
         .with_buffers(3)
         .with_buffer_size(4096)
         .with_ops_max(4);
-    #[cfg(feature = "sim")]
     {
         let addr: SocketAddr = "192.0.2.52:443".parse().unwrap();
         let faults = Faults::NONE

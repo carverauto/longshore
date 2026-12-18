@@ -8,8 +8,8 @@
 //! machine's portable backend, so that the check itself is known to pass
 //! where the cache does.
 
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_s3_cache::check;
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 /// A simulator for `limits`, with a disk for the tier's file.
 fn sim(limits: longshore_common::io::Limits) -> SimIo {

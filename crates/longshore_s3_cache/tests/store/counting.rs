@@ -10,8 +10,8 @@ use crate::deck::{self, Deck};
 use crate::scripted::Scripted;
 use crate::shelf::Shelf;
 use longshore_common::io::extents::Extent;
-use longshore_common::sim::{DiskFaults, PlacedFault};
 use longshore_s3_cache::store::{StoreCounts, StoreError};
+use longshore_sim::{DiskFaults, PlacedFault};
 
 /// Every count, in the order they are declared, with its name.
 fn all(c: StoreCounts) -> [(&'static str, u64); 22] {

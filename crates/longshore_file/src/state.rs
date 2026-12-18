@@ -300,6 +300,5 @@ impl Stack {
     }
 }
 
-#[cfg(feature = "sim")]
 #[path = "state_digest.rs"]
 mod digest;

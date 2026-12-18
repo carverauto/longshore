@@ -8,7 +8,7 @@
 use super::f03_sim_parity::{drain_exact, run_all_ops_trace, sim_limits};
 use crate::e2e::harness::drive_until;
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token, ECONNREFUSED, ENOENT};
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::io::ErrorKind;
 use std::net::SocketAddr;
 

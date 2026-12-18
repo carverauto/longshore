@@ -12,12 +12,12 @@
 
 pub use longshore_common::io::alloc_guard::{sealed, Guard};
 pub use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-pub use longshore_common::sim::{Faults, SimIo};
 pub use longshore_http_client::client;
 pub use longshore_http_client::server::{self, Behavior, Server};
 pub use longshore_s3::creds::Credentials;
 pub use longshore_s3::list::{unescape, Listing};
 pub use longshore_s3::s3::{Checksum, Config, Done, Endpoint, Fatal, Outcome, SubmitError, S3};
+pub use longshore_sim::{Faults, SimIo};
 pub use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub mod names;

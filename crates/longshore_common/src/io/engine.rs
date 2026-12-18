@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 mod backend;
+mod digest;
 mod step;
 mod submit;
 mod taken;
@@ -252,6 +253,11 @@ impl<W: World> Engine<W> {
         }
     }
 
+    /// The limits the engine was built with.
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+
     /// Hash of every completion delivered so far (token, result, time).
     pub fn trace_hash(&self) -> u64 {
         self.trace.get()
@@ -268,9 +274,9 @@ impl<W: World> Engine<W> {
     }
 
     /// Drop all in-flight state, ready completions, file slots, and wake flag
-    /// without allocating. Used by simulated whole-machine power loss.
-    #[cfg(any(test, feature = "sim"))]
-    pub(crate) fn reset_for_power_loss(&mut self) {
+    /// without allocating: what a world that simulates a power loss or the
+    /// end of a process does to the engine, before it changes itself.
+    pub fn reset_for_power_loss(&mut self) {
         self.pending.clear();
         self.ready.clear();
         self.files.reset();

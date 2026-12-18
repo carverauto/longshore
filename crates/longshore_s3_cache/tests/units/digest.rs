@@ -7,8 +7,8 @@
 //! digest of the simulator leaves out, and the bytes taken in their place.
 
 use crate::bench::{Bench, ACCEPT, DENIED, GET, RECV, SEND};
+use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Op};
-use longshore_common::sim::digest::{Digest, Digester};
 use longshore_s3_cache::Stopper;
 
 fn digest(b: &Bench) -> u128 {

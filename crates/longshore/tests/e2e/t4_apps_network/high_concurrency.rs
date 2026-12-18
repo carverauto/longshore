@@ -8,8 +8,7 @@
 
 use super::super::harness::{drive_until, posix_backend, submit_and_wait_one, write_pool_bytes};
 use longshore::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token, ENOBUFS};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
 const LISTENER: Sock = Sock::new(0);
@@ -280,7 +279,6 @@ fn run_high_concurrency_plain_server<IO: Io>(io: &mut IO, addr: SocketAddr) {
     close_gives_peer_eof(io, &mut out, matched_srv_sock, cli_socks[0]);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t4_05_high_concurrency_plain_server_sim() {
     let mut sim = SimIo::new(server_limits(), 405, Faults::default());

@@ -23,7 +23,6 @@ use super::ops::Pending;
 use super::{Books, Tally, BLOCK, KEYS, MODES, MS};
 use crate::peer::{Peer, PEER_TOKENS};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_http_client::client::ClientConfig;
 use longshore_http_client::server::{Behavior, Server, ServerConfig};
 use longshore_s3::creds::Credentials;
@@ -32,6 +31,7 @@ use longshore_s3_cache::fill::FillSizes;
 use longshore_s3_cache::modes::{Modes, ModesSizes};
 use longshore_s3_cache::store::{DiskFiles, StoreEvent, StoreSizes};
 use longshore_s3_cache::{Cache, CacheConfig, CacheSizes, Event, Origin};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub const ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 9)), 9000);

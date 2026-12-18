@@ -6,21 +6,15 @@
 //! Tier 3 pairwise scenarios `T3-18`–`T3-20`: armed `Recv` `-ENOBUFS` under
 //! `Faults`, `power_loss` reset on armed ops/`Stream`, and dual-fault replay.
 
-#[cfg(feature = "sim")]
 use super::super::harness::{drive_until, read_pool_bytes, write_nul_path, write_pool_bytes};
-#[cfg(feature = "sim")]
 use super::net_limits;
-#[cfg(feature = "sim")]
 use longshore::io::{
     BufId, Completion, Completions, FileSlot, Io, Op, OpenFlags, Sock, Token, ECONNRESET, ENOBUFS,
 };
-#[cfg(feature = "sim")]
-use longshore::sim::{DiskConfig, DiskFaults, Faults, SimIo};
-#[cfg(feature = "sim")]
 use longshore::stream::Stream;
+use longshore_sim::{DiskConfig, DiskFaults, Faults, SimIo};
 
 /// Connects `Sock(1)` to `Sock(2)` through a plain accept on `addr`.
-#[cfg(feature = "sim")]
 fn accept_connect_pair(sim: &mut SimIo, out: &mut Completions, addr: std::net::SocketAddr) {
     sim.submit(
         Token::new(1),
@@ -42,7 +36,6 @@ fn accept_connect_pair(sim: &mut SimIo, out: &mut Completions, addr: std::net::S
 }
 
 /// Copies the bytes an armed recv completion names into `received`; returns its ring buffer.
-#[cfg(feature = "sim")]
 fn take_ring_bytes(sim: &mut SimIo, c: &Completion, received: &mut Vec<u8>) -> BufId {
     let id = c.buf().unwrap();
     received.extend_from_slice(&read_pool_bytes(
@@ -56,7 +49,6 @@ fn take_ring_bytes(sim: &mut SimIo, c: &Completion, received: &mut Vec<u8>) -> B
 
 /// Collects armed recv `Token(3)` data, holding its ring buffers, until it ends;
 /// returns the final result, if the recv ended within 64 ticks.
-#[cfg(feature = "sim")]
 fn recv_until_armed_end(
     sim: &mut SimIo,
     out: &mut Completions,
@@ -85,7 +77,6 @@ fn recv_until_armed_end(
 
 /// Gives the held ring buffers back and re-arms recv as `Token(5)`, reading
 /// until the payload is complete or the recv ends.
-#[cfg(feature = "sim")]
 fn rearm_after_enobufs(
     sim: &mut SimIo,
     out: &mut Completions,
@@ -119,7 +110,6 @@ fn rearm_after_enobufs(
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t3_18_armed_recv_enobufs_under_sim_faults_and_give_back() {
     let limits = net_limits(8, 4, 2, 2, 64);
@@ -159,7 +149,6 @@ fn t3_18_armed_recv_enobufs_under_sim_faults_and_give_back() {
 }
 
 /// The simulated disk the fault and power-loss scenarios mount.
-#[cfg(feature = "sim")]
 fn small_disk() -> DiskConfig {
     DiskConfig::BASE
         .with_max_files(4)
@@ -174,7 +163,6 @@ fn small_disk() -> DiskConfig {
 
 /// Listens on `listen_at`, arms accept as `accept`, connects `Sock(1)` as
 /// `connect`, and returns the accepted server socket.
-#[cfg(feature = "sim")]
 fn armed_accept_connect(
     sim: &mut SimIo,
     out: &mut Completions,
@@ -205,7 +193,6 @@ fn armed_accept_connect(
 }
 
 /// The op that opens `FileSlot(0)` read-write-create from the path in `path_buf`.
-#[cfg(feature = "sim")]
 fn open_rw_create(path_buf: BufId, path_len: u32) -> Op {
     Op::FileOpen {
         slot: FileSlot::new(0),
@@ -219,7 +206,6 @@ fn open_rw_create(path_buf: BufId, path_len: u32) -> Op {
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t3_19_simio_power_loss_resets_armed_ops_and_stream_rebuilds() {
     let mut limits = net_limits(12, 6, 4, 4, 1024);
@@ -278,7 +264,6 @@ fn t3_19_simio_power_loss_resets_armed_ops_and_stream_rebuilds() {
 }
 
 /// A simulator with both network and disk faults switched on.
-#[cfg(feature = "sim")]
 fn dual_fault_sim(limits: longshore::io::Limits, seed: u64) -> SimIo {
     let net_f = Faults::NONE
         .with_short_send(200_000)
@@ -296,7 +281,6 @@ fn dual_fault_sim(limits: longshore::io::Limits, seed: u64) -> SimIo {
 
 /// Arms accept, connects, and opens the log file in one burst; logs every
 /// completion and returns the accepted server socket.
-#[cfg(feature = "sim")]
 fn connect_and_open_logged(
     sim: &mut SimIo,
     out: &mut Completions,
@@ -338,7 +322,6 @@ fn connect_and_open_logged(
 
 /// Sends 1 KiB to `srv` (armed recv) while writing the same buffer to the
 /// file; logs every completion and gives ring buffers back.
-#[cfg(feature = "sim")]
 fn send_and_write_logged(
     sim: &mut SimIo,
     out: &mut Completions,
@@ -385,7 +368,6 @@ fn send_and_write_logged(
 }
 
 /// One dual-fault run: returns the trace hash and the completion log.
-#[cfg(feature = "sim")]
 fn dual_fault_run(seed: u64) -> (u64, Vec<(u64, i32, bool)>) {
     let mut limits = net_limits(10, 5, 4, 4, 1024);
     limits = limits.with_files_max(2);
@@ -397,7 +379,6 @@ fn dual_fault_run(seed: u64) -> (u64, Vec<(u64, i32, bool)>) {
     (sim.trace_hash(), log)
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t3_20_combined_network_and_disk_faults_deterministic_replay() {
     let (h1, l1) = dual_fault_run(320);

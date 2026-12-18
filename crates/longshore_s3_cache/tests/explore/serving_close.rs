@@ -20,10 +20,10 @@ use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::peer::At;
 use crate::serving_drive::{Run, INVARIANTS};
 use crate::serving_world::{Act, Plan, World, BLOCK};
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
-use longshore_common::sim::Faults;
+use longshore_common::digest::Digester;
 use longshore_s3_cache::fill::FillSizes;
+use longshore_sim::choose::Chooser;
+use longshore_sim::Faults;
 
 const CASES: [&str; 4] = [
     "a client gone while its request waited on the origin",
@@ -207,7 +207,7 @@ mod tests {
     use super::*;
     use crate::explore::{explore, replay_broken};
     use crate::serving_drive::measure;
-    use longshore_common::sim::choose::Kind;
+    use longshore_sim::choose::Kind;
     use std::time::Duration;
 
     /// What the backend chooses on its own takes its usual course.

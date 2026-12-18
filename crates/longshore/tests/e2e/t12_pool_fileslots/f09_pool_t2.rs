@@ -11,15 +11,13 @@ use super::helpers::file_limits;
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
 use longshore::io::{BufId, Limits};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 /// `T2-F09-1`: Non-power-of-2 or `< 4096` `block_size` with aligned buffers is rejected.
 #[test]
 fn t2_f09_1_invalid_block_size_rejected() {
     for bad_block in [0u32, 2048, 3000, 4097] {
         let limits = file_limits(2, 2, 4096, bad_block);
-        #[cfg(feature = "sim")]
         {
             let res = std::panic::catch_unwind(|| {
                 let _: SimIo = SimIo::new(limits, 1, Faults::default());

@@ -7,9 +7,9 @@
 //! waiting, a sequence, a held-back close; and a power loss.
 
 use longshore_common::io::{Io, OpenFlags};
-use longshore_common::sim::SimIo;
 use longshore_file::check::{rw_create, Rig, EXTENT};
 use longshore_file::{FileError, Span, Step, Ticket};
+use longshore_sim::SimIo;
 
 /// The paths of a run, made before it.
 pub struct Paths {

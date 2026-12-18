@@ -9,8 +9,8 @@
 use super::{Call, World, KEYS, LEN, RX};
 use crate::creds_world::TX;
 use longshore_common::io::Io;
-use longshore_common::sim::choose::Asked;
 use longshore_s3::s3::{Done, Fatal, Outcome};
+use longshore_sim::choose::Asked;
 
 impl World {
     /// An operation's end, judged.

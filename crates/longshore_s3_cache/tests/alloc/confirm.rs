@@ -11,10 +11,10 @@
 
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::Io;
-use longshore_common::sim::{Faults, SimIo};
 use longshore_s3_cache::fill::{Failure, FillSizes, Fills, Outcome, Parts};
 use longshore_s3_cache::modes::{fresh, sent_from, Freshness, Mode, Modes, ModesSizes};
 use longshore_s3_cache::store::{Clock, Path};
+use longshore_sim::{Faults, SimIo};
 
 #[path = "../common/origin.rs"]
 #[expect(

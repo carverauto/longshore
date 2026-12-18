@@ -21,9 +21,9 @@ use crate::model::drive::{Run, Stats, LENGTHS};
 use crate::model::received::Paged;
 use crate::model::steps::{Kind, Step};
 use crate::model::world::{explored_world, Campaign};
-use longshore_common::sim::choose::{Chooser, Kind as Draw};
-use longshore_common::sim::digest::Digest;
-use longshore_common::sim::digest::Digester;
+use longshore_common::digest::Digest;
+use longshore_common::digest::Digester;
+use longshore_sim::choose::{Chooser, Kind as Draw};
 use std::panic::{self, AssertUnwindSafe};
 
 pub const HOLDS: &str = "what a caller relies on holds at every step and at the end";

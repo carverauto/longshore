@@ -6,7 +6,6 @@
 //! Generic slot pools with preallocated waiter queues that grow dynamically
 //! if exceeded, plus single- and multi-pool waiting helpers.
 
-#[cfg(feature = "sim")]
 mod digest;
 
 use crate::sync::{unpoisoned, Mutex};

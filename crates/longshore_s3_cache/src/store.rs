@@ -47,7 +47,6 @@ mod chunk;
 mod clock;
 mod counts;
 mod demote;
-#[cfg(feature = "sim")]
 mod digest;
 mod disk;
 mod drive;

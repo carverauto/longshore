@@ -8,13 +8,13 @@
 
 pub use longshore_common::io::alloc_guard::{sealed, Guard};
 pub use longshore_common::io::{BufId, Completions, FileId, Io, Limits, Op, Sock, Token};
-pub use longshore_common::sim::{Faults, SimIo};
 pub use longshore_http_client::client;
 pub use longshore_http_client::server::{self, Behavior, Server};
 pub use longshore_s3::creds::Credentials;
 pub use longshore_s3::s3::{
     Checksum, Config, CredentialsFile, Done, Endpoint, Fatal, Outcome, Vendor, S3,
 };
+pub use longshore_sim::{Faults, SimIo};
 pub use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub const CONNS: u32 = 3;

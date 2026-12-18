@@ -36,7 +36,6 @@
 # read those diagnostics, run with the workspace tests instead. Runs
 # anywhere the simulator does, macOS included.
 set -eu
-cd "$(dirname "$0")/.."
 
 usage() {
     echo "usage: $0 [--mutants] [--full] [--part rest|cache|mutants] [--shard K/N]" >&2
@@ -97,7 +96,7 @@ explore() { # package, test binary, then test arguments
 
 # Every exploration but the cache's, and the long runs with --full.
 rest() {
-    explore longshore_common sim_explore
+    explore longshore_sim sim_explore
     explore longshore_http_client http_explore
     explore longshore_mailbox mailbox_reference
     explore longshore_mailbox mailbox_explore
@@ -110,7 +109,7 @@ rest() {
     FEATURES=
     explore longshore_s3 store_s3_explore
     # The TLS stream pair needs the seeded handshake.
-    FEATURES=seeded-tls,sim
+    FEATURES=seeded-tls
     explore longshore_stream stream_tls_explore scenario::
     FEATURES=
     # Not an exploration: one seed gives the same handshake bytes, which every
@@ -133,7 +132,7 @@ rest() {
             two_faults_and_three_bad_answers_and_the_upload_keeps_its_promises; do
             explore longshore_s3 store_s3_explore --ignored --exact "multipart::tests::$long"
         done
-        FEATURES=seeded-tls,sim
+        FEATURES=seeded-tls
         explore longshore_stream stream_tls_explore --ignored --exact \
             scenario::tests::three_faults_and_a_departure_deliver_what_was_sent_or_fail
         FEATURES=
@@ -223,7 +222,7 @@ if [ "$mutants" -eq 1 ]; then
         modes::tests::a_path_not_forgotten_before_a_write_is_answered_is_found
     mutant cache_hop_unmarked longshore_s3_cache cache_explore \
         a_relay_that_forgets_its_mark_is_found
-    FEATURES=seeded-tls,sim
+    FEATURES=seeded-tls
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found
     mutant tls_key_update_ignored longshore_stream stream_tls_explore \

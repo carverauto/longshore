@@ -8,8 +8,8 @@
 use crate::record::Rec;
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::{Completions, Io, Limits, OpenFlags};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_file::{Event, File, FileConfig, FileError, FileSizes, Files, Ticket};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 /// Bytes of each block-aligned buffer.
 pub const EXTENT: u32 = 16 << 10;

@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The store in a model checker's digest: everything that can change what
-//! it does next. Only with the `sim` feature.
+//! it does next.
 
 use super::state::State;
 use super::S3;
-use longshore_common::sim::digest::{Digest, Digester};
+use longshore_common::digest::{Digest, Digester};
 
 /// Every field is named, so that a new one cannot be left out without a
 /// decision.

@@ -9,7 +9,8 @@ use crate::io::{Limits, Op, Token, EBADF, EBUSY, EINVAL, ENOBUFS};
 
 mod open_flags;
 mod validate;
-pub(crate) use validate::{check_unix_path, span_at};
+pub(crate) use validate::check_unix_path;
+pub use validate::span_at;
 
 /// Index into the fixed file table (`0..limits.files_max`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -130,7 +131,6 @@ impl FileTable {
         self.slots.get(slot.0 as usize).is_some_and(|s| s.has_file)
     }
 
-    #[cfg(any(test, feature = "sim"))]
     pub(crate) fn reset(&mut self) {
         self.slots.fill(SlotEntry::EMPTY);
         self.gen = 0;

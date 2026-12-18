@@ -357,9 +357,8 @@ impl Secure {
 /// stands, and the bytes its handshake wrote and read) and phase. The
 /// setups are left out: an exploration over TLS builds them seeded
 /// (`longshore_tls::seeded`), so that every replay handshakes alike.
-#[cfg(feature = "sim")]
-impl longshore_common::sim::digest::Digest for Secure {
-    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+impl longshore_common::digest::Digest for Secure {
+    fn digest(&self, d: &mut longshore_common::digest::Digester) {
         let Secure {
             // The setups, fixed when the transport is built.
             tls: _,

@@ -9,10 +9,10 @@
 use crate::front::{body, get, split, Front, Plan, REGION};
 use crate::rig::{client, limits, origin, Rig, ORIGIN_ADDR};
 use longshore_common::io::Io;
-use longshore_common::sim::{Faults, SimIo};
 use longshore_s3::sigv4::{authorization, Request, Scope, UNSIGNED_PAYLOAD};
 use longshore_s3::time::amz_date;
 use longshore_s3_cache::{Cache, Origin};
+use longshore_sim::{Faults, SimIo};
 
 const READER: (&str, &str) = ("AKIDREADER", "secret-of-the-reader/0123456789+abcdefghij");
 const NARROW: (&str, &str) = ("AKIDNARROW", "secret-of-the-narrow-one/0123456789+abcd");

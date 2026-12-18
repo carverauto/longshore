@@ -95,9 +95,8 @@ impl Slot {
 /// A slot in a model checker's digest. A free one is written in full when it
 /// is taken, so only its being free goes in; a busy one goes in by what it
 /// holds, its path and query up to their lengths.
-#[cfg(feature = "sim")]
-impl longshore_common::sim::digest::Digest for Slot {
-    fn digest(&self, d: &mut longshore_common::sim::digest::Digester) {
+impl longshore_common::digest::Digest for Slot {
+    fn digest(&self, d: &mut longshore_common::digest::Digester) {
         let Slot {
             state,
             outcome,

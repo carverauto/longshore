@@ -6,8 +6,8 @@ with a portable POSIX readiness backend (`kqueue` on macOS, `epoll` on Linux
 hosts without `io_uring`). It moves large amounts of data with little CPU. It
 talks to Amazon S3, S3-compatible stores and Google Cloud Storage, and carries
 protocols that run straight over TCP, and does file I/O for programs that
-keep their own data on disk. It is twelve small crates, and a thirteenth,
-`longshore`, that gathers them under one name.
+keep their own data on disk. It is thirteen small crates, and a
+fourteenth, `longshore`, that gathers the published ones under one name.
 
 ## Tech Stack
 - Rust, stable toolchain, edition 2021
@@ -64,7 +64,7 @@ either redesigned or left out.
 - Every source file carries the Apache 2.0 header (`scripts/license-headers.py`)
 
 ### Architecture Patterns
-- Thirteen workspace crates: `longshore_common` (`io`, `sim`), `longshore_crc`
+- Fourteen workspace crates: `longshore_common` (`io`, `digest`), `longshore_crc`
   (`checksum`), `longshore_dns` (`dns`), `longshore_stream` (`stream`),
   `longshore_http_client` (`http`), `longshore_tls` (`tls`, behind the
   default-on `tls` Cargo feature), `longshore_mailbox` (`mailbox`),
@@ -83,7 +83,9 @@ either redesigned or left out.
   answers to the simulator's decisions within a scenario's bounds, and the
   history the `loom` checks are judged by; `publish = false`, as it
   depends on the stateright fork, and named only as a development
-  dependency),
+  dependency), `longshore_sim` (the deterministic simulator, `SimIo`;
+  `publish = false`, and named only as a development dependency, except by
+  the explorer and the benchmarks),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across

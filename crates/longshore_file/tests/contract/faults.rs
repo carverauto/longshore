@@ -10,9 +10,9 @@
 //! `Partial { kind: Poisoned }`; the disk's errors map to one type.
 
 use super::sim::{place, rig};
-use longshore_common::sim::{DiskFaults, PlacedFault};
 use longshore_file::check::{self, bytes, must, rw_create};
 use longshore_file::{ErrorKind, FileError, Span, Step, Ticket};
+use longshore_sim::{DiskFaults, PlacedFault};
 
 const EIO: i32 = 5;
 

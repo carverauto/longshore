@@ -12,9 +12,9 @@ use super::super::scenario::{Scenario, Seen, Stepped};
 use super::{
     arena, build, digest, here, key, left, quiet_key, seen_of, step, Explore, First, Found, Pos,
 };
-use longshore_common::sim::choose::Decision;
-use longshore_common::sim::digest::Digester;
-use longshore_common::sim::prng::Prng;
+use longshore_common::digest::Digester;
+use longshore_sim::choose::Decision;
+use longshore_sim::prng::Prng;
 use std::collections::{HashMap, VecDeque};
 
 /// A list followed past a quiet point for the merge audit.

@@ -11,7 +11,7 @@ use super::{
     SERVER, S_ACCEPT, S_BUF, S_RECV, S_SEND, S_TLS_RX, S_TLS_TX,
 };
 use longshore_common::io::{BufId, Completions, Io, Limits, Op};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_stream::{Step, Stream, TlsError};
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
 use longshore_tls::record::{

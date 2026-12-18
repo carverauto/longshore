@@ -10,12 +10,15 @@
 //! caller has not yet judged.
 
 use super::Spy;
-use longshore_common::sim::digest::Digester;
-use longshore_common::sim::SimIo;
+use longshore_common::digest::{Digest, Digester};
+use longshore_common::io::Io;
 
-impl Spy<SimIo> {
+impl<IO: Io + Digest> Spy<IO> {
     /// Add what can change what comes next, the caller having judged every
     /// operation before number `since`.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
     pub fn digest(&self, since: u64, d: &mut Digester) {
         let Spy {
             inner,
@@ -36,7 +39,7 @@ impl Spy<SimIo> {
             *cut_reads == 0,
             "a digest of a spy cutting reads would need every operation it holds"
         );
-        inner.digest_except(&[], d);
+        inner.digest(d);
         d.add(&(submitted - completed));
         d.add(room);
         for n in since..*submitted {

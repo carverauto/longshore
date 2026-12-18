@@ -1,0 +1,105 @@
+[package]
+name = "longshore_sim"
+description = "The deterministic simulator of longshore's I/O: an Io with virtual sockets, files, packets and time, for tests"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository = "https://github.com/carverauto/longshore"
+readme = "README.md"
+autotests = false
+# Never published: only tests use it. Published crates name it only under
+# `[dev-dependencies]` by path, which `cargo package` leaves out. Other
+# repositories take it as a git dependency, with longshore's other crates
+# from the same repository.
+publish = false
+
+[dependencies]
+longshore_common.workspace = true
+
+[dev-dependencies]
+# The explorer (a git dependency inside).
+longshore_explore.workspace = true
+
+[[test]]
+name = "sim_echo"
+path = "tests/echo.rs"
+
+[[test]]
+name = "sim_faults"
+path = "tests/faults.rs"
+
+[[test]]
+name = "sim_choose"
+path = "tests/choose.rs"
+
+[[test]]
+name = "sim_digest"
+path = "tests/digest.rs"
+
+[[test]]
+name = "sim_explore"
+path = "tests/explore.rs"
+
+[[test]]
+name = "sim_armed_faults"
+path = "tests/armed_faults.rs"
+
+[[test]]
+name = "sim_sockets"
+path = "tests/sockets.rs"
+
+[[test]]
+name = "sim_traces"
+path = "tests/traces.rs"
+
+[[test]]
+name = "sim_contract"
+path = "tests/contract.rs"
+
+[[test]]
+name = "sim_files"
+path = "tests/files.rs"
+
+[[test]]
+name = "sim_chains"
+path = "tests/chains.rs"
+
+[[test]]
+name = "sim_disk"
+path = "tests/disk.rs"
+
+[[test]]
+name = "sim_storage"
+path = "tests/storage.rs"
+
+[[test]]
+name = "sim_reorder"
+path = "tests/reorder.rs"
+
+[[test]]
+name = "sim_packet"
+path = "tests/packet.rs"
+
+[[test]]
+name = "sim_wal"
+path = "tests/wal.rs"
+
+[[test]]
+name = "sim_send_zc"
+path = "tests/send_zc.rs"
+
+[[test]]
+name = "sim_recv_zc"
+path = "tests/recv_zc.rs"
+
+[[test]]
+name = "sim_packets"
+path = "tests/packets.rs"
+
+[[test]]
+name = "sim_write_spans"
+path = "tests/write_spans.rs"
+
+[lints]
+workspace = true

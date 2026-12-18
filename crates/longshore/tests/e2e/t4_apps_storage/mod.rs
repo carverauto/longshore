@@ -5,8 +5,6 @@
 
 //! Tier 4 real-world storage application workloads (`T4-01`, `T4-02`,
 //! `T4-07`, `T4-11`, `T4-12`).
-//!
-//! Gated `#[cfg(feature = "sim")]` in `e2e/mod.rs`.
 
 pub mod direct_io_punch;
 pub mod dual_chaos;

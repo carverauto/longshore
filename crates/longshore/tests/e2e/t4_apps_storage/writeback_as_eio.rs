@@ -11,7 +11,7 @@ use super::super::harness::{
 };
 use longshore::checksum::crc64_nvme;
 use longshore::io::{BufId, Completions, FileSlot, Limits, Op, OpenFlags, Token};
-use longshore::sim::{DiskConfig, DiskFaults, Faults, PlacedFault, SimIo};
+use longshore_sim::{DiskConfig, DiskFaults, Faults, PlacedFault, SimIo};
 
 const EIO: i32 = 5;
 

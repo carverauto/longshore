@@ -5,12 +5,12 @@
 
 //! The set in a model checker's digest: everything that can change what it
 //! does next. Its rings and stacks go in by their live items, not the room
-//! behind them. Only with the `sim` feature.
+//! behind them.
 
 use super::Net;
 use crate::Transport;
 use core::hash::{Hash, Hasher};
-use longshore_common::sim::digest::{Digest, Digester};
+use longshore_common::digest::{Digest, Digester};
 
 /// Every field is named, so that a new one cannot be left out without a
 /// decision.

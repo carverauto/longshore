@@ -9,9 +9,9 @@
 
 use super::sim::{place, rig, sim};
 use longshore_common::io::{Io, OpenFlags};
-use longshore_common::sim::PlacedFault;
 use longshore_file::check::{self, bytes, must, rw_create, Rig};
 use longshore_file::{FileError, Span};
+use longshore_sim::PlacedFault;
 
 const EIO: i32 = 5;
 
@@ -131,7 +131,7 @@ fn a_page_of_the_receive_area_is_a_span() {
 /// On a direct-I/O file a page span is checked as an extent span is: a
 /// whole page from its start is taken, one from inside the page is
 /// `Unaligned`.
-fn direct_pages(rig: &mut Rig<longshore_common::sim::SimIo>) {
+fn direct_pages(rig: &mut Rig<longshore_sim::SimIo>) {
     let d = rig.open(
         "/paged-direct.dat",
         rw_create().with_empty(true).with_direct(true),

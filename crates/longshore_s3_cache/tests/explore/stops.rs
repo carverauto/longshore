@@ -17,9 +17,9 @@
 
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::stops_world::{Phase, World};
-use longshore_common::sim::choose::{Chooser, Fault, Kind};
-use longshore_common::sim::digest::Digester;
+use longshore_common::digest::Digester;
 use longshore_s3_cache::store::DiskState;
+use longshore_sim::choose::{Chooser, Fault, Kind};
 
 pub const BYTES: &str =
     "a block found in memory or read from disk holds the bytes of the object it was asked for";

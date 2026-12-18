@@ -11,8 +11,8 @@ use crate::scripted::{Scripted, Told};
 use crate::shelf::BLOCK;
 use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
-use longshore_common::sim::{DiskFaults, PlacedFault};
 use longshore_s3_cache::store::{Clock, StoreError, StoreEvent, Version, BLOCKS_MOST};
+use longshore_sim::{DiskFaults, PlacedFault};
 
 const WHOLE: usize = BLOCK as usize;
 

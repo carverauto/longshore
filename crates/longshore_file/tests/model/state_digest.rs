@@ -6,7 +6,7 @@
 //! The model's state digested for the explorer.
 
 use super::State;
-use longshore_common::sim::digest::{Digest, Digester};
+use longshore_common::digest::{Digest, Digester};
 
 /// Every field, the inodes by the part of them a run has touched.
 impl Digest for State {

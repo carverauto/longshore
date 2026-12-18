@@ -7,20 +7,15 @@
 
 #[cfg(unix)]
 use super::super::harness::posix_backend;
-#[cfg(any(feature = "sim", unix))]
 use super::super::harness::{
     drive_until, read_pool_bytes, write_nul_path, write_pool_bytes, TempDir,
 };
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
-#[cfg(any(feature = "sim", unix))]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
-#[cfg(any(feature = "sim", unix))]
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
-#[cfg(any(feature = "sim", unix))]
 pub(super) fn server_limits() -> Limits {
     Limits::BASE
         .with_sockets_max(24)
@@ -35,7 +30,6 @@ pub(super) fn server_limits() -> Limits {
 
 /// Armed accept and armed recv over TCP, then EOF to the client after the
 /// server side closes.
-#[cfg(any(feature = "sim", unix))]
 fn armed_tcp_round<IO: Io>(io: &mut IO, out: &mut Completions, tcp_addr: SocketAddr) {
     let bound = io.listen(Sock::new(0), tcp_addr).unwrap();
     io.submit(
@@ -107,7 +101,6 @@ fn armed_tcp_round<IO: Io>(io: &mut IO, out: &mut Completions, tcp_addr: SocketA
 }
 
 /// A Unix-domain accept, connect and exchange on a socket in a fresh `tag` dir.
-#[cfg(any(feature = "sim", unix))]
 fn unix_round<IO: Io>(io: &mut IO, out: &mut Completions, tag: &str) {
     let dir = TempDir::new(tag).unwrap();
     let upath = dir.socket_path("suite.sock");
@@ -170,7 +163,6 @@ fn unix_round<IO: Io>(io: &mut IO, out: &mut Completions, tag: &str) {
     assert_eq!(read_pool_bytes(io, BufId::new(2), 0, 11), b"unix-shared");
 }
 
-#[cfg(any(feature = "sim", unix))]
 fn run_server_net_suite<IO: Io>(io: &mut IO, tcp_addr: SocketAddr, tag: &str) {
     let mut out = Completions::new(32);
     armed_tcp_round(io, &mut out, tcp_addr);
@@ -179,10 +171,8 @@ fn run_server_net_suite<IO: Io>(io: &mut IO, tcp_addr: SocketAddr, tag: &str) {
     unix_round(io, &mut out, tag);
 }
 
-#[cfg(any(feature = "sim", unix))]
 #[test]
 fn t1_f23_1_shared_server_net_suite_passes_across_backends() {
-    #[cfg(feature = "sim")]
     {
         let mut sim = SimIo::new(server_limits(), 2301, Faults::default());
         run_server_net_suite(&mut sim, "192.0.2.23:9300".parse().unwrap(), "sim_net");
@@ -202,7 +192,6 @@ fn t1_f23_1_shared_server_net_suite_passes_across_backends() {
 
 /// Accepts `Sock(2)` (`Token(1)`) and connects `Sock(1)` (`Token(2)`) to
 /// `addr`, driving up to `ticks` ticks for both.
-#[cfg(feature = "sim")]
 pub(super) fn sim_accept_connect(
     io: &mut SimIo,
     out: &mut Completions,
@@ -229,7 +218,6 @@ pub(super) fn sim_accept_connect(
 }
 
 /// Submits a `Send` of `BufId(0)[off..off + len]` on `Sock(1)` as `Token(4)`.
-#[cfg(feature = "sim")]
 fn send_from(io: &mut SimIo, off: usize, len: usize) {
     io.submit(
         Token::new(4),
@@ -246,7 +234,6 @@ fn send_from(io: &mut SimIo, off: usize, len: usize) {
 
 /// Sends `expected` from `Sock(1)` (resending after short sends) while
 /// `Sock(2)`'s armed recv (`Token(3)`) collects it; returns what arrived.
-#[cfg(feature = "sim")]
 fn stream_into_armed_recv(io: &mut SimIo, out: &mut Completions, expected: &[u8]) -> Vec<u8> {
     write_pool_bytes(io, BufId::new(0), 0, expected);
     let mut sent = 0usize;
@@ -285,7 +272,6 @@ fn stream_into_armed_recv(io: &mut SimIo, out: &mut Completions, expected: &[u8]
     recvd
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f23_2_sim_armed_recv_delivers_exact_stream_under_partial_short_delay_faults() {
     let faults = Faults::NONE

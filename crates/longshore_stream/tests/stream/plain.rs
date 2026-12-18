@@ -7,7 +7,7 @@
 
 use longshore_common::io::alloc_guard::{sealed, Guard};
 use longshore_common::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_stream::{IdleCheck, Step, Stream, TlsError, KEY_RECORDS_RETIRE};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

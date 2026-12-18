@@ -13,8 +13,8 @@ use super::super::world::Campaign;
 use super::{
     Files, CONTRACT, DURABILITY, DURABLE_IN_FLIGHT, IN_FLIGHT, POISONED, POWER, SEQUENCE, WAITED,
 };
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
+use longshore_common::digest::Digester;
+use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
 /// Within `faults` faults and the first order of completions, for at most

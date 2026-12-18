@@ -14,9 +14,8 @@ use longshore_common::io::{Io, Op, Sock, Token};
 pub(super) struct Secure;
 
 /// Nothing to digest: there is no TLS state.
-#[cfg(feature = "sim")]
-impl longshore_common::sim::digest::Digest for Secure {
-    fn digest(&self, _: &mut longshore_common::sim::digest::Digester) {}
+impl longshore_common::digest::Digest for Secure {
+    fn digest(&self, _: &mut longshore_common::digest::Digester) {}
 }
 
 impl Secure {

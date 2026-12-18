@@ -9,8 +9,7 @@
 use super::PingMsg;
 use longshore::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
 use longshore::mailbox::{mailbox, queue, Config, QueueReceiver, Receiver, TryRecv};
-#[cfg(feature = "sim")]
-use longshore::sim::SimIo;
+use longshore_sim::SimIo;
 
 #[cfg(unix)]
 #[test]
@@ -206,7 +205,6 @@ fn t3_29_unix_socket_server_mailbox_stop_drains_and_closes() {
 
 /// Lays out one WAL record (magic, length, sequence, CRC-64/NVME, payload)
 /// at the start of the zeroed block in `write_buf`.
-#[cfg(feature = "sim")]
 fn stage_wal_record(sim: &mut SimIo, write_buf: BufId, seq: u64, payload: &[u8]) {
     use longshore::checksum::Crc64Nvme;
     let mut crc = Crc64Nvme::new();
@@ -224,7 +222,6 @@ fn stage_wal_record(sim: &mut SimIo, write_buf: BufId, seq: u64, payload: &[u8])
 }
 
 /// Chains the block write at `cursor` (`Token(1)`) with a datasync (`Token(2)`).
-#[cfg(feature = "sim")]
 fn submit_append_chain(
     sim: &mut SimIo,
     write_buf: BufId,
@@ -254,7 +251,6 @@ fn submit_append_chain(
 
 /// Serves one queued append: writes and syncs its record at `cursor`, then
 /// answers the caller with both results. Returns `false` on any I/O failure.
-#[cfg(feature = "sim")]
 fn serve_append(
     sim: &mut SimIo,
     out: &mut Completions,
@@ -298,14 +294,13 @@ fn serve_append(
 }
 
 /// A simulator with a disk and an open direct-I/O WAL segment in `FileSlot(0)`.
-#[cfg(feature = "sim")]
 fn sim_with_open_wal_segment(limits: Limits) -> (SimIo, Completions) {
     use super::super::harness::{WalConfig, WalEngine};
-    use longshore::sim::Faults;
+    use longshore_sim::Faults;
 
     let mut sim = SimIo::new(limits, 330, Faults::default());
     sim.setup_disk(
-        longshore::sim::DiskConfig::BASE
+        longshore_sim::DiskConfig::BASE
             .with_max_files(8)
             .with_max_dirs(4)
             .with_max_bytes_per_file(64 * 1024)
@@ -325,7 +320,6 @@ fn sim_with_open_wal_segment(limits: Limits) -> (SimIo, Completions) {
     (sim, out)
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t3_30_sealed_wal_append_over_mailbox_within_prealloc_waiters() {
     use longshore::io::alloc_guard::sealed;

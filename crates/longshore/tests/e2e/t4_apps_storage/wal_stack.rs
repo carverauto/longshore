@@ -8,7 +8,7 @@
 use longshore::checksum::Crc64Nvme;
 use longshore::io::files::file_size;
 use longshore::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token, ENOENT};
-use longshore::sim::SimIo;
+use longshore_sim::SimIo;
 
 const WAL_MAGIC: u32 = 0x5741_4C31;
 const HEADER_LEN: usize = 24;

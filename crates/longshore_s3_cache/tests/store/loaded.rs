@@ -11,8 +11,8 @@ use crate::rewriting::{b_is_itself, change, churn, first_rewrite, kept, sizes, M
 use crate::saving::cached;
 use crate::scripted::Scripted;
 use longshore_common::io::extents::Extent;
-use longshore_common::sim::PlacedFault;
 use longshore_s3_cache::store::{DiskState, Version};
+use longshore_sim::PlacedFault;
 
 /// The object changes while the log is rewritten, every `every` ticks
 /// from tick `first`, so that records are on their way to the old log,

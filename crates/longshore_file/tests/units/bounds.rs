@@ -8,8 +8,8 @@
 
 use crate::rig::{rw, Rig};
 use longshore_common::io::Limits;
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_file::{FileError, FileSizes};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 #[test]
 fn a_busy_file_stops_at_its_cap_and_another_still_starts() {

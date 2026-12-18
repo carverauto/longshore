@@ -10,11 +10,11 @@
 
 use crate::rig::MS;
 use longshore_common::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server, ServerConfig};
 use longshore_s3::shards::Node;
 use longshore_s3_cache::membership::Membership;
 use longshore_s3_cache::refresher::{Refresher, RefresherConfig, RefresherSizes, Source};
+use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 

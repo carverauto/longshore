@@ -7,7 +7,7 @@
 
 use longshore::io::alloc_guard::sealed;
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
 #[cfg(unix)]

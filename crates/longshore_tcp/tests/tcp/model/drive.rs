@@ -10,7 +10,7 @@ use super::steps::{Kind, Step};
 use super::world::{in_pages, opts, opts_with, world, Campaign, ACROSS_RECORDS, NAME};
 use longshore_common::diag::Count;
 use longshore_common::io::alloc_guard::sealed;
-use longshore_common::sim::SimIo;
+use longshore_sim::SimIo;
 use longshore_tcp::check::World;
 use longshore_tcp::{
     Addr, Coverage, KernelTransport, ListenConfig, Net, NetError, PhaseCoverage, SendError,

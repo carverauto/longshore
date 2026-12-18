@@ -19,10 +19,10 @@
 use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::serving_drive::{Run, INVARIANTS};
 use crate::serving_world::{Act, Plan, World};
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
-use longshore_common::sim::Faults;
+use longshore_common::digest::Digester;
 use longshore_s3_cache::fill::FillSizes;
+use longshore_sim::choose::Chooser;
+use longshore_sim::Faults;
 
 const CASES: [&str; 3] = [
     "a block evicted while a send of it is in flight",
@@ -202,7 +202,7 @@ mod tests {
     use super::*;
     use crate::explore::{check, explore, replay_broken, Failure};
     use crate::serving_drive::{measure, BYTES};
-    use longshore_common::sim::choose::Kind;
+    use longshore_sim::choose::Kind;
     use std::time::Duration;
 
     /// How long the backend keeps a zero-copy send's buffer is the

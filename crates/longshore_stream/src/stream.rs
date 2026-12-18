@@ -83,7 +83,7 @@ pub(super) struct Tls {
     pub(super) active: bool,
     /// Every byte the handshake wrote and read, folded: rustls's state is a
     /// function of them, and the simulator's digest cannot see into it.
-    #[cfg(feature = "sim")]
+    #[cfg(feature = "seeded-tls")]
     pub(super) heard: u64,
 }
 
@@ -158,7 +158,7 @@ impl Stream {
             post_hs: PostHandshake::new(),
             tx_key_update_pending: false,
             active: false,
-            #[cfg(feature = "sim")]
+            #[cfg(feature = "seeded-tls")]
             heard: 0,
         });
         self

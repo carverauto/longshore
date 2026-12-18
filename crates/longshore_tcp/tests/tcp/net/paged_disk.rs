@@ -12,7 +12,7 @@
 use super::paged::{exchange, none_out, paired, settle, world};
 use super::*;
 use longshore_common::io::{BufId, FileSlot, OpenFlags};
-use longshore_common::sim::DiskConfig;
+use longshore_sim::DiskConfig;
 use longshore_tcp::Span;
 
 const FILE: FileSlot = FileSlot::new(0);

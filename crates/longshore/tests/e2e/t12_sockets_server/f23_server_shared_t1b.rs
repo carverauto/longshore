@@ -9,25 +9,20 @@
 use super::super::harness::drive_until;
 #[cfg(target_os = "linux")]
 use super::super::harness::write_pool_bytes as write_pool_bytes_linux;
-#[cfg(feature = "sim")]
 use super::super::harness::{read_pool_bytes, write_pool_bytes};
-#[cfg(feature = "sim")]
 use super::f23_server_shared_t1a::{server_limits, sim_accept_connect};
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
 #[cfg(target_os = "linux")]
 use longshore::io::Limits;
-#[cfg(any(feature = "sim", target_os = "linux"))]
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 #[cfg(target_os = "linux")]
 const EPERM: i32 = 1;
 #[cfg(target_os = "linux")]
 const ENOSYS: i32 = 38;
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f23_3_sim_armed_recv_under_reset_delivers_prior_bytes_then_final_reset() {
     let faults = Faults::NONE.with_reset(100_000);

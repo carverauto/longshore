@@ -12,11 +12,11 @@ use core::pin::pin;
 use core::task::{Context, Poll, Waker};
 use longshore_common::io::alloc_guard::{sealed, Guard};
 use longshore_common::io::{Completions, Io, Limits, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_mailbox::{
     block_on, mailbox, mailbox_parked, queue_parked, Config, Receiver, Recv, Sender, SlotWaiter,
     TryRecv, TrySendError,
 };
+use longshore_sim::{Faults, SimIo};
 
 #[global_allocator]
 static ALLOC: Guard = Guard;

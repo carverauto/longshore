@@ -8,8 +8,8 @@
 
 use super::scenario::{Scenario, Seen, Stepped};
 use core::hash::{Hash, Hasher};
-use longshore_common::sim::choose::{Chooser, Decision, Script};
-use longshore_common::sim::digest::Digester;
+use longshore_common::digest::Digester;
+use longshore_sim::choose::{Chooser, Decision, Script};
 
 /// Where a run stands after a list of answers.
 ///

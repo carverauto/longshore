@@ -14,8 +14,8 @@ use crate::saving::{cached, sizes, warm};
 use crate::scripted::Scripted;
 use crate::shelf;
 use longshore_common::io::extents::Extent;
-use longshore_common::sim::PlacedFault;
 use longshore_s3_cache::store::{DiskState, StoreEvent};
+use longshore_sim::PlacedFault;
 
 #[test]
 fn a_planned_stop_is_found_after_a_reboot_and_a_kill_is_not() {

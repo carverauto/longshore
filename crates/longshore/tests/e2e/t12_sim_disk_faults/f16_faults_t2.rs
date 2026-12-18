@@ -11,7 +11,7 @@ use super::helpers::{
     LINUX_EIO,
 };
 use longshore::io::{Completions, FileSlot, Op, OpenFlags, Token};
-use longshore::sim::{DiskFaults, PlacedFault};
+use longshore_sim::{DiskFaults, PlacedFault};
 
 /// `T2-F16-1`: `AS_EIO` semantics: failed `FileSync` writes remain readable, never durable on retry.
 #[test]

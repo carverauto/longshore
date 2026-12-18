@@ -5,29 +5,20 @@
 
 //! Feature 21 Tier 2 E2E tests: range full, re-arming, ring exhaustion & limits.
 
-#[cfg(feature = "sim")]
 use super::super::harness::{drive_until, read_pool_bytes, write_pool_bytes};
-#[cfg(feature = "sim")]
 use super::f21_armed_ops_t1::{armed_limits, ADDR};
 #[cfg(unix)]
 use longshore::io::posix::PosixIo;
-#[cfg(feature = "sim")]
 use longshore::io::Busy;
 #[cfg(unix)]
 use longshore::io::Limits;
-#[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
-#[cfg(feature = "sim")]
 const ENFILE: i32 = 23;
-#[cfg(feature = "sim")]
 const EMFILE: i32 = 24;
-#[cfg(feature = "sim")]
 const ENOBUFS: i32 = 105;
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f21_1_armed_accept_range_full_terminates_with_enfile_or_emfile() {
     let mut io = SimIo::new(armed_limits(2, 4), 2111, Faults::default());
@@ -102,7 +93,6 @@ fn t2_f21_1_armed_accept_range_full_terminates_with_enfile_or_emfile() {
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f21_2_rearm_accept_after_closing_slot_accepts_next_client() {
     let mut io = SimIo::new(armed_limits(2, 4), 2112, Faults::default());
@@ -179,7 +169,6 @@ fn t2_f21_2_rearm_accept_after_closing_slot_accepts_next_client() {
 }
 
 /// Accepts `Sock(2)` from a `Sock(1)` connect.
-#[cfg(feature = "sim")]
 fn accept_pair(io: &mut SimIo, out: &mut Completions) {
     let addr = io.listen(Sock::new(0), ADDR).unwrap();
     io.submit(
@@ -201,7 +190,6 @@ fn accept_pair(io: &mut SimIo, out: &mut Completions) {
     let _: Vec<longshore::io::Completion> = drive_until(io, out, 30, |v| v.len() == 2).unwrap();
 }
 
-#[cfg(feature = "sim")]
 fn send_from_client(io: &mut SimIo, token: Token, msg: &[u8]) {
     write_pool_bytes(io, BufId::new(0), 0, msg);
     io.submit(
@@ -218,7 +206,6 @@ fn send_from_client(io: &mut SimIo, token: Token, msg: &[u8]) {
 }
 
 /// Receives two messages on the armed receive (token 3) and holds both ring buffers.
-#[cfg(feature = "sim")]
 fn hold_two_ring_buffers(io: &mut SimIo, out: &mut Completions) -> Vec<BufId> {
     let mut held = Vec::new();
     for i in 0..2u8 {
@@ -236,7 +223,6 @@ fn hold_two_ring_buffers(io: &mut SimIo, out: &mut Completions) -> Vec<BufId> {
     held
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f21_3_empty_buffer_ring_returns_enobufs_and_preserves_bytes_on_rearm() {
     let mut io = SimIo::new(armed_limits(4, 2), 2113, Faults::default());
@@ -289,7 +275,6 @@ fn t2_f21_4_ring_buffers_above_32768_rejected_cleanly() {
     assert!(rejected, "ring_buffers > 32768 must be rejected");
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f21_5_armed_ops_count_against_ops_max_busy_limit() {
     let limits = Limits::BASE

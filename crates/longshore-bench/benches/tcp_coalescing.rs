@@ -15,9 +15,9 @@
 use criterion::measurement::WallTime;
 use criterion::{criterion_group, criterion_main, BenchmarkGroup, Criterion, Throughput};
 use longshore::io::Limits;
-use longshore::sim::{Faults, SimIo};
 use longshore::tcp::check::{prefixed, World};
 use longshore::tcp::{Addr, Conn, ConnOpts, Framing, HeaderFraming, ListenConfig, Listener, Sizes};
+use longshore_sim::{Faults, SimIo};
 use std::hint::black_box;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

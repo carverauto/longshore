@@ -11,8 +11,8 @@
 use crate::deck::{self, Deck};
 use crate::shelf::BLOCK;
 use longshore_common::io::extents::Extent;
-use longshore_common::sim::DiskFaults;
 use longshore_s3_cache::store::{Clock, Fate, MemoryVictim, Placement, StoreEvent, Version};
+use longshore_sim::DiskFaults;
 
 const WHOLE: usize = BLOCK as usize;
 const KEYS: [&str; 4] = ["a", "b", "c", "d"];

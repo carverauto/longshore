@@ -7,10 +7,10 @@
 
 use super::{ObjectLocks, World};
 use crate::explore::{explore, Bounds, Scenario, Stepped};
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::digest::Digester;
+use longshore_common::digest::Digester;
 use longshore_s3::report::End;
 use longshore_s3::s3::Outcome;
+use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
 fn bounds(faults: u32) -> Bounds {
@@ -38,7 +38,7 @@ fn compliance_lock_survives_faults_and_lost_answers() {
 #[test]
 fn scripted_apply_then_close_and_503_keep_compliance_lock_intact() {
     // Answers order in `ObjectLocks`: [GetConfig, PutCompliance, ClearRetention, EraseVersion, GetVerify].
-    let scenario = ObjectLocks::new(2, bounds(0)).with_faults(longshore_common::sim::Faults::NONE);
+    let scenario = ObjectLocks::new(2, bounds(0)).with_faults(longshore_sim::Faults::NONE);
     for answers in [
         &[0u16, 3, 0, 1, 0][..], // ApplyThenClose on Put, 503 on EraseVersion
         &[1u16, 1, 3, 3, 0][..], // 503 on GetConfig & Put, ApplyThenClose on Clear & Erase

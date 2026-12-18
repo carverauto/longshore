@@ -10,9 +10,9 @@
 use super::origin::{World, BLOCK, STEPS};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::Io;
-use longshore_common::sim::{Faults, SimIo};
 use longshore_s3_cache::fill::{FillError, FillSizes, Fills, Outcome, Parts, Waiter};
 use longshore_s3_cache::store::{Clock, Path, StoreSizes, Version};
+use longshore_sim::{Faults, SimIo};
 
 pub const WHOLE: usize = BLOCK as usize;
 
