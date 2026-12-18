@@ -11,7 +11,6 @@ use longshore::io::{
     BufId, Busy, Completion, Completions, Io, Limits, Op, Sock, Token, EMFILE, ENFILE, ENOBUFS,
 };
 use longshore::mailbox::{mailbox_parked, Config, Recv, TryRecv, TrySendError};
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 use std::future::Future;
 use std::net::SocketAddr;
@@ -322,7 +321,6 @@ fn run_backpressure_storm<IO: Io>(io: &mut IO, addr: SocketAddr) {
     pool_waiters_grow();
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t4_13_backpressure_and_resource_limit_storm_sim() {
     let mut sim = SimIo::new(storm_limits(), 413, Faults::default());

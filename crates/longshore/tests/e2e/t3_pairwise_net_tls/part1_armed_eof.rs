@@ -250,7 +250,6 @@ fn verify_shutdown_before_close<IO: Io>(io: &mut IO, addr: std::net::SocketAddr)
 
 #[test]
 fn t3_12_close_cancels_armed_recv_and_shutdown_gives_peer_eof() {
-    #[cfg(feature = "sim")]
     {
         use longshore_sim::{Faults, SimIo};
 

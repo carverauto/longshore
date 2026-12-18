@@ -9,10 +9,8 @@ use super::super::harness::{posix_backend, TempDir};
 use super::parity_fileserver::{parity_limits, run_mini_fileserver};
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
-#[cfg(feature = "sim")]
 use longshore_sim::{DiskConfig, Faults, SimIo};
 
-#[cfg(feature = "sim")]
 #[test]
 fn t4_03_cross_backend_parity_fileserver_sim() {
     let lim = parity_limits();

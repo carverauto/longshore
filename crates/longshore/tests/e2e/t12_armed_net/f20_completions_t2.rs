@@ -5,25 +5,18 @@
 
 //! Feature 20 Tier 2 E2E tests: overflow draining, armed cancel, final bytes & `ops_max`.
 
-#[cfg(any(feature = "sim", unix))]
 use super::super::harness::drive_until;
 #[cfg(unix)]
 use super::super::harness::posix_backend;
-#[cfg(feature = "sim")]
 use super::super::harness::{read_pool_bytes, write_pool_bytes};
-#[cfg(feature = "sim")]
 use super::f20_completions_t1::ADDR;
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
-#[cfg(feature = "sim")]
 use longshore::io::BufId;
-#[cfg(feature = "sim")]
 use longshore::io::Busy;
 #[cfg(unix)]
 use longshore::io::ECANCELED;
-#[cfg(any(feature = "sim", unix))]
 use longshore::io::{Completions, Io, Limits, Op, Sock, Token};
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 
 #[cfg(target_os = "linux")]
@@ -31,7 +24,6 @@ const EPERM: i32 = 1;
 #[cfg(target_os = "linux")]
 const ENOSYS: i32 = 38;
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f20_1_small_completions_buffer_drains_multi_completion_burst() {
     let limits = Limits::BASE
@@ -160,7 +152,6 @@ fn t2_f20_2_armed_recv_cancelled_delivers_single_final_completion() {
     assert!(out.is_empty(), "no extra completions after cancel");
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f20_3_final_armed_recv_with_bytes_delivers_valid_buffer_payload() {
     let limits = Limits::BASE
@@ -289,7 +280,6 @@ fn t2_f20_4_uring_empty_armed_recv_completions_never_leak_ring_buffers() {
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f20_5_armed_op_occupies_ops_max_until_final_completion() {
     let limits = Limits::BASE

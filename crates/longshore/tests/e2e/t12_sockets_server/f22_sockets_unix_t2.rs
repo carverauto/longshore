@@ -9,17 +9,13 @@
 use super::super::harness::{
     drive_until, posix_backend, write_nul_path, write_pool_bytes, TempDir,
 };
-#[cfg(any(feature = "sim", unix))]
 use super::f22_sockets_unix_t1::unix_limits;
-#[cfg(feature = "sim")]
 use super::f22_sockets_unix_t1::SIM_ADDR;
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
-#[cfg(any(feature = "sim", unix))]
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
 #[cfg(unix)]
 use longshore::io::{ECONNREFUSED, ENOENT};
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 
 #[cfg(unix)]
@@ -198,7 +194,6 @@ fn t2_f22_4_uring_socket_options_connect_and_accept_without_silent_fallback() {
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t2_f22_5_close_ends_both_armed_recv_and_pending_send_and_signals_eof() {
     let mut io = SimIo::new(unix_limits(), 2215, Faults::default());

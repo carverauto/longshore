@@ -17,7 +17,6 @@ use longshore::io::uring::UringIo;
 #[cfg(target_os = "linux")]
 use longshore::io::Sock;
 use longshore::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token, ENOENT};
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 use std::path::Path;
 
@@ -294,7 +293,6 @@ fn t1_f08_4_uring_mixed_socket_and_file_ops_single_turn() {
 
 #[test]
 fn t1_f08_5_cross_backend_failing_file_op_does_not_strand_trailing_ops() {
-    #[cfg(feature = "sim")]
     {
         let mut io = SimIo::new(file_limits(16), 3, Faults::default());
         io.setup_disk(

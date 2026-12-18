@@ -67,7 +67,6 @@ fn t3_21_posix_waker_mailbox_await_wake_100_msgs() {
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t3_22_two_virtual_engines_mailbox_pool_future_trace_parity() {
     use longshore::mailbox::block_on;

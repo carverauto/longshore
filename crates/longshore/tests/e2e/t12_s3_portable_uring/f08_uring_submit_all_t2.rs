@@ -16,7 +16,6 @@ use longshore::io::Busy;
 #[cfg(target_os = "linux")]
 use longshore::io::ENOENT;
 use longshore::io::{BufId, Completions, FileSlot, Io, Op, Token};
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 use std::path::Path;
 #[cfg(target_os = "linux")]
@@ -238,7 +237,6 @@ fn t2_f08_5_engine_backends_match_uring_invalid_head_never_strands_tail() {
         let _: Vec<longshore::io::Completion> =
             drive_until(io, &mut out, 1_000, |v| !v.is_empty()).unwrap();
     };
-    #[cfg(feature = "sim")]
     {
         let mut io = SimIo::new(file_limits(16), 9, Faults::default());
         io.setup_disk(

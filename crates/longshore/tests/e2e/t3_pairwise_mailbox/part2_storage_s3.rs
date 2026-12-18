@@ -11,11 +11,9 @@ use super::WriteCmd;
 use longshore::io::{BufId, Completion, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token};
 use longshore::mailbox::{block_on, mailbox, Config, TryRecv, TrySendError};
 
-#[cfg(feature = "sim")]
 use longshore_sim::SimIo;
 
 /// The simulated disk both storage-core scenarios mount.
-#[cfg(feature = "sim")]
 fn small_disk() -> longshore_sim::DiskConfig {
     longshore_sim::DiskConfig::BASE
         .with_max_files(8)
@@ -29,7 +27,6 @@ fn small_disk() -> longshore_sim::DiskConfig {
 }
 
 /// Opens `path` read-write-create into `FileSlot(0)` and waits for the open.
-#[cfg(feature = "sim")]
 fn open_slot0(core: &mut SimIo, out: &mut Completions, limits: Limits, path: &str, direct: bool) {
     use super::super::harness::{drive_until, write_nul_path};
     let plen = write_nul_path(core, limits.small(0), 0, path);
@@ -52,13 +49,11 @@ fn open_slot0(core: &mut SimIo, out: &mut Completions, limits: Limits, path: &st
 }
 
 /// The mailbox both storage-core scenarios hand write commands through.
-#[cfg(feature = "sim")]
 fn write_mailbox_config() -> Config {
     Config::new(4, 2, 4, Token::new(10))
 }
 
 /// Submits the aligned write-then-datasync chain that serves `cmd`.
-#[cfg(feature = "sim")]
 fn submit_write_sync_chain(core: &mut SimIo, limits: Limits, cmd: WriteCmd) {
     use super::super::harness::write_pool_bytes;
     write_pool_bytes(core, limits.aligned(0), 0, &[cmd.fill; 4096]);
@@ -84,7 +79,6 @@ fn submit_write_sync_chain(core: &mut SimIo, limits: Limits, cmd: WriteCmd) {
     .unwrap();
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t3_23_mailbox_to_storage_core_aligned_submit_chain() {
     use longshore_sim::Faults;
@@ -159,7 +153,6 @@ fn t3_23_mailbox_to_storage_core_aligned_submit_chain() {
     assert_eq!(ans, 0);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t3_24_storage_core_power_loss_closes_mailbox_and_settles_disk() {
     use super::super::harness::write_pool_bytes;

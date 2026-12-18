@@ -67,10 +67,9 @@ name = "guard_death"
 path = "tests/guard/death.rs"
 
 [package.metadata.docs.rs]
-# io_uring is Linux only, and the simulator is part of the documented API.
+# io_uring is Linux only.
 default-target = "x86_64-unknown-linux-gnu"
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
-features = ["sim"]
 
 [lints]
 workspace = true

@@ -8,22 +8,16 @@
 #[cfg(feature = "tls-core")]
 use super::super::harness::make_tls_identity;
 use super::super::harness::HttpStoreServer;
-#[cfg(feature = "sim")]
 use super::super::harness::{drive_until, write_pool_bytes};
 #[cfg(not(feature = "tls-core"))]
 use longshore::client::BuildError;
 use longshore::client::Builder;
-#[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Limits, Op};
-#[cfg(any(feature = "sim", not(feature = "tls-core")))]
 use longshore::io::{Sock, Token};
 use longshore::store::creds::Credentials;
-#[cfg(feature = "sim")]
 use longshore::stream::Step;
-#[cfg(any(feature = "sim", not(feature = "tls-core")))]
 use longshore::stream::Stream;
 use longshore::stream::TlsError;
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 use std::path::PathBuf;
 use std::process::Command;
@@ -67,7 +61,6 @@ fn t1_f19_1_default_feature_enables_tls_module_and_https_store() {
     assert_eq!(client.buffer_size(), 256 * 1024);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f19_2_plain_stream_and_tls_error_compile_with_or_without_tls_feature() {
     let limits = Limits::BASE

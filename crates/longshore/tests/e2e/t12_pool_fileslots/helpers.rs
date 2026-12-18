@@ -11,7 +11,6 @@ use super::super::harness::{submit_and_wait_one, write_nul_path, TempDir};
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
 use longshore::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token};
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 
 pub const LINUX_EBUSY: i32 = 16;
@@ -36,7 +35,6 @@ pub fn file_limits(
         .with_ops_max(16)
 }
 
-#[cfg(feature = "sim")]
 pub fn make_sim_with_disk(limits: Limits, seed: u64) -> SimIo {
     let mut sim = SimIo::new(limits, seed, Faults::default());
     sim.setup_disk(
@@ -54,7 +52,6 @@ pub fn make_sim_with_disk(limits: Limits, seed: u64) -> SimIo {
 }
 
 pub fn run_on_backends(limits: Limits, mut check: impl FnMut(&mut dyn Io, &str)) {
-    #[cfg(feature = "sim")]
     {
         let mut sim = make_sim_with_disk(limits, 11);
         check(&mut sim, "");

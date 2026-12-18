@@ -5,23 +5,16 @@
 
 //! Feature 20 Tier 1 E2E tests: `Completion` fields, trace parity & `NODROP`.
 
-#[cfg(any(feature = "sim", target_os = "linux"))]
 use super::super::harness::drive_until;
-#[cfg(feature = "sim")]
 use super::super::harness::write_pool_bytes;
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
-#[cfg(feature = "sim")]
 use longshore::io::BufId;
 use longshore::io::{Completion, Token};
-#[cfg(any(feature = "sim", target_os = "linux"))]
 use longshore::io::{Completions, Io, Limits, Op, Sock};
-#[cfg(feature = "sim")]
 use longshore_sim::{scenario, Faults, SimIo};
-#[cfg(feature = "sim")]
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-#[cfg(feature = "sim")]
 pub(super) const ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 20)), 9000);
 #[cfg(target_os = "linux")]
 const EPERM: i32 = 1;
@@ -37,7 +30,6 @@ fn t1_f20_1_completion_new_clears_more_and_buf() {
     assert!(c.buf().is_none());
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f20_2_single_shot_ops_always_deliver_final_without_buf() {
     let limits = Limits::BASE
@@ -92,7 +84,6 @@ fn t1_f20_2_single_shot_ops_always_deliver_final_without_buf() {
     assert_eq!(sent[0], Completion::new(Token::new(4), 11));
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f20_3_non_armed_trace_hash_parity_preserved() {
     let limits = Limits::BASE
@@ -119,7 +110,6 @@ fn t1_f20_3_non_armed_trace_hash_parity_preserved() {
 }
 
 /// Accepts `Sock(2)` from a `Sock(1)` connect on a fresh simulator.
-#[cfg(feature = "sim")]
 fn sim_with_pair() -> (SimIo, Completions) {
     let limits = Limits::BASE
         .with_sockets_max(4)
@@ -152,7 +142,6 @@ fn sim_with_pair() -> (SimIo, Completions) {
 }
 
 /// Sends `bytes` from `Sock(1)` and drives until the armed receive (token 3) completes.
-#[cfg(feature = "sim")]
 fn send_and_await_armed_recv(
     io: &mut SimIo,
     out: &mut Completions,
@@ -175,7 +164,6 @@ fn send_and_await_armed_recv(
 }
 
 /// Trace hash after two armed receives, either holding or returning the first ring buffer.
-#[cfg(feature = "sim")]
 fn armed_recv_trace_hash(consume_one_first: bool) -> u64 {
     let (mut io, mut out) = sim_with_pair();
     io.submit(Token::new(3), Op::ArmedRecv { sock: Sock::new(2) })
@@ -193,7 +181,6 @@ fn armed_recv_trace_hash(consume_one_first: bool) -> u64 {
     io.trace_hash()
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t1_f20_4_armed_completion_more_and_buf_affect_trace_hash() {
     assert_ne!(armed_recv_trace_hash(true), armed_recv_trace_hash(false));

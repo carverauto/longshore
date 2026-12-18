@@ -12,7 +12,6 @@ use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 use longshore::store::creds::Credentials;
 use longshore::stream::{IdleCheck, Step, Stream};
 use longshore::tls::handshake::Handshake;
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
@@ -232,7 +231,6 @@ fn run_tls_stream_server_client_roundtrip<IO: Io>(io: &mut IO, addr: SocketAddr)
     server_close_gives_client_eof(io, &mut out, &mut cli_stream, srv_sock);
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn t4_08_tls_stream_server_client_sim() {
     let mut sim = SimIo::new(tls_stream_limits(), 408, Faults::default());

@@ -12,11 +12,11 @@
 - [x] 2.1 `git mv` `crates/longshore_common/src/sim` and `tests/sim` to `crates/longshore_sim`; `publish = false`, license headers, README, lints
 - [x] 2.2 `SimIo` as a type of its own that hands on every method of `Io` and the digest; `clippy::missing_trait_methods` denied for it
 - [x] 2.3 `longshore_explore`, `longshore-bench`, `fuzz/` and the tests of every crate name `longshore_sim`
-- [ ] 2.4 The feature `sim`, the dependencies of eight crates on themselves, and `longshore::sim` go
+- [x] 2.4 The feature `sim`, the dependencies of eight crates on themselves, and `longshore::sim` go
 
 ## 3. The tests under the feature
-- [ ] 3.1 Go through the 43 files: remove the condition where a test is worth keeping
-- [ ] 3.2 Delete the others in a commit that names each and says why
+- [x] 3.1 Go through the 43 files: remove the condition where a test is worth keeping
+- [x] 3.2 Delete the others in a commit that names each and says why
 
 ## 4. Scripts, CI and documents
 - [ ] 4.1 `ci.yml`, `docs.yml`, `scripts/test-explore.sh`, `scripts/linux-checks.sh`, `scripts/test-linux.sh`, and the docs.rs settings without `sim`

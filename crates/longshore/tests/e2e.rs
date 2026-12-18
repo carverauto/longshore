@@ -14,7 +14,6 @@ static ALLOC: longshore::io::alloc_guard::Guard = longshore::io::alloc_guard::Gu
 mod e2e;
 
 #[cfg(test)]
-#[cfg(feature = "sim")]
 mod object_lock_facade {
     use core::future::Future;
     use core::pin::pin;

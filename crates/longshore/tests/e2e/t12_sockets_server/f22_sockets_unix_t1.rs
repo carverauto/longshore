@@ -5,26 +5,19 @@
 
 //! Feature 22 Tier 1 E2E tests: shutdown-before-close, socket options & Unix sockets.
 
-#[cfg(any(feature = "sim", unix))]
 use super::super::harness::drive_until;
 #[cfg(unix)]
 use super::super::harness::{
     posix_backend, read_pool_bytes, write_nul_path, write_pool_bytes, TempDir,
 };
-#[cfg(any(feature = "sim", unix))]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
-#[cfg(any(feature = "sim", unix))]
 use std::net::SocketAddr;
-#[cfg(feature = "sim")]
 use std::net::{IpAddr, Ipv4Addr};
 
-#[cfg(feature = "sim")]
 pub(super) const SIM_ADDR: SocketAddr =
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 22)), 9200);
 
-#[cfg(any(feature = "sim", unix))]
 pub(super) fn unix_limits() -> Limits {
     Limits::BASE
         .with_sockets_max(16)
@@ -37,7 +30,6 @@ pub(super) fn unix_limits() -> Limits {
         .with_ring_buffer_size(1024)
 }
 
-#[cfg(any(feature = "sim", unix))]
 fn check_shutdown_before_close<IO: Io>(io: &mut IO, addr: SocketAddr) {
     let mut out = Completions::new(16);
     let bound = io.listen(Sock::new(0), addr).unwrap();
@@ -90,10 +82,8 @@ fn check_shutdown_before_close<IO: Io>(io: &mut IO, addr: SocketAddr) {
     );
 }
 
-#[cfg(any(feature = "sim", unix))]
 #[test]
 fn t1_f22_1_shutdown_before_close_signals_eof_on_sim_and_posix() {
-    #[cfg(feature = "sim")]
     {
         let mut sim = SimIo::new(unix_limits(), 2201, Faults::default());
         check_shutdown_before_close(&mut sim, SIM_ADDR);

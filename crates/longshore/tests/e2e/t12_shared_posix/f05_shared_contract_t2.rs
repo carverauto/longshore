@@ -17,7 +17,6 @@ use longshore::io::uring::UringIo;
 use longshore::io::{
     BufId, Completion, Completions, Io, Limits, Op, Sock, Token, EAGAIN, ECONNREFUSED,
 };
-#[cfg(feature = "sim")]
 use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 use std::process::Command;
@@ -127,7 +126,6 @@ fn t2_f05_3_connect_unbound_port_refused_and_slot_free() {
 
 #[test]
 fn t2_f05_4_send_to_closed_peer_fails_without_sigpipe() {
-    #[cfg(feature = "sim")]
     {
         let addr: SocketAddr = "192.0.2.54:443".parse().unwrap();
         contract::recv_now_and_closed_peer(&mut |l| SimIo::new(l, 9, Faults::default()), addr);
