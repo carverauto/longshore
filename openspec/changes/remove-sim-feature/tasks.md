@@ -38,6 +38,6 @@
 - [x] 6.6 Compare with 0.2 again, as in 5.1 and 5.2
 
 ## 7. Delivery
-- [ ] 7.1 The release notes of 0.5.0 name the feature's removal and the git dependency to use instead
-- [ ] 7.2 Tell UltraGraphDB what changes when it next raises its commit: the imports, its own feature `sim`, and the branch `main` of UltraState
+- [x] 7.1 The release notes of 0.5.0 (in #103) name the feature's removal and the git dependency to use instead
+- [x] 7.2 Moved to UltraGraphDB: task 3.5 of its change `stage-6-5-tile-store` says what changes when it next raises its commit
 - [ ] 7.3 `openspec validate remove-sim-feature --strict`, merge, and archive this change
