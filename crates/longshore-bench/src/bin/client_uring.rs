@@ -203,7 +203,10 @@ fn build(
 
 /// The keys the client was built with are refused. Every I/O thread
 /// rereads the file within a second or two and switches; until all
-/// have, a store may still land on a thread with the old keys.
+/// have, a store may still land on a thread with the old keys. A
+/// caller's stores go to the first lane with a free buffer, so stores
+/// accepted in a row show only that one thread switched: the others are
+/// counted as they reread, for up to five rereads.
 #[cfg(target_os = "linux")]
 fn rotate(client: &longshore::client::Client, threads: u32, credentials_path: &std::path::Path) {
     use longshore::client::Error;
@@ -229,7 +232,12 @@ fn rotate(client: &longshore::client::Client, threads: u32, credentials_path: &s
         }
     }
     assert!(refused > 0, "the first keys were supposed to be refused");
-    let (adopted, _failed) = client.credential_reloads();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut adopted = client.credential_reloads().0;
+    while adopted < u64::from(threads) && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        adopted = client.credential_reloads().0;
+    }
     assert!(
         adopted >= u64::from(threads),
         "every I/O thread adopts the new keys, {adopted} of {threads} did"

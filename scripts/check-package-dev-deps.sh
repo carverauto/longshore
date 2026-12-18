@@ -12,7 +12,6 @@
 # packages every crate that names one and fails if a packaged manifest
 # still does.
 set -eu
-cd "$(dirname "$0")/.."
 
 out=target/package-check
 # Packaged together, as they are released together: each crate resolves the

@@ -21,7 +21,6 @@
 #   e.g. scripts/build-fast-aes-aarch64.sh --release -p longshore-bench --bin http_uring
 # Output goes to target/fast-aes/, so it never mixes with a normal build.
 set -eu
-cd "$(dirname "$0")/.."
 TARGET="${LONGSHORE_FAST_AES_TARGET:-aarch64-unknown-linux-musl}"
 VAR="CFLAGS_$(echo "$TARGET" | tr '-' '_')"
 FLAGS="-DOPENSSL_STATIC_ARMCAP -DOPENSSL_STATIC_ARMCAP_NEON -DOPENSSL_STATIC_ARMCAP_AES \
