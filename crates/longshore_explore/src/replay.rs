@@ -77,10 +77,29 @@ fn digest<S: Scenario>(scenario: &S, run: &S::Run) -> u128 {
 }
 
 fn script<'r, S: Scenario>(scenario: &S, run: &'r S::Run) -> &'r Script {
-    scenario
+    let s = scenario
         .chooser(run)
         .script()
-        .expect("an exploration's world asks a scripted chooser")
+        .expect("an exploration's world asks a scripted chooser");
+    kept_to(s);
+    s
+}
+
+/// Abort if `script` gave an answer out of range for the decision it was
+/// given to: the run differs from the one that made the list, and what it
+/// does from there on belongs to no state of the exploration.
+///
+/// # Panics
+///
+/// If it did.
+pub(crate) fn kept_to(script: &Script) {
+    let at = script.departed().unwrap_or_default();
+    assert!(
+        script.departed().is_none(),
+        "answer {} at {at} is out of range for {:?}: the run differs from the one that made the list",
+        script.given()[at],
+        script.asked()[at],
+    );
 }
 
 /// The state that `path` leads to.
