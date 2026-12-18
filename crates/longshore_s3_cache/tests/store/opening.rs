@@ -12,8 +12,8 @@ use crate::scripted::{Scripted, Told};
 use crate::shelf::Shelf;
 use longshore_common::io::extents::Extent;
 use longshore_common::io::{Completion, Token};
-use longshore_common::sim::{DiskFaults, Faults, PlacedFault, SimIo};
 use longshore_s3_cache::store::{DiskFiles, DiskState, FileError, StoreError, StoreEvent};
+use longshore_sim::{DiskFaults, Faults, PlacedFault, SimIo};
 
 /// A deck of two chunks and a disk tier of four over `drives` files, not
 /// yet opened.

@@ -9,7 +9,7 @@
 use super::super::harness::{drive_until, posix_backend, submit_and_wait_one, write_pool_bytes};
 use longshore::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token, ENOBUFS};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
 const LISTENER: Sock = Sock::new(0);

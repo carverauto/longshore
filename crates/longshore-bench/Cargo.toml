@@ -16,7 +16,9 @@ longshore.workspace = true
 # of these. This is a tool crate; nothing ships from it. rustls and rcgen
 # are for the benchmark sink's TLS mode.
 [target.'cfg(target_os = "linux")'.dependencies]
-longshore = { workspace = true, features = ["sim", "aws-lc", "ring", "rustls"] }
+longshore = { workspace = true, features = ["aws-lc", "ring", "rustls"] }
+# The simulator, for `echo_uring`'s scenario and the benches on it.
+longshore_sim.workspace = true
 rustls.workspace = true
 rcgen.workspace = true
 # The cache's self-check, for `cache_uring`; not in the facade until it is
@@ -38,7 +40,9 @@ required-features = ["fault-injection"]
 [dev-dependencies]
 # The criterion benches and the examples use longshore on every platform
 # (and rustls, further down).
-longshore = { workspace = true, features = ["sim", "aws-lc", "ring", "rustls"] }
+longshore = { workspace = true, features = ["aws-lc", "ring", "rustls"] }
+# The simulator, for `echo_uring`'s scenario and the benches on it.
+longshore_sim.workspace = true
 aes-gcm.workspace = true
 aws-lc-rs.workspace = true
 aws-lc-sys.workspace = true

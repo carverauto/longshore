@@ -7,7 +7,7 @@
 //! every decision is asked of a scripted chooser.
 
 use longshore_common::digest::Digester;
-use longshore_common::sim::choose::Chooser;
+use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
 /// The most invariants, and the most coverage cases, one scenario names.
@@ -175,7 +175,7 @@ pub struct Bounds {
     sampling: bool,
     orders: Option<u32>,
     repeats: bool,
-    usual: &'static [longshore_common::sim::choose::Kind],
+    usual: &'static [longshore_sim::choose::Kind],
 }
 
 impl Default for Bounds {
@@ -207,7 +207,7 @@ impl Bounds {
     /// (`Script::usual`): what the simulator does on its own, such as how a
     /// card cuts its pages, is left at its common course.
     #[must_use]
-    pub fn usual(mut self, kinds: &'static [longshore_common::sim::choose::Kind]) -> Bounds {
+    pub fn usual(mut self, kinds: &'static [longshore_sim::choose::Kind]) -> Bounds {
         self.usual = kinds;
         self
     }
@@ -242,8 +242,8 @@ impl Bounds {
     }
 
     /// The script a run of these bounds answers from.
-    pub fn script(&self, answers: &[u16]) -> longshore_common::sim::choose::Script {
-        let mut script = longshore_common::sim::choose::Script::new(answers, self.faults);
+    pub fn script(&self, answers: &[u16]) -> longshore_sim::choose::Script {
+        let mut script = longshore_sim::choose::Script::new(answers, self.faults);
         for kind in self.usual {
             script = script.usual(*kind);
         }

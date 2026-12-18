@@ -12,8 +12,8 @@
 use crate::front::{body, get, split, Front, Plan};
 use crate::writes::ok_head;
 use longshore_common::io::Io;
-use longshore_common::sim::Faults;
 use longshore_s3_cache::store::Path;
+use longshore_sim::Faults;
 
 /// The seeds the campaign runs.
 const SEEDS: u64 = 64;

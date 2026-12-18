@@ -12,8 +12,8 @@
 
 pub use longshore_common::io::alloc_guard::{sealed, Guard};
 pub use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-pub use longshore_common::sim::{Faults, SimIo};
 pub use longshore_dns::{Config, Family, Resolver};
+pub use longshore_sim::{Faults, SimIo};
 pub use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 #[global_allocator]

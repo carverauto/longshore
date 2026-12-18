@@ -12,7 +12,7 @@
 use longshore_common::io::alloc_guard::{sealed, Guard};
 use longshore_common::io::posix::PosixIo;
 use longshore_common::io::{Io, Limits};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 use longshore_tcp::check::storage::Replicated;
 use longshore_tcp::check::{self, prefix, secure, Certs, World};
 use longshore_tcp::{

@@ -12,7 +12,7 @@
 use crate::front::{body, call, get, split, Front, Plan, BLOCK};
 use crate::rig::MS;
 use longshore_common::io::alloc_guard::sealed;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 /// What a write carries that describes its object, and goes on with it.
 const DESCRIBED: &str = "Content-Type: text/csv\r\nCache-Control: no-cache\r\n\

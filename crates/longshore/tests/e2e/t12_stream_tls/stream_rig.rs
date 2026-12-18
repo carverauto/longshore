@@ -10,12 +10,12 @@
 use super::super::harness::drive_until;
 #[cfg(feature = "sim")]
 use longshore::io::{Completions, Io, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::SimIo;
 #[cfg(all(feature = "sim", feature = "tls-core"))]
 use longshore::stream::{Step, Stream};
 #[cfg(all(feature = "sim", feature = "tls-core"))]
 use longshore::tls::handshake::Handshake;
+#[cfg(feature = "sim")]
+use longshore_sim::SimIo;
 #[cfg(feature = "sim")]
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

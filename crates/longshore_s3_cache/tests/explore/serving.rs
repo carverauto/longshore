@@ -11,8 +11,8 @@ use crate::peer::End;
 use crate::rig::{denied_closing, Rig, ETAG, GET_CLOSE};
 use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
-use longshore_common::sim::choose::{Asked, Chooser, Fault};
-use longshore_common::sim::Faults;
+use longshore_sim::choose::{Asked, Chooser, Fault};
+use longshore_sim::Faults;
 
 pub const ONCE: &str =
     "every request ends exactly once, with the cache's whole answer unless a fault broke its connection";

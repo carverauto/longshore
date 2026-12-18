@@ -20,7 +20,7 @@ use super::state::HState;
 use super::world::Campaign;
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
-use longshore_common::sim::choose::Chooser;
+use longshore_sim::choose::Chooser;
 use std::cell::{Cell, RefCell};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Once;

@@ -14,7 +14,7 @@ use super::{
     write_path,
 };
 use longshore::io::{BufId, Completions, FileSlot, Io, Op, Token, ECANCELED, EINVAL, ENOENT};
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 /// Opens, writes and syncs `/t3_03.dat` as one chain and cancels the trailing
 /// sync: the cancel must miss (the sync already belongs to a running chain)

@@ -8,8 +8,8 @@
 use longshore::io::{
     BufId, Completions, FileId, Io, Limits, Op, Segment, Sock, Token, EAGAIN, ECANCELED,
 };
-use longshore::sim::scenario::echo;
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::scenario::echo;
+use longshore_sim::{Faults, SimIo};
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 

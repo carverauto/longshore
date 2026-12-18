@@ -9,8 +9,8 @@
 use crate::peer::End;
 use crate::rig::{limits, Rig, DENIED, GET};
 use longshore_common::io::Io;
-use longshore_common::sim::{Faults, SimIo};
 use longshore_s3_cache::{Event, Stopper};
+use longshore_sim::{Faults, SimIo};
 
 #[test]
 fn a_stop_from_another_thread_ends_the_cache() {

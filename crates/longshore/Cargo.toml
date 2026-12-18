@@ -28,8 +28,10 @@ rustls = ["tls-core", "longshore_s3/rustls", "longshore_http_client/rustls", "lo
 # Turned on by `aws-lc`, `ring` or `rustls`: the TLS code itself, without a provider.
 # Not meant to be named on its own.
 tls-core = ["longshore_stream/tls-core", "longshore_tcp/tls-core", "longshore_http_client/tls-core", "longshore_s3/tls-core", "dep:longshore_tls"]
-# The deterministic simulator, for tests: see `longshore_common`.
-sim = ["longshore_common/sim"]
+# Temporary, removed in group 3 of the change `remove-sim-feature`: it
+# switches nothing in the library, and only keeps the tests of `tests/e2e`
+# that still ask for it compiled until each loses the condition.
+sim = []
 # Lets a test break a running client's ring: see `longshore_s3`.
 fault-injection = ["longshore_s3/fault-injection"]
 
@@ -50,6 +52,8 @@ longshore_tls = { workspace = true, optional = true }
 # out of the published crate, and turns `sim` on for `tests/e2e` without
 # enabling default `tls` under `--no-default-features`.
 longshore = { path = ".", default-features = false, features = ["sim"] }
+# The simulator (by path; left out of the published manifest).
+longshore_sim.workspace = true
 rcgen.workspace = true
 
 [[test]]

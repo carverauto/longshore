@@ -11,9 +11,9 @@
 
 use super::sim::{place, rig};
 use longshore_common::io::Op;
-use longshore_common::sim::{PlacedFault, SimIo};
 use longshore_file::check::{bytes, rw_create, Kind, Submitted, BLOCK};
 use longshore_file::{ErrorKind, FileError, Step, Ticket};
+use longshore_sim::{PlacedFault, SimIo};
 
 const EIO: i32 = 5;
 

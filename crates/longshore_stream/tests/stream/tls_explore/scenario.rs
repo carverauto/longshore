@@ -16,8 +16,8 @@ use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::world::{Course, Flip, World, TLS_BUFS};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::Faults;
+use longshore_sim::choose::Chooser;
+use longshore_sim::Faults;
 
 pub const HOLDS: &str = "the streams deliver what was sent, or end with an error";
 const INVARIANTS: [&str; 1] = [HOLDS];

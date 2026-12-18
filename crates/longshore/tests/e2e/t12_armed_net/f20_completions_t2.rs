@@ -24,7 +24,7 @@ use longshore::io::ECANCELED;
 #[cfg(any(feature = "sim", unix))]
 use longshore::io::{Completions, Io, Limits, Op, Sock, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 #[cfg(target_os = "linux")]
 const EPERM: i32 = 1;

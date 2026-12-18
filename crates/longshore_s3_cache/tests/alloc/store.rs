@@ -8,7 +8,7 @@
 //! start after one.
 
 use longshore_common::io::alloc_guard::sealed;
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 #[test]
 fn a_store_allocates_nothing_after_it_is_built() {
@@ -62,8 +62,8 @@ fn tiered() -> (
     SimIo,
 ) {
     use longshore_common::io::Limits;
-    use longshore_common::sim::DiskConfig;
     use longshore_s3_cache::store::{Store, StoreConfig, StoreSizes, BLOCK_MIN};
+    use longshore_sim::DiskConfig;
     let sizes = StoreSizes::new(4, 4)
         .with_block(BLOCK_MIN)
         .with_key_max(16)

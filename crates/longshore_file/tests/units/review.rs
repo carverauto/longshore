@@ -9,8 +9,8 @@
 
 use crate::rig::{disk, pattern, rw, ticket_of, Rig};
 use longshore_common::io::{Completion, Io, Limits, OpenFlags, Token};
-use longshore_common::sim::{DiskFaults, Faults, PlacedFault, SimIo};
 use longshore_file::{FileError, FileSizes, Span, Step, Ticket};
+use longshore_sim::{DiskFaults, Faults, PlacedFault, SimIo};
 
 /// The rig's backend replaced by one built with `l`.
 fn backend(r: &mut Rig, l: Limits) {

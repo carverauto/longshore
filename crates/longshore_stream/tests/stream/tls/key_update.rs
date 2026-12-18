@@ -13,7 +13,7 @@ use super::{
 };
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::{Completions, Io, Op, Token, EBUSY};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_stream::{IdleCheck, RingBytes, RingDst, Step, Stream};
 use longshore_tls::handshake::{ClientSetup, ServerSetup};
 use longshore_tls::record::Provider;

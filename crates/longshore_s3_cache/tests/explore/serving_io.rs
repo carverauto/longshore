@@ -13,7 +13,7 @@
 
 use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Busy, Completion, Completions, FileId, Io, Op, Sock, Token};
-use longshore_common::sim::SimIo;
+use longshore_sim::SimIo;
 use std::io;
 use std::net::SocketAddr;
 

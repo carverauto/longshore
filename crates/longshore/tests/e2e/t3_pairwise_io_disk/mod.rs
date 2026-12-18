@@ -13,7 +13,7 @@ pub mod part4_punch_inode;
 
 use longshore::io::{BufId, Completion, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::DiskConfig;
+use longshore_sim::DiskConfig;
 use std::io;
 
 use super::harness::submit_and_wait_one;

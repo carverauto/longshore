@@ -14,7 +14,7 @@ use crate::store::tier::{DiskState, Job};
 use crate::store::{Clock, DiskFiles, Store, StoreConfig, StoreSizes, BLOCK_MIN};
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{Completions, Io, Limits};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 /// A store with a disk tier of four chunks and a log, ready, at rest,
 /// with nothing cached. Its log is rewritten past a byte: it is not

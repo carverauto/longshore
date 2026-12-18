@@ -9,7 +9,7 @@
 
 use super::{prefix, prefixed, send, World, ADDR, MS, SPARE};
 use longshore_common::io::Io;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 use longshore_tcp::{
     Conn, ConnOpts, Event, Framing, ListenConfig, Listener, NetError, SendError, Why,
 };

@@ -10,7 +10,7 @@ use super::super::harness::write_pool_bytes;
 use super::partitioned_disk::{DiskCore, DiskReq, DiskResp};
 use longshore::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
 use longshore::mailbox::Sender;
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::future::Future;
 use std::pin::{pin, Pin};
 use std::task::{Context, Poll, Waker};

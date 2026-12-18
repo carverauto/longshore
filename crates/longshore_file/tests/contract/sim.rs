@@ -8,8 +8,8 @@
 //! operation the set submits.
 
 use longshore_common::io::Limits;
-use longshore_common::sim::{DiskConfig, Faults, PlacedFault, SimIo};
 use longshore_file::check::{self, Rig};
+use longshore_sim::{DiskConfig, Faults, PlacedFault, SimIo};
 
 /// A disk of 512-byte sectors, room for every check's files.
 pub fn disk() -> DiskConfig {

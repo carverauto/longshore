@@ -18,10 +18,10 @@ use super::front::{Plan, CONNS, LARGE, RELAYS, SMALL};
 use super::peer::{End, Peer, PEER_TOKENS};
 use super::rig::{client, origin, ADDR, MS, ORIGIN_ADDR};
 use longshore_common::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::SimIo;
 use longshore_http_client::server::{Server, ServerConfig};
 use longshore_s3_cache::store::Path;
 use longshore_s3_cache::{Cache, CacheConfig, CacheSizes, Origin, ServerSetup};
+use longshore_sim::SimIo;
 use longshore_tls::handshake::ClientSetup;
 
 const PEERS_AT: u64 = 1 << 40;

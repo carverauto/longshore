@@ -17,7 +17,7 @@ use longshore::io::Busy;
 use longshore::io::ENOENT;
 use longshore::io::{BufId, Completions, FileSlot, Io, Op, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::path::Path;
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
@@ -242,7 +242,7 @@ fn t2_f08_5_engine_backends_match_uring_invalid_head_never_strands_tail() {
     {
         let mut io = SimIo::new(file_limits(16), 9, Faults::default());
         io.setup_disk(
-            longshore::sim::DiskConfig::BASE
+            longshore_sim::DiskConfig::BASE
                 .with_max_files(8)
                 .with_max_dirs(4)
                 .with_max_bytes_per_file(64 * 1024)

@@ -15,7 +15,7 @@ use longshore::io::{Completions, Io, Limits, Token};
 #[cfg(feature = "sim")]
 use longshore::mailbox::{queue, TryRecv, TrySendError};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::process::Command;
 
 #[cfg(feature = "sim")]

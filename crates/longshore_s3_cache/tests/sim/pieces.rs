@@ -10,7 +10,7 @@
 
 use crate::front::{body, get, split, Front, Plan, BLOCK};
 use crate::peer::End;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 /// Client `i` sends `request` and reads `expect` bytes; the body.
 fn read(f: &mut Front, i: usize, request: &[u8], expect: usize) -> Vec<u8> {

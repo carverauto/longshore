@@ -12,7 +12,7 @@ use super::helpers::{
 };
 use longshore::io::alloc_guard::sealed;
 use longshore::io::{BufId, Completions, FileSlot, Io, Op, OpenFlags, Token};
-use longshore::sim::SimIo;
+use longshore_sim::SimIo;
 
 /// `T1-F14-1`: Unsynced writes are immediately visible to subsequent reads via write log overlay.
 #[test]

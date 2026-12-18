@@ -11,7 +11,7 @@ use crate::explore::{Scenario, Seen, Stepped};
 use crate::peer::{At, End};
 use crate::serving_world::{Act, World};
 use longshore_common::digest::Digester;
-use longshore_common::sim::choose::Chooser;
+use longshore_sim::choose::Chooser;
 
 /// One run of `scenario` that answers every decision 0, as the explorer's
 /// first run does: the decisions each step asked, for bounding a

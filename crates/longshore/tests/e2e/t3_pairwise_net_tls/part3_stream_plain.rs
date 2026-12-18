@@ -14,7 +14,7 @@ use longshore::stream::{Stream, TlsError};
 /// Four plain connections sit behind armed recvs; none may hold a ring buffer while idle.
 #[cfg(feature = "sim")]
 fn plain_idle_connections_hold_no_ring_buffers() {
-    use longshore::sim::{Faults, SimIo};
+    use longshore_sim::{Faults, SimIo};
 
     let limits = net_limits(20, 10, 8, 4, 1024);
     let mut sim = SimIo::new(limits, 316, Faults::default());
@@ -68,8 +68,8 @@ fn plain_idle_connections_hold_no_ring_buffers() {
 #[cfg(all(feature = "sim", feature = "tls-core"))]
 fn tls_stream_pair(
     tls_limits: longshore::io::Limits,
-) -> (longshore::sim::SimIo, Completions, Stream, Stream) {
-    use longshore::sim::{Faults, SimIo};
+) -> (longshore_sim::SimIo, Completions, Stream, Stream) {
+    use longshore_sim::{Faults, SimIo};
 
     let mut tsim = SimIo::new(tls_limits, 3160, Faults::default());
     let mut tout = Completions::new(32);
@@ -116,7 +116,7 @@ fn tls_stream_pair(
 /// Drives both handshakes for up to 500 ticks; returns whether each side finished.
 #[cfg(all(feature = "sim", feature = "tls-core"))]
 fn drive_handshakes(
-    tsim: &mut longshore::sim::SimIo,
+    tsim: &mut longshore_sim::SimIo,
     tout: &mut Completions,
     cli: &mut Stream,
     srv: &mut Stream,

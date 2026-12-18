@@ -17,14 +17,14 @@ use longshore::client::Builder;
 use longshore::io::{BufId, Completions, Io, Limits, Op};
 #[cfg(any(feature = "sim", not(feature = "tls-core")))]
 use longshore::io::{Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
 use longshore::store::creds::Credentials;
 #[cfg(feature = "sim")]
 use longshore::stream::Step;
 #[cfg(any(feature = "sim", not(feature = "tls-core")))]
 use longshore::stream::Stream;
 use longshore::stream::TlsError;
+#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 use std::path::PathBuf;
 use std::process::Command;
 

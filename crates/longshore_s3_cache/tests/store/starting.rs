@@ -17,8 +17,8 @@ use longshore_s3_cache::store::{DiskState, StoreError};
 
 #[test]
 fn a_step_of_the_start_that_fails_turns_the_tier_off_and_an_append_makes_it_read_only() {
-    use longshore_common::sim::PlacedFault;
     use longshore_s3_cache::store::{FileError, StoreEvent};
+    use longshore_sim::PlacedFault;
     let (mut off, mut read_only) = (0, 0);
     // Each operation of a start and of two blocks sent to disk, failed
     // in turn.
@@ -126,7 +126,7 @@ fn a_tier_is_given_a_log_if_and_only_if_it_keeps_one() {
 
 #[test]
 fn a_start_whose_new_log_cannot_be_written_leaves_the_old_one_true() {
-    use longshore_common::sim::PlacedFault;
+    use longshore_sim::PlacedFault;
     let (mut ready, mut off) = (0, 0);
     // Each operation of a start that takes a log back, failed in turn:
     // the backend counts from its first, and the first deck's own end at

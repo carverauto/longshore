@@ -23,7 +23,7 @@ use crate::model::steps::{Kind, Step};
 use crate::model::world::{explored_world, Campaign};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
-use longshore_common::sim::choose::{Chooser, Kind as Draw};
+use longshore_sim::choose::{Chooser, Kind as Draw};
 use std::panic::{self, AssertUnwindSafe};
 
 pub const HOLDS: &str = "what a caller relies on holds at every step and at the end";

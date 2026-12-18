@@ -18,14 +18,14 @@ use crate::peer::{At, End, Peer};
 use crate::rig::{client, origin, MS};
 use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::choose::{Asked, Chooser, Fault, Kind};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Server, ServerConfig};
 use longshore_s3::shards::{Node, Shards};
 use longshore_s3_cache::fill::FillSizes;
 use longshore_s3_cache::membership::Membership;
 use longshore_s3_cache::store::{StoreSizes, BLOCK_MIN};
 use longshore_s3_cache::{Cache, CacheConfig, CacheSizes, Origin};
+use longshore_sim::choose::{Asked, Chooser, Fault, Kind};
+use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 

@@ -18,7 +18,7 @@ use longshore::io::Limits;
 #[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 #[cfg(feature = "sim")]
 const ENFILE: i32 = 23;

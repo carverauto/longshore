@@ -13,8 +13,8 @@ use crate::saving::{cached, WHOLE};
 use crate::scripted::Scripted;
 use crate::shelf;
 use longshore_common::io::extents::Extent;
-use longshore_common::sim::PlacedFault;
 use longshore_s3_cache::store::{DiskState, StoreEvent, StoreSizes, Version};
+use longshore_sim::PlacedFault;
 
 /// The length past which the log of these decks is rewritten.
 pub const MOST: u64 = 600;

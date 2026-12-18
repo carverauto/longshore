@@ -5,13 +5,12 @@
 
 //! Tier 5 adversarial tests for `Engine` ready queue capacity and `FileTable::check_chain`.
 
-#[cfg(feature = "sim")]
 #[test]
 fn ready_queue_refusals_count_toward_ops_max_busy_until_drained() {
     use longshore_common::io::{
         BufId, Busy, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token, EBADF, ECANCELED,
     };
-    use longshore_common::sim::{Faults, SimIo};
+    use longshore_sim::{Faults, SimIo};
     const SLOT_0: FileSlot = FileSlot::new(0);
     const TOKEN_3: Token = Token::new(3);
 
@@ -79,11 +78,10 @@ fn ready_queue_refusals_count_toward_ops_max_busy_until_drained() {
     );
 }
 
-#[cfg(feature = "sim")]
 #[cfg(test)]
 mod reopen {
     use longshore_common::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags};
-    use longshore_common::sim::{DiskConfig, Faults, SimIo};
+    use longshore_sim::{DiskConfig, Faults, SimIo};
 
     pub const GOOD: &[u8] = b"/good.dat\0";
     pub const MISSING: &[u8] = b"/no_dir/missing.dat\0";
@@ -159,7 +157,6 @@ mod reopen {
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn file_table_multi_reopen_chain_failure_recovers_direct_and_cycles_sim_gen() {
     use longshore_common::io::{BufId, Completions, FileSlot, Io, Op, Token, ECANCELED, ENOENT};

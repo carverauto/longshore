@@ -11,7 +11,7 @@ use longshore::io::{BufId, Limits};
 #[cfg(unix)]
 use longshore::io::{Completions, Io, Op, Sock, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{scenario::echo, Faults, SimIo};
+use longshore_sim::{scenario::echo, Faults, SimIo};
 use std::path::PathBuf;
 use std::process::Command;
 

@@ -18,7 +18,7 @@ use longshore::io::uring::UringIo;
 #[cfg(any(feature = "sim", target_os = "linux"))]
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 #[cfg(feature = "sim")]
 use std::net::SocketAddr;
 

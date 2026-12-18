@@ -12,7 +12,7 @@ use super::super::harness::{drive_until, read_pool_bytes, write_pool_bytes};
 #[cfg(any(feature = "sim", unix))]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 #[cfg(feature = "sim")]
 use std::collections::BTreeSet;
 #[cfg(feature = "sim")]

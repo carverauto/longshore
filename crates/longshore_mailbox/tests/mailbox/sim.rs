@@ -10,8 +10,8 @@
 #![cfg(not(longshore_model))]
 
 use longshore_common::io::{Completions, Io, Limits, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_mailbox::{queue, QueueReceiver, QueueSender, Recv};
+use longshore_sim::{Faults, SimIo};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Msg {

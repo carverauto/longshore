@@ -14,7 +14,7 @@ use crate::store::key::block_key;
 use crate::store::{Clock, DiskFiles, Path, Store, StoreConfig, StoreSizes, Version, BLOCK_MIN};
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{Completions, Io, Limits};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 const A: Path<'static> = Path::new(0, b"a");
 const B: Path<'static> = Path::new(0, b"b");

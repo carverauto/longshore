@@ -8,7 +8,7 @@
 #![cfg(feature = "tls-core")]
 
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_stream::{RingBytes, RingDst, Step, Stream, TlsError, RING_DST_MIN};
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

@@ -20,7 +20,7 @@ use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
 #[cfg(unix)]
 use longshore::io::{ECONNREFUSED, ENOENT};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 #[cfg(unix)]
 const EINVAL: i32 = 22;

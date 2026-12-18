@@ -8,11 +8,11 @@
 //! - [`io`]: the [`io::Io`] trait, its operations and limits, and the
 //!   `io_uring` backend. A protocol crate does no I/O of its own: it submits
 //!   operations to an `Io` and is fed their completions.
-//! - `sim` (feature `sim`): a deterministic simulator that stands in for the
-//!   kernel in tests, with virtual sockets, files and time.
+//! - [`digest`]: the digest of a state, for tests and model checkers.
+//!
+//! The deterministic simulator that stands in for the kernel in tests is
+//! the crate `longshore_sim`.
 
 pub mod diag;
 pub mod digest;
 pub mod io;
-#[cfg(any(test, feature = "sim"))]
-pub mod sim;

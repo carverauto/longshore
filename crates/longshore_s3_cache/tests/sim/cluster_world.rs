@@ -11,7 +11,7 @@ use crate::front::{body, get, split};
 use crate::rig::MS;
 use crate::world::{ip, own, shared, World, BODY, DEADLINE, NODES, STARTED};
 use longshore_common::io::Io;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 use std::net::SocketAddr;
 
 /// `key-<n>` for `n` below `keys`, each at the origin with its own bytes.

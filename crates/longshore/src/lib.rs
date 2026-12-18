@@ -27,8 +27,8 @@
 //! - No async runtime of its own. It works under any executor and from
 //!   plain threads.
 //! - Every protocol layer runs unchanged in a deterministic simulator (the
-//!   `sim` module, behind the `sim` feature), which is how the retry and
-//!   failure paths are tested.
+//!   crate `longshore_sim`, not published, which tests name), which is how
+//!   the retry and failure paths are tested.
 //!
 //! # Stores
 //!
@@ -342,7 +342,6 @@
 //!   that runs inside the allocation exception the handshake uses.
 //! - None of the three: plain HTTP, with neither `longshore_tls`, `rustls`
 //!   nor AWS-LC. With several, [`client::Builder::tls_provider`] chooses.
-//! - `sim`: the deterministic simulator, for tests.
 //! - `fault-injection`: lets a test break a running client's ring. Off
 //!   everywhere else.
 //!
@@ -370,12 +369,8 @@
 //! - [`client`], from `longshore_s3`: a handle any thread can share, over
 //!   one or more I/O threads that each run a store.
 //! - [`crypto`], from `longshore_s3`: the request-signing primitives.
-//! - `sim` (feature `sim`), from `longshore_common`: a deterministic
-//!   simulator that stands in for the kernel in tests.
 
 pub use longshore_common::io;
-#[cfg(feature = "sim")]
-pub use longshore_common::sim;
 pub use longshore_crc as checksum;
 pub use longshore_dns as dns;
 pub use longshore_file as file;

@@ -13,7 +13,7 @@ use longshore::mailbox::sync::{AtomicU32, UnsafeCell};
 #[cfg(feature = "sim")]
 use longshore::mailbox::{queue, TryRecv};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 #[cfg(feature = "sim")]
 use std::net::SocketAddr;
 use std::path::PathBuf;

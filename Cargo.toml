@@ -12,6 +12,7 @@ members = [
     "crates/longshore_mailbox",
     "crates/longshore_s3",
     "crates/longshore_s3_cache",
+    "crates/longshore_sim",
     "crates/longshore_stream",
     "crates/longshore_tcp",
     "crates/longshore_tls",
@@ -45,6 +46,9 @@ longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = fa
 # Never published (it depends on the stateright fork): the explorer, named
 # only under `[dev-dependencies]`, which `cargo package` leaves out.
 longshore_explore = { path = "crates/longshore_explore" }
+# Never published: the deterministic simulator, named only under
+# `[dev-dependencies]` (and by the explorer), which `cargo package` leaves out.
+longshore_sim = { path = "crates/longshore_sim" }
 longshore_stream = { path = "crates/longshore_stream", version = "=0.5.0", default-features = false }
 longshore_tcp = { path = "crates/longshore_tcp", version = "=0.5.0", default-features = false }
 longshore_tls = { path = "crates/longshore_tls", version = "=0.5.0", default-features = false }

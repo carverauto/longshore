@@ -10,12 +10,12 @@
 use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_common::io::{BufId, Completions, Io, Limits};
-use longshore_common::sim::choose::Chooser;
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_s3_cache::store::{
     Clock, DiskState, Fate, MemoryVictim, Path, Placement, Store, StoreConfig, StoreSizes, Version,
     BLOCK_MIN,
 };
+use longshore_sim::choose::Chooser;
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 const WHOLE: usize = BLOCK_MIN as usize;
 pub const KEYS: [&[u8]; 2] = [b"a", b"b"];

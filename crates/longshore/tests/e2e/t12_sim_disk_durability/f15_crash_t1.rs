@@ -11,7 +11,7 @@ use super::helpers::{
     sync_root_dir, write_file,
 };
 use longshore::io::{BufId, Completion, Completions, FileSlot, Io, Op, OpenFlags, Sock, Token};
-use longshore::sim::SimIo;
+use longshore_sim::SimIo;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// `T1-F15-1`: Unsynced 4-sector write across seeds yields absent, whole, or sector-cut prefix.

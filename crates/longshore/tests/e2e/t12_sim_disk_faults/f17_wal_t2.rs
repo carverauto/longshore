@@ -11,7 +11,7 @@ use super::helpers::{
     write_file, LINUX_EIO,
 };
 use longshore::io::{Completions, FileSlot, OpenFlags};
-use longshore::sim::DiskFaults;
+use longshore_sim::DiskFaults;
 
 /// `T2-F17-1`: Failed `FileSync` mid-batch excludes uncommitted WAL records after `power_loss()`.
 #[test]

@@ -13,10 +13,10 @@
 use super::drive::{Drive, WHOLE};
 use super::origin::{body, World, STEPS};
 use super::paths::{rest, Run};
-use longshore_common::sim::Faults;
 use longshore_http_client::server::Behavior;
 use longshore_s3_cache::fill::{Failure, FillSizes, Outcome};
 use longshore_s3_cache::store::Path;
+use longshore_sim::Faults;
 use std::collections::HashSet;
 
 const CHUNKS: u32 = 12;

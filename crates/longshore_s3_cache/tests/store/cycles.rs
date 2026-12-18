@@ -15,7 +15,7 @@
 //! there, and what a stop that ended left on disk the start after it has.
 
 use crate::lives::{Lives, Tally, ENDS};
-use longshore_common::sim::DiskFaults;
+use longshore_sim::DiskFaults;
 
 /// Twelve lives from `seed` on drives with `faults`, each ended in turn
 /// in each of the ways a life ends.

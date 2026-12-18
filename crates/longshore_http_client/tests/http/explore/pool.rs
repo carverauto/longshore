@@ -10,10 +10,10 @@ use super::explore::{Bounds, Scenario, Seen, Stepped};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::choose::{Asked, Chooser, Fault};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client::{self, Client, Done, Error, Handled, Phase, Request};
 use longshore_http_client::server::{self, Server};
+use longshore_sim::choose::{Asked, Chooser, Fault};
+use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 const CONNS: u32 = 2;

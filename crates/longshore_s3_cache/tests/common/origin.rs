@@ -29,13 +29,13 @@
 
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::client::ClientConfig;
 use longshore_http_client::server::{Server, ServerConfig};
 use longshore_s3::creds::Credentials;
 use longshore_s3::report::{End, Limit, Put};
 use longshore_s3::s3::{Config, Done, Endpoint, Outcome, Vendor, S3};
 use longshore_s3_cache::store::{Store, StoreConfig, StoreSizes, BLOCK_MIN};
+use longshore_sim::{Faults, SimIo};
 use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

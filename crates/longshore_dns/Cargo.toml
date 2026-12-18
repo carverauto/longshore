@@ -13,8 +13,8 @@ autotests = false
 longshore_common.workspace = true
 
 [dev-dependencies]
-# Turns the simulator on for this crate's own tests.
-longshore_common = { workspace = true, features = ["sim"] }
+# The simulator (by path; left out of the published manifest).
+longshore_sim.workspace = true
 hegeltest.workspace = true
 
 [[test]]

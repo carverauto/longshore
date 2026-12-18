@@ -8,7 +8,7 @@
 //! is not taken again while its accept still has something to report.
 
 use super::{prefix, prefixed, send, World, ADDR};
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 use longshore_tcp::{Conn, Event, ListenConfig, Listener, NetError, SendError, Why};
 
 /// Pull every event of both sets, and nothing else, for `turns` turns;

@@ -10,7 +10,7 @@ use super::PingMsg;
 use longshore::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token};
 use longshore::mailbox::{mailbox, queue, Config, QueueReceiver, Receiver, TryRecv};
 #[cfg(feature = "sim")]
-use longshore::sim::SimIo;
+use longshore_sim::SimIo;
 
 #[cfg(unix)]
 #[test]
@@ -301,11 +301,11 @@ fn serve_append(
 #[cfg(feature = "sim")]
 fn sim_with_open_wal_segment(limits: Limits) -> (SimIo, Completions) {
     use super::super::harness::{WalConfig, WalEngine};
-    use longshore::sim::Faults;
+    use longshore_sim::Faults;
 
     let mut sim = SimIo::new(limits, 330, Faults::default());
     sim.setup_disk(
-        longshore::sim::DiskConfig::BASE
+        longshore_sim::DiskConfig::BASE
             .with_max_files(8)
             .with_max_dirs(4)
             .with_max_bytes_per_file(64 * 1024)

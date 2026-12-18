@@ -20,7 +20,7 @@ use longshore::io::Limits;
 #[cfg(any(feature = "sim", target_os = "linux"))]
 use longshore::io::{BufId, Completions, Io, Op, Sock, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 
 #[cfg(target_os = "linux")]
 const EPERM: i32 = 1;

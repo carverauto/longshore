@@ -9,11 +9,11 @@
 use super::super::harness::{make_tls_identity, posix_backend, write_pool_bytes, HttpStoreServer};
 use longshore::client::Builder;
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
 use longshore::store::creds::Credentials;
 use longshore::stream::{IdleCheck, Step, Stream};
 use longshore::tls::handshake::Handshake;
+#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 
 const TLS_BUF_CAP: u32 = 40 * 1024;

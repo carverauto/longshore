@@ -845,6 +845,7 @@ dependencies = [
  "longshore_http_client",
  "longshore_mailbox",
  "longshore_s3",
+ "longshore_sim",
  "longshore_stream",
  "longshore_tcp",
  "longshore_tls",
@@ -865,6 +866,7 @@ dependencies = [
  "criterion",
  "longshore",
  "longshore_s3_cache",
+ "longshore_sim",
  "rcgen",
  "ring",
  "rustls",
@@ -876,8 +878,7 @@ name = "longshore_common"
 version = "0.5.0"
 dependencies = [
  "hegeltest",
- "longshore_common",
- "longshore_explore",
+ "longshore_sim",
 ]
 
 [[package]]
@@ -894,6 +895,7 @@ version = "0.5.0"
 dependencies = [
  "hegeltest",
  "longshore_common",
+ "longshore_sim",
 ]
 
 [[package]]
@@ -901,6 +903,7 @@ name = "longshore_explore"
 version = "0.5.0"
 dependencies = [
  "longshore_common",
+ "longshore_sim",
  "stateright",
 ]
 
@@ -911,7 +914,7 @@ dependencies = [
  "hegeltest",
  "longshore_common",
  "longshore_explore",
- "longshore_file",
+ "longshore_sim",
  "longshore_tcp",
 ]
 
@@ -922,7 +925,7 @@ dependencies = [
  "hegeltest",
  "longshore_common",
  "longshore_explore",
- "longshore_http_client",
+ "longshore_sim",
  "longshore_stream",
  "longshore_tls",
  "rcgen",
@@ -934,7 +937,7 @@ version = "0.5.0"
 dependencies = [
  "longshore_common",
  "longshore_explore",
- "longshore_mailbox",
+ "longshore_sim",
  "loom",
  "stateright",
 ]
@@ -951,7 +954,7 @@ dependencies = [
  "longshore_explore",
  "longshore_http_client",
  "longshore_mailbox",
- "longshore_s3",
+ "longshore_sim",
  "longshore_stream",
  "longshore_tls",
  "loom",
@@ -974,7 +977,7 @@ dependencies = [
  "longshore_http_client",
  "longshore_mailbox",
  "longshore_s3",
- "longshore_s3_cache",
+ "longshore_sim",
  "longshore_stream",
  "longshore_tls",
  "loom",
@@ -983,11 +986,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "longshore_sim"
+version = "0.5.0"
+dependencies = [
+ "longshore_common",
+ "longshore_explore",
+]
+
+[[package]]
 name = "longshore_stream"
 version = "0.5.0"
 dependencies = [
  "longshore_common",
  "longshore_explore",
+ "longshore_sim",
  "longshore_tls",
  "rcgen",
 ]
@@ -999,8 +1011,8 @@ dependencies = [
  "hegeltest",
  "longshore_common",
  "longshore_explore",
+ "longshore_sim",
  "longshore_stream",
- "longshore_tcp",
  "longshore_tls",
  "rcgen",
 ]

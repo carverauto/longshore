@@ -7,7 +7,7 @@
 
 use super::drive::FRAME_MAX;
 use longshore_common::io::Limits;
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_tcp::check::World;
 use longshore_tcp::{ConnOpts, Framing, HeaderFraming, Reconnect, Rx, Sizes};
 
@@ -164,10 +164,7 @@ fn certs() -> &'static longshore_tcp::check::Certs {
 /// by seeded handshakes; every decision answered by `chooser`, and no
 /// faults until `faults_on` turns the campaign's on.
 #[cfg(test)]
-pub(crate) fn explored_world(
-    chooser: longshore_common::sim::choose::Chooser,
-    tls: bool,
-) -> World<SimIo> {
+pub(crate) fn explored_world(chooser: longshore_sim::choose::Chooser, tls: bool) -> World<SimIo> {
     let (client, server) = (sizes(3, 0, 0, tls), sizes(0, 3, 2, tls));
     let mut chooser = Some(chooser);
     let mut make = |limits| {

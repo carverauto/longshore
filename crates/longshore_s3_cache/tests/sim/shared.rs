@@ -11,7 +11,6 @@ use crate::peer::{End, Peer};
 use crate::rig::{DENIED, GET};
 use longshore_common::io::extents::Extents;
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, OpenFlags, Sock, Token};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_file::{Event, FileConfig, FileSizes, Files};
 use longshore_http_client::client::ClientConfig;
 use longshore_http_client::server::{Server, ServerConfig};
@@ -19,6 +18,7 @@ use longshore_s3::creds::Credentials;
 use longshore_s3::s3::{Checksum, Config, Endpoint, Outcome, Vendor, S3};
 use longshore_s3_cache::store::{StoreSizes, BLOCK_MIN};
 use longshore_s3_cache::{Cache, CacheConfig, CacheSizes};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 const MS: u64 = 1_000_000;

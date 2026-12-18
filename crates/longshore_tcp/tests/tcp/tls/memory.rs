@@ -7,7 +7,7 @@
 
 use super::{certs, sim, sim_addr, NAME};
 use longshore_common::io::Limits;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 use longshore_tcp::check::{self, secure, World};
 use longshore_tcp::{Addr, Conn, ConnOpts, Framing, HeaderFraming, ListenConfig, Listener};
 

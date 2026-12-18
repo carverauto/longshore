@@ -9,11 +9,11 @@
 
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::{Completions, Io, Limits, Op, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::head::parse_request;
 use longshore_s3::sigv4::{authorization, Request, Scope, UNSIGNED_PAYLOAD};
 use longshore_s3::time::amz_date;
 use longshore_s3_cache::keys::{Keys, KeysConfig, KeysSizes, Refusal};
+use longshore_sim::{Faults, SimIo};
 
 const REGION: &str = "us-test-1";
 const MS: u64 = 1_000_000;

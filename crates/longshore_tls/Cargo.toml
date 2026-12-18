@@ -43,8 +43,6 @@ aws-lc-rs = { workspace = true, optional = true }
 webpki-roots.workspace = true
 
 [dev-dependencies]
-# Turns the simulator on for this crate's own tests.
-longshore_common = { workspace = true, features = ["sim"] }
 hegeltest.workspace = true
 # Test certificates.
 rcgen.workspace = true

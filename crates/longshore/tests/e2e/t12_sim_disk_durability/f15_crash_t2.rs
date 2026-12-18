@@ -11,7 +11,7 @@ use super::helpers::{
     sync_root_dir, write_file, LINUX_EIO,
 };
 use longshore::io::{BufId, Completion, Completions, FileSlot, Io, Op, OpenFlags, Sock, Token};
-use longshore::sim::{DiskFaults, PlacedFault};
+use longshore_sim::{DiskFaults, PlacedFault};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// `T2-F15-1`: `power_loss()` drops all in-flight ops with no completion, frees slots, clears timers.

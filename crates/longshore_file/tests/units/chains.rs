@@ -11,8 +11,8 @@
 use crate::record::Entry;
 use crate::rig::{disk, rw, Rig};
 use longshore_common::io::{Completion, Io, Limits, Token};
-use longshore_common::sim::{Faults, PlacedFault, SimIo};
 use longshore_file::{ErrorKind, FileError, FileSizes, Span, Step, Ticket};
+use longshore_sim::{Faults, PlacedFault, SimIo};
 
 /// The rig's backend replaced by one built with `l`.
 fn backend(r: &mut Rig, l: Limits) {

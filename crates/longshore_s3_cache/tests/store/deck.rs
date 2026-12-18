@@ -12,10 +12,10 @@ use crate::scripted::Scripted;
 use crate::shelf::{self, Shelf, BLOCK};
 use longshore_common::io::extents::Extent;
 use longshore_common::io::{Completions, FileSlot, Io, Op, OpenFlags, Token};
-use longshore_common::sim::{DiskConfig, Faults, SimIo};
 use longshore_s3_cache::store::{
     Clock, DiskFiles, Placement, StoreError, StoreEvent, StoreSizes, Version,
 };
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 /// Where the disk tier's tokens start.
 pub const TOKENS: u64 = 1 << 40;

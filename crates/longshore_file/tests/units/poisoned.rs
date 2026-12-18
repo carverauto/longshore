@@ -9,8 +9,8 @@
 
 use crate::rig::{disk, rw, Rig};
 use longshore_common::io::{Completion, Io, Token};
-use longshore_common::sim::{Faults, PlacedFault, SimIo};
 use longshore_file::{ErrorKind, FileError, FileSizes, Ticket};
+use longshore_sim::{Faults, PlacedFault, SimIo};
 
 /// The backend token of ticket `t` of the rig's set.
 fn token_of(r: &Rig, t: Ticket) -> Token {

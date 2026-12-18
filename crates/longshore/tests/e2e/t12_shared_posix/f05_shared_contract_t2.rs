@@ -18,7 +18,7 @@ use longshore::io::{
     BufId, Completion, Completions, Io, Limits, Op, Sock, Token, EAGAIN, ECONNREFUSED,
 };
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::net::SocketAddr;
 use std::process::Command;
 

@@ -14,12 +14,12 @@ use longshore::client::BuildError;
 use longshore::client::Builder;
 #[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
 use longshore::store::creds::Credentials;
 use longshore::stream::TlsError;
 #[cfg(feature = "sim")]
 use longshore::stream::{Step, Stream};
+#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 use std::process::Command;
 
 fn test_creds() -> Credentials {

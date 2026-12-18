@@ -14,7 +14,7 @@ use super::{
     Snapshot, BUILD,
 };
 use longshore_common::io::alloc_guard::allow_alloc;
-use longshore_common::sim::choose::{Decision, Script};
+use longshore_sim::choose::{Decision, Script};
 use std::collections::VecDeque;
 
 /// Build the world, answering what its build asks from the queue and then

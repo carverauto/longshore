@@ -23,7 +23,7 @@ mod common {
     use hegel::generators as gs;
     use hegel::TestCase;
     use longshore_common::io::Limits;
-    use longshore_common::sim::{DiskConfig, Faults, SimIo};
+    use longshore_sim::{DiskConfig, Faults, SimIo};
 
     pub fn between(tc: &TestCase, low: u32, high: u32) -> u32 {
         tc.draw(gs::integers::<u32>().min_value(low).max_value(high))

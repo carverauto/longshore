@@ -7,11 +7,11 @@
 
 use longshore_common::io::alloc_guard::{sealed, Guard};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_dns::Resolver;
 use longshore_http_client::client;
 use longshore_s3::creds::Credentials;
 use longshore_s3::s3::{Checksum, Config, Done, Endpoint, Fatal, Outcome, SubmitError, Vendor, S3};
+use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 #[global_allocator]

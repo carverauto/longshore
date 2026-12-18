@@ -10,7 +10,7 @@ use super::parity_fileserver::{parity_limits, run_mini_fileserver};
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
 #[cfg(feature = "sim")]
-use longshore::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 
 #[cfg(feature = "sim")]
 #[test]

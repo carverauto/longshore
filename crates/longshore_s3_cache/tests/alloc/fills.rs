@@ -10,10 +10,10 @@
 //! network and on one with faults, under the guard.
 
 use longshore_common::io::alloc_guard::sealed;
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::Behavior;
 use longshore_s3_cache::fill::{Failure, FillSizes, Fills, Outcome, Parts};
 use longshore_s3_cache::store::{Clock, Path};
+use longshore_sim::{Faults, SimIo};
 
 #[path = "../common/origin.rs"]
 #[expect(

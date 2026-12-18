@@ -13,7 +13,7 @@ use super::{
 };
 use longshore::io::files::file_size;
 use longshore::io::{BufId, Completions, FileSlot, Io, Limits, Op, Sock, Token};
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 #[cfg(unix)]
 use std::net::SocketAddr;
 

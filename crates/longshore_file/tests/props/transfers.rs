@@ -13,9 +13,9 @@ use super::common::{between, sim};
 use hegel::generators as gs;
 use hegel::TestCase;
 use longshore_common::io::Limits;
-use longshore_common::sim::{PlacedFault, SimIo};
 use longshore_file::check::{self, bytes, rw_create, Rig, BLOCK, EXTENT};
 use longshore_file::{ErrorKind, FileError};
+use longshore_sim::{PlacedFault, SimIo};
 
 fn rig(sector: u32) -> Rig<SimIo> {
     Rig::new(

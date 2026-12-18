@@ -10,8 +10,8 @@
 use crate::deck::Deck;
 use crate::saving::{cached, chunk, found, sizes, warm};
 use crate::scripted::Scripted;
-use longshore_common::sim::{DiskFaults, PlacedFault};
 use longshore_s3_cache::store::{DiskState, FileError, StoreEvent};
+use longshore_sim::{DiskFaults, PlacedFault};
 
 /// How many file operations a start on new files is.
 fn start_ops() -> u64 {

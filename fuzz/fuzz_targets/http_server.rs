@@ -28,7 +28,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_http_client::head::parse_response;
 use longshore_http_client::server::{Server, ServerConfig};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

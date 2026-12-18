@@ -9,7 +9,7 @@
 use super::{prefix, prefixed, send, sizes, World, ADDR, MS};
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::{Io, EADDRINUSE};
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 use longshore_tcp::{Conn, Event, ListenConfig, Listener, NetError, Why};
 use std::net::SocketAddr;
 

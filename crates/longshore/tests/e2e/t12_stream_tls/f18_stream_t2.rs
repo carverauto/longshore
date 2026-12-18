@@ -24,8 +24,6 @@ use longshore::io::{BufId, Token};
 #[cfg(feature = "sim")]
 use longshore::io::{Completions, Limits};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
-#[cfg(feature = "sim")]
 use longshore::stream::Step;
 #[cfg(any(feature = "sim", feature = "tls-core"))]
 use longshore::stream::Stream;
@@ -35,6 +33,8 @@ use longshore::stream::TlsError;
 use longshore::tls::handshake::{ClientSetup, Handshake};
 #[cfg(feature = "tls-core")]
 use longshore::tls::record::{FRAGMENT_MAX, OVERHEAD};
+#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 
 #[cfg(all(feature = "sim", feature = "tls-core"))]
 #[test]

@@ -12,10 +12,10 @@
 use super::drive::{parts, Drive, WHOLE};
 use super::origin::{body, World, BLOCK, PATHS, STEPS};
 use super::refusing::{end, refused, refused_at_rest, GONE};
-use longshore_common::sim::Faults;
 use longshore_s3::s3::Done;
 use longshore_s3_cache::fill::{Failure, FillError, FillSizes, Outcome, Waiter};
 use longshore_s3_cache::store::{Path, StoreSizes, Version};
+use longshore_sim::Faults;
 
 const FILLED: Outcome = Outcome::Filled;
 /// Two blocks.

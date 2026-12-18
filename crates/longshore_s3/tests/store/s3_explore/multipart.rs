@@ -24,11 +24,11 @@ use crate::setup::{store, turn};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Completions, Io};
-use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server};
 use longshore_s3::multipart::{write_manifest, Part, UploadId};
 use longshore_s3::s3::{Checksum, Done, Outcome, S3};
+use longshore_sim::choose::{Chooser, Kind};
+use longshore_sim::{Faults, SimIo};
 
 pub const KEEPS: &str = "the upload keeps its promises at every call and at the end";
 const INVARIANTS: [&str; 1] = [KEEPS];

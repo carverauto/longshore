@@ -15,9 +15,9 @@ use longshore::io::{
     BufId, Completion, Completions, FileSlot, Io, Op, OpenFlags, Sock, Token, ECONNRESET, ENOBUFS,
 };
 #[cfg(feature = "sim")]
-use longshore::sim::{DiskConfig, DiskFaults, Faults, SimIo};
-#[cfg(feature = "sim")]
 use longshore::stream::Stream;
+#[cfg(feature = "sim")]
+use longshore_sim::{DiskConfig, DiskFaults, Faults, SimIo};
 
 /// Connects `Sock(1)` to `Sock(2)` through a plain accept on `addr`.
 #[cfg(feature = "sim")]

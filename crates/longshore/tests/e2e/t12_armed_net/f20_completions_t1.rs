@@ -17,7 +17,7 @@ use longshore::io::{Completion, Token};
 #[cfg(any(feature = "sim", target_os = "linux"))]
 use longshore::io::{Completions, Io, Limits, Op, Sock};
 #[cfg(feature = "sim")]
-use longshore::sim::{scenario, Faults, SimIo};
+use longshore_sim::{scenario, Faults, SimIo};
 #[cfg(feature = "sim")]
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 

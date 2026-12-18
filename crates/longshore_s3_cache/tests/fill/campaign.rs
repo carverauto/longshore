@@ -17,10 +17,10 @@
 use super::drive::{Drive, WHOLE};
 use super::origin::{body, World, STEPS};
 use longshore_common::io::Io;
-use longshore_common::sim::Faults;
 use longshore_http_client::server::Behavior;
 use longshore_s3_cache::fill::{Failure, FillCounts, FillError, FillSizes, Outcome, Waiter};
 use longshore_s3_cache::store::{block_count, block_len, Path};
+use longshore_sim::Faults;
 
 const KEYS: [&str; 4] = ["k0", "k1", "k2", "k3"];
 const CHUNKS: u32 = 6;

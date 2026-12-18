@@ -80,7 +80,7 @@ fn main() {
     use longshore::io::alloc_guard::sealed;
     use longshore::io::uring::UringIo;
     use longshore::io::{Completions, Limits};
-    use longshore::sim::scenario::echo;
+    use longshore_sim::scenario::echo;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
     let Args {

@@ -1,6 +1,6 @@
 [package]
 name = "longshore_common"
-description = "The I/O layer of longshore: one trait, an io_uring backend with memory allocated at start-up, and a deterministic simulator for tests"
+description = "The I/O layer of longshore: one trait, an io_uring backend and a portable kqueue/epoll backend, with memory allocated at start-up"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -10,9 +10,6 @@ readme = "README.md"
 autotests = false
 
 [features]
-# The deterministic simulator: an `Io` with virtual sockets, files and time.
-# Meant for tests, in this crate and in crates that use it.
-sim = []
 # Lets a test break a real ring while it runs: see `io::uring::Fault`. Off
 # in every ordinary build.
 fault-injection = []
@@ -20,12 +17,10 @@ fault-injection = []
 [dependencies]
 
 [dev-dependencies]
-# By path only, with no version: cargo leaves such a development dependency
-# out of the published crate, and a crate cannot name itself on the registry.
-longshore_common = { path = ".", default-features = false, features = ["sim"] }
 hegeltest.workspace = true
-# The explorer (a git dependency inside; left out of the published manifest).
-longshore_explore.workspace = true
+# The simulator, for the engine's tests. By path only, with no version:
+# cargo leaves such a development dependency out of the published crate.
+longshore_sim.workspace = true
 
 [[test]]
 name = "io_extents_turn"
@@ -70,86 +65,6 @@ path = "tests/io/area_refused.rs"
 [[test]]
 name = "guard_death"
 path = "tests/guard/death.rs"
-
-[[test]]
-name = "sim_echo"
-path = "tests/sim/echo.rs"
-
-[[test]]
-name = "sim_faults"
-path = "tests/sim/faults.rs"
-
-[[test]]
-name = "sim_choose"
-path = "tests/sim/choose.rs"
-
-[[test]]
-name = "sim_digest"
-path = "tests/sim/digest.rs"
-
-[[test]]
-name = "sim_explore"
-path = "tests/sim/explore.rs"
-
-[[test]]
-name = "sim_armed_faults"
-path = "tests/sim/armed_faults.rs"
-
-[[test]]
-name = "sim_sockets"
-path = "tests/sim/sockets.rs"
-
-[[test]]
-name = "sim_traces"
-path = "tests/sim/traces.rs"
-
-[[test]]
-name = "sim_contract"
-path = "tests/sim/contract.rs"
-
-[[test]]
-name = "sim_files"
-path = "tests/sim/files.rs"
-
-[[test]]
-name = "sim_chains"
-path = "tests/sim/chains.rs"
-
-[[test]]
-name = "sim_disk"
-path = "tests/sim/disk.rs"
-
-[[test]]
-name = "sim_storage"
-path = "tests/sim/storage.rs"
-
-[[test]]
-name = "sim_reorder"
-path = "tests/sim/reorder.rs"
-
-[[test]]
-name = "sim_packet"
-path = "tests/sim/packet.rs"
-
-[[test]]
-name = "sim_wal"
-path = "tests/sim/wal.rs"
-
-[[test]]
-name = "sim_send_zc"
-path = "tests/sim/send_zc.rs"
-
-[[test]]
-name = "sim_recv_zc"
-path = "tests/sim/recv_zc.rs"
-
-[[test]]
-name = "sim_packets"
-path = "tests/sim/packets.rs"
-
-[[test]]
-name = "sim_write_spans"
-path = "tests/sim/write_spans.rs"
 
 [package.metadata.docs.rs]
 # io_uring is Linux only, and the simulator is part of the documented API.

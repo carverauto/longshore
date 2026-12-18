@@ -26,9 +26,6 @@ rustls = ["tls-core", "longshore_stream/rustls", "longshore_tls/rustls"]
 # Turned on by `aws-lc`, `ring` or `rustls`: the TLS code itself, without a provider.
 # Not meant to be named on its own.
 tls-core = ["longshore_stream/tls-core", "dep:longshore_tls"]
-# `Digest` on the client and server, for a model checker's digest of the
-# simulator, and `Client::phases`. For tests and model checking only.
-sim = ["longshore_common/sim", "longshore_stream/sim"]
 
 [dependencies]
 longshore_common.workspace = true
@@ -36,12 +33,8 @@ longshore_stream.workspace = true
 longshore_tls = { workspace = true, optional = true }
 
 [dev-dependencies]
-# Turns the simulator on for this crate's own tests.
-longshore_common = { workspace = true, features = ["sim"] }
-# By path only, with no version, as cargo leaves such a development
-# dependency out of the published crate: this crate's own `sim` feature,
-# for the exploration's digests.
-longshore_http_client = { path = ".", default-features = false, features = ["sim"] }
+# The simulator (by path; left out of the published manifest).
+longshore_sim.workspace = true
 # The explorer (a git dependency inside; left out of the published manifest).
 longshore_explore.workspace = true
 hegeltest.workspace = true

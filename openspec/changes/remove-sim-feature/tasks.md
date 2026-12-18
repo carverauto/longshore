@@ -9,9 +9,9 @@
 - [x] 1.4 `heard` and its fold under `seeded-tls`
 
 ## 2. The simulator as a crate
-- [ ] 2.1 `git mv` `crates/longshore_common/src/sim` and `tests/sim` to `crates/longshore_sim`; `publish = false`, license headers, README, lints
-- [ ] 2.2 `SimIo` as a type of its own that hands on every method of `Io` and the digest; `clippy::missing_trait_methods` denied for it
-- [ ] 2.3 `longshore_explore`, `longshore-bench`, `fuzz/` and the tests of every crate name `longshore_sim`
+- [x] 2.1 `git mv` `crates/longshore_common/src/sim` and `tests/sim` to `crates/longshore_sim`; `publish = false`, license headers, README, lints
+- [x] 2.2 `SimIo` as a type of its own that hands on every method of `Io` and the digest; `clippy::missing_trait_methods` denied for it
+- [x] 2.3 `longshore_explore`, `longshore-bench`, `fuzz/` and the tests of every crate name `longshore_sim`
 - [ ] 2.4 The feature `sim`, the dependencies of eight crates on themselves, and `longshore::sim` go
 
 ## 3. The tests under the feature

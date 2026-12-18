@@ -13,9 +13,9 @@ use longshore::io::alloc_guard::sealed;
 #[cfg(target_os = "linux")]
 use longshore::io::uring::UringIo;
 use longshore::io::{BufId, Completion, Completions, Io, Limits, Op, Sock, Token, ECANCELED};
-#[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
 use longshore::stream::{Step, Stream};
+#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 
 fn submit_wait_one_stack<IO: Io>(
     io: &mut IO,

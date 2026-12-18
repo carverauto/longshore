@@ -16,13 +16,13 @@ use super::stream_rig::{connect_pair_sim, CLIENT, SERVER};
 #[cfg(feature = "sim")]
 use longshore::io::{BufId, Completions, Io, Limits, Op, Token};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
-#[cfg(feature = "sim")]
 use longshore::stream::Stream;
 #[cfg(feature = "sim")]
 use longshore::stream::{IdleCheck, Step};
 #[cfg(all(feature = "sim", feature = "tls-core"))]
 use longshore::tls::handshake::Handshake;
+#[cfg(feature = "sim")]
+use longshore_sim::{Faults, SimIo};
 use std::process::Command;
 
 /// The client sends `payload` in chunks of up to 4096 bytes and the server

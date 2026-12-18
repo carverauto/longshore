@@ -12,7 +12,7 @@ use super::{Nets, DELIVERY, DIRECT, ENDED, ENDINGS, HELD, HOLDS, PAGES, RECEIVED
 use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
 use crate::model::world::Campaign;
 use longshore_common::digest::Digester;
-use longshore_common::sim::choose::{Chooser, Kind as Draw};
+use longshore_sim::choose::{Chooser, Kind as Draw};
 use std::time::Duration;
 
 /// Within `faults` faults and the first order of completions, for at most

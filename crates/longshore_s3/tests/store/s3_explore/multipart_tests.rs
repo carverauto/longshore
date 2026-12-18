@@ -11,7 +11,7 @@
 use super::{Uploads, World};
 use crate::explore::{explore, replay_broken, Bounds, Scenario, Stepped};
 use longshore_common::digest::Digester;
-use longshore_common::sim::choose::Chooser;
+use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
 fn bounds(faults: u32, orders: u32) -> Bounds {

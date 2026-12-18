@@ -11,7 +11,7 @@ use super::helpers::{
     sync_root_dir, write_file, LINUX_EINVAL, LINUX_EMFILE, LINUX_ENAMETOOLONG, LINUX_ENOSPC,
 };
 use longshore::io::{BufId, Completions, FileSlot, Op, OpenFlags, Token};
-use longshore::sim::{DiskConfig, DiskFaults, Faults, SimIo};
+use longshore_sim::{DiskConfig, DiskFaults, Faults, SimIo};
 
 /// `T2-F14-1`: Overflowing `write_log` entries evicts oldest writes to durable without refusing writes.
 #[test]

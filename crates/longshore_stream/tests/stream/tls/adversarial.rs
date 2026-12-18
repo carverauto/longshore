@@ -10,7 +10,7 @@
 
 use super::{identity, setup_streams, BUF, C_SEND, C_TX, NAME, SCRATCH, S_BUF, S_RECV};
 use longshore_common::io::{Completions, Io, EPIPE};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_stream::{IdleCheck, Step, Stream};
 use longshore_tls::handshake::{ClientSetup, ServerSetup};
 

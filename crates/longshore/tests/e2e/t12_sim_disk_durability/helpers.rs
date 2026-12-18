@@ -11,7 +11,7 @@ use super::super::harness::{
 use longshore::io::{
     BufId, Completion, Completions, FileSlot, Io, Limits, Op, OpenFlags, Sock, Token, ENOENT,
 };
-use longshore::sim::{DiskConfig, Faults, SimIo};
+use longshore_sim::{DiskConfig, Faults, SimIo};
 use std::net::SocketAddr;
 
 pub const LINUX_EIO: i32 = 5;

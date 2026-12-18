@@ -12,11 +12,11 @@ use super::world::{rig, Campaign};
 use longshore_common::diag::Count;
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::extents::{Extent, Extents};
-use longshore_common::sim::choose::{Chooser, Fault, Kind};
-use longshore_common::sim::prng::Prng;
-use longshore_common::sim::SimIo;
 use longshore_file::check::{Rig, Spy};
 use longshore_file::{FileError, Files, Ticket};
+use longshore_sim::choose::{Chooser, Fault, Kind};
+use longshore_sim::prng::Prng;
+use longshore_sim::SimIo;
 
 /// What a run did, for the campaign's report of what it reached: counts
 /// kept for diagnostics, none under `--cfg longshore_explore`.
@@ -334,7 +334,7 @@ impl Run {
     /// campaign's rate, when the call is sure to be taken and to go at
     /// once.
     pub fn maybe_place(&mut self, sure: bool) {
-        use longshore_common::sim::PlacedFault;
+        use longshore_sim::PlacedFault;
         let rate = self.campaign.placed();
         let idle = self.squeeze == 0 && self.rig.usage().waiting() == 0;
         if !sure || rate == 0 || !idle || !self.fault(Fault::Placed, rate) {

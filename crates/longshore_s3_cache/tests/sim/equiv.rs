@@ -11,7 +11,7 @@
 //! as a fuzzer's input is.
 
 use crate::equiv::{keys_of, run, Bytes, Promise, Seeded, Setup, Tally, ALL, FAULTS};
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 /// Seeds a mix runs.
 const SEEDS: u64 = 16;

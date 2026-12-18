@@ -12,7 +12,7 @@ use super::{
     sync_root_dir, write_op, write_path,
 };
 use longshore::io::{BufId, Completions, FileSlot, Op, ENOENT};
-use longshore::sim::{DiskFaults, Faults, SimIo};
+use longshore_sim::{DiskFaults, Faults, SimIo};
 
 const EIO: i32 = 5;
 const EOPNOTSUPP: i32 = 95;

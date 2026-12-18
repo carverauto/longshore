@@ -36,11 +36,10 @@ fn limits_validate_rejects_u32_buffer_count_overflow() {
     l.validate();
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn timeout_u64_max_after_ticks_does_not_overflow_or_fire_early() {
     use longshore_common::io::{Completions, Io, Limits, Op, Token};
-    use longshore_common::sim::{Faults, SimIo};
+    use longshore_sim::{Faults, SimIo};
 
     let mut sim = SimIo::new(
         Limits::BASE.with_sockets_max(1).with_ops_max(4),
@@ -81,11 +80,10 @@ fn timeout_u64_max_after_ticks_does_not_overflow_or_fire_early() {
     assert!(out.is_empty());
 }
 
-#[cfg(feature = "sim")]
 #[cfg(test)]
 mod deferred_cancel {
     use longshore_common::io::{BufId, Completions, FileSlot, Io, Limits, Op, OpenFlags, Token};
-    use longshore_common::sim::{DiskConfig, Faults, SimIo};
+    use longshore_sim::{DiskConfig, Faults, SimIo};
 
     pub const PATH: &[u8] = b"/defer_cancel.dat\0";
 
@@ -164,7 +162,6 @@ mod deferred_cancel {
     }
 }
 
-#[cfg(feature = "sim")]
 #[test]
 fn cancelled_file_open_releases_deferred_read_and_write_with_ebadf_and_reuses_slot() {
     use deferred_cancel::{deferred, delayed_sim, open, results_of_three, submit};

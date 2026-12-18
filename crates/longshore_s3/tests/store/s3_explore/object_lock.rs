@@ -20,8 +20,6 @@ use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::setup::{store, turn};
 use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io};
-use longshore_common::sim::choose::{Chooser, Kind};
-use longshore_common::sim::{Faults, SimIo};
 use longshore_http_client::server::{Behavior, Server};
 use longshore_s3::multipart::Fixed;
 use longshore_s3::object_lock::{
@@ -29,6 +27,8 @@ use longshore_s3::object_lock::{
 };
 use longshore_s3::report::{End, Expect, Limit, Put, VersionId};
 use longshore_s3::s3::{Done, Outcome, S3};
+use longshore_sim::choose::{Chooser, Kind};
+use longshore_sim::{Faults, SimIo};
 
 pub const HOLDS: &str = "COMPLIANCE Object Lock holds under faults and misbehavior";
 const INVARIANTS: [&str; 1] = [HOLDS];

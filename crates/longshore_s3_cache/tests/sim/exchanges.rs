@@ -9,7 +9,7 @@
 use crate::peer::End;
 use crate::rig::{denied_closing, Rig, DENIED, GET, GET_CLOSE};
 use longshore_common::io::Io;
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 /// Step until the cache holds no connection.
 fn until_closed(rig: &mut Rig) {

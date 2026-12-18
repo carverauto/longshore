@@ -17,7 +17,7 @@ use super::disk::{
 use super::sim_addr;
 use longshore_common::io::extents::Extent;
 use longshore_common::io::{Io, Limits, Op, OpenFlags, Token};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_tcp::check::{prefix, sizes, World};
 use longshore_tcp::{Conn, Event, Frame, Rx};
 

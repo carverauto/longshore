@@ -12,7 +12,7 @@ use longshore::io::{
 };
 use longshore::mailbox::{mailbox_parked, Config, Recv, TryRecv, TrySendError};
 #[cfg(feature = "sim")]
-use longshore::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::pin;

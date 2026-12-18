@@ -27,7 +27,7 @@
 
 use crate::explore::Bounds;
 use crate::modes_drive::{Call, Do, Moding, Promise, Setup, CASES};
-use longshore_common::sim::choose::Kind;
+use longshore_sim::choose::Kind;
 use std::time::Duration;
 
 /// One millisecond, in nanoseconds.

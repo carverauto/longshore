@@ -10,7 +10,7 @@
 
 use crate::peer::End;
 use crate::rig::{Rig, DENIED, GET};
-use longshore_common::sim::Faults;
+use longshore_sim::Faults;
 
 const CLIENTS: usize = 4;
 const REQUESTS: usize = 3;

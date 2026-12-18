@@ -11,9 +11,9 @@
 
 pub use longshore_common::io::alloc_guard::{sealed, Guard};
 pub use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-pub use longshore_common::sim::{Faults, SimIo};
 pub use longshore_http_client::client::{self, Client, Done, Error, Handled, Request, Response};
 pub use longshore_http_client::server::{self, Server};
+pub use longshore_sim::{Faults, SimIo};
 pub use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// Hand-driven peers that share no parsing code with the client.

@@ -100,7 +100,7 @@ fn t2_f12_2_chain_short_write_cancels_sync() {
         0
     );
 
-    sim.set_disk_faults(longshore::sim::DiskFaults::NONE.with_short_write(1_000_000));
+    sim.set_disk_faults(longshore_sim::DiskFaults::NONE.with_short_write(1_000_000));
     sim.buf(BufId::new(0))[..4096].fill(0xCD);
     let cs = submit_chain_and_collect(
         &mut sim,

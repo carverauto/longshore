@@ -17,7 +17,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use longshore_common::io::{BufId, Completion, Completions, Io, Limits, Op, Shut, Sock, Token};
-use longshore_common::sim::{Faults, SimIo};
+use longshore_sim::{Faults, SimIo};
 use longshore_http_client::client::ClientConfig;
 use longshore_http_client::server::{Server, ServerConfig};
 use longshore_s3::creds::Credentials;
