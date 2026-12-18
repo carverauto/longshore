@@ -1,6 +1,6 @@
 ## 0. Before work
-- [ ] 0.1 Branch `remove-sim-feature` from `main`
-- [ ] 0.2 Record the baseline at its first commit: the names of all tests (`-- --list` in each build CI runs), the trace hashes, the states and time of every exploration, and the 17 deliberate bugs found, on macOS and in the Linux container
+- [x] 0.1 Branch `remove-sim-feature` from `main`
+- [x] 0.2 Record the baseline at its first commit: the names of all tests (`-- --list` in each build CI runs), the trace hashes, the states and time of every exploration, and the 17 deliberate bugs found, on macOS and in the Linux container
 
 ## 1. The digest as ordinary code
 - [x] 1.1 `longshore_common::digest`: `Digest`, `Digester` and `digest_of` in every build; the engine's digest for any world that has one; the documentation says what it is for and that its value is not stable
@@ -25,8 +25,8 @@
 - [x] 4.4 `rg 'feature.*"sim"|longshore(_common)?::sim|/sim\b'` outside `openspec/changes/archive` finds nothing unexplained
 
 ## 5. The first comparison
-- [ ] 5.1 Against 0.2: no test missing but those of 3.2, the same trace hashes, the same states, the 17 bugs found; the times noted
-- [ ] 5.2 fmt, clippy with `--all-features` and `--no-default-features` and under `--cfg longshore_explore`, `scripts/license-headers.py --check`, docs, `cargo package` of every published crate
+- [x] 5.1 Against 0.2: no test missing but those of 3.2, the same trace hashes, the same states, the 17 bugs found; the times noted
+- [x] 5.2 fmt, clippy with `--all-features` and `--no-default-features` and under `--cfg longshore_explore`, `scripts/license-headers.py --check`, docs, `cargo package` of every published crate
 - [ ] 5.3 Merge into `main`
 
 ## 6. The disk and the chooser from UltraState (needs `ultrastate_sim` on UltraState's `main`)
