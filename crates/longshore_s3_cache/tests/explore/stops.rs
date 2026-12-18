@@ -19,7 +19,7 @@ use crate::explore::{Bounds, Scenario, Seen, Stepped};
 use crate::stops_world::{Phase, World};
 use longshore_common::digest::Digester;
 use longshore_s3_cache::store::DiskState;
-use longshore_sim::choose::{Chooser, Fault, Kind};
+use longshore_sim::choose::{Chooser, Fault, Kind, LongshoreFaults};
 
 pub const BYTES: &str =
     "a block found in memory or read from disk holds the bytes of the object it was asked for";
@@ -108,7 +108,13 @@ impl Scenario for Stops {
         // The process may end here: a fault, and asked of the chooser as
         // one.
         let may = run.ends < self.ends && !run.settled();
-        if may && run.stage.io.chooser_mut().chance(Fault::PowerLoss, 100_000) {
+        if may
+            && run
+                .stage
+                .io
+                .chooser_mut()
+                .chance(Fault::POWER_LOSS, 100_000)
+        {
             let power = Stops::power(self.crash, run);
             run.crash(power);
             return Stepped::Going;

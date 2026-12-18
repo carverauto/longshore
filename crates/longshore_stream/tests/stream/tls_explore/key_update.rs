@@ -14,7 +14,7 @@ use crate::scenario::{FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, RESET};
 use crate::world::{Flip, LEN};
 use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_sim::choose::{Asked, Chooser, Fault};
+use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
 use longshore_sim::{Faults, SimIo};
 use longshore_stream::Stream;
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
@@ -231,11 +231,11 @@ impl KeyUpdateWorld {
         let (asked, given) = (script.asked(), script.given());
         for (d, a) in asked.iter().zip(given).skip(self.looked) {
             match (d.asked(), *a) {
-                (Asked::Fault(Fault::BitFlip), 1) if self.flip.is_none() => {
+                (Asked::Fault(Fault::BIT_FLIP), 1) if self.flip.is_none() => {
                     let shook = matches!(self.c, ClientCourse::Handshaking);
                     self.flip = Some(if shook { Flip::During } else { Flip::After });
                 }
-                (Asked::Fault(Fault::Reset), 1) => self.reset = true,
+                (Asked::Fault(Fault::RESET), 1) => self.reset = true,
                 _ => {}
             }
         }

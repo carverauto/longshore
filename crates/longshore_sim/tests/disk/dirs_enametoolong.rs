@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Regression tests for `ENAMETOOLONG` causal ordering in `SimDisk::sync_dir`,
+//! Regression tests for `ENAMETOOLONG` causal ordering in `ultrastate_sim::Disk::sync_dir`,
 //! over-long durable descendant handling in `apply_durable_rename`, and
 //! `evict_one_dir_change` `else`-branch parent inode reclamation.
 

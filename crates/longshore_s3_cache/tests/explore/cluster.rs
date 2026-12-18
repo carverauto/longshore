@@ -24,7 +24,7 @@ use longshore_s3_cache::fill::FillSizes;
 use longshore_s3_cache::membership::Membership;
 use longshore_s3_cache::store::{StoreSizes, BLOCK_MIN};
 use longshore_s3_cache::{Cache, CacheConfig, CacheSizes, Origin};
-use longshore_sim::choose::{Asked, Chooser, Fault, Kind};
+use longshore_sim::choose::{Asked, Chooser, Fault, Kind, LongshoreFaults};
 use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -366,7 +366,7 @@ impl Scenario for Cluster {
                 g == 1
                     && matches!(
                         d.asked(),
-                        Asked::Fault(Fault::Reset | Fault::ConnectRefused)
+                        Asked::Fault(Fault::RESET | Fault::CONNECT_REFUSED)
                     )
             })
         });

@@ -24,7 +24,7 @@ use longshore_common::io::Io;
 use longshore_s3::sigv4::{authorization, Request, Scope, UNSIGNED_PAYLOAD};
 use longshore_s3::time::amz_date;
 use longshore_s3_cache::fill::FillSizes;
-use longshore_sim::choose::{Asked, Chooser, Fault};
+use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
 use longshore_sim::Faults;
 
 pub const NOTHING: &str =
@@ -163,7 +163,7 @@ impl Refused {
         let decisions = script.asked()[from..].iter().zip(&script.given()[from..]);
         let cut = decisions
             .filter(|(_, answer)| **answer == 1)
-            .any(|(d, _)| d.asked() == Asked::Fault(Fault::PartialRecv));
+            .any(|(d, _)| d.asked() == Asked::Fault(Fault::PARTIAL_RECV));
         self.asked_seen = script.asked().len();
         cut
     }

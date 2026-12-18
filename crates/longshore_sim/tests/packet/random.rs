@@ -10,7 +10,7 @@
 
 use super::{fill, number, MAX};
 use longshore_common::io::alloc_guard::sealed;
-use longshore_sim::prng::Prng;
+use longshore_sim::choose::Prng;
 use longshore_sim::{End, PacketFaults, PacketLink, PacketSizes};
 
 const SLOTS: u32 = 12;

@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Adversarial Tier 5 tests for `SimIo` UDP `RecvNow` and `SimDisk` edge cases.
+//! Adversarial Tier 5 tests for `SimIo` UDP `RecvNow` and `ultrastate_sim::Disk` edge cases.
 
 use super::{
     drive, make_sim, open_path, put_path, read_at, rw_create, rw_open, stat_size, sync_dir_path,

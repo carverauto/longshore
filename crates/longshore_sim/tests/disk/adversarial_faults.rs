@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Adversarial Tier 5 `SimDisk` tests for `dir_log` overflow, `sync_fail`
+//! Adversarial Tier 5 `ultrastate_sim::Disk` tests for `dir_log` overflow, `sync_fail`
 //! truncate+reserve, `read_errors` saturation, and >64 `PlacedFault`s under `sealed`.
 
 use super::adversarial::{mkdir_path, rename_path};
@@ -200,7 +200,8 @@ fn two_read_error_sector_sim() -> SimIo {
             .with_write_log_entries(16)
             .with_write_log_bytes(16 * 1024)
             .with_read_error_sectors(2)
-            .with_sector_size(512),
+            .with_sector_size(512)
+            .with_placed_faults(128),
     );
     sim
 }

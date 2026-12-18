@@ -16,6 +16,8 @@ publish = false
 
 [dependencies]
 longshore_common.workspace = true
+# The simulated disk and the chooser (a git dependency).
+ultrastate_sim.workspace = true
 
 [dev-dependencies]
 # The explorer (a git dependency inside).

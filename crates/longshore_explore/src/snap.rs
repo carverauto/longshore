@@ -362,5 +362,5 @@ fn left<S: Scenario>(scenario: &S, world: *mut S::Run) -> (u32, Option<u32>) {
     scenario
         .chooser(unsafe { &*world })
         .script()
-        .map_or((0, None), |s| (s.budget(), s.orders_left()))
+        .map_or((0, None), |s| (s.faults_left(), s.orders_left()))
 }

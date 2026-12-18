@@ -14,8 +14,8 @@ use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_file::check::{Rig, Spy};
 use longshore_file::{FileError, Files, Ticket};
-use longshore_sim::choose::{Chooser, Fault, Kind};
-use longshore_sim::prng::Prng;
+use longshore_sim::choose::Prng;
+use longshore_sim::choose::{Chooser, Fault, Kind, LongshoreFaults};
 use longshore_sim::SimIo;
 
 /// What a run did, for the campaign's report of what it reached: counts
@@ -337,7 +337,7 @@ impl Run {
         use longshore_sim::PlacedFault;
         let rate = self.campaign.placed();
         let idle = self.squeeze == 0 && self.rig.usage().waiting() == 0;
-        if !sure || rate == 0 || !idle || !self.fault(Fault::Placed, rate) {
+        if !sure || rate == 0 || !idle || !self.fault(Fault::PLACED, rate) {
             return;
         }
         let fault = match self.which(5) {

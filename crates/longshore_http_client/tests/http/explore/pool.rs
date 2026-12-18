@@ -12,7 +12,7 @@ use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 use longshore_http_client::client::{self, Client, Done, Error, Handled, Phase, Request};
 use longshore_http_client::server::{self, Server};
-use longshore_sim::choose::{Asked, Chooser, Fault};
+use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
 use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
@@ -267,30 +267,10 @@ fn fired(io: &SimIo, from: usize) -> (u16, usize) {
 
 fn fault_bit(f: Fault) -> u32 {
     match f {
-        Fault::Reset => 0,
-        Fault::ShortSend => 1,
-        Fault::PartialRecv => 2,
-        Fault::ConnectRefused
-        | Fault::BitFlip
-        | Fault::Delay
-        | Fault::UdpDrop
-        | Fault::Reorder
-        | Fault::Copied
-        | Fault::RingFull
-        | Fault::Loss
-        | Fault::Duplicate
-        | Fault::SyncFail
-        | Fault::LostReported
-        | Fault::LostSilent
-        | Fault::ShortWrite
-        | Fault::TornReported
-        | Fault::TornSilent
-        | Fault::Misdirected
-        | Fault::ReadError
-        | Fault::ReserveRefused
-        | Fault::PunchRefused
-        | Fault::PowerLoss
-        | Fault::Placed => 3,
+        Fault::RESET => 0,
+        Fault::SHORT_SEND => 1,
+        Fault::PARTIAL_RECV => 2,
+        _ => 3,
     }
 }
 

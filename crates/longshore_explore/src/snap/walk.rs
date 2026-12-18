@@ -278,7 +278,7 @@ fn bring_back<S: Scenario>(scenario: &S, world: *mut S::Run) {
 /// The hook the world's chooser calls for a decision past the end of its
 /// (empty) list.
 pub(super) fn branch(decision: Decision, script: &Script) -> u16 {
-    let left = (script.budget(), script.orders_left());
+    let left = (script.faults_left(), script.orders_left());
     // The explorer's own bookkeeping, outside the world: neither in its
     // arena nor under a seal the world's step may be in.
     arena::off(|| allow_alloc(|| here().branch(decision, left)))

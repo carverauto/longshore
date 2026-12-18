@@ -17,8 +17,8 @@ impl Virtual {
         src: core::ops::Range<usize>,
     ) {
         let n = src.len();
-        let lost = self.rng.chance(Fault::UdpDrop, self.faults.udp_drop)
-            || self.rng.chance(Fault::BitFlip, self.faults.bit_flip);
+        let lost = self.rng.chance(Fault::UDP_DROP, self.faults.udp_drop)
+            || self.rng.chance(Fault::BIT_FLIP, self.faults.bit_flip);
         let q = &mut self.socks[to];
         if lost || n > u16::MAX as usize || SOCK_BUF - q.rx_len < n + 4 {
             return;
@@ -142,22 +142,6 @@ impl Virtual {
             | Op::FileRename { .. }
             | Op::FileUnlink { .. }
             | Op::FileMkdir { .. } => Some(self.sim_file_op(op, pool, limits, file_op_num)),
-        }
-    }
-
-    /// Runs a file operation on the simulated disk; `-ENOENT` without one.
-    fn sim_file_op(&mut self, op: &Op, pool: &mut [u8], limits: &Limits, file_op_num: u64) -> i32 {
-        match self.disk.as_mut() {
-            Some(disk) => {
-                let mut ctx = disk::DiskFaultCtx {
-                    faults: &self.disk_faults,
-                    placed: &mut self.placed_faults,
-                    counters: &mut self.disk_counters,
-                    rng: &mut self.rng,
-                };
-                disk.attempt(op, pool, limits, file_op_num, &mut ctx)
-            }
-            None => -ENOENT,
         }
     }
 

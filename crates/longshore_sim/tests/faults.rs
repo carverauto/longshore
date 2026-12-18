@@ -83,7 +83,7 @@ fn delays_take_more_ticks_and_change_nothing_else() {
 /// A probability of zero is never, and of a million in a million is always.
 #[test]
 fn fault_probabilities_have_their_ends() {
-    use longshore_sim::prng::Prng;
+    use longshore_sim::choose::Prng;
     let mut rng = Prng::new(7);
     assert!((0..10_000).all(|_| !rng.chance(0)));
     assert!((0..10_000).all(|_| rng.chance(1_000_000)));

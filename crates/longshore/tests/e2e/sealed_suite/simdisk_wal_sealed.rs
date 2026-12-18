@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! `alloc_guard`-sealed suite for `SimDisk` WAL append, `submit_chain`,
+//! `alloc_guard`-sealed suite for `ultrastate_sim::Disk` WAL append, `submit_chain`,
 //! `DiskFaults`, `power_loss`, and zero-allocation CRC-64/NVME recovery.
 
 use longshore::checksum::Crc64Nvme;
