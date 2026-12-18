@@ -17,7 +17,7 @@ mod seq_slots;
 
 use longshore_mailbox::Recv;
 use seq_slots::{SOp, SRet, Slots};
-use stateright::semantics::{ConsistencyTester, LinearizabilityTester};
+use ultrastate_sweep::{ConsistencyTester, LinearizabilityTester};
 
 type Op = SOp<u32, u32>;
 type Ret = SRet<u32, u32>;

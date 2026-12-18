@@ -20,7 +20,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 #[cfg(test)]
-use longshore_explore::history;
+#[path = "history.rs"]
+mod history;
 #[cfg(test)]
 #[path = "seq.rs"]
 mod seq;

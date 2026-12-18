@@ -84,17 +84,34 @@ simulator:
 - **The disk and the chooser from `ultrastate_sim`.** This is the second step,
   once UltraState has the crate on `main`. `longshore_sim` keeps what belongs
   to Longshore: operations, buffers, completions, sockets, and the error
-  numbers of Linux. `longshore_explore` uses the same chooser, and aborts as
+  numbers of Linux. The explorer uses the same chooser, and aborts as
   before when a run departs from its list of answers.
-  - The dependency names the branch `main`, as that on stateright names
-    `master`, and the lock files of the workspace and of `fuzz/` hold the
-    commit. `cargo update -p ultrastate_sim` is a commit of its own, checked
+  - The dependency names the branch `main`, and the lock files of the
+    workspace and of `fuzz/` hold the commit. `cargo update -p ultrastate_sim` is a commit of its own, checked
     against the trace hashes.
   - Every project names the branch and none a commit: to Cargo, the two would
     be two crates with different types.
   - UltraState's `--cfg ultrastate_explore` does for the disk what
-    `longshore_explore` does here. The scripts set both.
+    `--cfg longshore_explore` does here. The scripts set both.
   - Until this step, Longshore's own disk is untouched.
+- **The explorer from `ultrastate_sweep`.** The explorations run on
+  UltraState's explorer, a port of stateright 0.31 with the techniques of
+  `longshore_explore`; the crate `longshore_explore` and the stateright
+  fork go. It is named like `ultrastate_sim`, by the branch `main` and as
+  a development dependency only, so both resolve to one commit.
+  - A scenario's world is kept in the arena, or, for the TLS stream
+    (AWS-LC's memory), put back by running its answers again
+    (`explore_replayed`).
+  - Longshore's objects have no equality, so a first merge is audited by
+    behaviour: both lists are followed on alike in four runs of 32 quiet
+    points, as `longshore_explore` did. Its digest is folded into the
+    explorer's.
+  - The time limits of the cache's explorations still scale by
+    `LONGSHORE_EXPLORE_TIME_SCALE`, now in the cache's own tests.
+  - The loom histories are judged by its linearizability tester; each
+    test binary holds a copy of the history recorder.
+  - The cfg `longshore_explore` keeps its name: it is a build setting, not
+    the crate.
 - **A full list of unsynced writes.** The disk then makes the oldest write
   durable, as `simulated-disk` says, and no power loss can undo it any more.
   Random tests can live with that, but an exploration would claim more than it
@@ -126,5 +143,7 @@ simulator:
    release is possible after this step.
 2. `longshore_sim` rests on `ultrastate_sim`. The disk's files and their own
    tests leave this repository; the tests through `SimIo` stay.
+3. The explorations move to `ultrastate_sweep`, and `longshore_explore`
+   and the stateright fork go.
 
-Going back from either step is a revert; no data and no format changes.
+Going back from any step is a revert; no data and no format changes.

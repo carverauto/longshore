@@ -65,7 +65,7 @@ cargo test -p longshore_s3_cache              # simulation, units, the allocatio
   takes, sent to the origin directly and through the cache, under each
   mode, on a miss and on hits from memory and disk; the answers held line
   for line and byte for byte (`tests/transparent`).
-- **Explorations** with stateright of the real code, every order of
+- **Explorations** with `ultrastate_sweep` of the real code, every order of
   completions within small bounds: serving two clients; the store's tiers
   and log across kills; planned stops across kills and power losses; the
   log rewritten; the fills against an origin that stalls and resets while

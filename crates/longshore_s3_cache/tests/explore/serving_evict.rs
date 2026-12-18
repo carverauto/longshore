@@ -16,7 +16,7 @@
 //! chunk free waits for one, under the answer's bound, past which it
 //! would be answered 503, which S3 clients retry.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::serving_drive::{Run, INVARIANTS};
 use crate::serving_world::{Act, Plan, World};
 use longshore_common::digest::Digester;
@@ -142,8 +142,13 @@ impl Evicted {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Evicting {}
+
 impl Scenario for Evicting {
-    type Run = Evicted;
+    type World = Evicted;
 
     fn build(&self, chooser: Chooser) -> Evicted {
         let mut world = World::new(&plan(), chooser);
@@ -158,6 +163,16 @@ impl Scenario for Evicting {
 
     fn chooser<'r>(&self, run: &'r Evicted) -> &'r Chooser {
         run.run.world.io.sim.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, run: &'r mut Evicted) -> &'r mut Chooser {
+        run.run.world.io.sim.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &Evicted, _: &Evicted) -> Option<bool> {
+        None
     }
 
     fn step(&self, e: &mut Evicted) -> Stepped {
@@ -176,8 +191,11 @@ impl Scenario for Evicting {
         Stepped::Going
     }
 
-    fn digest(&self, e: &Evicted, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, e: &Evicted, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         e.run.digest(d);
+        into.add(&d.digest());
     }
 
     fn seen(&self, e: &Evicted) -> Seen {
@@ -200,10 +218,10 @@ impl Scenario for Evicting {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::explore::{check, explore, replay_broken, Failure};
+    use crate::covered;
+    use crate::explore::{explore, replay, ExploreError};
     use crate::serving_drive::{measure, BYTES};
     use longshore_sim::choose::Kind;
-    use std::time::Duration;
 
     /// How long the backend keeps a zero-copy send's buffer is the
     /// chooser's: at once, or one to six steps, its least, middle and
@@ -211,11 +229,11 @@ mod tests {
     /// course, which is not to.
     fn evicting(orders: u32) -> Evicting {
         let bounds = Bounds::new()
-            .usual(&[Kind::Odds])
+            .usual(Kind::Odds)
             .faults(0)
             .orders(orders)
-            .steps(300)
-            .timeout(Duration::from_secs(600))
+            .depth(300)
+            .timeout(crate::limit(600))
             .states(200_000_000);
         Evicting::new(bounds)
     }
@@ -229,7 +247,7 @@ mod tests {
 
     #[test]
     fn a_list_of_answers_that_breaks_nothing_of_eviction_replays_clean() {
-        assert!(replay_broken(&evicting(1), &[]).is_empty());
+        assert!(replay(&evicting(1), &[]).broken().is_empty());
     }
 
     #[test]
@@ -238,8 +256,8 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn eviction_against_a_send_in_flight_reaches_its_cases() {
-        let report = explore(&evicting(2).all_cases());
-        assert!(report.states > 1_000, "{report}");
+        let report = covered(&evicting(2).all_cases());
+        assert!(report.states() > 1_000, "{report}");
     }
 
     #[test]
@@ -251,11 +269,11 @@ mod tests {
         // The fetch of the other block lands in the chunk while the send
         // still reads it.
         let scenario = evicting(1);
-        let failure = check(&scenario).unwrap_err();
-        let Failure::Broken { property, answers } = &failure else {
+        let failure = explore(&scenario).unwrap_err();
+        let ExploreError::Broken { property, answers } = &failure else {
             panic!("{failure}");
         };
         assert_eq!(*property, BYTES, "{failure}");
-        assert!(replay_broken(&scenario, answers).contains(&BYTES));
+        assert!(replay(&scenario, answers).broken().contains(&BYTES));
     }
 }

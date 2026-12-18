@@ -9,15 +9,15 @@
 //! `openspec/changes/add-protocol-explorations/design.md`.
 
 use super::{Nets, DELIVERY, DIRECT, ENDED, ENDINGS, HELD, HOLDS, PAGES, RECEIVED, RING};
-use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
+use crate::explore::{
+    self, explore, explore_replayed, Bounds, ExploreError, ExploreReport, Scenario, Stepped,
+};
 use crate::model::world::Campaign;
-use longshore_common::digest::Digester;
 use longshore_sim::choose::{Chooser, Kind as Draw};
 use std::time::Duration;
 
 /// Within `faults` faults and the first order of completions, for at most
-/// a quarter of an hour; the bound on states, which counts every one
-/// generated, is out of the way.
+/// a quarter of an hour; the bound on states is out of the way.
 fn bounds(faults: u32) -> Bounds {
     Bounds::new()
         .faults(faults)
@@ -26,13 +26,27 @@ fn bounds(faults: u32) -> Bounds {
         .states(2_000_000_000)
 }
 
+/// Explore `scenario`, in the arena or, over TLS, by replay; print what it
+/// covered, and fail with what it found, if anything.
+fn covered(scenario: &Nets) -> ExploreReport {
+    let report = if scenario.in_arena() {
+        explore(scenario)
+    } else {
+        explore_replayed(scenario)
+    }
+    .unwrap_or_else(|e| panic!("{e}"));
+    let test = std::thread::current();
+    println!("explore: {}: {report}", test.name().unwrap_or("?"));
+    report
+}
+
 /// Frames sent, turned through, pulled and released, on a connection
 /// receiving in mode `rx`: four calls, up to two frames, one fault.
 fn delivery(rx: u32) -> Nets {
     // In pages, how the card cuts its pages and how long it waits are left
     // at their common course: frames arriving whole is what is explored.
     let bounds = if rx == PAGES {
-        bounds(1).usual(&[Draw::Odds, Draw::Wait])
+        bounds(1).usual(Draw::Odds).usual(Draw::Wait)
     } else {
         bounds(1)
     };
@@ -65,8 +79,8 @@ fn endings() -> Nets {
     ignore = "built with a deliberate bug; see the mutant's test"
 )]
 fn frames_through_the_ring_arrive_whole_and_in_order() {
-    let report = explore(&delivery(RING));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&delivery(RING));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -75,8 +89,8 @@ fn frames_through_the_ring_arrive_whole_and_in_order() {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn frames_received_directly_arrive_whole_and_in_order() {
-    let report = explore(&delivery(DIRECT));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&delivery(DIRECT));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -85,8 +99,8 @@ fn frames_received_directly_arrive_whole_and_in_order() {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn frames_received_in_pages_arrive_whole_and_in_order() {
-    let report = explore(&delivery(PAGES));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&delivery(PAGES));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -95,8 +109,8 @@ fn frames_received_in_pages_arrive_whole_and_in_order() {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn a_connection_that_ends_while_a_frame_moves_ends_on_both_sides() {
-    let report = explore(&endings());
-    assert!(report.states > 1_000, "{report}");
+    let report = covered(&endings());
+    assert!(report.states() > 1_000, "{report}");
 }
 
 #[test]
@@ -106,12 +120,12 @@ fn a_connection_that_ends_while_a_frame_moves_ends_on_both_sides() {
 )]
 fn a_frame_put_together_short_of_its_last_byte_is_found() {
     let scenario = delivery(RING);
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, HOLDS, "{failure}");
-    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+    assert_eq!(explore::replay(&scenario, answers).broken(), [HOLDS]);
 }
 
 /// One list of answers an exploration printed, replayed:
@@ -134,8 +148,7 @@ fn replay() {
         "endings" => endings(),
         other => panic!("no exploration {other}"),
     };
-    let chooser = Chooser::scripted(scenario.bounds().script(&answers));
-    let mut e = scenario.build(chooser);
+    let mut e = scenario.build(Chooser::scripted(scenario.bounds().script(&answers)));
     while scenario.step(&mut e) == Stepped::Going {}
     println!("broken: {:?}", e.broken());
 }
@@ -146,10 +159,9 @@ fn replay() {
 fn one_list_gives_one_digest_and_another_list_another() {
     let scenario = delivery(RING);
     let digest = |answers: &[u16]| {
-        let chooser = Chooser::scripted(scenario.bounds().script(answers));
-        let mut e = scenario.build(chooser);
+        let mut e = scenario.build(Chooser::scripted(scenario.bounds().script(answers)));
         let _: Stepped = scenario.step(&mut e);
-        let mut d = Digester::new();
+        let mut d = explore::Digester::new();
         scenario.digest(&e, &mut d);
         d.digest()
     };
@@ -176,8 +188,8 @@ fn delivery_tls(rx: u32, faults: u32) -> Nets {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn frames_over_tls_through_the_ring_arrive_whole_and_in_order() {
-    let report = explore(&delivery_tls(RING, 1));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&delivery_tls(RING, 1));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -187,6 +199,6 @@ fn frames_over_tls_through_the_ring_arrive_whole_and_in_order() {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn frames_over_tls_received_directly_arrive_whole_and_in_order() {
-    let report = explore(&delivery_tls(DIRECT, 1));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&delivery_tls(DIRECT, 1));
+    assert!(report.states() > 10_000, "{report}");
 }

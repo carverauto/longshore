@@ -11,14 +11,13 @@
 //! memory orderings of the atomics are the `loom` tests' to check.
 
 #[cfg(test)]
-use longshore_explore as explore;
+use ultrastate_sweep as explore;
 
-/// The snapshot explorer keeps a world in an arena this allocator gives it;
+/// The explorer keeps a world in an arena this allocator gives it;
 /// everything else goes to the system's.
 #[cfg(all(test, unix))]
 #[global_allocator]
-static ALLOC: explore::arena::Arena<std::alloc::System> =
-    explore::arena::Arena::new(std::alloc::System);
+static ALLOC: explore::Arena<std::alloc::System> = explore::Arena::new(std::alloc::System);
 #[cfg(test)]
 #[path = "reference.rs"]
 #[expect(
@@ -30,12 +29,22 @@ mod reference;
 #[path = "explore/world.rs"]
 mod world;
 
-use explore::{check, explore, replay_broken, Bounds, Failure};
+use explore::{explore, replay, Bounds, ExploreError, ExploreReport, KeptInArena};
 use world::{Calls, SAME};
 
 #[cfg(test)]
 fn calls() -> Calls {
-    Calls::new(Bounds::new().faults(0).steps(200).repeats_allowed())
+    Calls::new(Bounds::new().faults(0).depth(200).repeats_allowed())
+}
+
+/// Explore `scenario` in the arena, print what it covered, and fail with
+/// what it found, if anything.
+#[cfg(test)]
+fn covered<S: KeptInArena>(scenario: &S) -> ExploreReport {
+    let report = explore(scenario).unwrap_or_else(|e| panic!("{e}"));
+    let test = std::thread::current();
+    println!("explore: {}: {report}", test.name().unwrap_or("?"));
+    report
 }
 
 #[test]
@@ -48,13 +57,13 @@ fn calls() -> Calls {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn every_order_of_calls_on_the_real_mailbox_gives_the_references_results() {
-    let report = explore(&calls());
-    assert!(report.states > 1_000, "{report}");
+    let report = covered(&calls());
+    assert!(report.states() > 1_000, "{report}");
 }
 
 #[test]
 fn a_list_of_answers_that_breaks_nothing_replays_clean() {
-    assert!(replay_broken(&calls(), &[]).is_empty());
+    assert!(replay(&calls(), &[]).broken().is_empty());
 }
 
 #[test]
@@ -63,10 +72,10 @@ fn a_list_of_answers_that_breaks_nothing_replays_clean() {
     ignore = "needs --cfg longshore_mutant=\"mailbox_double_stop\""
 )]
 fn a_stop_delivered_twice_is_found() {
-    let failure = check(&calls().without_cases()).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore(&calls().without_cases()).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, SAME, "{failure}");
-    assert_eq!(replay_broken(&calls().without_cases(), answers), [SAME]);
+    assert_eq!(replay(&calls().without_cases(), answers).broken(), [SAME]);
 }

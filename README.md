@@ -177,7 +177,6 @@ Built in this repository for tests, and never published:
 - `crates/longshore_sim`: the deterministic simulator the tests run on.
   Another program takes it from this repository as a git dependency (see
   [the I/O layer][io]).
-- `crates/longshore_explore`: the explorer of the explorations.
 
 ## Documentation
 

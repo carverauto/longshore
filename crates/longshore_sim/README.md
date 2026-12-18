@@ -12,7 +12,7 @@ seed and calls repeats exactly, and its trace hash says so.
   (`ultrastate_sim::Disk`); this crate adapts longshore's file operations,
   buffers and Linux's error numbers to it.
 - `choose`: the chooser that answers every random decision, seeded or
-  scripted, which the explorer (`longshore_explore`) drives: the one of
+  scripted, which the explorer (`ultrastate_sweep`) drives: the one of
   `ultrastate_sim`, with the names of longshore's own faults
   (`LongshoreFaults`).
 - `packet`: a link that carries whole packets between two ends with

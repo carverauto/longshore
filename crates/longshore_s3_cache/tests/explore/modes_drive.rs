@@ -16,7 +16,7 @@
 //! 404 or a 503, bytes and ETag of one version; and a read that started
 //! once its mode must see the change ([`Promise`]) is not the old one.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::serving_drive::{Run, BOOKS, BYTES, MOVING, ONCE, OWNED, REST};
 use crate::serving_world::{Plan, World};
 use longshore_common::digest::Digester;
@@ -314,8 +314,13 @@ impl Moded {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Moding {}
+
 impl Scenario for Moding {
-    type Run = Moded;
+    type World = Moded;
 
     fn build(&self, chooser: Chooser) -> Moded {
         let mut world = World::new(&plan(&self.setup), chooser);
@@ -339,6 +344,16 @@ impl Scenario for Moding {
 
     fn chooser<'r>(&self, m: &'r Moded) -> &'r Chooser {
         m.run.world.io.sim.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, m: &'r mut Moded) -> &'r mut Chooser {
+        m.run.world.io.sim.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &Moded, _: &Moded) -> Option<bool> {
+        None
     }
 
     fn step(&self, m: &mut Moded) -> Stepped {
@@ -370,10 +385,13 @@ impl Scenario for Moding {
         Stepped::Going
     }
 
-    fn digest(&self, m: &Moded, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, m: &Moded, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         m.run.digest(d);
         d.add(&(m.next, m.changed, m.change_at, m.after, m.bound));
         d.add(&(m.stale, m.mixed));
+        into.add(&d.digest());
     }
 
     fn seen(&self, m: &Moded) -> Seen {

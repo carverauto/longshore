@@ -23,11 +23,12 @@ use longshore_common::io::Wake;
 use longshore_s3_cache::board::board;
 use longshore_s3_cache::Stopper;
 use loom::sync::atomic::{AtomicUsize, Ordering};
-use stateright::semantics::SequentialSpec;
 use std::sync::Arc;
+use ultrastate_sweep::SequentialSpec;
 
 #[cfg(test)]
-use longshore_explore::history;
+#[path = "history.rs"]
+mod history;
 
 use history::History;
 

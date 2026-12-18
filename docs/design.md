@@ -38,8 +38,9 @@ suggests.
 
 The library is eleven crates in `crates/`, and a twelfth that gathers ten of
 them: `longshore_s3_cache` is not in it, nor published, until it is done.
-Two more crates serve the tests and are never published: `longshore_sim`,
-the simulator, and `longshore_explore`, the explorer.
+One more crate serves the tests and is never published: `longshore_sim`,
+the simulator. The explorations run on UltraState's explorer,
+`ultrastate_sweep`, a development dependency.
 
 | Crate | Contents | Uses |
 |---|---|---|
@@ -57,7 +58,6 @@ the simulator, and `longshore_explore`, the explorer.
 | `longshore` | No code. It re-exports the others as `longshore::io`, `dns`, `checksum`, `stream`, `tls` (feature `tls`), `http`, `tcp`, `file`, `mailbox`, `store`, `client` and `crypto` | The eleven above |
 
 | `longshore_sim` | `SimIo`: the engine over a virtual world of sockets, files, a disk, packets and time, every decision drawn from one seed or a scripted chooser; the disk and the chooser are UltraState's `ultrastate_sim`, which it adapts to `Io`. Not published; tests name it as a development dependency | `longshore_common`, `ultrastate_sim` |
-| `longshore_explore` | The explorer: every list of answers to the simulator's decisions within a scenario's bounds, on stateright. Not published | `longshore_common`, `longshore_sim`, `stateright` |
 
 A protocol crate does no I/O of its own. It submits operations to an `Io`
 and is fed their completions, so each one runs the same on the kernel and

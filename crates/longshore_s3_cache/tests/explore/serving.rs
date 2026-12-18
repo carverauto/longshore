@@ -6,7 +6,7 @@
 //! The scenario: the world, the driver's step, the digest, and what is
 //! seen at each quiet point.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::peer::End;
 use crate::rig::{denied_closing, Rig, ETAG, GET_CLOSE};
 use longshore_common::digest::{Digest, Digester};
@@ -166,8 +166,13 @@ impl World {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Serving {}
+
 impl Scenario for Serving {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         World::new(chooser, self.faults)
@@ -175,6 +180,16 @@ impl Scenario for Serving {
 
     fn chooser<'r>(&self, run: &'r World) -> &'r Chooser {
         run.rig.io.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, run: &'r mut World) -> &'r mut Chooser {
+        run.rig.io.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
     }
 
     fn step(&self, run: &mut World) -> Stepped {
@@ -196,7 +211,9 @@ impl Scenario for Serving {
         }
     }
 
-    fn digest(&self, run: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, run: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let mut dead: Vec<BufId> = run.rig.cache.dead_buffers().collect();
         dead.extend(run.rig.peers.iter().filter_map(|p| p.dead_buffer()));
         run.rig.io.digest_except(&dead, d);
@@ -211,6 +228,7 @@ impl Scenario for Serving {
         d.add(&run.rig.broken);
         d.add(&run.stuck);
         d.add(&run.broke);
+        into.add(&d.digest());
     }
 
     fn seen(&self, run: &World) -> Seen {

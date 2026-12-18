@@ -6,7 +6,7 @@
 //! The pool scenario: the world, the driver's step, the digest, and what
 //! is seen at each quiet point.
 
-use super::explore::{Bounds, Scenario, Seen, Stepped};
+use super::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
@@ -202,8 +202,13 @@ impl World {
 #[path = "pool_step.rs"]
 mod step;
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Pool {}
+
 impl Scenario for Pool {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         World::new(chooser, self.faults)
@@ -213,11 +218,23 @@ impl Scenario for Pool {
         run.io.chooser()
     }
 
+    fn chooser_mut<'r>(&self, run: &'r mut World) -> &'r mut Chooser {
+        run.io.chooser_mut()
+    }
+
+    /// The simulator, the client and the server have no equality: two
+    /// worlds that reach one digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
+    }
+
     fn step(&self, run: &mut World) -> Stepped {
         step::step(run)
     }
 
-    fn digest(&self, run: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, run: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let mut dead: Vec<BufId> = run.client.dead_buffers().collect();
         dead.extend(run.server.dead_buffers());
         // The GET's buffer is read once, when it ends.
@@ -232,6 +249,7 @@ impl Scenario for Pool {
         d.add(&run.broken);
         d.add(&run.failed);
         d.add(&run.replaced);
+        into.add(&d.digest());
     }
 
     fn seen(&self, run: &World) -> Seen {

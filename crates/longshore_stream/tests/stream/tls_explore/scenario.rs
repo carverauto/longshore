@@ -12,12 +12,13 @@
 //! the connection, both sides finish, and a bit flipped in a record keeps
 //! the server from finishing (`World::judge`).
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, Scenario, Seen, Stepped};
 use crate::world::{Course, Flip, World, TLS_BUFS};
 use longshore_common::digest::Digest;
 use longshore_common::digest::Digester;
 use longshore_sim::choose::Chooser;
 use longshore_sim::Faults;
+use longshore_tls::seeded::{seed, state};
 
 pub const HOLDS: &str = "the streams deliver what was sent, or end with an error";
 const INVARIANTS: [&str; 1] = [HOLDS];
@@ -62,7 +63,7 @@ impl Pairs {
 }
 
 impl Scenario for Pairs {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         World::new(chooser, self.faults)
@@ -72,27 +73,44 @@ impl Scenario for Pairs {
         w.io.chooser()
     }
 
-    /// Every handshake holds AWS-LC's own memory: replayed, not walked.
-    fn in_arena(&self) -> bool {
-        false
+    fn chooser_mut<'r>(&self, w: &'r mut World) -> &'r mut Chooser {
+        w.io.chooser_mut()
     }
 
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
+    }
+
+    /// A step on the world's own seeded sequence: other worlds the
+    /// explorer builds and steps on this thread in between draw from it
+    /// too.
     fn step(&self, w: &mut World) -> Stepped {
-        let outcome = if w.over() { w.judge() } else { w.tick() };
-        match outcome {
-            Ok(()) if w.over() && !w.ended && w.judge().is_ok() => {
-                w.ended = true;
-                Stepped::Ended
+        seed(w.draws);
+        let stepped = if w.connected {
+            match if w.over() { w.judge() } else { w.tick() } {
+                Ok(()) if w.over() && !w.ended && w.judge().is_ok() => {
+                    w.ended = true;
+                    Stepped::Ended
+                }
+                Ok(()) => Stepped::Going,
+                Err(why) => {
+                    w.broken = Some(why);
+                    Stepped::Ended
+                }
             }
-            Ok(()) => Stepped::Going,
-            Err(why) => {
-                w.broken = Some(why);
-                Stepped::Ended
-            }
-        }
+        } else {
+            w.connect();
+            Stepped::Going
+        };
+        w.draws = state();
+        stepped
     }
 
-    fn digest(&self, w: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, w: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let World {
             io,
             client,
@@ -109,6 +127,9 @@ impl Scenario for Pairs {
             looked: _,
             broken,
             ended,
+            faults: _,
+            connected,
+            draws,
         } = w;
         // The TLS buffers by the bytes the streams will read again: what
         // else is in them, spent ciphertext and opened records, is written
@@ -122,6 +143,8 @@ impl Scenario for Pairs {
         server.digest(d);
         out.digest(d);
         d.add(&(c, s, given, got, reset, flip, broken.is_some(), ended));
+        d.add(&(connected, draws));
+        into.add(&d.digest());
     }
 
     fn seen(&self, w: &World) -> Seen {

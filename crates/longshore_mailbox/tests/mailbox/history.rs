@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A history of the calls threads make, judged against a sequential
-//! reference by stateright's linearizability tester: the history is
+//! reference by `ultrastate_sweep`'s linearizability tester: the history is
 //! consistent when some order of its calls, each run alone on the
 //! reference at a point between its start and its end, gives every result
 //! that was observed.
@@ -12,10 +12,14 @@
 //! The tester sits behind a std `Mutex`. Under `loom`, which runs one
 //! thread at a time and does not see std primitives, recording adds no
 //! interleavings.
+//!
+//! The mailbox, the S3 client and the cache each hold the same copy: a
+//! published crate's tests are packaged with it and cannot name another
+//! crate's files.
 
 use core::fmt::Debug;
-use stateright::semantics::{ConsistencyTester, LinearizabilityTester, SequentialSpec};
 use std::sync::{Arc, Mutex};
+use ultrastate_sweep::{ConsistencyTester, LinearizabilityTester, SequentialSpec};
 
 /// The calls of one run, by thread.
 pub struct History<S: SequentialSpec> {

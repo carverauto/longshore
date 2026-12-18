@@ -60,12 +60,10 @@ longshore_dns.workspace = true
 loom.workspace = true
 
 [dev-dependencies]
-# The model checker the explorations run on, and the linearizability
-# tester the loom model's histories are judged by (a git fork; left out of
+# The explorer the explorations run on, and the linearizability tester
+# the loom model's histories are judged by (a git dependency; left out of
 # the published manifest).
-stateright.workspace = true
-# The explorer (a git dependency inside; left out of the published manifest).
-longshore_explore.workspace = true
+ultrastate_sweep.workspace = true
 # The simulator (by path; left out of the published manifest).
 longshore_sim.workspace = true
 hegeltest.workspace = true

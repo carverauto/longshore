@@ -16,7 +16,7 @@
 //! each with its arguments from a short table (the model's frame lengths,
 //! one or two connections), not from raw words.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::model::drive::{Run, Stats, LENGTHS};
 use crate::model::received::Paged;
 use crate::model::steps::{Kind, Step};
@@ -79,7 +79,7 @@ impl Nets {
         bounds: Bounds,
     ) -> Nets {
         Nets {
-            bounds: bounds.steps(ops as u32 + 2),
+            bounds: bounds.depth(ops as u32 + 2),
             campaign,
             ops,
             rx,
@@ -108,6 +108,12 @@ impl Nets {
     pub fn cases(mut self, cases: &'static [&'static str]) -> Nets {
         self.cases = cases;
         self
+    }
+
+    /// Whether a run's world can be kept in the explorer's arena: not over
+    /// TLS, where each handshake holds AWS-LC's own memory.
+    pub fn in_arena(&self) -> bool {
+        !self.tls
     }
 }
 
@@ -198,8 +204,15 @@ fn draw(run: &mut Run, palette: &[Kind], sends_max: u32) -> Step {
     Step { kind, server, a, b }
 }
 
+// SAFETY: a world over plain connections is built and stepped on its
+// thread alone, holds what it allocates and static data, and nothing
+// outside it keeps a pointer into it; `chooser`, `digest`, `same` and
+// `seen` change nothing. A world over TLS is not (`Nets::in_arena`), and
+// is explored by replay instead.
+unsafe impl KeptInArena for Nets {}
+
 impl Scenario for Nets {
-    type Run = Explored;
+    type World = Explored;
 
     fn build(&self, chooser: Chooser) -> Explored {
         let (run, broken) = match begun(self.campaign, self.rx, self.tls, chooser) {
@@ -218,9 +231,14 @@ impl Scenario for Nets {
         e.run.w.backend().chooser()
     }
 
-    /// A TLS connection's handshake holds AWS-LC's own memory.
-    fn in_arena(&self) -> bool {
-        !self.tls
+    fn chooser_mut<'r>(&self, e: &'r mut Explored) -> &'r mut Chooser {
+        e.run.w.io().chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &Explored, _: &Explored) -> Option<bool> {
+        None
     }
 
     fn step(&self, e: &mut Explored) -> Stepped {
@@ -254,7 +272,9 @@ impl Scenario for Nets {
         Stepped::Ended
     }
 
-    fn digest(&self, e: &Explored, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, e: &Explored, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let Run {
             w,
             tls,
@@ -281,6 +301,7 @@ impl Scenario for Nets {
         d.add(&e.done);
         d.add(&e.broken.is_some());
         d.add(&e.ended);
+        into.add(&d.digest());
     }
 
     fn seen(&self, e: &Explored) -> Seen {
