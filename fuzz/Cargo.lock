@@ -806,7 +806,7 @@ dependencies = [
 [[package]]
 name = "ultrastate_sim"
 version = "0.1.0"
-source = "git+https://github.com/ultragraphdb/ultrastate?branch=main#78050c4fda10dc548cc9cce77dcc0d295a576ff8"
+source = "git+https://github.com/ultragraphdb/ultrastate?branch=main#41de3234cc3a4169cd177b77522fc3a5a222e7f6"
 
 [[package]]
 name = "unicode-ident"
