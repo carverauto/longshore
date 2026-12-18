@@ -75,9 +75,9 @@ timeout 60 ./uring_faults
 timeout 30 ./dns_uring example.com
 DNS_FAMILY=prefer6 timeout 30 ./dns_uring example.com
 ulimit -n 4096
-echo '-- e2e (sim,fault-injection) --'
+echo '-- e2e (fault-injection) --'
 # shellcheck disable=SC2086
-timeout -k 5 300 ./e2e_sim_fi $SKIP_E2E
-echo '-- e2e (--no-default-features --features sim) --'
+timeout -k 5 300 ./e2e_fi $SKIP_E2E
+echo '-- e2e (--no-default-features) --'
 # shellcheck disable=SC2086
-timeout -k 5 300 ./e2e_notls_sim $SKIP_E2E
+timeout -k 5 300 ./e2e_notls $SKIP_E2E

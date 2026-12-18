@@ -45,7 +45,7 @@ jobs:
           rustup default "${RUST_VERSION}"
           rustc --version
       - name: Build
-        run: cargo doc --no-deps --workspace --exclude longshore-bench --features longshore/sim
+        run: cargo doc --no-deps --workspace --exclude longshore-bench
       - name: Front page
         # The site's root goes to the crate users start from.
         run: |

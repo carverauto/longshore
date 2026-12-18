@@ -2,8 +2,8 @@
 
 `longshore::io` is the single-threaded operation queue the client is built
 on. It also does local file I/O, serves connections, and passes messages
-between cores, and `longshore::sim` runs all of it against a simulated
-network and disk. This page lists what each part offers.
+between cores, and the simulator, the crate `longshore_sim`, runs all of it
+against a simulated network and disk. This page lists what each part offers.
 
 ## File operations
 
@@ -29,9 +29,40 @@ same single-threaded `Io` queue (`UringIo`, `PosixIo`, and `SimIo`):
   `FilePunch`). Pools are registered with the kernel as `<= 1 GiB` contiguous
   ranges of whole buffers, removing the 16,384-buffer limit.
 
+## The simulator
+
+`longshore_sim::SimIo` implements `Io` on a virtual network, disk and clock.
+Every decision comes from one seed, so a run with the same seed and the same
+calls repeats exactly, and `SimIo::trace_hash` says so. The crate is not
+published: longshore's own tests name it as a development dependency by path.
+
+Another program that tests its protocol on the simulator takes it from this
+repository as a git dependency. It takes longshore's other crates from the
+same repository and branch: Cargo treats `longshore_common` from crates.io
+and from git as two crates, whose `Io` traits differ. With the same URL and
+branch, the lock file holds one commit for all of them.
+
+```toml
+[dependencies]
+longshore = { git = "https://github.com/carverauto/longshore", branch = "main" }
+
+[dev-dependencies]
+longshore_sim = { git = "https://github.com/carverauto/longshore", branch = "main" }
+```
+
+```rust,ignore
+use longshore::io::{Io, Limits};
+use longshore_sim::{Faults, SimIo};
+
+// Seed 7: every run of this test makes the same choices.
+let limits = Limits::BASE.with_sockets_max(4).with_ops_max(8);
+let mut io = SimIo::new(limits, 7, Faults::default());
+run_my_protocol(&mut io); // any code written against `Io`
+```
+
 ## Simulated disk
 
-`longshore::sim::SimIo` includes a preallocated deterministic virtual disk for
+`SimIo` includes a preallocated deterministic virtual disk for
 testing file and WAL recovery alongside virtual sockets under one PRNG seed and
 one virtual clock (zero heap allocation after setup):
 

@@ -19,10 +19,10 @@
 - [x] 3.2 Delete the others in a commit that names each and says why
 
 ## 4. Scripts, CI and documents
-- [ ] 4.1 `ci.yml`, `docs.yml`, `scripts/test-explore.sh`, `scripts/linux-checks.sh`, `scripts/test-linux.sh`, and the docs.rs settings without `sim`
-- [ ] 4.2 `scripts/check-package-dev-deps.sh` also refuses `longshore_sim` and `ultrastate_sim` in a packaged manifest; plant each once and see it fail
-- [ ] 4.3 `README.md`, `docs/io.md`, `docs/design.md`, `docs/testing.md`, `crates/longshore_common/README.md`, `openspec/project.md`; `docs/io.md` shows how another program takes the simulator
-- [ ] 4.4 `rg 'feature.*"sim"|longshore(_common)?::sim|/sim\b'` outside `openspec/changes/archive` finds nothing unexplained
+- [x] 4.1 `ci.yml`, `docs.yml`, `scripts/test-explore.sh`, `scripts/linux-checks.sh`, `scripts/test-linux.sh`, and the docs.rs settings without `sim`
+- [x] 4.2 `scripts/check-package-dev-deps.sh` also refuses `longshore_sim` and `ultrastate_sim` in a packaged manifest; plant each once and see it fail
+- [x] 4.3 `README.md`, `docs/io.md`, `docs/design.md`, `docs/testing.md`, `crates/longshore_common/README.md`, `openspec/project.md`; `docs/io.md` shows how another program takes the simulator
+- [x] 4.4 `rg 'feature.*"sim"|longshore(_common)?::sim|/sim\b'` outside `openspec/changes/archive` finds nothing unexplained
 
 ## 5. The first comparison
 - [ ] 5.1 Against 0.2: no test missing but those of 3.2, the same trace hashes, the same states, the 17 bugs found; the times noted

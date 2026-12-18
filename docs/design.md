@@ -25,7 +25,7 @@ cryptographic hash.
 
 DNS, HTTP, the TLS record layer and the store's retry logic are written
 against an `Io` trait and do no I/O themselves. The same code runs on the
-real kernel and in `longshore::sim`, a simulator with virtual sockets, files and
+real kernel and in `longshore_sim`, a simulator with virtual sockets, files and
 time. The simulator is seeded, so a failing run replays exactly, and it can
 inject resets, short writes, partial reads, flipped bits and delays.
 
@@ -38,10 +38,12 @@ suggests.
 
 The library is eleven crates in `crates/`, and a twelfth that gathers ten of
 them: `longshore_s3_cache` is not in it, nor published, until it is done.
+Two more crates serve the tests and are never published: `longshore_sim`,
+the simulator, and `longshore_explore`, the explorer.
 
 | Crate | Contents | Uses |
 |---|---|---|
-| `longshore_common` | `io`: the `Io` trait, `Engine<W>`, the `io_uring` backend on raw system calls, the portable POSIX (`kqueue`/`epoll`) backend, and the allocation guard. `sim`: the simulator, behind the `sim` feature | Nothing outside the standard library |
+| `longshore_common` | `io`: the `Io` trait, `Engine<W>`, the `io_uring` backend on raw system calls, the portable POSIX (`kqueue`/`epoll`) backend, and the allocation guard. `digest`: the digest of a state, for tests and model checkers | Nothing outside the standard library |
 | `longshore_dns` | Resolver for A and AAAA records over UDP | `longshore_common` |
 | `longshore_crc` | CRC-64/NVME, CRC-32C, base64, with their own kernels for x86-64 and AArch64 | Nothing outside the standard library |
 | `longshore_tls` | TLS 1.3 record layer and the `rustls` handshake wrapper (optional, behind the default-on `tls` feature) | `longshore_common`, `aws-lc-sys`, `rustls`, `webpki-roots` |
@@ -52,7 +54,10 @@ them: `longshore_s3_cache` is not in it, nor published, until it is done.
 | `longshore_tcp` | `Net`: a fixed set of TCP and Unix-domain connections and listeners with framing, frames lent in place, counted frame memory and optional TLS; `KernelTransport` over `Io`; the checks every backend runs | `longshore_common`, `longshore_stream`, optional `longshore_tls` |
 | `longshore_file` | `Files`: a fixed set of files and operations over `Io`, with handles that cannot reach a reused slot, whole transfers, ordered sequences, buffers lent without copies, direct I/O checked before submission and one error type; file I/O only; the checks every backend runs | `longshore_common` |
 | `longshore_s3_cache` | `Cache`: a cache for S3, a set planned and driven like `Net` and `Files`, one a core on the backend its disk tier's files and its origin's store share: a memory and a disk tier, fills raced against a slow origin, consistency modes, request verification, writes relayed, and a cluster of shards; its program `longshore-cached`. Documented in `crates/longshore_s3_cache/docs/`; not in the facade, nor published, until `openspec/changes/verify-s3-cache` is done | `longshore_common`, `longshore_crc`, `longshore_file`, `longshore_http_client`, `longshore_s3`, `longshore_stream`, `longshore_tls` (with TLS), `longshore_mailbox`, `longshore_dns` |
-| `longshore` | No code. It re-exports the others as `longshore::io`, `sim`, `dns`, `checksum`, `stream`, `tls` (feature `tls`), `http`, `tcp`, `file`, `mailbox`, `store`, `client` and `crypto` | The eleven above |
+| `longshore` | No code. It re-exports the others as `longshore::io`, `dns`, `checksum`, `stream`, `tls` (feature `tls`), `http`, `tcp`, `file`, `mailbox`, `store`, `client` and `crypto` | The eleven above |
+
+| `longshore_sim` | `SimIo`: the engine over a virtual world of sockets, files, a disk, packets and time, every decision drawn from one seed or a scripted chooser. Not published; tests name it as a development dependency | `longshore_common` |
+| `longshore_explore` | The explorer: every list of answers to the simulator's decisions within a scenario's bounds, on stateright. Not published | `longshore_common`, `longshore_sim`, `stateright` |
 
 A protocol crate does no I/O of its own. It submits operations to an `Io`
 and is fed their completions, so each one runs the same on the kernel and

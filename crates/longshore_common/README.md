@@ -5,7 +5,8 @@
 [![License](https://img.shields.io/crates/l/longshore_common.svg)](https://github.com/carverauto/longshore/blob/main/LICENSE)
 
 The I/O layer under every longshore crate: one `Io` trait, a backend for
-the kernel's ring, a portable backend, and a simulator that tests run on.
+the kernel's ring, and a portable backend. The simulator that tests run on
+is the crate `longshore_sim` in the same repository.
 
 Protocol code in longshore does no I/O itself. It submits each operation
 to an `Io` with a token, and the loop that owns the `Io` hands the
@@ -18,7 +19,7 @@ simulator, where a seed makes every run repeat exactly.
 |---|---|---|
 | `io::uring::UringIo` | Linux 6.1 or later, x86-64 and AArch64 | `io_uring` through raw system calls: registered buffers and files, zero-copy sends, a buffer ring, linked chains |
 | `io::posix::PosixIo` | macOS (`kqueue`) and Linux (`epoll`) | The same contract on readiness events, without registered buffers or zero-copy sends |
-| `sim::SimIo` (feature `sim`) | Any target | Virtual sockets, files, disk and time, with seeded network faults, disk faults and power loss |
+| `longshore_sim::SimIo` (crate `longshore_sim`, not published) | Any target | Virtual sockets, files, disk and time, with seeded network faults, disk faults and power loss |
 
 Each backend allocates its buffers, slots and operation tables when it is
 built, from a `Limits`. Nothing allocates after that.
@@ -72,7 +73,6 @@ sleep_once(&mut io).unwrap();
 
 | Feature | What it turns on |
 |---|---|
-| `sim` | The deterministic simulator, for tests |
 | `fault-injection` | `io::uring::Fault`, which breaks a running ring on purpose; off in every ordinary build |
 
 ## Platforms
@@ -85,7 +85,7 @@ crate and run the simulator.
 ## Part of longshore
 
 longshore gathers this crate and ten others under one name, and re-exports
-it as `longshore::io` (and `longshore::sim`). Most programs depend on
+it as `longshore::io`. Most programs depend on
 [longshore](https://crates.io/crates/longshore) instead. The crates are
 released together: depend on all of them at the same version.
 

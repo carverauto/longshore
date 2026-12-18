@@ -159,7 +159,7 @@ of each.
 | [`longshore_s3`][c-s3] | `store`, `client`, `crypto` | The object store, and the client any thread can share |
 | [`longshore_tcp`][c-tcp] | `tcp` | TCP connections and listeners for your own protocols |
 | [`longshore_file`][c-file] | `file` | File I/O with direct I/O and ordered writes |
-| [`longshore_common`][c-common] | `io`, `sim` | The I/O backends and the simulator |
+| [`longshore_common`][c-common] | `io`, `digest` | The I/O backends |
 | [`longshore_http_client`][c-http] | `http` | HTTP/1.1 connection pool |
 | [`longshore_stream`][c-stream] | `stream` | One connection's byte stream, plain or TLS |
 | [`longshore_tls`][c-tls] | `tls` | TLS 1.3 |
@@ -171,6 +171,13 @@ Built in this repository but not yet published or part of `longshore`:
 
 - [`longshore_s3_cache`][c-cache]: a transparent cache for S3, with its
   program `longshore-cached`. Waiting on measurements against Amazon S3.
+
+Built in this repository for tests, and never published:
+
+- `crates/longshore_sim`: the deterministic simulator the tests run on.
+  Another program takes it from this repository as a git dependency (see
+  [the I/O layer][io]).
+- `crates/longshore_explore`: the explorer of the explorations.
 
 ## Documentation
 

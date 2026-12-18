@@ -141,7 +141,7 @@ fn an_unanswered_key_update_request_is_found() {
 
 /// One list of answers an exploration printed, replayed:
 /// `TLS_EXPLORE=<faults>:<orders>:0,0,1 cargo test -p longshore_stream
-/// --release --features seeded-tls,sim --test stream_tls_explore replay
+/// --release --features seeded-tls --test stream_tls_explore replay
 /// -- --ignored --nocapture`.
 #[test]
 #[ignore = "replays a list of answers named in TLS_EXPLORE"]
