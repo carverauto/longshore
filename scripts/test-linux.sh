@@ -24,7 +24,6 @@
 # If a kernel cannot be reached, here or on one of those machines, the
 # script fails: the io_uring path is never silently skipped.
 set -eu
-cd "$(dirname "$0")/.."
 
 IMAGE="rust:1-bookworm"
 PROGRAMS="contract_uring server_uring tcp_uring file_uring files_uring echo_uring http_uring dns_uring client_uring cache_uring"
