@@ -109,7 +109,12 @@ fn start_and_drop(client: &Client, range: Option<(u64, u64)>, mut into: Buffer) 
         Some((a, b)) => Box::pin(client.fetch_range(KEY, a, b, into)),
         None => Box::pin(client.fetch(KEY, into)),
     };
-    assert!(fetching.as_mut().poll(&mut cx).is_pending());
+    // The first poll sends the request and asks for the answer, so a body
+    // the I/O thread received at once is there already.
+    if let Poll::Ready((fetched, _)) = fetching.as_mut().poll(&mut cx) {
+        assert_eq!(fetched, Ok(Some(want.len())), "a fetch done at once");
+        return false;
+    }
     let deadline = Instant::now() + Duration::from_secs(10);
     while at(0) != first_byte {
         assert!(Instant::now() < deadline, "no byte of the body arrived");
