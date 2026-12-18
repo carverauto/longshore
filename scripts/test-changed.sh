@@ -27,7 +27,6 @@
 #   changed.
 # Nothing affected: it says so and passes.
 set -eu
-cd "$(dirname "$0")/.."
 
 list=0
 if [ "${1:-}" = "--list" ]; then

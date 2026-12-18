@@ -46,7 +46,6 @@
 # if no test can tell it from the original, list it in .cargo/mutants.toml
 # with the reason.
 set -eu
-cd "$(dirname "$0")/.."
 
 # The crates whose mutants are run, each against its own tests.
 CRATES="longshore_s3_cache longshore_http_client longshore_dns longshore_crc longshore_tls longshore_s3"

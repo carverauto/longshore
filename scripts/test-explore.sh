@@ -36,7 +36,6 @@
 # read those diagnostics, run with the workspace tests instead. Runs
 # anywhere the simulator does, macOS included.
 set -eu
-cd "$(dirname "$0")/.."
 
 usage() {
     echo "usage: $0 [--mutants] [--full] [--part rest|cache|mutants] [--shard K/N]" >&2
