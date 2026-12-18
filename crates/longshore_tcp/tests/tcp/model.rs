@@ -8,7 +8,7 @@
 //! -- --seed N --steps M --shrink` replays it and cuts it down.
 
 #[cfg(test)]
-use longshore_explore as explore;
+use ultrastate_sweep as explore;
 #[cfg(test)]
 #[path = "model/explored.rs"]
 mod explored;
@@ -22,11 +22,11 @@ use longshore_tcp::{Coverage, PhaseCoverage};
 #[global_allocator]
 #[cfg(not(all(test, unix)))]
 static ALLOC: longshore_common::io::alloc_guard::Guard = longshore_common::io::alloc_guard::Guard;
-/// The same, around the arena the snapshot explorer keeps a world in.
+/// The same, around the arena the explorer keeps a world in.
 #[cfg(all(test, unix))]
 #[global_allocator]
-static ALLOC: explore::arena::Arena<longshore_common::io::alloc_guard::Guard> =
-    explore::arena::Arena::new(longshore_common::io::alloc_guard::Guard);
+static ALLOC: explore::Arena<longshore_common::io::alloc_guard::Guard> =
+    explore::Arena::new(longshore_common::io::alloc_guard::Guard);
 use model::drive::{run_in, Stats};
 use model::steps::{from_bytes, generate, Kind, STEP_BYTES};
 use model::world::Campaign;

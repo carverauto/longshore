@@ -13,7 +13,7 @@
 //! operation is asked of the chooser at every step, so that what the
 //! driver does meets every state of the reads and writes in flight.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::stage::{Checked, Got, Stage};
 use longshore_common::digest::Digester;
 use longshore_s3_cache::store::{
@@ -300,8 +300,13 @@ impl Tiers {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Tiers {}
+
 impl Scenario for Tiers {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         World::new(chooser, self.faults, self.most)
@@ -309,6 +314,16 @@ impl Scenario for Tiers {
 
     fn chooser<'r>(&self, run: &'r World) -> &'r Chooser {
         run.stage.io.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, run: &'r mut World) -> &'r mut Chooser {
+        run.stage.io.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
     }
 
     fn step(&self, run: &mut World) -> Stepped {
@@ -361,12 +376,15 @@ impl Scenario for Tiers {
         }
     }
 
-    fn digest(&self, run: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, run: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         run.stage.digest(d);
         d.add(&run.phase);
         d.add(&run.after);
         d.add(&(run.kills, run.rewrote));
         d.add(&run.broken);
+        into.add(&d.digest());
     }
 
     fn seen(&self, run: &World) -> Seen {

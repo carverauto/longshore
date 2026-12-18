@@ -6,8 +6,8 @@
 //! Explorations and deterministic scripted checks for S3 Object Lock.
 
 use super::{ObjectLocks, World};
-use crate::explore::{explore, Bounds, Scenario, Stepped};
-use longshore_common::digest::Digester;
+use crate::covered;
+use crate::explore::{self, Bounds, Scenario, Stepped};
 use longshore_s3::report::End;
 use longshore_s3::s3::Outcome;
 use longshore_sim::choose::Chooser;
@@ -31,8 +31,8 @@ fn locks(bad: u32, faults: u32) -> ObjectLocks {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn compliance_lock_survives_faults_and_lost_answers() {
-    let report = explore(&locks(2, 1));
-    assert!(report.states > 1_000, "{report}");
+    let report = covered(&locks(2, 1));
+    assert!(report.states() > 1_000, "{report}");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn one_list_gives_one_digest_and_another_list_another() {
     let digest = |answers: &[u16]| {
         let mut w = scenario.build(Chooser::scripted(scenario.bounds().script(answers)));
         let _: Stepped = scenario.step(&mut w);
-        let mut d = Digester::new();
+        let mut d = explore::Digester::new();
         scenario.digest(&w, &mut d);
         d.digest()
     };

@@ -10,14 +10,13 @@
 //! `openspec/changes/add-protocol-explorations/design.md`.
 
 use super::{Stores, FAILED, FLIPPED, HOLDS, OPERATIONS, RETRIED, ROTATED, ROTATION, STORED};
-use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
-use longshore_common::digest::Digester;
+use crate::covered;
+use crate::explore::{self, explore, Bounds, ExploreError, Scenario, Stepped};
 use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
 /// Within `faults` faults and the first order of completions, for at most
-/// a quarter of an hour; the bound on states, which counts every one
-/// generated, is out of the way.
+/// a quarter of an hour; the bound on states is out of the way.
 fn bounds(faults: u32) -> Bounds {
     Bounds::new()
         .faults(faults)
@@ -53,8 +52,8 @@ fn rotation() -> Stores {
     ignore = "built with a deliberate bug; see the mutant's test"
 )]
 fn operations_under_faults_end_once_within_their_attempts() {
-    let report = explore(&operations(4, 2));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&operations(4, 2));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -63,15 +62,15 @@ fn operations_under_faults_end_once_within_their_attempts() {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn a_new_key_signs_nothing_before_the_server_accepts_it() {
-    let report = explore(&rotation());
-    assert!(report.states > 1_000, "{report}");
+    let report = covered(&rotation());
+    assert!(report.states() > 1_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn three_operations_over_five_calls() {
-    let report = explore(&operations(5, 3));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&operations(5, 3));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 #[test]
@@ -81,12 +80,12 @@ fn three_operations_over_five_calls() {
 )]
 fn an_attempt_past_the_limit_is_found() {
     let scenario = operations(4, 2);
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, HOLDS, "{failure}");
-    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+    assert_eq!(explore::replay(&scenario, answers).broken(), [HOLDS]);
 }
 
 /// One list of answers an exploration printed, replayed:
@@ -120,7 +119,7 @@ fn one_list_gives_one_digest_and_another_list_another() {
     let digest = |answers: &[u16]| {
         let mut w = scenario.build(Chooser::scripted(scenario.bounds().script(answers)));
         let _: Stepped = scenario.step(&mut w);
-        let mut d = Digester::new();
+        let mut d = explore::Digester::new();
         scenario.digest(&w, &mut d);
         d.digest()
     };

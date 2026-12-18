@@ -14,7 +14,7 @@
 //! own I/O thread, around `Worker::abandon`.
 
 use longshore_s3::client::Error;
-use stateright::semantics::SequentialSpec;
+use ultrastate_sweep::SequentialSpec;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Lane {

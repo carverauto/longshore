@@ -16,7 +16,7 @@
 //! network faults.
 
 use crate::creds_world::MS;
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::setup::{store, turn};
 use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::{BufId, Completions, Io};
@@ -81,7 +81,7 @@ pub struct ObjectLocks {
 impl ObjectLocks {
     pub fn new(bad_max: u32, bounds: Bounds) -> ObjectLocks {
         ObjectLocks {
-            bounds: bounds.steps(6),
+            bounds: bounds.depth(6),
             faults: NETWORK,
             bad_max,
             attempts_max: 2,
@@ -299,8 +299,13 @@ impl World {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for ObjectLocks {}
+
 impl Scenario for ObjectLocks {
-    type Run = World;
+    type World = World;
 
     fn build(&self, chooser: Chooser) -> World {
         let (mut io, s3, mut server, _) = store(chooser, self.attempts_max, true);
@@ -327,6 +332,16 @@ impl Scenario for ObjectLocks {
         w.io.chooser()
     }
 
+    fn chooser_mut<'r>(&self, w: &'r mut World) -> &'r mut Chooser {
+        w.io.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &World, _: &World) -> Option<bool> {
+        None
+    }
+
     fn step(&self, w: &mut World) -> Stepped {
         let next = match w.submitted.len() {
             0 => Some(w.submit(Op::GetConfig, self.bad_max)),
@@ -350,7 +365,9 @@ impl Scenario for ObjectLocks {
         }
     }
 
-    fn digest(&self, w: &World, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, w: &World, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         let World {
             io,
             s3,
@@ -372,6 +389,7 @@ impl Scenario for ObjectLocks {
         d.add(submitted);
         d.add(done);
         d.add(&(retain_until, version, bad, broken.is_some(), ended));
+        into.add(&d.digest());
     }
 
     fn seen(&self, w: &World) -> Seen {

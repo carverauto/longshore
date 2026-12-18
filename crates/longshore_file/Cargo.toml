@@ -13,8 +13,8 @@ autotests = false
 longshore_common.workspace = true
 
 [dev-dependencies]
-# The explorer (a git dependency inside; left out of the published manifest).
-longshore_explore.workspace = true
+# The explorer (a git dependency; left out of the published manifest).
+ultrastate_sweep.workspace = true
 # The simulator (by path; left out of the published manifest).
 longshore_sim.workspace = true
 hegeltest.workspace = true

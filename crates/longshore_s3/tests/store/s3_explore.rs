@@ -14,14 +14,13 @@
 )]
 mod creds_world;
 #[cfg(test)]
-use longshore_explore as explore;
+use ultrastate_sweep as explore;
 
-/// The snapshot explorer keeps a world in an arena this allocator gives it;
+/// The explorer keeps a world in an arena this allocator gives it;
 /// everything else goes to the system's.
 #[cfg(all(test, unix))]
 #[global_allocator]
-static ALLOC: explore::arena::Arena<std::alloc::System> =
-    explore::arena::Arena::new(std::alloc::System);
+static ALLOC: explore::Arena<std::alloc::System> = explore::Arena::new(std::alloc::System);
 #[cfg(test)]
 #[path = "s3_explore/multipart.rs"]
 mod multipart;
@@ -34,3 +33,13 @@ mod scenario;
 #[cfg(test)]
 #[path = "s3_explore/setup.rs"]
 mod setup;
+
+/// Explore `scenario` in the arena, print what it covered, and fail with
+/// what it found, if anything.
+#[cfg(test)]
+fn covered<S: explore::KeptInArena>(scenario: &S) -> explore::ExploreReport {
+    let report = explore::explore(scenario).unwrap_or_else(|e| panic!("{e}"));
+    let test = std::thread::current();
+    println!("explore: {}: {report}", test.name().unwrap_or("?"));
+    report
+}

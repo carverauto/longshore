@@ -19,7 +19,7 @@ projects use it from there.
   `longshore_common::sim` and `longshore::sim`.
 - The simulator moves into a new crate, `longshore_sim`, with
   `publish = false`. Published crates name it only under
-  `[dev-dependencies]` by path, as they name `longshore_explore`.
+  `[dev-dependencies]` by path.
 - `SimIo` becomes a type of its own instead of another name for
   `Engine<Virtual>`. Its methods stay as they are.
 - The digest of a state becomes ordinary code, compiled in every build, in
@@ -34,17 +34,21 @@ projects use it from there.
   lock files. After UltraState's first public release it names the version.
 - The disk counts the unsynced writes it makes durable because its list of
   them is full, and the explorations of `Files` fail if there are any.
+- The explorations run on UltraState's explorer, `ultrastate_sweep`, by
+  the same branch as `ultrastate_sim`. The crate `longshore_explore` and
+  the stateright fork go.
 - `add-http2` no longer plans its test server behind `sim`: it becomes an
   ordinary module, as `longshore_http_client::server` is.
 
 ## Impact
 - Affected specs: `io-backends`, `simulated-disk`, `model-checking`,
-  `tls-providers`
+  `tls-providers`, `core-mailbox`, `cache-verification`
 - Affected code: `crates/longshore_sim` (new), `crates/longshore_common`
   (`sim` leaves, `digest` stays), the digests of `longshore_file`,
   `longshore_http_client`, `longshore_mailbox`, `longshore_s3`,
   `longshore_s3_cache`, `longshore_stream` and `longshore_tcp`,
-  `crates/longshore_explore`, `crates/longshore-bench`, `fuzz/`, and 267
+  `crates/longshore_explore` (removed), `crates/longshore-bench`, `fuzz/`,
+  the explorations of seven crates, and 267
   files of tests, benchmarks and fuzzing targets that import the simulator
 - Affected scripts and documents: `ci.yml`, `docs.yml`,
   `scripts/test-explore.sh`, `scripts/linux-checks.sh`,

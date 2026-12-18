@@ -1,6 +1,12 @@
 longshore
 Copyright 2026 Carver Automation Corporation.
 
+The design of the simulator follows TigerBeetle's deterministic
+simulation testing (https://github.com/tigerbeetle/tigerbeetle, Copyright
+TigerBeetle, Inc., Apache License 2.0): every random decision drawn from
+one seed so that a run replays exactly, and a simulated storage that
+injects the faults of real disks.
+
 The simulator's disk (longshore_sim) is the crate ultrastate_sim of
 UltraState (Copyright (c) 2026 Marvin Hansen, Apache License 2.0), a
 development dependency taken from UltraState's repository and not part of

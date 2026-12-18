@@ -8,25 +8,34 @@
 //! departures from the first order of completions; the bounds kept for CI
 //! are measured in `openspec/changes/add-protocol-explorations/design.md`.
 
-use super::super::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
+use super::super::explore::{
+    self, explore, Bounds, ExploreError, ExploreReport, KeptInArena, Scenario, Stepped,
+};
 use super::super::world::Campaign;
 use super::{
     Files, CONTRACT, DURABILITY, DURABLE_IN_FLIGHT, IN_FLIGHT, POISONED, POWER, ROOM, SEQUENCE,
     WAITED,
 };
-use longshore_common::digest::Digester;
 use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
 /// Within `faults` faults and the first order of completions, for at most
-/// a quarter of an hour. The bound on states counts every one generated,
-/// those merged away included, and is set out of the way.
+/// a quarter of an hour. The bound on states is set out of the way.
 fn bounds(faults: u32) -> Bounds {
     Bounds::new()
         .faults(faults)
         .orders(0)
         .timeout(Duration::from_secs(900))
         .states(2_000_000_000)
+}
+
+/// Explore `scenario` in the arena, print what it covered, and fail with
+/// what it found, if anything.
+fn covered<S: KeptInArena>(scenario: &S) -> ExploreReport {
+    let report = explore(scenario).unwrap_or_else(|e| panic!("{e}"));
+    let test = std::thread::current();
+    println!("explore: {}: {report}", test.name().unwrap_or("?"));
+    report
 }
 
 /// Durability: each operation run to its end, a sync may fail, and every
@@ -49,8 +58,8 @@ fn durability(ops: usize) -> Files {
     ignore = "built with a deliberate bug; see the mutant's test"
 )]
 fn a_failed_sync_promises_nothing_and_a_power_loss_keeps_what_was_promised() {
-    let report = explore(&durability(4));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&durability(4));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -60,8 +69,8 @@ fn a_failed_sync_promises_nothing_and_a_power_loss_keeps_what_was_promised() {
 )]
 fn every_operation_in_flight_on_a_clean_disk_keeps_the_contract() {
     let scenario = Files::new(Campaign::Clean, 3, bounds(0)).cases(&[WAITED, SEQUENCE]);
-    let report = explore(&scenario);
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&scenario);
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -71,8 +80,8 @@ fn every_operation_in_flight_on_a_clean_disk_keeps_the_contract() {
 )]
 fn reported_faults_in_flight_keep_the_contract() {
     let scenario = Files::new(Campaign::Reported, 3, bounds(1)).palette(&IN_FLIGHT);
-    let report = explore(&scenario);
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&scenario);
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -84,8 +93,8 @@ fn a_power_loss_in_flight_ends_its_tickets_and_lets_go_of_its_holds() {
     let scenario = Files::new(Campaign::PowerLoss, 3, bounds(1))
         .palette(&IN_FLIGHT)
         .cases(&[POWER]);
-    let report = explore(&scenario);
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&scenario);
+    assert!(report.states() > 10_000, "{report}");
 }
 
 /// Durability with work in flight together: files and directories opened,
@@ -102,36 +111,36 @@ fn durable_in_flight(ops: usize) -> Files {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn a_power_loss_with_durable_work_in_flight_keeps_what_was_promised() {
-    let report = explore(&durable_in_flight(4));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&durable_in_flight(4));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn a_power_loss_with_durable_work_in_flight_over_five_operations() {
-    let report = explore(&durable_in_flight(5));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&durable_in_flight(5));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn durability_over_five_operations() {
-    let report = explore(&durability(5));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&durability(5));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn durability_with_every_size_and_option() {
-    let report = explore(&durability(3).wide());
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&durability(3).wide());
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn every_operation_over_four_steps_on_a_clean_disk() {
-    let report = explore(&Files::new(Campaign::Clean, 4, bounds(0)));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&Files::new(Campaign::Clean, 4, bounds(0)));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 #[test]
@@ -141,12 +150,12 @@ fn every_operation_over_four_steps_on_a_clean_disk() {
 )]
 fn a_failed_sync_reported_done_is_found() {
     let scenario = durability(4);
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, CONTRACT, "{failure}");
-    assert_eq!(replay_broken(&scenario, answers), [CONTRACT]);
+    assert_eq!(explore::replay(&scenario, answers).broken(), [CONTRACT]);
     let why = super::last_failure().unwrap_or_default();
     assert!(why.contains("F8"), "{why}");
 }
@@ -157,12 +166,12 @@ fn a_failed_sync_reported_done_is_found() {
 #[test]
 fn a_list_of_unsynced_writes_too_small_fails_the_exploration() {
     let scenario = durability(4).log(1);
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, ROOM, "{failure}");
-    assert_eq!(replay_broken(&scenario, answers), [ROOM]);
+    assert_eq!(explore::replay(&scenario, answers).broken(), [ROOM]);
 }
 
 /// One list of answers an exploration printed, replayed as an ordinary run
@@ -188,8 +197,12 @@ fn replay() {
         "durable" => durable_in_flight(4),
         other => panic!("no exploration {other}"),
     };
-    let broken = replay_broken(&scenario.traced(), &answers);
-    println!("broken: {broken:?}; why: {:?}", super::last_failure());
+    let replayed = explore::replay(&scenario.traced(), &answers);
+    println!(
+        "broken: {:?}; why: {:?}",
+        replayed.broken(),
+        super::last_failure()
+    );
 }
 
 /// A run's digest is the same for the same list of answers, whatever ran
@@ -202,7 +215,7 @@ fn one_list_gives_one_digest_and_another_list_another() {
         let chooser = Chooser::scripted(scenario.bounds().script(answers));
         let mut w = scenario.build(chooser);
         while scenario.step(&mut w) == Stepped::Going {}
-        let mut d = Digester::new();
+        let mut d = explore::Digester::new();
         scenario.digest(&w, &mut d);
         d.digest()
     };

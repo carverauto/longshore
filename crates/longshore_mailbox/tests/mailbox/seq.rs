@@ -12,8 +12,8 @@
 //! time.
 
 use longshore_mailbox::{Recv, TryRecv, TrySendError};
-use stateright::semantics::SequentialSpec;
 use std::collections::VecDeque;
+use ultrastate_sweep::SequentialSpec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Entry {

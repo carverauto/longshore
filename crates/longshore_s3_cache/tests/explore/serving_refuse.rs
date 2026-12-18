@@ -15,7 +15,7 @@
 //! its object is cached or not there; nothing of either is asked of the
 //! origin or learned; and the request signed well is served whole.
 
-use crate::explore::{Bounds, Scenario, Seen, Stepped};
+use crate::explore::{self, Bounds, KeptInArena, Scenario, Seen, Stepped};
 use crate::rig::DENIED;
 use crate::serving_drive::{Run, INVARIANTS};
 use crate::serving_world::{Act, Plan, World, REGION};
@@ -192,8 +192,13 @@ impl Refused {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Refusing {}
+
 impl Scenario for Refusing {
-    type Run = Refused;
+    type World = Refused;
 
     fn build(&self, chooser: Chooser) -> Refused {
         let mut world = World::new(&plan(self.faults), chooser);
@@ -210,6 +215,16 @@ impl Scenario for Refusing {
 
     fn chooser<'r>(&self, r: &'r Refused) -> &'r Chooser {
         r.run.world.io.sim.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, r: &'r mut Refused) -> &'r mut Chooser {
+        r.run.world.io.sim.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &Refused, _: &Refused) -> Option<bool> {
+        None
     }
 
     fn step(&self, r: &mut Refused) -> Stepped {
@@ -232,9 +247,12 @@ impl Scenario for Refusing {
         Stepped::Going
     }
 
-    fn digest(&self, r: &Refused, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, r: &Refused, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         r.run.digest(d);
         d.add(&r.told);
+        into.add(&d.digest());
     }
 
     fn seen(&self, r: &Refused) -> Seen {
@@ -257,21 +275,22 @@ impl Scenario for Refusing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::explore::{explore, replay_broken};
+    use crate::covered;
+    use crate::explore::replay;
     use crate::serving_drive::measure;
     use longshore_sim::choose::Kind;
-    use std::time::Duration;
 
     /// Within `faults` cut receives and sends and `orders` departures
     /// from the first order of completions; what the backend chooses on
     /// its own takes its usual course.
     fn refusing(faults: u32, orders: u32) -> Refusing {
         let bounds = Bounds::new()
-            .usual(&[Kind::Odds, Kind::Wait])
+            .usual(Kind::Odds)
+            .usual(Kind::Wait)
             .faults(faults)
             .orders(orders)
-            .steps(300)
-            .timeout(Duration::from_secs(600))
+            .depth(300)
+            .timeout(crate::limit(600))
             .states(200_000_000);
         Refusing::new(bounds)
     }
@@ -285,7 +304,7 @@ mod tests {
 
     #[test]
     fn a_list_of_answers_that_breaks_nothing_of_the_refusals_replays_clean() {
-        assert!(replay_broken(&refusing(1, 1), &[]).is_empty());
+        assert!(replay(&refusing(1, 1), &[]).broken().is_empty());
     }
 
     #[test]
@@ -294,7 +313,7 @@ mod tests {
         ignore = "an exploration: run in release by scripts/test-explore.sh"
     )]
     fn refusals_reveal_nothing_in_any_order_with_a_cut_anywhere_and_reach_their_cases() {
-        let report = explore(&refusing(1, 1).all_cases());
-        assert!(report.states > 1_000, "{report}");
+        let report = covered(&refusing(1, 1).all_cases());
+        assert!(report.states() > 1_000, "{report}");
     }
 }

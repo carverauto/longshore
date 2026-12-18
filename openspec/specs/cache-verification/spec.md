@@ -8,7 +8,7 @@ deliberate bug each, loom models, fuzz targets, mutation runs and
 real-kernel self-checks.
 ## Requirements
 ### Requirement: Four checks from the first commit
-The cache SHALL be built under four checks that exist before the code they check: deterministic simulation with injected faults, exhaustive exploration of its state machines with stateright, concurrency model checking with loom of everything more than one thread touches, and mutation testing with `cargo-mutants`. Each group of `tasks.md` SHALL add its code together with its part of all four, and SHALL not be marked done while any of them fails for that code.
+The cache SHALL be built under four checks that exist before the code they check: deterministic simulation with injected faults, exhaustive exploration of its state machines with `ultrastate_sweep`, concurrency model checking with loom of everything more than one thread touches, and mutation testing with `cargo-mutants`. Each group of `tasks.md` SHALL add its code together with its part of all four, and SHALL not be marked done while any of them fails for that code.
 
 #### Scenario: The harness comes first
 - **WHEN** the crate `longshore_s3_cache` is created

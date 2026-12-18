@@ -6,7 +6,6 @@ members = [
     "crates/longshore_common",
     "crates/longshore_crc",
     "crates/longshore_dns",
-    "crates/longshore_explore",
     "crates/longshore_file",
     "crates/longshore_http_client",
     "crates/longshore_mailbox",
@@ -43,11 +42,8 @@ longshore_s3 = { path = "crates/longshore_s3", version = "=0.5.0", default-featu
 # Not published until `verify-s3-cache` is done: a dependency of the
 # check programs only.
 longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = false }
-# Never published (it depends on the stateright fork): the explorer, named
-# only under `[dev-dependencies]`, which `cargo package` leaves out.
-longshore_explore = { path = "crates/longshore_explore" }
 # Never published: the deterministic simulator, named only under
-# `[dev-dependencies]` (and by the explorer), which `cargo package` leaves out.
+# `[dev-dependencies]`, which `cargo package` leaves out.
 longshore_sim = { path = "crates/longshore_sim" }
 longshore_stream = { path = "crates/longshore_stream", version = "=0.5.0", default-features = false }
 longshore_tcp = { path = "crates/longshore_tcp", version = "=0.5.0", default-features = false }
@@ -65,16 +61,18 @@ webpki-roots = "1"
 # Test and benchmark Dependencies.
 hegeltest = "0.54"
 loom = "0.7"
-# The model checker of the explorations (`scripts/test-explore.sh`), from the
-# fork of stateright 0.31.0 that fixes its timeout and `is_done()` (see the
-# fork's CHANGES.md). Named only under `[dev-dependencies]`: `cargo package`
-# leaves a git development dependency out of the published crate.
-stateright = { git = "https://github.com/marvin-hansen/stateright.git", branch = "master" }
 # UltraState's simulated disk and the chooser of every random decision, on
 # which `longshore_sim` rests. Not published: named by the branch `main`,
 # as every project that shares the disk names it, with the commit in the
 # lock files; `cargo update -p ultrastate_sim` takes a later one.
 ultrastate_sim = { git = "https://github.com/ultragraphdb/ultrastate", branch = "main" }
+# UltraState's explorer, which the explorations run on
+# (`scripts/test-explore.sh`), and the linearizability tester the loom
+# model checks' histories are judged by. Named as `ultrastate_sim` is, so
+# that both resolve to one commit, and only under `[dev-dependencies]`:
+# `cargo package` leaves a git development dependency out of the
+# published crate.
+ultrastate_sweep = { git = "https://github.com/ultragraphdb/ultrastate", branch = "main" }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 aes-gcm = "0.11"
 aws-lc-rs = "1.19"

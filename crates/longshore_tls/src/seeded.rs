@@ -39,6 +39,13 @@ pub fn seed(seed: u64) {
     STATE.with(|s| s.set(seed));
 }
 
+/// Where this thread's sequence stands, which [`seed`] puts back: a run
+/// that keeps it between its steps draws the same bytes whatever other
+/// runs draw on the thread in between.
+pub fn state() -> u64 {
+    STATE.with(Cell::get)
+}
+
 /// The next word of this thread's sequence (splitmix64).
 fn next() -> u64 {
     STATE.with(|s| {

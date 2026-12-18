@@ -8,7 +8,7 @@ All changes must preserve `longshore`'s First Principles: single-threaded `Io` l
   - Support `x-amz-object-lock-*` headers on `Put`, `head`, `get`, and `Answer` without fabricating absent response headers.
   - Support all Object Lock bucket and object subresource operations (`GetObjectLockConfiguration`, `PutObjectLockConfiguration`, `GetObjectRetention`, `PutObjectRetention`, `GetObjectLegalHold`, `PutObjectLegalHold`, `erase_version` with `bypass_governance`) on both low-level `S3` and high-level `Client`.
   - Enforce Object Lock semantics in `longshore_http_client::server::Server` and allow advancing virtual time in `SimIo`.
-  - Verify with `alloc_guard`, `hegeltest`, `loom`, `stateright`, and a live AWS S3 run with short-lived retention and complete bucket cleanup.
+  - Verify with `alloc_guard`, `hegeltest`, `loom`, `ultrastate_sweep`, and a live AWS S3 run with short-lived retention and complete bucket cleanup.
 - Non-Goals:
   - Computing MD5 or SHA-256 over request bodies inside `longshore`.
   - Changing Google Cloud Storage behavior (GCS does not speak S3 Object Lock XML/headers and refuses R2 operations with `SubmitError::Unsupported`).

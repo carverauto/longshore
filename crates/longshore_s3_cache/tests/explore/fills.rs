@@ -16,13 +16,15 @@
 //! under; each request that stays is answered once, and none that left;
 //! the books agree; and at the end nothing waits and no chunk is held.
 
-use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Seen, Stepped};
+use crate::covered;
+use crate::explore::{
+    self, explore, replay, Bounds, ExploreError, KeptInArena, Scenario, Seen, Stepped,
+};
 use crate::fills_world::World;
 use longshore_common::digest::Digester;
 use longshore_s3_cache::fill::FillSizes;
 use longshore_sim::choose::{Chooser, Kind};
 use longshore_sim::Faults;
-use std::time::Duration;
 
 pub const BYTES: &str = "a block the fills enter is the bytes of the version it is entered under";
 pub const ONCE: &str = "each request that stays is answered exactly once, and none that left";
@@ -149,8 +151,13 @@ impl Filling {
     }
 }
 
+// SAFETY: the world is built and stepped on its thread alone, holds what
+// it allocates and static data, and nothing outside it keeps a pointer
+// into it; `chooser`, `digest`, `same` and `seen` change nothing.
+unsafe impl KeptInArena for Filling {}
+
 impl Scenario for Filling {
-    type Run = Run;
+    type World = Run;
 
     fn build(&self, chooser: Chooser) -> Run {
         Run {
@@ -162,6 +169,16 @@ impl Scenario for Filling {
 
     fn chooser<'r>(&self, run: &'r Run) -> &'r Chooser {
         run.world.io.chooser()
+    }
+
+    fn chooser_mut<'r>(&self, run: &'r mut Run) -> &'r mut Chooser {
+        run.world.io.chooser_mut()
+    }
+
+    /// Longshore's objects have no equality: two worlds that reach one
+    /// digest are compared by what they do next.
+    fn same(&self, _: &Run, _: &Run) -> Option<bool> {
+        None
     }
 
     fn step(&self, run: &mut Run) -> Stepped {
@@ -198,9 +215,12 @@ impl Scenario for Filling {
         Stepped::Going
     }
 
-    fn digest(&self, run: &Run, d: &mut Digester) {
+    /// Longshore's digest of the world, folded into the explorer's.
+    fn digest(&self, run: &Run, into: &mut explore::Digester) {
+        let d = &mut Digester::new();
         run.world.digest(d);
         d.add(&(run.act, run.ended));
+        into.add(&d.digest());
     }
 
     fn seen(&self, run: &Run) -> Seen {
@@ -238,11 +258,12 @@ impl Scenario for Filling {
 /// runs by what changes nothing the fills see.
 fn bounds(faults: u32, orders: u32) -> Bounds {
     Bounds::new()
-        .usual(&[Kind::Odds, Kind::Wait])
+        .usual(Kind::Odds)
+        .usual(Kind::Wait)
         .faults(faults)
         .orders(orders)
-        .steps(600)
-        .timeout(Duration::from_secs(900))
+        .depth(600)
+        .timeout(crate::limit(900))
         .states(200_000_000)
 }
 
@@ -272,8 +293,8 @@ fn races() -> Filling {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn an_object_changed_under_its_fills_up_to_two_departures_reaches_its_cases() {
-    let report = explore(&changes(0, 2).changing_cases());
-    assert!(report.states > 1_000, "{report}");
+    let report = covered(&changes(0, 2).changing_cases());
+    assert!(report.states() > 1_000, "{report}");
 }
 
 #[test]
@@ -282,8 +303,8 @@ fn an_object_changed_under_its_fills_up_to_two_departures_reaches_its_cases() {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn an_object_changed_under_its_fills_with_a_reset_anywhere_keeps_the_invariants() {
-    let report = explore(&changes(1, 0));
-    assert!(report.states > 1_000, "{report}");
+    let report = covered(&changes(1, 0));
+    assert!(report.states() > 1_000, "{report}");
 }
 
 #[test]
@@ -294,14 +315,14 @@ fn an_object_changed_under_its_fills_with_a_reset_anywhere_keeps_the_invariants(
 fn a_stalled_fill_raced_reaches_its_cases() {
     // Three acts, each between any two completions, in their first
     // order: a few dozen states, each of the race's.
-    let report = explore(&races().racing_cases());
-    assert!(report.states > 40, "{report}");
+    let report = covered(&races().racing_cases());
+    assert!(report.states() > 40, "{report}");
 }
 
 #[test]
 fn a_list_of_answers_that_breaks_nothing_of_the_fills_replays_clean() {
-    assert!(replay_broken(&changes(1, 1), &[]).is_empty());
-    assert!(replay_broken(&races(), &[]).is_empty());
+    assert!(replay(&changes(1, 1), &[]).broken().is_empty());
+    assert!(replay(&races(), &[]).broken().is_empty());
 }
 
 #[test]
@@ -312,10 +333,10 @@ fn a_list_of_answers_that_breaks_nothing_of_the_fills_replays_clean() {
 fn a_fill_without_if_match_is_found() {
     // No fault: the object changes between the fetches of its blocks.
     let scenario = changes(0, 1);
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, BYTES, "{failure}");
-    assert!(replay_broken(&scenario, answers).contains(&BYTES));
+    assert!(replay(&scenario, answers).broken().contains(&BYTES));
 }

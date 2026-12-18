@@ -9,8 +9,8 @@
 //! measured in `openspec/changes/add-protocol-explorations/design.md`.
 
 use super::{Uploads, World};
-use crate::explore::{explore, replay_broken, Bounds, Scenario, Stepped};
-use longshore_common::digest::Digester;
+use crate::covered;
+use crate::explore::{self, Bounds, Scenario, Stepped};
 use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
@@ -34,8 +34,8 @@ fn uploads(bad: u32, faults: u32, orders: u32) -> Uploads {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn every_request_may_misbehave_and_the_upload_keeps_its_promises() {
-    let report = explore(&uploads(3, 1, 0));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&uploads(3, 1, 0));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -44,22 +44,22 @@ fn every_request_may_misbehave_and_the_upload_keeps_its_promises() {
     ignore = "an exploration: run in release by scripts/test-explore.sh"
 )]
 fn two_faults_and_two_bad_answers_and_the_upload_keeps_its_promises() {
-    let report = explore(&uploads(2, 2, 0));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&uploads(2, 2, 0));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn parts_in_either_order_and_the_upload_keeps_its_promises() {
-    let report = explore(&uploads(1, 1, 1));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&uploads(1, 1, 1));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn two_faults_and_three_bad_answers_and_the_upload_keeps_its_promises() {
-    let report = explore(&uploads(3, 2, 0));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&uploads(3, 2, 0));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 /// One list of answers an exploration printed, replayed:
@@ -79,7 +79,7 @@ fn replay() {
         .map(|a| a.trim().parse().expect("an answer"))
         .collect();
     let scenario = uploads(n(0), n(1), n(2));
-    println!("{:?}", replay_broken(&scenario, &answers));
+    println!("{:?}", explore::replay(&scenario, &answers).broken());
     let mut w: World = scenario.build(Chooser::scripted(scenario.bounds().script(&answers)));
     while scenario.step(&mut w) == Stepped::Going {}
     println!("{:?}", w.report());
@@ -93,7 +93,7 @@ fn one_list_gives_one_digest_and_another_list_another() {
     let digest = |answers: &[u16]| {
         let mut w = scenario.build(Chooser::scripted(scenario.bounds().script(answers)));
         let _: Stepped = scenario.step(&mut w);
-        let mut d = Digester::new();
+        let mut d = explore::Digester::new();
         scenario.digest(&w, &mut d);
         d.digest()
     };

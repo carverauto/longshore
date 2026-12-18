@@ -16,9 +16,9 @@
 //! which the answer is taken. The wait can only come after the send.
 
 use longshore_mailbox::Recv;
-use stateright::semantics::SequentialSpec;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Debug;
+use ultrastate_sweep::SequentialSpec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Entry<M> {

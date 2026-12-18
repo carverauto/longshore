@@ -9,9 +9,9 @@
 //! `openspec/changes/add-protocol-explorations/design.md`.
 
 use super::{Pairs, FINISHED, FLIPPED_AFTER, FLIPPED_DURING, HOLDS, NETWORK, RESET};
-use crate::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
+use crate::covered;
+use crate::explore::{self, explore_replayed, Bounds, ExploreError, Scenario, Stepped};
 use crate::key_update::KeyUpdatePairs;
-use longshore_common::digest::Digester;
 use longshore_sim::choose::Chooser;
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ fn bounds(faults: u32, orders: u32) -> Bounds {
     Bounds::new()
         .faults(faults)
         .orders(orders)
-        .steps(400)
+        .depth(400)
         .timeout(Duration::from_secs(900))
         .states(2_000_000_000)
 }
@@ -45,8 +45,8 @@ fn network(faults: u32, orders: u32) -> Pairs {
     ignore = "built with a deliberate bug; see the mutant's test"
 )]
 fn two_faults_and_a_departure_deliver_what_was_sent_or_fail() {
-    let report = explore(&network(2, 1));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&network(2, 1));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
@@ -59,15 +59,15 @@ fn two_faults_and_a_departure_deliver_what_was_sent_or_fail() {
     ignore = "built with a deliberate bug; see the mutant's test"
 )]
 fn three_faults_deliver_what_was_sent_or_fail() {
-    let report = explore(&network(3, 0));
-    assert!(report.states > 10_000, "{report}");
+    let report = covered(&network(3, 0));
+    assert!(report.states() > 10_000, "{report}");
 }
 
 #[test]
 #[ignore = "a long exploration: scripts/test-explore.sh --full"]
 fn three_faults_and_a_departure_deliver_what_was_sent_or_fail() {
-    let report = explore(&network(3, 1));
-    assert!(report.states > 100_000, "{report}");
+    let report = covered(&network(3, 1));
+    assert!(report.states() > 100_000, "{report}");
 }
 
 #[test]
@@ -77,12 +77,12 @@ fn three_faults_and_a_departure_deliver_what_was_sent_or_fail() {
 )]
 fn a_record_failing_authentication_delivered_is_found() {
     let scenario = network(1, 0);
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore_replayed(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, HOLDS, "{failure}");
-    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+    assert_eq!(explore::replay(&scenario, answers).broken(), [HOLDS]);
 }
 
 #[test]
@@ -105,8 +105,8 @@ fn key_update_under_faults_rotates_both_directions_or_fails() {
         FLIPPED_AFTER,
         RESET,
     ]);
-    let report = explore(&scenario);
-    assert!(report.states > 1_000, "{report}");
+    let report = covered(&scenario);
+    assert!(report.states() > 1_000, "{report}");
 }
 
 #[test]
@@ -116,12 +116,12 @@ fn key_update_under_faults_rotates_both_directions_or_fails() {
 )]
 fn an_ignored_key_update_is_found() {
     let scenario = KeyUpdatePairs::new(NETWORK, bounds(0, 0));
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore_replayed(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, HOLDS, "{failure}");
-    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+    assert_eq!(explore::replay(&scenario, answers).broken(), [HOLDS]);
 }
 
 #[test]
@@ -131,12 +131,12 @@ fn an_ignored_key_update_is_found() {
 )]
 fn an_unanswered_key_update_request_is_found() {
     let scenario = KeyUpdatePairs::new(NETWORK, bounds(0, 0));
-    let failure = check(&scenario).unwrap_err();
-    let Failure::Broken { property, answers } = &failure else {
+    let failure = explore_replayed(&scenario).unwrap_err();
+    let ExploreError::Broken { property, answers } = &failure else {
         panic!("{failure}");
     };
     assert_eq!(*property, HOLDS, "{failure}");
-    assert_eq!(replay_broken(&scenario, answers), [HOLDS]);
+    assert_eq!(explore::replay(&scenario, answers).broken(), [HOLDS]);
 }
 
 /// One list of answers an exploration printed, replayed:
@@ -158,7 +158,10 @@ fn replay() {
         .filter(|a| !a.is_empty())
         .map(|a| a.trim().parse().expect("an answer"))
         .collect();
-    println!("{:?}", replay_broken(&network(faults, orders), &answers));
+    println!(
+        "{:?}",
+        explore::replay(&network(faults, orders), &answers).broken()
+    );
 }
 
 /// A run's digest is the same for the same list of answers and another for
@@ -171,7 +174,7 @@ fn one_list_gives_one_digest_and_another_list_another() {
         for _ in 0..3 {
             let _: Stepped = scenario.step(&mut w);
         }
-        let mut d = Digester::new();
+        let mut d = explore::Digester::new();
         scenario.digest(&w, &mut d);
         d.digest()
     };

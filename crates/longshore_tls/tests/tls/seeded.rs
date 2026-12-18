@@ -9,7 +9,7 @@
 use longshore_common::io::alloc_guard::Guard;
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};
 use longshore_tls::record::Direction;
-use longshore_tls::seeded::{seed, CERT, KEY, NAME};
+use longshore_tls::seeded::{seed, state, CERT, KEY, NAME};
 
 #[global_allocator]
 static ALLOC: Guard = Guard;
@@ -58,4 +58,24 @@ fn two_seeds_give_two_handshakes() {
     let (a, b) = (handshake(1), handshake(2));
     assert_ne!(a.0, b.0, "the client's hellos");
     assert_ne!(a.1, b.1, "the server's flights");
+}
+
+#[test]
+fn a_state_put_back_gives_the_draws_that_followed_it() {
+    seed(3);
+    let cs = ClientSetup::seeded(&[CERT]).unwrap();
+    let mut buf = vec![0u8; 65536];
+    let hello = |out: &mut [u8]| {
+        let mut c = Handshake::client(&cs, NAME).unwrap();
+        let wrote = c.write(out);
+        out[..wrote].to_vec()
+    };
+    let _: Vec<u8> = hello(&mut buf);
+    let kept = state();
+    assert_ne!(kept, 3, "a hello draws from the sequence");
+    let first = hello(&mut buf);
+    // Another run's draws in between, then the kept state put back.
+    let _: (Vec<u8>, Vec<u8>) = handshake(9);
+    seed(kept);
+    assert_eq!(first, hello(&mut buf));
 }
