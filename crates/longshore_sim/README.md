@@ -8,9 +8,13 @@ seed and calls repeats exactly, and its trace hash says so.
 
 - `SimIo`: the engine over the virtual world, with seeded network faults
   (`Faults`), disk faults (`DiskFaults`, `PlacedFault`), power loss and a
-  process killed and started again.
+  process killed and started again. The disk is UltraState's
+  (`ultrastate_sim::Disk`); this crate adapts longshore's file operations,
+  buffers and Linux's error numbers to it.
 - `choose`: the chooser that answers every random decision, seeded or
-  scripted, which the explorer (`longshore_explore`) drives.
+  scripted, which the explorer (`longshore_explore`) drives: the one of
+  `ultrastate_sim`, with the names of longshore's own faults
+  (`LongshoreFaults`).
 - `packet`: a link that carries whole packets between two ends with
   seeded loss, duplication, delay and reordering, for a transport with a
   TCP of its own.
@@ -26,4 +30,12 @@ crates.io and from git as two crates.
 [dev-dependencies]
 longshore_common = { git = "https://github.com/carverauto/longshore" }
 longshore_sim = { git = "https://github.com/carverauto/longshore" }
+```
+
+It takes the disk and the chooser from UltraState's branch `main`. A program
+that uses `ultrastate_sim` as well names the same branch, so that Cargo sees
+one crate:
+
+```toml
+ultrastate_sim = { git = "https://github.com/ultragraphdb/ultrastate", branch = "main" }
 ```

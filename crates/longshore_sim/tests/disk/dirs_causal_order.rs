@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Regression tests for ancestor-directory rename ordering and replaced
-//! directory subtree ordering in `SimDisk::sync_dir`.
+//! directory subtree ordering in `ultrastate_sim::Disk::sync_dir`.
 
 use super::super::{
     base_limits, dir_open, drive, open_path, read_at, rw_create, rw_open, sync_dir_path, sync_slot,

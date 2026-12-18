@@ -130,7 +130,7 @@ impl World for Virtual {
     }
 
     fn hold(&mut self, _op: &Op) -> bool {
-        self.rng.chance(Fault::Delay, self.faults.delay)
+        self.rng.chance(Fault::DELAY, self.faults.delay)
     }
 
     fn linger(&mut self, _op: &Op) -> u64 {
@@ -148,7 +148,7 @@ impl World for Virtual {
         // Nothing is drawn when it is off: existing traces stay as they are.
         // Never certain, or a close would be put off for ever.
         self.rng
-            .chance(Fault::Reorder, self.faults.reorder.min(REORDER_MOST))
+            .chance(Fault::REORDER, self.faults.reorder.min(REORDER_MOST))
     }
 
     fn take_ring_full(&mut self) -> bool {

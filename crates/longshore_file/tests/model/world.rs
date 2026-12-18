@@ -135,15 +135,15 @@ pub fn sizes() -> FileSizes {
 
 /// A set for an exploration: every decision answered by `chooser`, on a
 /// disk of 512-byte sectors with room for what a short run makes (a few
-/// names, files of tens of kilobytes). A small disk is built and digested
-/// at every replay for little.
-pub fn explored_rig(campaign: Campaign, chooser: Chooser) -> Rig<SimIo> {
+/// names, files of tens of kilobytes), that keeps `log` unsynced writes. A
+/// small disk is built and digested at every replay for little.
+pub fn explored_rig(campaign: Campaign, chooser: Chooser, log: u32) -> Rig<SimIo> {
     let disk = DiskConfig::BASE
         .with_max_files(8)
         .with_max_dirs(4)
         .with_max_bytes_per_file(64 << 10)
         .with_max_name_len(64)
-        .with_write_log_entries(64)
+        .with_write_log_entries(log)
         .with_write_log_bytes(256 << 10)
         .with_read_error_sectors(8)
         .with_sector_size(512);

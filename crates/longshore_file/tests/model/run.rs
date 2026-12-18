@@ -14,8 +14,8 @@ use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::extents::{Extent, Extents};
 use longshore_file::check::{Rig, Spy};
 use longshore_file::{FileError, Files, Ticket};
-use longshore_sim::choose::{Chooser, Fault, Kind};
-use longshore_sim::prng::Prng;
+use longshore_sim::choose::Prng;
+use longshore_sim::choose::{Chooser, Fault, Kind, LongshoreFaults};
 use longshore_sim::SimIo;
 
 /// What a run did, for the campaign's report of what it reached: counts
@@ -105,9 +105,10 @@ impl Run {
     }
 
     /// A run of `campaign` whose every decision `chooser` answers, on a disk
-    /// sized for a short run: see `Draws::Explored`.
-    pub fn explored(campaign: Campaign, chooser: Chooser, how: Explore) -> Run {
-        let rig = super::world::explored_rig(campaign, chooser);
+    /// sized for a short run that keeps `log` unsynced writes: see
+    /// `Draws::Explored`.
+    pub fn explored(campaign: Campaign, chooser: Chooser, how: Explore, log: u32) -> Run {
+        let rig = super::world::explored_rig(campaign, chooser, log);
         Run::on(rig, Draws::Explored { how, written: 0 }, campaign, false)
     }
 
@@ -337,7 +338,7 @@ impl Run {
         use longshore_sim::PlacedFault;
         let rate = self.campaign.placed();
         let idle = self.squeeze == 0 && self.rig.usage().waiting() == 0;
-        if !sure || rate == 0 || !idle || !self.fault(Fault::Placed, rate) {
+        if !sure || rate == 0 || !idle || !self.fault(Fault::PLACED, rate) {
             return;
         }
         let fault = match self.which(5) {

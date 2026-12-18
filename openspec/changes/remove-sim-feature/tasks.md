@@ -30,14 +30,14 @@
 - [ ] 5.3 Merge into `main`
 
 ## 6. The disk and the chooser from UltraState (needs `ultrastate_sim` on UltraState's `main`)
-- [ ] 6.1 `longshore_sim` names `ultrastate_sim` by the branch `main`; both lock files hold the commit
-- [ ] 6.2 The adapter from Longshore's operations, buffers and error numbers to the disk's calls; the simulator's own disk and chooser go, and those of their tests that UltraState has
-- [ ] 6.3 `longshore_explore` uses the shared chooser and aborts when a run departs from its list
-- [ ] 6.4 The explorations of `Files` fail if an unsynced write was made durable for want of room; a list made too small on purpose shows it
-- [ ] 6.5 `NOTICE` and `scripts/test-explore.sh` (`--cfg ultrastate_explore`) updated
-- [ ] 6.6 Compare with 0.2 again, as in 5.1 and 5.2
+- [x] 6.1 `longshore_sim` names `ultrastate_sim` by the branch `main`; both lock files hold the commit
+- [x] 6.2 The adapter from Longshore's operations, buffers and error numbers to the disk's calls; the simulator's own disk and chooser go, and those of their tests that UltraState has
+- [x] 6.3 `longshore_explore` uses the shared chooser and aborts when a run departs from its list
+- [x] 6.4 The explorations of `Files` fail if an unsynced write was made durable for want of room; a list made too small on purpose shows it
+- [x] 6.5 `NOTICE` and `scripts/test-explore.sh` (`--cfg ultrastate_explore`) updated
+- [x] 6.6 Compare with 0.2 again, as in 5.1 and 5.2
 
 ## 7. Delivery
-- [ ] 7.1 The release notes of 0.5.0 name the feature's removal and the git dependency to use instead
-- [ ] 7.2 Tell UltraGraphDB what changes when it next raises its commit: the imports, its own feature `sim`, and the branch `main` of UltraState
+- [x] 7.1 The release notes of 0.5.0 (in #103) name the feature's removal and the git dependency to use instead
+- [x] 7.2 Moved to UltraGraphDB: task 3.5 of its change `stage-6-5-tile-store` says what changes when it next raises its commit
 - [ ] 7.3 `openspec validate remove-sim-feature --strict`, merge, and archive this change

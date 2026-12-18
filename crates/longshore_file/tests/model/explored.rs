@@ -7,7 +7,10 @@
 //! operation, on which file or name, the order of completions, the
 //! backend's room, and where a fault or a power loss falls) answered in
 //! every way the bounds allow, with the model's own checks, F1 to F10 and
-//! C12, judged after every step and at the end.
+//! C12, judged after every step and at the end. A run in which the disk made
+//! an unsynced write or change to a directory durable for want of room
+//! fails too: no power loss could undo it any more, so the runs in which it
+//! was lost were never explored.
 //!
 //! The model checks by asserting. A step that fails one is caught, and the
 //! run counts as having broken the contract; its message is kept, and the
@@ -26,7 +29,12 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::Once;
 
 pub const CONTRACT: &str = "the file contract (F1 to F10, C12) holds at every step and at the end";
-const INVARIANTS: [&str; 1] = [CONTRACT];
+pub const ROOM: &str =
+    "no unsynced write or change to a directory was made durable for want of room";
+const INVARIANTS: [&str; 2] = [CONTRACT, ROOM];
+
+/// The unsynced writes the explored disk keeps unless a test says otherwise.
+const LOG: u32 = 64;
 
 pub const POWER: &str = "power was lost";
 pub const WAITED: &str = "work waited for room";
@@ -46,6 +54,7 @@ pub struct Files {
     settle_each: bool,
     power_at_end: bool,
     trace: bool,
+    log: u32,
 }
 
 /// The operations, by their index in the model's dispatch (`one`).
@@ -85,7 +94,16 @@ impl Files {
             settle_each: false,
             power_at_end: false,
             trace: false,
+            log: LOG,
         }
+    }
+
+    /// A disk that keeps `log` unsynced writes, 64 unless set: with too
+    /// few, a run makes some durable for want of room, and breaks
+    /// [`ROOM`].
+    pub fn log(mut self, log: u32) -> Files {
+        self.log = log;
+        self
     }
 
     /// Print every step of a run, to replay one.
@@ -165,7 +183,7 @@ impl Scenario for Files {
 
     fn build(&self, chooser: Chooser) -> World {
         quiet_steps();
-        let mut run = Run::explored(self.campaign, chooser, self.how);
+        let mut run = Run::explored(self.campaign, chooser, self.how, self.log);
         run.trace = self.trace;
         World {
             run,
@@ -234,6 +252,10 @@ impl Scenario for Files {
         let mut seen = Seen::new().settled(w.ended);
         if w.broken {
             seen = seen.broken(0);
+        }
+        let io = r.rig.spy().inner();
+        if io.forced_writes() + io.forced_dir_changes() > 0 {
+            seen = seen.broken(1);
         }
         let reached = [
             r.st.epoch > 1,

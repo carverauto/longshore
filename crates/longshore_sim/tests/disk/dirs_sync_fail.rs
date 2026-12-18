@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Regression tests for `SimDisk::poison_dir` preserving already-synced entries.
+//! Regression tests for `ultrastate_sim::Disk::poison_dir` preserving already-synced entries.
 
 use super::super::{
     drive, make_sim, open_path, read_at, rw_create, rw_open, sync_dir_path, sync_slot, write_fill,

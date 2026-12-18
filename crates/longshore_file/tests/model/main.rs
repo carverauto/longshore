@@ -60,7 +60,7 @@ mod world;
 mod campaigns {
     use super::run::{Run, Stats};
     use super::world::Campaign;
-    use longshore_sim::choose::Fault;
+    use longshore_sim::choose::{Fault, LongshoreFaults};
 
     /// Steps of a run.
     const STEPS: usize = 600;
@@ -75,7 +75,7 @@ mod campaigns {
                 r.rig.io().set_room(None);
             }
         }
-        if r.fault(Fault::PowerLoss, r.campaign.power_losses()) {
+        if r.fault(Fault::POWER_LOSS, r.campaign.power_losses()) {
             return r.power_loss();
         }
         // Out of a hundred seeded draws, as often as each is listed.

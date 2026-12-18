@@ -24,12 +24,14 @@
 #                                      of N of its tests or its bugs, so
 #                                      that CI runs them side by side
 #
-# In release, and under --cfg longshore_explore, in target/explore: an
+# In release, and under --cfg longshore_explore and --cfg ultrastate_explore
+# (the same for the disk of ultrastate_sim), in target/explore: an
 # exploration runs its scenario's steps again and again (each step after a
 # decision once for each answer, and lists replayed for the merge audit and
 # for the shortest failing list), so state kept only for diagnostics
 # (counters, the simulator's trace hash and packet log) is compiled out
-# rather than kept up on every step (longshore_common::diag). An
+# rather than kept up on every step (longshore_common::diag, and the disk's
+# counts of faults). An
 # exploration walks its tree on one thread, so a binary's explorations run
 # side by side, one to a core. Each mutant is a build of its own, in
 # target/mutant. The simulator's own tests (sim_choose, sim_digest), which
@@ -80,7 +82,7 @@ mine() {
     [ $((($1 - 1) % shard_n)) -eq "$shard_k" ]
 }
 
-explore_flags="${RUSTFLAGS:-} --cfg longshore_explore"
+explore_flags="${RUSTFLAGS:-} --cfg longshore_explore --cfg ultrastate_explore"
 
 # The features the next package is built with, if any.
 FEATURES=

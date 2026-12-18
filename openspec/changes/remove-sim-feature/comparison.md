@@ -55,3 +55,38 @@ The explorer's own times, summed per binary:
 
 The run before shared the machine with heavy builds, and the run after
 with a Linux container for its first half; the times show no slowdown.
+
+# Comparison after the second step
+
+`38ea7ff9` (the first step) and `share-ultrastate-disk`, whose
+`longshore_sim` takes the disk and the chooser from `ultrastate_sim` at
+UltraState's `1f84eea6`; on 2026-12-18, macOS only.
+
+## Test names
+The 37 configurations list the same tests as after the first step, except:
+- The chooser's own tests left `sim_choose` (14 of its 20), and
+  `sim_disk` lost `invalid_sector_size_panics_at_setup`. `ultrastate_sim`
+  has each: `tests/types/script`, `tests/types/chooser`, `tests/types/prng`
+  and `tests/types/disk`. `an_answer_out_of_range_is_refused` became the
+  explorer's: a run that departs from its list aborts
+  (`sim_explore::a_list_that_departs_from_its_run_aborts`).
+- `file_model::explored::tests::a_list_of_unsynced_writes_too_small_fails_the_exploration`
+  is new (task 6.4).
+
+## Results
+| | First step | Second step |
+|---|---|---|
+| The 15 CI suites (macOS) | all pass | all pass, the same counts but for the tests above |
+| Tests that pin trace hashes | 6 pass | 6 pass, values unchanged |
+| Deliberate bugs found | 17 of 17 | 17 of 17 |
+
+## Explorations
+`scripts/test-explore.sh --mutants`: every exploration covers and generates
+the same states as at the baseline. The deepest answer differs where a
+search runs on several threads beside others, and varies between runs of
+one build: `stream_tls_explore` 84 or 81 and 94 or 91, and
+`mailbox_reference`, a stateright model that does not use the simulator,
+23 or 22. `sim_explore`'s sampled and time-limited runs count what they
+reach in their time. The explorer's times sum to 1,547 s (1,492 s after the
+first step, 1,591 s before it), on a machine shared with another session's
+builds.

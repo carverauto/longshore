@@ -70,6 +70,11 @@ loom = "0.7"
 # fork's CHANGES.md). Named only under `[dev-dependencies]`: `cargo package`
 # leaves a git development dependency out of the published crate.
 stateright = { git = "https://github.com/marvin-hansen/stateright.git", branch = "master" }
+# UltraState's simulated disk and the chooser of every random decision, on
+# which `longshore_sim` rests. Not published: named by the branch `main`,
+# as every project that shares the disk names it, with the commit in the
+# lock files; `cargo update -p ultrastate_sim` takes a later one.
+ultrastate_sim = { git = "https://github.com/ultragraphdb/ultrastate", branch = "main" }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 aes-gcm = "0.11"
 aws-lc-rs = "1.19"

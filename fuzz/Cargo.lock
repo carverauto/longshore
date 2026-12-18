@@ -337,6 +337,7 @@ name = "longshore_sim"
 version = "0.5.0"
 dependencies = [
  "longshore_common",
+ "ultrastate_sim",
 ]
 
 [[package]]
@@ -801,6 +802,11 @@ dependencies = [
  "tracing-core",
  "tracing-log",
 ]
+
+[[package]]
+name = "ultrastate_sim"
+version = "0.1.0"
+source = "git+https://github.com/ultragraphdb/ultrastate?branch=main#1f84eea6b8ab70b0cf17f4111eba19964e2b1750"
 
 [[package]]
 name = "unicode-ident"

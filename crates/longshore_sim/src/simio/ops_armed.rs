@@ -77,7 +77,7 @@ impl Virtual {
             }
             return None;
         }
-        if self.rng.chance(Fault::Reset, self.faults.reset) {
+        if self.rng.chance(Fault::RESET, self.faults.reset) {
             self.reset_pair(sock.get());
             return Some(Attempt::single(-ECONNRESET));
         }
@@ -91,7 +91,7 @@ impl Virtual {
         let mut n = (limits.ring_buffer_size() as usize).min(avail);
         if self
             .rng
-            .chance(Fault::PartialRecv, self.faults.partial_recv)
+            .chance(Fault::PARTIAL_RECV, self.faults.partial_recv)
         {
             n = 1 + self.rng.below(Kind::Size, n as u64) as usize;
         }
@@ -127,7 +127,7 @@ impl Virtual {
         }
         if self
             .rng
-            .chance(Fault::ConnectRefused, self.faults.connect_refused)
+            .chance(Fault::CONNECT_REFUSED, self.faults.connect_refused)
         {
             return Some(-ECONNREFUSED);
         }

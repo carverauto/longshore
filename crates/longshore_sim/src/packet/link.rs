@@ -6,7 +6,7 @@
 //! The link itself: its slots, its queues, and what each call does.
 
 use super::{End, PacketCounts, PacketError, PacketFaults, PacketSizes};
-use crate::choose::{Chooser, Fault, Kind};
+use crate::choose::{Chooser, Fault, Kind, LongshoreFaults};
 
 /// What the link's trace starts from: the engine's trace's start.
 const TRACE_START: u64 = 0xcbf2_9ce4_8422_2325;
@@ -174,12 +174,12 @@ impl PacketLink {
     /// delay and reordering.
     fn launch(&mut self, slot: u32, now: u64) {
         let mut due = now.saturating_add(self.sizes.latency_ns);
-        if self.rng.chance(Fault::Delay, self.faults.delay) {
+        if self.rng.chance(Fault::DELAY, self.faults.delay) {
             let longest = self.faults.delay_max_ns.saturating_add(1);
             due = due.saturating_add(self.rng.below(Kind::Size, longest));
             self.counts.delayed += 1;
         }
-        if self.rng.chance(Fault::Reorder, self.faults.reorder) {
+        if self.rng.chance(Fault::REORDER, self.faults.reorder) {
             due = due.saturating_add(self.sizes.reorder_ns);
             self.counts.held_back += 1;
         }
@@ -242,14 +242,14 @@ impl PacketLink {
     /// and then perhaps twice.
     fn depart(&mut self, from: End, now: u64) {
         while let Some(slot) = self.tx[from.index()].pop() {
-            if self.rng.chance(Fault::Loss, self.faults.loss) {
+            if self.rng.chance(Fault::LOSS, self.faults.loss) {
                 self.counts.lost += 1;
                 self.note(1, slot, now);
                 self.free_slot(slot);
                 continue;
             }
             self.launch(slot, now);
-            if !self.rng.chance(Fault::Duplicate, self.faults.duplicate) {
+            if !self.rng.chance(Fault::DUPLICATE, self.faults.duplicate) {
                 continue;
             }
             // A duplicate that finds no slot is not made.

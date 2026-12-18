@@ -11,7 +11,7 @@ use crate::peer::End;
 use crate::rig::{denied_closing, Rig, ETAG, GET_CLOSE};
 use longshore_common::digest::{Digest, Digester};
 use longshore_common::io::BufId;
-use longshore_sim::choose::{Asked, Chooser, Fault};
+use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
 use longshore_sim::Faults;
 
 pub const ONCE: &str =
@@ -136,30 +136,11 @@ impl World {
         for (d, &answer) in script.asked()[from..].iter().zip(&script.given()[from..]) {
             if let (Asked::Fault(f), 1) = (d.asked(), answer) {
                 match f {
-                    Fault::ShortSend => fired[0] = true,
-                    Fault::PartialRecv => fired[1] = true,
-                    Fault::Reset => fired[2] = true,
-                    Fault::ConnectRefused => fired[3] = true,
-                    Fault::BitFlip
-                    | Fault::Delay
-                    | Fault::UdpDrop
-                    | Fault::Reorder
-                    | Fault::Copied
-                    | Fault::RingFull
-                    | Fault::Loss
-                    | Fault::Duplicate
-                    | Fault::SyncFail
-                    | Fault::LostReported
-                    | Fault::LostSilent
-                    | Fault::ShortWrite
-                    | Fault::TornReported
-                    | Fault::TornSilent
-                    | Fault::Misdirected
-                    | Fault::ReadError
-                    | Fault::ReserveRefused
-                    | Fault::PunchRefused
-                    | Fault::PowerLoss
-                    | Fault::Placed => {}
+                    Fault::SHORT_SEND => fired[0] = true,
+                    Fault::PARTIAL_RECV => fired[1] = true,
+                    Fault::RESET => fired[2] = true,
+                    Fault::CONNECT_REFUSED => fired[3] = true,
+                    _ => {}
                 }
             }
         }

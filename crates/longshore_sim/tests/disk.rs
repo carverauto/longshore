@@ -235,20 +235,6 @@ pub(crate) fn stat_size(sim: &mut SimIo, out: &mut Completions, tok: u64, path: 
 }
 
 #[test]
-#[should_panic(expected = "sector_size must be 512 or 4096")]
-fn invalid_sector_size_panics_at_setup() {
-    let mut sim = SimIo::new(base_limits(), 1, Faults::default());
-    sim.setup_disk(
-        DiskConfig::BASE
-            .with_max_files(4)
-            .with_max_dirs(2)
-            .with_max_bytes_per_file(4096)
-            .with_max_name_len(64)
-            .with_sector_size(1024),
-    );
-}
-
-#[test]
 fn write_log_overflow_evicts_oldest_to_durable_and_zero_allocs() {
     // Configure capacity for 2 entries / 1024 bytes, then issue 4 writes without FileSync.
     // The oldest 2 writes MUST be evicted to durable and survive power_loss across every seed.

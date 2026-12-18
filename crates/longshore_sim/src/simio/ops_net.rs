@@ -50,7 +50,7 @@ impl Virtual {
         if !listening
             || self
                 .rng
-                .chance(Fault::ConnectRefused, self.faults.connect_refused)
+                .chance(Fault::CONNECT_REFUSED, self.faults.connect_refused)
         {
             return Some(-ECONNREFUSED);
         }
@@ -175,7 +175,7 @@ impl Virtual {
         {
             return Some(-EPIPE);
         }
-        if self.rng.chance(Fault::Reset, self.faults.reset) {
+        if self.rng.chance(Fault::RESET, self.faults.reset) {
             self.reset_pair(sock.get());
             return Some(-ECONNRESET);
         }
@@ -193,13 +193,13 @@ impl Virtual {
             return (len == 0).then_some(0);
         }
         let mut n = (len as usize).min(space);
-        if self.rng.chance(Fault::ShortSend, self.faults.short_send) {
+        if self.rng.chance(Fault::SHORT_SEND, self.faults.short_send) {
             n = 1 + self.rng.below(Kind::Size, n as u64) as usize;
         }
         let src = limits.range(buf, off, n as u32);
         let flip = self
             .rng
-            .chance(Fault::BitFlip, self.faults.bit_flip)
+            .chance(Fault::BIT_FLIP, self.faults.bit_flip)
             .then(|| {
                 (
                     self.rng.below(Kind::Size, n as u64) as usize,
@@ -252,7 +252,7 @@ impl Virtual {
             // must not wait says so.
             return no_wait.then_some(-EAGAIN);
         }
-        if self.rng.chance(Fault::Reset, self.faults.reset) {
+        if self.rng.chance(Fault::RESET, self.faults.reset) {
             self.reset_pair(sock.get());
             return Some(-ECONNRESET);
         }
@@ -262,7 +262,7 @@ impl Virtual {
         }
         if self
             .rng
-            .chance(Fault::PartialRecv, self.faults.partial_recv)
+            .chance(Fault::PARTIAL_RECV, self.faults.partial_recv)
         {
             n = 1 + self.rng.below(Kind::Size, n as u64) as usize;
         }

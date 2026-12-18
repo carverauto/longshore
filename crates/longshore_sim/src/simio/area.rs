@@ -258,7 +258,7 @@ impl Virtual {
         if self.area.silent[sock.get() as usize] {
             return Ok(None);
         }
-        if self.rng.chance(Fault::Reset, self.faults.reset) {
+        if self.rng.chance(Fault::RESET, self.faults.reset) {
             self.reset_pair(sock.get());
             return Ok(Some(Attempt::single(-ECONNRESET)));
         }
@@ -280,7 +280,7 @@ impl Virtual {
             Ok(end) => return end,
             Err(avail) => avail as u32,
         };
-        let full = self.rng.chance(Fault::RingFull, self.faults.ring_full);
+        let full = self.rng.chance(Fault::RING_FULL, self.faults.ring_full);
         if full {
             self.ring_full = true;
             self.ring_full_count += 1;
@@ -305,7 +305,7 @@ impl Virtual {
         // draw is made only for the others, so traces without stay as
         // they were.
         let begun = begins && (firm || self.rng.below(Kind::Odds, 8) != 0);
-        let (page, off) = if self.rng.chance(Fault::Copied, self.faults.copied) {
+        let (page, off) = if self.rng.chance(Fault::COPIED, self.faults.copied) {
             let Some(page) = self.area.copy_page(self.now, wait) else {
                 return Some(Attempt::single(-ENOMEM));
             };
@@ -321,7 +321,7 @@ impl Virtual {
             .min(within as u32);
         if self
             .rng
-            .chance(Fault::PartialRecv, self.faults.partial_recv)
+            .chance(Fault::PARTIAL_RECV, self.faults.partial_recv)
         {
             n = 1 + self.rng.below(Kind::Size, u64::from(n)) as u32;
         }

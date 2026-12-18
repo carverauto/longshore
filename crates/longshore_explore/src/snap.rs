@@ -36,6 +36,7 @@ mod walk;
 
 use super::arena;
 use super::model::{FINISHED, NO_CYCLE, SETTLED};
+use super::replay::kept_to;
 use super::run::{shortest, Failure, Limit, Report};
 use super::scenario::{Scenario, Seen, Stepped};
 use audit::{Check, Follow};
@@ -354,7 +355,12 @@ fn seen_of<S: Scenario>(scenario: &S, world: *mut S::Run) -> Seen {
 fn step<S: Scenario>(scenario: &S, world: *mut S::Run) -> Stepped {
     // SAFETY: the world in the arena; the hook it calls touches only the
     // explorer.
-    arena::on(|| scenario.step(unsafe { &mut *world }))
+    let stepped = arena::on(|| scenario.step(unsafe { &mut *world }));
+    // SAFETY: as for `digest`.
+    if let Some(s) = scenario.chooser(unsafe { &*world }).script() {
+        kept_to(s);
+    }
+    stepped
 }
 
 fn left<S: Scenario>(scenario: &S, world: *mut S::Run) -> (u32, Option<u32>) {
@@ -362,5 +368,5 @@ fn left<S: Scenario>(scenario: &S, world: *mut S::Run) -> (u32, Option<u32>) {
     scenario
         .chooser(unsafe { &*world })
         .script()
-        .map_or((0, None), |s| (s.budget(), s.orders_left()))
+        .map_or((0, None), |s| (s.faults_left(), s.orders_left()))
 }

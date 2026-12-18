@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `alloc_guard::Guard`-sealed E2E suites verifying zero post-setup heap
-//! allocation across `Posix` echo, `SimDisk` WAL recovery, armed net buffer
+//! allocation across `Posix` echo, `ultrastate_sim::Disk` WAL recovery, armed net buffer
 //! rings, `longshore_mailbox` queue/waiters, and threaded `longshore_s3::client`.
 
 pub mod mailbox_s3;

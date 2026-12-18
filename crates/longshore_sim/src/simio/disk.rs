@@ -3,272 +3,341 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Preallocated deterministic virtual disk for [`super::Virtual`].
-//!
-//! Model rules are adapted from UltraGraphDB's
-//! `ultragraphdb_transactions_log::SimStorage`, which followed Apache Iggy's
-//! simulated storage, rewritten anew against `longshore_common::io::Io` with
-//! zero heap allocation after [`super::SimIo::setup_disk`].
-//!
-//! Differences from `SimStorage`:
-//!
-//! | `SimStorage` | Here (`SimDisk`) | Why |
-//! |---|---|---|
-//! | Power loss reverts everything to stable | Each unsynced write settled by the seed | A real disk keeps some of them |
-//! | A write of a sector or less can tear inside the sector | It is kept or dropped | A sector is written whole or not |
-//! | A failed sync keeps the buffered data for a retry | The data is never made durable (`AS_EIO`) | Linux's behaviour |
-//! | Short-torn write: an error, and a prefix | Short write: success and a count; torn reported: error and a prefix | The two cases a kernel can return |
-//! | One rate, equal odds between modes | A rate per fault | Tests can isolate one fault |
-//! | Truncate, list, length by handle | None; status by path | `add-file-operations` has none |
-//! | A log of every operation | Counters per fault | Nothing allocates |
-//! | Its own generator | The simulator's | One seed for network and disk |
+//! The adapter from Longshore's file operations to the simulated disk of
+//! `ultrastate_sim`: it takes an operation's paths and buffers out of the
+//! pool, hands the disk the operation's number and the world's chooser, and
+//! turns what the disk returns into a count or one of Linux's error numbers.
 
-use super::{Chooser, Fault, Kind};
-use longshore_common::io::OpenFlags;
+use super::Virtual;
+use longshore_common::io::files::{span_at, STATX_SIZE};
+use longshore_common::io::posix::errno::linux::{
+    EBADF, EBUSY, EEXIST, EINVAL, EIO, EISDIR, ENAMETOOLONG, ENOENT, ENOSPC, ENOTDIR, ENOTEMPTY,
+    EOPNOTSUPP,
+};
+use longshore_common::io::{count_result, Limits, Op};
+use ultrastate_sim::{Chooser, Disk, DiskError, Gather, OpenFlags, Status};
 
-#[path = "disk_attempt.rs"]
-mod attempt;
-#[path = "disk_config.rs"]
-mod config;
-#[path = "disk_counters.rs"]
-mod counters;
-#[path = "disk_digest.rs"]
-mod digest;
-#[path = "disk_dirs.rs"]
-mod dirs;
-#[path = "disk_dirs_apply.rs"]
-mod dirs_apply;
-#[path = "disk_faults.rs"]
-mod faults;
-#[path = "disk_faults_rates.rs"]
-mod faults_rates;
-#[path = "disk_log.rs"]
-mod log;
-#[path = "disk_log_read.rs"]
-mod log_read;
-#[path = "disk_ns.rs"]
-mod ns;
-#[path = "disk_ops.rs"]
-mod ops;
-#[path = "disk_paths.rs"]
-mod paths;
-#[path = "disk_types.rs"]
-mod types;
-#[path = "disk_write.rs"]
-mod write;
-
-pub use types::{DiskConfig, DiskFaultCounters, DiskFaults, PlacedFault};
-pub(in crate::simio) use types::{DiskFaultCtx, Misplaced, PlacedEntry};
-
-use dirs::DirChange;
-use faults::ReadErrorSector;
-use log::WriteLogEntry;
-
-#[derive(Clone, Copy, Hash)]
-pub(super) struct SimInode {
-    pub(super) used: bool,
-    pub(super) is_dir: bool,
-    pub(super) data_idx: u32,
-    pub(super) durable_size: u64,
-    pub(super) live_links: u32,
-    pub(super) durable_links: u32,
-    pub(super) opens: u32,
-    pub(super) dir_log_refs: u32,
-    pub(super) ino: u64,
+/// Linux's error number for `e`, negated, as a completion carries it.
+pub(super) const fn errno(e: DiskError) -> i32 {
+    -match e {
+        DiskError::BadHandle => EBADF,
+        DiskError::Invalid => EINVAL,
+        DiskError::Io => EIO,
+        DiskError::IsDirectory => EISDIR,
+        DiskError::NotFound => ENOENT,
+        DiskError::NoSpace => ENOSPC,
+        DiskError::NotSupported => EOPNOTSUPP,
+        DiskError::Busy => EBUSY,
+        DiskError::Exists => EEXIST,
+        DiskError::NameTooLong => ENAMETOOLONG,
+        DiskError::NotDirectory => ENOTDIR,
+        DiskError::NotEmpty => ENOTEMPTY,
+    }
 }
 
-impl SimInode {
-    pub(super) const EMPTY: Self = Self {
-        used: false,
-        is_dir: false,
-        data_idx: 0,
-        durable_size: 0,
-        live_links: 0,
-        durable_links: 0,
-        opens: 0,
-        dir_log_refs: 0,
-        ino: 0,
-    };
+/// A completion's result: 0 for success without a count.
+fn done(r: Result<(), DiskError>) -> i32 {
+    r.map_or_else(errno, |()| 0)
 }
 
-#[derive(Clone, Copy, Hash)]
-pub(super) struct SimName {
-    pub(super) used: bool,
-    pub(super) len: u16,
-    pub(super) inode: u32,
+/// A completion's result: the count of bytes.
+fn counted(r: Result<usize, DiskError>) -> i32 {
+    r.map_or_else(errno, count_result)
 }
 
-impl SimName {
-    pub(super) const EMPTY: Self = Self {
-        used: false,
-        len: 0,
-        inode: 0,
-    };
+/// The disk's flags for Longshore's: `dsync` makes each write durable, and
+/// `direct` changes nothing the disk does.
+fn flags(f: longshore_common::io::OpenFlags) -> OpenFlags {
+    OpenFlags::NONE
+        .with_read(f.read())
+        .with_write(f.write())
+        .with_create(f.create())
+        .with_exclusive(f.exclusive())
+        .with_truncate(f.empty())
+        .with_directory(f.directory())
+        .with_durable(f.dsync())
 }
 
-#[derive(Clone, Copy, Hash)]
-pub(super) struct SimOpenFile {
-    pub(super) inode: u32,
-    pub(super) flags: OpenFlags,
+/// The spans of a gathered write: `count` entries of the list at `at` of
+/// the pool, each read when the write takes place.
+struct Spans<'a> {
+    pool: &'a [u8],
+    limits: &'a Limits,
+    at: usize,
+    count: u32,
 }
 
-/// A data slot's digest and the length it covered, kept until the slot
-/// changes.
-pub(super) type KeptDigest = core::cell::Cell<Option<(u64, u128)>>;
+impl Gather for Spans<'_> {
+    fn pieces(&self) -> usize {
+        self.count as usize
+    }
 
-pub(in crate::simio) struct SimDisk {
-    pub(super) max_bytes_per_file: usize,
-    pub(super) mask_stride: usize,
-    pub(super) max_name_len: usize,
-    pub(super) sector_size: u32,
-    pub(super) max_log_entries: usize,
-    pub(super) inodes: Box<[SimInode]>,
-    pub(super) data_used: Box<[bool]>,
-    pub(super) durable_data: Box<[u8]>,
-    pub(super) poisoned_data: Box<[u8]>,
-    pub(super) poisoned_mask: Box<[u8]>,
-    pub(super) poisoned_eof: Box<[Option<u64>]>,
-    /// Each data slot's digest, with the length it covered, kept until the
-    /// slot's durable bytes or its poisoned overlay change: the digest of a
-    /// world rehashes only the files that changed since it last ran.
-    pub(super) file_digest: Box<[KeptDigest]>,
-    pub(super) names: Box<[SimName]>,
-    pub(super) name_bytes: Box<[u8]>,
-    pub(super) durable_names: Box<[SimName]>,
-    pub(super) durable_name_bytes: Box<[u8]>,
-    pub(super) open_slots: Box<[Option<SimOpenFile>]>,
-    log_entries: Box<[WriteLogEntry]>,
-    log_len: usize,
-    log_bytes: Box<[u8]>,
-    log_bytes_used: usize,
-    log_arena_tail: usize,
-    dir_log: Box<[DirChange]>,
-    dir_log_len: usize,
-    dir_arena_used: Box<[bool]>,
-    dir_name_arena: Box<[u8]>,
-    read_errors: Box<[ReadErrorSector]>,
-    /// Where the last misdirected writes landed, and where the last
-    /// misdirected reads read from, each kind apart. For a test to judge
-    /// what they damaged or brought.
-    pub(super) misdirected_writes: Misplaced,
-    pub(super) misdirected_reads: Misplaced,
-    pub(super) scratch_a: Box<[u8]>,
-    pub(super) scratch_b: Box<[u8]>,
-    pub(super) durable_scratch_a: Box<[u8]>,
-    pub(super) durable_scratch_b: Box<[u8]>,
-    pub(super) next_ino: u64,
+    fn piece(&self, i: usize) -> &[u8] {
+        let (buf, off, len) = span_at(self.pool, self.at, i as u32);
+        &self.pool[self.limits.range(buf, off, len)]
+    }
 }
 
-impl SimDisk {
-    pub(in crate::simio) fn new(cfg: DiskConfig, files_max: u32) -> Self {
-        cfg.validate();
-        let total_inodes = cfg.max_files as usize + cfg.max_dirs as usize + 1;
-        let max_files = cfg.max_files as usize;
-        let max_log_entries = cfg.write_log_entries as usize;
-        let mask_stride = cfg.max_bytes_per_file.div_ceil(8);
-        let dir_cap = (total_inodes * 4).max(64);
-        let mut disk = Self {
-            max_bytes_per_file: cfg.max_bytes_per_file,
-            mask_stride,
-            max_name_len: cfg.max_name_len,
-            sector_size: cfg.sector_size,
-            max_log_entries,
-            inodes: vec![SimInode::EMPTY; total_inodes].into_boxed_slice(),
-            data_used: vec![false; max_files].into_boxed_slice(),
-            durable_data: vec![0u8; max_files * cfg.max_bytes_per_file].into_boxed_slice(),
-            poisoned_data: vec![0u8; max_files * cfg.max_bytes_per_file].into_boxed_slice(),
-            poisoned_mask: vec![0u8; max_files * mask_stride].into_boxed_slice(),
-            poisoned_eof: vec![None; max_files].into_boxed_slice(),
-            file_digest: vec![core::cell::Cell::new(None); max_files].into_boxed_slice(),
-            names: vec![SimName::EMPTY; total_inodes].into_boxed_slice(),
-            name_bytes: vec![0u8; total_inodes * cfg.max_name_len].into_boxed_slice(),
-            durable_names: vec![SimName::EMPTY; total_inodes].into_boxed_slice(),
-            durable_name_bytes: vec![0u8; total_inodes * cfg.max_name_len].into_boxed_slice(),
-            open_slots: vec![None; files_max as usize].into_boxed_slice(),
-            log_entries: vec![WriteLogEntry::EMPTY; max_log_entries].into_boxed_slice(),
-            log_len: 0,
-            log_bytes: vec![0u8; cfg.write_log_bytes].into_boxed_slice(),
-            log_bytes_used: 0,
-            log_arena_tail: 0,
-            dir_log: vec![DirChange::EMPTY; dir_cap].into_boxed_slice(),
-            dir_log_len: 0,
-            dir_arena_used: vec![false; dir_cap].into_boxed_slice(),
-            dir_name_arena: vec![0u8; dir_cap * 2 * cfg.max_name_len].into_boxed_slice(),
-            read_errors: vec![ReadErrorSector::EMPTY; cfg.read_error_sectors as usize]
-                .into_boxed_slice(),
-            misdirected_writes: Misplaced::NONE,
-            misdirected_reads: Misplaced::NONE,
-            scratch_a: vec![0u8; cfg.max_name_len].into_boxed_slice(),
-            scratch_b: vec![0u8; cfg.max_name_len].into_boxed_slice(),
-            durable_scratch_a: vec![0u8; cfg.max_name_len].into_boxed_slice(),
-            durable_scratch_b: vec![0u8; cfg.max_name_len].into_boxed_slice(),
-            next_ino: 1,
+/// What `statx(2)` fills in for `s`, on a disk of `sector_size`-byte
+/// sectors.
+fn statx(s: Status, sector_size: u32) -> [u8; STATX_SIZE] {
+    let mut raw = [0u8; STATX_SIZE];
+    let mode: u16 = if s.is_dir() { 0o040755 } else { 0o100644 };
+    raw[0..4].copy_from_slice(&0x07ffu32.to_le_bytes());
+    raw[4..8].copy_from_slice(&sector_size.max(4096).to_le_bytes());
+    raw[16..20].copy_from_slice(&s.links().to_le_bytes());
+    raw[28..30].copy_from_slice(&mode.to_le_bytes());
+    raw[32..40].copy_from_slice(&s.ino().to_le_bytes());
+    raw[40..48].copy_from_slice(&s.size().to_le_bytes());
+    raw[48..56].copy_from_slice(&s.size().div_ceil(512).to_le_bytes());
+    raw
+}
+
+impl Virtual {
+    /// Runs the file operation `op`, numbered `n` when it was submitted, on
+    /// the disk; `-ENOENT` without one.
+    pub(super) fn sim_file_op(&mut self, op: &Op, pool: &mut [u8], limits: &Limits, n: u64) -> i32 {
+        let Some(disk) = self.disk.as_mut() else {
+            return -ENOENT;
         };
-        if total_inodes > 0 && cfg.max_name_len > 0 {
-            disk.inodes[0] = SimInode {
-                used: true,
-                is_dir: true,
-                data_idx: 0,
-                durable_size: 0,
-                live_links: 1,
-                durable_links: 1,
-                opens: 0,
-                dir_log_refs: 0,
-                ino: 1,
+        let rng = &mut self.rng;
+        match *op {
+            Op::FileRead { .. } | Op::FileWrite { .. } | Op::FileWriteSpans { .. } => {
+                data_op(disk, rng, op, pool, limits, n)
+            }
+            Op::FileOpen { .. }
+            | Op::FileClose { .. }
+            | Op::FileSync { .. }
+            | Op::FileReserve { .. }
+            | Op::FilePunch { .. } => slot_op(disk, rng, op, pool, limits, n),
+            Op::FileStatus { .. }
+            | Op::FileRename { .. }
+            | Op::FileUnlink { .. }
+            | Op::FileMkdir { .. } => path_op(disk, op, pool, limits, n),
+            Op::Connect { .. }
+            | Op::ConnectUnix { .. }
+            | Op::ConnectUdp { .. }
+            | Op::Accept { .. }
+            | Op::ArmedAccept { .. }
+            | Op::ArmedRecv { .. }
+            | Op::ArmedRecvZc { .. }
+            | Op::Send { .. }
+            | Op::SendZc { .. }
+            | Op::Recv { .. }
+            | Op::RecvNow { .. }
+            | Op::Shutdown { .. }
+            | Op::Close { .. }
+            | Op::AwaitWake
+            | Op::ReadFile { .. }
+            | Op::Timeout { .. }
+            | Op::Cancel { .. } => -EINVAL,
+        }
+    }
+}
+
+/// Runs `op`, numbered `n`, a read or a write of an open slot.
+fn data_op(
+    disk: &mut Disk,
+    rng: &mut Chooser,
+    op: &Op,
+    pool: &mut [u8],
+    limits: &Limits,
+    n: u64,
+) -> i32 {
+    match *op {
+        Op::FileRead {
+            slot,
+            buf,
+            off,
+            len,
+            file_off,
+        } => {
+            let into = &mut pool[limits.range(buf, off, len)];
+            counted(disk.read(slot.get(), file_off, into, n, rng))
+        }
+        Op::FileWrite {
+            slot,
+            buf,
+            off,
+            len,
+            file_off,
+        } => {
+            let bytes = &pool[limits.range(buf, off, len)];
+            counted(disk.write(slot.get(), file_off, bytes, n, rng))
+        }
+        Op::FileWriteSpans {
+            slot,
+            list,
+            list_off,
+            count,
+            file_off,
+            ..
+        } => {
+            let spans = Spans {
+                pool,
+                limits,
+                at: limits.range(list, list_off, count * 12).start,
+                count,
             };
-            let root = SimName {
-                used: true,
-                len: 1,
-                inode: 0,
-            };
-            disk.names[0] = root;
-            disk.name_bytes[0] = b'/';
-            disk.durable_names[0] = root;
-            disk.durable_name_bytes[0] = b'/';
-            disk.next_ino = 2;
+            counted(disk.write_gather(slot.get(), file_off, &spans, n, rng))
         }
-        disk
+        Op::Connect { .. }
+        | Op::ConnectUnix { .. }
+        | Op::ConnectUdp { .. }
+        | Op::Accept { .. }
+        | Op::ArmedAccept { .. }
+        | Op::ArmedRecv { .. }
+        | Op::ArmedRecvZc { .. }
+        | Op::Send { .. }
+        | Op::SendZc { .. }
+        | Op::Recv { .. }
+        | Op::RecvNow { .. }
+        | Op::Shutdown { .. }
+        | Op::Close { .. }
+        | Op::AwaitWake
+        | Op::ReadFile { .. }
+        | Op::Timeout { .. }
+        | Op::Cancel { .. }
+        | Op::FileOpen { .. }
+        | Op::FileClose { .. }
+        | Op::FileSync { .. }
+        | Op::FileReserve { .. }
+        | Op::FilePunch { .. }
+        | Op::FileStatus { .. }
+        | Op::FileRename { .. }
+        | Op::FileUnlink { .. }
+        | Op::FileMkdir { .. } => -EINVAL,
     }
+}
 
-    /// The process ended: every file it had open is closed, and a file
-    /// that was unlinked while open is gone. Everything written stays as
-    /// it is, synced or not: the kernel holds it.
-    pub(in crate::simio) fn process_exit(&mut self) {
-        self.open_slots.fill(None);
-        for ino in self.inodes.iter_mut() {
-            ino.opens = 0;
+/// Runs `op`, numbered `n`, an operation on an open slot that moves no
+/// bytes: open, close, sync, reserve and punch.
+fn slot_op(
+    disk: &mut Disk,
+    rng: &mut Chooser,
+    op: &Op,
+    pool: &[u8],
+    limits: &Limits,
+    n: u64,
+) -> i32 {
+    match *op {
+        Op::FileOpen {
+            slot,
+            path_buf,
+            path_off,
+            path_len,
+            flags: f,
+        } => {
+            let path = &pool[limits.range(path_buf, path_off, path_len)];
+            done(disk.open(slot.get(), path, flags(f), n))
         }
-        for ii in 0..self.inodes.len() {
-            self.free_inode_if_dead(ii);
-        }
+        Op::FileClose { slot } => done(disk.close(slot.get(), n)),
+        Op::FileSync { slot, .. } => done(disk.sync(slot.get(), n, rng)),
+        Op::FileReserve {
+            slot,
+            file_off,
+            len,
+            keep_size,
+        } => done(disk.reserve(slot.get(), file_off, len, keep_size, n, rng)),
+        Op::FilePunch {
+            slot,
+            file_off,
+            len,
+        } => done(disk.punch(slot.get(), file_off, len, n, rng)),
+        Op::Connect { .. }
+        | Op::ConnectUnix { .. }
+        | Op::ConnectUdp { .. }
+        | Op::Accept { .. }
+        | Op::ArmedAccept { .. }
+        | Op::ArmedRecv { .. }
+        | Op::ArmedRecvZc { .. }
+        | Op::Send { .. }
+        | Op::SendZc { .. }
+        | Op::Recv { .. }
+        | Op::RecvNow { .. }
+        | Op::Shutdown { .. }
+        | Op::Close { .. }
+        | Op::AwaitWake
+        | Op::ReadFile { .. }
+        | Op::Timeout { .. }
+        | Op::Cancel { .. }
+        | Op::FileRead { .. }
+        | Op::FileWrite { .. }
+        | Op::FileWriteSpans { .. }
+        | Op::FileStatus { .. }
+        | Op::FileRename { .. }
+        | Op::FileUnlink { .. }
+        | Op::FileMkdir { .. } => -EINVAL,
     }
+}
 
-    /// A write misdirected to `at`, of `len` bytes.
-    pub(super) fn misdirected_write(&mut self, at: u64, len: u64) {
-        self.misdirected_writes.note(at, len);
-    }
-
-    /// A read misdirected to `at`, of `len` bytes.
-    pub(super) fn misdirected_read(&mut self, at: u64, len: u64) {
-        self.misdirected_reads.note(at, len);
-    }
-
-    /// The power is lost: what no sync covered is settled by `rng`, with
-    /// any of a write's sectors kept if `any_sectors`, else a prefix.
-    pub(in crate::simio) fn power_loss(&mut self, rng: &mut Chooser, any_sectors: bool) {
-        self.open_slots.fill(None);
-        for ino in self.inodes.iter_mut() {
-            ino.opens = 0;
+/// Runs `op`, numbered `n`, a file operation that names paths rather than
+/// an open slot.
+fn path_op(disk: &mut Disk, op: &Op, pool: &mut [u8], limits: &Limits, n: u64) -> i32 {
+    match *op {
+        Op::FileStatus {
+            path_buf,
+            path_off,
+            path_len,
+            out_buf,
+            out_off,
+        } => {
+            let path = &pool[limits.range(path_buf, path_off, path_len)];
+            match disk.status(path, n) {
+                Ok(s) => {
+                    let raw = statx(s, disk.config().sector_size());
+                    pool[limits.range(out_buf, out_off, STATX_SIZE as u32)].copy_from_slice(&raw);
+                    0
+                }
+                Err(e) => errno(e),
+            }
         }
-        self.settle_write_log(rng, any_sectors);
-        self.settle_dir_log(rng);
-        self.names.copy_from_slice(&self.durable_names);
-        self.name_bytes.copy_from_slice(&self.durable_name_bytes);
-        for ino in self.inodes.iter_mut() {
-            ino.live_links = ino.durable_links;
+        Op::FileRename {
+            old_buf,
+            old_off,
+            old_len,
+            new_buf,
+            new_off,
+            new_len,
+        } => {
+            let from = &pool[limits.range(old_buf, old_off, old_len)];
+            let to = &pool[limits.range(new_buf, new_off, new_len)];
+            done(disk.rename(from, to, n))
         }
-        for ii in 0..self.inodes.len() {
-            self.free_inode_if_dead(ii);
-        }
+        Op::FileUnlink {
+            path_buf,
+            path_off,
+            path_len,
+        } => done(disk.remove(&pool[limits.range(path_buf, path_off, path_len)], n)),
+        Op::FileMkdir {
+            path_buf,
+            path_off,
+            path_len,
+        } => done(disk.make_dir(&pool[limits.range(path_buf, path_off, path_len)], n)),
+        Op::Connect { .. }
+        | Op::ConnectUnix { .. }
+        | Op::ConnectUdp { .. }
+        | Op::Accept { .. }
+        | Op::ArmedAccept { .. }
+        | Op::ArmedRecv { .. }
+        | Op::ArmedRecvZc { .. }
+        | Op::Send { .. }
+        | Op::SendZc { .. }
+        | Op::Recv { .. }
+        | Op::RecvNow { .. }
+        | Op::Shutdown { .. }
+        | Op::Close { .. }
+        | Op::AwaitWake
+        | Op::ReadFile { .. }
+        | Op::Timeout { .. }
+        | Op::Cancel { .. }
+        | Op::FileOpen { .. }
+        | Op::FileClose { .. }
+        | Op::FileRead { .. }
+        | Op::FileWrite { .. }
+        | Op::FileWriteSpans { .. }
+        | Op::FileSync { .. }
+        | Op::FileReserve { .. }
+        | Op::FilePunch { .. } => -EINVAL,
     }
 }

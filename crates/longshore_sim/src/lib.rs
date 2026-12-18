@@ -14,9 +14,9 @@
 
 pub mod choose;
 pub mod packet;
-pub mod prng;
 pub mod scenario;
 mod simio;
 
 pub use packet::{End, PacketCounts, PacketError, PacketFaults, PacketLink, PacketSizes};
-pub use simio::{DiskConfig, DiskFaultCounters, DiskFaults, Faults, PlacedFault, SimIo, Virtual};
+pub use simio::{Faults, SimIo, Virtual};
+pub use ultrastate_sim::{DiskConfig, DiskFaultCounters, DiskFaults, PlacedFault};

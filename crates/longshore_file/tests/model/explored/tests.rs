@@ -11,7 +11,8 @@
 use super::super::explore::{check, explore, replay_broken, Bounds, Failure, Scenario, Stepped};
 use super::super::world::Campaign;
 use super::{
-    Files, CONTRACT, DURABILITY, DURABLE_IN_FLIGHT, IN_FLIGHT, POISONED, POWER, SEQUENCE, WAITED,
+    Files, CONTRACT, DURABILITY, DURABLE_IN_FLIGHT, IN_FLIGHT, POISONED, POWER, ROOM, SEQUENCE,
+    WAITED,
 };
 use longshore_common::digest::Digester;
 use longshore_sim::choose::Chooser;
@@ -148,6 +149,20 @@ fn a_failed_sync_reported_done_is_found() {
     assert_eq!(replay_broken(&scenario, answers), [CONTRACT]);
     let why = super::last_failure().unwrap_or_default();
     assert!(why.contains("F8"), "{why}");
+}
+
+/// A disk that keeps one unsynced write: a run that writes twice before a
+/// sync makes the first durable for want of room, which no power loss can
+/// undo, and the exploration fails instead of claiming the runs that lose it.
+#[test]
+fn a_list_of_unsynced_writes_too_small_fails_the_exploration() {
+    let scenario = durability(4).log(1);
+    let failure = check(&scenario).unwrap_err();
+    let Failure::Broken { property, answers } = &failure else {
+        panic!("{failure}");
+    };
+    assert_eq!(*property, ROOM, "{failure}");
+    assert_eq!(replay_broken(&scenario, answers), [ROOM]);
 }
 
 /// One list of answers an exploration printed, replayed as an ordinary run

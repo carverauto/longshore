@@ -5,7 +5,7 @@
 
 //! Deterministic virtual world ([`Virtual`]) and [`SimIo`], the engine over it.
 
-use crate::choose::{Chooser, Fault, Kind};
+use crate::choose::{Chooser, Fault, Kind, LongshoreFaults};
 use longshore_common::io::engine::{Attempt, World};
 use longshore_common::io::{
     count_result, BufId, FileId, Limits, Op, Sock, Wake, EAGAIN, EBADF, ECONNREFUSED, ECONNRESET,
@@ -15,13 +15,13 @@ use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use ultrastate_sim::{Disk, DiskFaults};
 
 mod area;
 mod digest;
 mod disk;
 mod disk_api;
 mod faults;
-pub use disk::{DiskConfig, DiskFaultCounters, DiskFaults, PlacedFault};
 mod ops;
 mod ops_armed;
 mod ops_net;
@@ -126,12 +126,13 @@ pub struct Virtual {
     pub(super) socks: Box<[SimSock]>,
     /// Registered files and their current contents; `None` means absent.
     pub(super) files: Vec<Option<Vec<u8>>>,
-    /// Preallocated simulated disk for `FileSlot` file ops.
-    pub(in crate::simio) disk: Option<disk::SimDisk>,
+    /// The simulated disk the `FileSlot` file operations run on, once a
+    /// test sets it up.
+    pub(super) disk: Option<Disk>,
+    /// The disk's fault rates, kept for a disk set up later.
     pub(super) disk_faults: DiskFaults,
-    pub(in crate::simio) placed_faults: Vec<disk::PlacedEntry>,
+    /// The number of the last file operation submitted, from 1.
     pub(super) file_op_seq: u64,
-    pub(super) disk_counters: DiskFaultCounters,
     /// Extra addresses of listeners.
     pub(super) routes: Vec<Route>,
     /// Partitions: the sockets of each range reach nothing at its address.
@@ -193,10 +194,8 @@ impl Virtual {
             socks: (0..limits.sockets_max()).map(|_| sock()).collect(),
             files: Vec::new(),
             disk: None,
-            disk_faults: DiskFaults::default(),
-            placed_faults: Vec::with_capacity(64),
+            disk_faults: DiskFaults::NONE,
             file_op_seq: 0,
-            disk_counters: DiskFaultCounters::default(),
             routes: Vec::new(),
             cuts: Vec::new(),
             path_limit: 0,
@@ -219,7 +218,7 @@ impl Virtual {
     pub(super) fn power_loss(&mut self) {
         self.drop_process();
         if let Some(disk) = self.disk.as_mut() {
-            disk.power_loss(&mut self.rng, self.disk_faults.any_sectors());
+            disk.power_loss(&mut self.rng);
         }
     }
 

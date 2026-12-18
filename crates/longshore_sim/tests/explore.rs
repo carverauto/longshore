@@ -339,3 +339,11 @@ fn a_kind_taken_as_usual_is_not_explored() {
     assert!(all.states > one.states, "{all} against {one}");
     assert_eq!(one.states, 1, "{one}");
 }
+
+/// A list from another run, with an answer out of range for the decision it
+/// is given to, stops the replay instead of exploring a run no list made.
+#[test]
+#[should_panic(expected = "the run differs from the one that made the list")]
+fn a_list_that_departs_from_its_run_aborts() {
+    let _: Vec<&str> = replay_broken(&Toy::new(5), &[3]);
+}

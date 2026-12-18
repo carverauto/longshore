@@ -19,7 +19,7 @@ use longshore_common::digest::Digester;
 use longshore_s3_cache::store::{
     DiskFiles, DiskState, Path, StoreEvent, StoreSizes, Version, BLOCK_MIN,
 };
-use longshore_sim::choose::{Chooser, Fault, Kind};
+use longshore_sim::choose::{Chooser, Fault, Kind, LongshoreFaults};
 use longshore_sim::Faults;
 
 pub const BYTES: &str =
@@ -316,7 +316,13 @@ impl Scenario for Tiers {
         // The process may end here: a fault, as a power loss is, and
         // asked of the chooser as one.
         let may = run.kills < self.kills && !run.settled();
-        if may && run.stage.io.chooser_mut().chance(Fault::PowerLoss, 100_000) {
+        if may
+            && run
+                .stage
+                .io
+                .chooser_mut()
+                .chance(Fault::POWER_LOSS, 100_000)
+        {
             run.kill();
             return Stepped::Going;
         }

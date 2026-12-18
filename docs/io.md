@@ -64,15 +64,25 @@ run_my_protocol(&mut io); // any code written against `Io`
 
 `SimIo` includes a preallocated deterministic virtual disk for
 testing file and WAL recovery alongside virtual sockets under one PRNG seed and
-one virtual clock (zero heap allocation after setup):
+one virtual clock (zero heap allocation after setup). The disk is UltraState's
+(`ultrastate_sim::Disk`, from the branch `main` of
+`https://github.com/ultragraphdb/ultrastate`, with the commit in the lock
+files), which UltraGraphDB uses too; `longshore_sim` hands it each file
+operation with its number and the chooser, and turns its results into counts
+and Linux's error numbers. A program that names `ultrastate_sim` itself names
+the same branch, or Cargo sees two crates.
 
 - **Setup (`SimIo::setup_disk`)**: takes a `DiskConfig` fixing `max_files`,
   `max_dirs`, `max_bytes_per_file`, `max_name_len`, `write_log_entries`,
-  `write_log_bytes`, `read_error_sectors`, and `sector_size` (`512` or `4096`).
+  `write_log_bytes`, `read_error_sectors`, `sector_size` (`512` or `4096`),
+  and the faults that can be placed at once (`placed_faults`, 64 by default).
 - **Durable vs. unsynced state**: files hold durable bytes plus an ordered
   write log overlaid on `FileRead`. `FileSync` folds clean log entries into
   durable state; when the log is full, the oldest clean entry is written back
-  automatically. Directories track durable names separately from unsynced
+  automatically, and no power loss can undo it any more. The disk counts
+  such writes and directory changes (`SimIo::forced_writes`,
+  `SimIo::forced_dir_changes`), and the explorations of `Files` fail if
+  there are any. Directories track durable names separately from unsynced
   create, mkdir, rename, and unlink changes until a directory `FileSync`, and
   open `FileSlot`s survive rename or unlink of their paths.
 - **Whole-machine `SimIo::power_loss`**: drops every in-flight socket and file

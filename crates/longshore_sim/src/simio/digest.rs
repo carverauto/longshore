@@ -21,10 +21,7 @@ impl Digest for Virtual {
             files,
             disk,
             disk_faults,
-            placed_faults,
             file_op_seq,
-            // Counts for tests; the simulator never reads them.
-            disk_counters: _,
             routes,
             cuts,
             path_limit,
@@ -44,13 +41,18 @@ impl Digest for Virtual {
             keep_alive,
         } = self;
         d.add(&faults);
-        rng.digest(d);
+        d.write_u128(shared(rng));
         d.add(&now);
         socks.digest(d);
         d.add(&files);
-        disk.digest(d);
+        match disk {
+            Some(disk) => {
+                d.write_u8(1);
+                d.write_u128(shared(disk));
+            }
+            None => d.write_u8(0),
+        }
         d.add(&disk_faults);
-        d.add(&placed_faults);
         d.add(&file_op_seq);
         d.add(&routes);
         // Only when there is one: a world never cut digests as before.
@@ -71,6 +73,14 @@ impl Digest for Virtual {
         d.add(&no_delay);
         d.add(&keep_alive);
     }
+}
+
+/// The 128 bits of a part that `ultrastate_sim` digests: the chooser, and
+/// the disk with its fault rates and placed faults.
+fn shared<T: ultrastate_sim::Digest>(part: &T) -> u128 {
+    let mut d = ultrastate_sim::Digester::new();
+    part.digest(&mut d);
+    d.digest()
 }
 
 impl Digest for SimSock {
