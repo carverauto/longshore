@@ -79,14 +79,10 @@ either redesigned or left out.
   documented in `crates/longshore_s3_cache/docs/`; built by `add-s3-cache`,
   and neither re-exported nor published, `publish = false`, until
   `verify-s3-cache` has measured it on Amazon S3 and run its full mutation
-  run), `longshore_explore` (the explorer of the explorations: every list of
-  answers to the simulator's decisions within a scenario's bounds, and the
-  history the `loom` checks are judged by; `publish = false`, as it
-  depends on the stateright fork, and named only as a development
-  dependency), `longshore_sim` (the deterministic simulator, `SimIo`, on
+  run), `longshore_sim` (the deterministic simulator, `SimIo`, on
   the disk and the chooser of UltraState's `ultrastate_sim`, a git
   dependency on its branch `main`; `publish = false`, and named only as a development dependency, except by
-  the explorer and the benchmarks),
+  the benchmarks),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)
 - `Engine<W: World>` shares one `Io` contract state machine across
@@ -122,22 +118,23 @@ either redesigned or left out.
 - Concurrency model checks via `scripts/test-model.sh` (`--cfg longshore_model`
   with `loom` for `longshore_mailbox` `mailbox_model`, `longshore_s3`
   `client_model` and `longshore_s3_cache` `cache_model`); each test records every call and its result, and its
-  history must be one a sequential spec can give, judged by stateright's
-  linearizability tester (`longshore_explore::history`)
-- Exhaustive explorations via `scripts/test-explore.sh` (stateright from the
-  fork `marvin-hansen/stateright`, a development dependency only): the
-  simulator asks every random decision of a `Chooser`, seeded or scripted,
-  and the explorer (`longshore_explore`, an unpublished crate that tests
-  name as a development dependency) runs the real code
+  history must be one a sequential spec can give, judged by
+  `ultrastate_sweep`'s linearizability tester (each test binary's
+  `history.rs`)
+- Exhaustive explorations via `scripts/test-explore.sh`: the simulator
+  asks every random decision of a `Chooser`, seeded or scripted, and
+  UltraState's explorer (`ultrastate_sweep`, a git dependency on its
+  branch `main`, named only as a development dependency) runs the real code
   for every list of answers within stated bounds on faults, departures from
   the first order of completions and steps, merging states by a digest that
-  leaves out what only records history, and auditing each first merge. It
+  leaves out what only records history, and auditing each first merge by
+  following both lists on alike. It
   walks the tree on one thread and one world kept in an arena that the
   binary's global allocator gives it, going back by putting a copy of the
   world in place (copied only where a decision has answers left), so the
   explorations of a binary run side by side, one to a core; a world that
-  holds memory C code allocates (AWS-LC's, in a TLS handshake) is replayed
-  from the start for each state instead. The
+  holds memory C code allocates (AWS-LC's, in a TLS handshake) is put
+  back by replaying its answers on a fresh world instead. The
   HTTP pool, the mailbox's reference model and the real mailbox on one
   thread, `Files` (with power losses and placed disk faults), `Net` over
   plain and TLS connections in each receive mode, the S3 store (operations,

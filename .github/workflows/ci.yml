@@ -82,9 +82,9 @@ jobs:
               exit 1
             fi
           done
-      - name: Published manifests leave the model checker and the simulator out
-        # stateright, longshore_explore, longshore_sim and ultrastate_sim are
-        # for development only; a crate that named one in a published
+      - name: Published manifests leave the explorer and the simulator out
+        # longshore_sim, ultrastate_sim and ultrastate_sweep are for
+        # development only; a crate that named one in a published
         # manifest could not be published.
         run: ./scripts/check-package-dev-deps.sh
       - name: Documentation
@@ -108,9 +108,9 @@ jobs:
 
   explore:
     name: Explorations (${{ matrix.part }})
-    # Every state of the pool, the mailbox and the explorer's toy within
-    # their bounds, with stateright, and each deliberate bug, which its
-    # exploration must find. Release builds, each bug its own. Split into
+    # Every state of each exploration within its bounds, with
+    # ultrastate_sweep, and each deliberate bug, which its exploration
+    # must find. Release builds, each bug its own. Split into
     # jobs that run side by side, each on a runner of its own: everything
     # but the cache, the cache's explorations in shares, and the bugs in
     # shares (scripts/test-explore.sh --part, --shard).
@@ -169,8 +169,7 @@ jobs:
       - name: Explorations
         # A runner is slower than the machines the cache explorations' time
         # limits were set on: in their shares the limits are doubled (the
-        # space each covers is the same). Elsewhere they are as set, which
-        # the explorer's own test of a time limit relies on.
+        # space each covers is the same). Elsewhere they are as set.
         env:
           LONGSHORE_EXPLORE_TIME_SCALE: ${{ matrix.scale || '1' }}
         run: ./scripts/test-explore.sh ${{ matrix.args }}

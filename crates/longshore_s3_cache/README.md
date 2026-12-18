@@ -83,8 +83,9 @@ for `us-east-1` with a key of the key table. `SIGTERM` stops the node.
 
 ## Status
 
-Built and tested in the simulator, explored with stateright, model-checked
-with loom, and measured on a DGX Spark pair and on Kubernetes. Not yet
-measured against Amazon S3, and its full mutation run is not yet made. Until
+Built and tested in the simulator, explored with `ultrastate_sweep`,
+model-checked with loom, and measured on a DGX Spark pair and on
+Kubernetes. Not yet measured against Amazon S3, and its full mutation run
+is not yet made. Until
 `openspec/changes/verify-s3-cache` has done both, the crate is not
 published and not re-exported by `longshore`.

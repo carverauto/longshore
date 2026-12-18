@@ -4,10 +4,10 @@
 # Licensed under the Apache License, Version 2.0 (the "License").
 # SPDX-License-Identifier: Apache-2.0
 
-# The explorations' model checker, stateright, comes from a git fork; the
-# explorer built on it, longshore_explore, and the simulator,
-# longshore_sim, are never published, and ultrastate_sim is not published
-# yet. All four are named only under [dev-dependencies], by path or git.
+# The simulator, longshore_sim, is never published; the explorer,
+# ultrastate_sweep, is not published, and its chooser, ultrastate_sim,
+# not yet. All three are named only under [dev-dependencies], by path or
+# git.
 # cargo leaves such a dependency out of a published manifest; this
 # packages every crate that names one and fails if a packaged manifest
 # still does.
@@ -30,7 +30,7 @@ cargo package --workspace $excluded --no-verify --allow-dirty \
     --target-dir "$out" >/dev/null
 found=0
 for manifest in crates/*/Cargo.toml; do
-    grep -q '^stateright\|^longshore_explore\|^longshore_sim\|^ultrastate_sim' "$manifest" || continue
+    grep -q '^longshore_sim\|^ultrastate_sim\|^ultrastate_sweep' "$manifest" || continue
     grep -q '^publish = false' "$manifest" && continue
     crate=$(sed -n 's/^name = "\(.*\)"/\1/p' "$manifest" | head -n 1)
     found=$((found + 1))
@@ -48,16 +48,15 @@ for manifest in crates/*/Cargo.toml; do
         echo "ERROR: the packaged manifest of $crate does not name it" >&2
         exit 1
     fi
-    # As a dependency only: the lint table names the cfg longshore_explore.
-    named='stateright\|longshore_explore\]\|^longshore_explore *=\|longshore_sim\|ultrastate_sim'
+    named='longshore_sim\|ultrastate_sim\|ultrastate_sweep'
     if echo "$packaged" | grep -q "$named"; then
-        echo "ERROR: the packaged manifest of $crate names stateright, longshore_explore, longshore_sim or ultrastate_sim" >&2
+        echo "ERROR: the packaged manifest of $crate names longshore_sim, ultrastate_sim or ultrastate_sweep" >&2
         echo "$packaged" | grep -n "$named" >&2
         exit 1
     fi
-    echo "$crate: stateright, longshore_explore, longshore_sim and ultrastate_sim left out of the packaged manifest"
+    echo "$crate: longshore_sim, ultrastate_sim and ultrastate_sweep left out of the packaged manifest"
 done
 if [ "$found" -eq 0 ]; then
-    echo "ERROR: no crate names stateright, longshore_explore or longshore_sim; the check checked nothing" >&2
+    echo "ERROR: no crate names longshore_sim, ultrastate_sim or ultrastate_sweep; the check checked nothing" >&2
     exit 1
 fi

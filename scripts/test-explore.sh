@@ -4,11 +4,10 @@
 # Licensed under the Apache License, Version 2.0 (the "License").
 # SPDX-License-Identifier: Apache-2.0
 
-# Runs the explorations: every state of a scenario within its bounds, with
-# stateright, on the simulator (the explorer, crates/longshore_explore).
+# Runs the explorations: every state of a scenario within its bounds, on
+# the simulator, with UltraState's explorer (ultrastate_sweep).
 #
-#   scripts/test-explore.sh            the explorations and the explorer's
-#                                      self-tests
+#   scripts/test-explore.sh            the explorations
 #   scripts/test-explore.sh --mutants  also each deliberate bug, built with
 #                                      --cfg longshore_mutant, which its
 #                                      exploration must find
@@ -98,7 +97,6 @@ explore() { # package, test binary, then test arguments
 
 # Every exploration but the cache's, and the long runs with --full.
 rest() {
-    explore longshore_sim sim_explore
     explore longshore_http_client http_explore
     explore longshore_mailbox mailbox_reference
     explore longshore_mailbox mailbox_explore
