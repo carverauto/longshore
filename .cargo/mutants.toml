@@ -5,23 +5,20 @@
 
 # Mutation testing with cargo-mutants, run by scripts/test-mutants.sh.
 # The requirement is "Mutation tested with cargo-mutants" of the
-# cache-verification specification.
+# model-checking specification.
 #
 # cargo-mutants is a tool, not a dependency: no manifest names it and no
 # source carries its skip attribute. What it may leave alone is listed
 # here and nowhere else.
 
-# What is mutated: the code the cache adds, and in the other crates the
-# readers and validators of bytes from outside the process, where a
-# mutant is most likely to live on and most likely to matter: HTTP heads
-# and chunked bodies, DNS messages, the checksums, TLS records, the S3
-# store's answers, header values, files and signature checks. Each crate's
-# own check suites and its tests are not mutated; they are what a mutant
-# is run against. scripts/test-mutants.sh
-# names the crates (--crate), and a mutant is run against its own
-# crate's tests.
+# What is mutated: the readers and validators of bytes from outside the
+# process, where a mutant is most likely to live on and most likely to
+# matter: HTTP heads and chunked bodies, DNS messages, the checksums, TLS
+# records, the S3 store's answers, header values, files and signature
+# checks. Each crate's own check suites and its tests are not mutated;
+# they are what a mutant is run against. scripts/test-mutants.sh names the
+# crates (--crate), and a mutant is run against its own crate's tests.
 examine_globs = [
-    "crates/longshore_s3_cache/src/**/*.rs",
     "crates/longshore_http_client/src/head.rs",
     "crates/longshore_http_client/src/head/writer.rs",
     "crates/longshore_http_client/src/chunked.rs",
@@ -91,16 +88,6 @@ exclude_re = [
     # blank around it. The tests hang on it, as they must.
     "crates/longshore_http_client/src/head\\.rs:.*replace \\+= with \\*= in header_line",
     "crates/longshore_http_client/src/head\\.rs:.*replace -= with /= in header_line",
-    # Taking a log back: replacing the replay with nothing leaves the
-    # start with nothing in flight and never ready, and reading a log cut
-    # at its end as cut in the middle (the guard `got < block` false, or
-    # its `<` turned to `==` or `>`) reads on at the end for ever. The
-    # program waits for its disk tier until it is ready or off, as long
-    # as a log of any size takes to read; the tests hang on it, as they
-    # must.
-    "crates/longshore_s3_cache/src/store/boot\\.rs:.*replace Store<P>::replay_on with \\(\\)",
-    "crates/longshore_s3_cache/src/store/boot\\.rs:.*replace match guard got < block with false in Store<P>::replay_on",
-    "crates/longshore_s3_cache/src/store/boot\\.rs:.*replace < with (==|>) in Store<P>::replay_on",
     # Erasing a record direction's keys when it is dropped: once dropped,
     # no safe code can read what is left, so no test can tell.
     "crates/longshore_tls/src/record\\.rs:.*replace <impl Drop for Direction>::drop with \\(\\)",

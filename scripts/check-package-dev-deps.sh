@@ -18,7 +18,7 @@ out=target/package-check
 # others' new versions, features included, from this workspace.
 rm -f "$out"/package/*.crate
 # A crate marked `publish = false` is never released, so neither packaged
-# nor checked: longshore-bench, and longshore_s3_cache until it is done.
+# nor checked: longshore-bench and longshore_sim.
 excluded=""
 for manifest in crates/*/Cargo.toml; do
     grep -q '^publish = false' "$manifest" || continue

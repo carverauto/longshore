@@ -167,11 +167,6 @@ of each.
 | [`longshore_dns`][c-dns] | `dns` | DNS for a fixed set of names |
 | [`longshore_crc`][c-crc] | `checksum` | CRC-64/NVME and CRC-32C |
 
-Built in this repository but not yet published or part of `longshore`:
-
-- [`longshore_s3_cache`][c-cache]: a transparent cache for S3, with its
-  program `longshore-cached`. Waiting on measurements against Amazon S3.
-
 Built in this repository for tests, and never published:
 
 - `crates/longshore_sim`: the deterministic simulator the tests run on.
@@ -228,7 +223,6 @@ Licensed under the [Apache License 2.0](LICENSE).
 [results]: https://github.com/carverauto/longshore/tree/main/bench/results
 [status]: https://github.com/carverauto/longshore/blob/main/docs/status.md
 [testing]: https://github.com/carverauto/longshore/blob/main/docs/testing.md
-[c-cache]: https://github.com/carverauto/longshore/blob/main/crates/longshore_s3_cache/README.md
 [c-common]: https://github.com/carverauto/longshore/blob/main/crates/longshore_common/README.md
 [c-crc]: https://github.com/carverauto/longshore/blob/main/crates/longshore_crc/README.md
 [c-dns]: https://github.com/carverauto/longshore/blob/main/crates/longshore_dns/README.md

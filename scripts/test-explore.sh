@@ -15,13 +15,13 @@
 #                                      fault in any order and two faults
 #                                      with three departures; the file set
 #                                      over more operations, and wide)
-#   ... --part rest|cache|mutants      only one part: every exploration but
-#                                      the cache's, the cache's, or only the
-#                                      deliberate bugs (with --mutants)
-#   ... --shard K/N                    with --part cache or mutants: share
-#                                      K (from 0, as cargo-mutants counts)
-#                                      of N of its tests or its bugs, so
-#                                      that CI runs them side by side
+#   ... --part explorations|mutants    only one part: the explorations, or
+#                                      only the deliberate bugs (with
+#                                      --mutants)
+#   ... --shard K/N                    with --part mutants: share K (from 0,
+#                                      as cargo-mutants counts) of N of the
+#                                      bugs, so that CI runs them side by
+#                                      side
 #
 # In release, and under --cfg longshore_explore and --cfg ultrastate_explore
 # (the same for the disk of ultrastate_sim), in target/explore: an
@@ -39,7 +39,7 @@
 set -eu
 
 usage() {
-    echo "usage: $0 [--mutants] [--full] [--part rest|cache|mutants] [--shard K/N]" >&2
+    echo "usage: $0 [--mutants] [--full] [--part explorations|mutants] [--shard K/N]" >&2
     exit 2
 }
 mutants=0
@@ -64,14 +64,14 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-case "$part" in all | rest | cache | mutants) ;; *) usage ;; esac
+case "$part" in all | explorations | mutants) ;; *) usage ;; esac
 [ "$part" = mutants ] && mutants=1
 shard_k=${shard%/*}
 shard_n=${shard#*/}
 case "$shard_k$shard_n" in *[!0-9]* | '') usage ;; esac
 if [ "$shard_k" -ge "$shard_n" ]; then usage; fi
-if [ "$shard" != 0/1 ] && [ "$part" != cache ] && [ "$part" != mutants ]; then
-    echo "$0: --shard needs --part cache or --part mutants" >&2
+if [ "$shard" != 0/1 ] && [ "$part" != mutants ]; then
+    echo "$0: --shard needs --part mutants" >&2
     exit 2
 fi
 
@@ -95,8 +95,8 @@ explore() { # package, test binary, then test arguments
         --target-dir target/explore --test "$binary" -- --nocapture "$@"
 }
 
-# Every exploration but the cache's, and the long runs with --full.
-rest() {
+# Every exploration, and the long runs with --full.
+explorations() {
     explore longshore_http_client http_explore
     explore longshore_mailbox mailbox_reference
     explore longshore_mailbox mailbox_explore
@@ -140,45 +140,8 @@ rest() {
 
 }
 
-# The cache's explorations, or this shard's share of them. The shares are
-# even by the times in scripts/explore-cache-times.txt: the slowest test
-# first, each to the share with the least so far; a test not listed there
-# weighs 1, so every test runs in exactly one share whatever the times say.
-cache() {
-    if [ "$shard" = 0/1 ]; then
-        explore longshore_s3_cache cache_explore
-        return
-    fi
-    picked=$(RUSTFLAGS="$explore_flags" cargo test -q -p longshore_s3_cache --release \
-        --target-dir target/explore --test cache_explore -- --list |
-        sed -n 's/: test$//p' |
-        awk -v k="$shard_k" -v shares="$shard_n" '
-            FNR == NR { if ($0 !~ /^#/ && NF == 2) w[$2] = $1; next }
-            { name[++n] = $0; wt[n] = ($0 in w) ? w[$0] : 1; at[n] = n }
-            END {
-                for (i = 2; i <= n; i++)
-                    for (j = i; j > 1; j--) {
-                        a = at[j - 1]; b = at[j]
-                        if (wt[a] > wt[b] || (wt[a] == wt[b] && name[a] < name[b])) break
-                        at[j - 1] = b; at[j] = a
-                    }
-                for (i = 1; i <= n; i++) {
-                    least = 0
-                    for (s = 1; s < shares; s++) if (load[s] < load[least]) least = s
-                    load[least] += wt[at[i]]
-                    if (least == k) print name[at[i]]
-                }
-            }' scripts/explore-cache-times.txt -)
-    echo "== cache explorations, share $shard:" $picked
-    # $picked is a list of words, test names with no spaces.
-    # shellcheck disable=SC2086
-    [ -z "$picked" ] || explore longshore_s3_cache cache_explore --exact $picked
-}
-
 case "$part" in
-    all) rest && cache ;;
-    rest) rest ;;
-    cache) cache ;;
+    all | explorations) explorations ;;
     mutants) ;;
 esac
 
@@ -206,22 +169,6 @@ if [ "$mutants" -eq 1 ]; then
         explored::tests::a_frame_put_together_short_of_its_last_byte_is_found
     mutant s3_retry_past_limit longshore_s3 store_s3_explore \
         scenario::tests::an_attempt_past_the_limit_is_found
-    mutant cache_short_send_starts_over longshore_s3_cache cache_explore \
-        an_answer_sent_again_from_its_start_after_a_short_send_is_found
-    mutant cache_stale_write_believed longshore_s3_cache cache_explore \
-        a_write_believed_after_its_block_was_dropped_is_found
-    mutant cache_log_before_write longshore_s3_cache cache_explore \
-        a_block_said_to_the_log_before_it_is_written_is_found
-    mutant cache_start_dir_not_synced longshore_s3_cache cache_explore \
-        a_start_ready_before_its_directory_is_synced_is_found
-    mutant cache_fill_without_if_match longshore_s3_cache cache_explore \
-        fills::a_fill_without_if_match_is_found
-    mutant cache_hold_released_early longshore_s3_cache cache_explore \
-        serving_evict::tests::a_chunk_let_go_at_a_sends_first_completion_is_found
-    mutant cache_write_not_forgotten longshore_s3_cache cache_explore \
-        modes::tests::a_path_not_forgotten_before_a_write_is_answered_is_found
-    mutant cache_hop_unmarked longshore_s3_cache cache_explore \
-        a_relay_that_forgets_its_mark_is_found
     FEATURES=seeded-tls
     mutant tls_flip_delivered longshore_stream stream_tls_explore \
         scenario::tests::a_record_failing_authentication_delivered_is_found

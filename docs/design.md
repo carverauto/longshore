@@ -36,8 +36,7 @@ suggests.
 ## Layout
 
 
-The library is eleven crates in `crates/`, and a twelfth that gathers ten of
-them: `longshore_s3_cache` is not in it, nor published, until it is done.
+The library is ten crates in `crates/`, and an eleventh that gathers them.
 One more crate serves the tests and is never published: `longshore_sim`,
 the simulator. The explorations run on UltraState's explorer,
 `ultrastate_sweep`, a development dependency.
@@ -54,9 +53,7 @@ the simulator. The explorations run on UltraState's explorer,
 | `longshore_s3` | The store: operations, SigV4 and Azure Shared Key signing, retries, listing, credentials. `client`: a handle any thread can share, over one or more I/O threads that each run a store, with lent buffers. `crypto`: SHA-256 and HMAC-SHA256 | The seven above (optional `longshore_tls`), `ring` |
 | `longshore_tcp` | `Net`: a fixed set of TCP and Unix-domain connections and listeners with framing, frames lent in place, counted frame memory and optional TLS; `KernelTransport` over `Io`; the checks every backend runs | `longshore_common`, `longshore_stream`, optional `longshore_tls` |
 | `longshore_file` | `Files`: a fixed set of files and operations over `Io`, with handles that cannot reach a reused slot, whole transfers, ordered sequences, buffers lent without copies, direct I/O checked before submission and one error type; file I/O only; the checks every backend runs | `longshore_common` |
-| `longshore_s3_cache` | `Cache`: a cache for S3, a set planned and driven like `Net` and `Files`, one a core on the backend its disk tier's files and its origin's store share: a memory and a disk tier, fills raced against a slow origin, consistency modes, request verification, writes relayed, and a cluster of shards; its program `longshore-cached`. Documented in `crates/longshore_s3_cache/docs/`; not in the facade, nor published, until `openspec/changes/verify-s3-cache` is done | `longshore_common`, `longshore_crc`, `longshore_file`, `longshore_http_client`, `longshore_s3`, `longshore_stream`, `longshore_tls` (with TLS), `longshore_mailbox`, `longshore_dns` |
-| `longshore` | No code. It re-exports the others as `longshore::io`, `dns`, `checksum`, `stream`, `tls` (feature `tls`), `http`, `tcp`, `file`, `mailbox`, `store`, `client` and `crypto` | The eleven above |
-
+| `longshore` | No code. It re-exports the others as `longshore::io`, `dns`, `checksum`, `stream`, `tls` (feature `tls`), `http`, `tcp`, `file`, `mailbox`, `store`, `client` and `crypto` | The ten above |
 | `longshore_sim` | `SimIo`: the engine over a virtual world of sockets, files, a disk, packets and time, every decision drawn from one seed or a scripted chooser; the disk and the chooser are UltraState's `ultrastate_sim`, which it adapts to `Io`. Not published; tests name it as a development dependency | `longshore_common`, `ultrastate_sim` |
 
 A protocol crate does no I/O of its own. It submits operations to an `Io`
@@ -72,7 +69,7 @@ container.
 
 `fuzz/` has a fuzz target for every reader of bytes from outside the
 process: the HTTP, DNS, TLS and S3 parsers, the in-tree S3 server's
-requests, the cache's requests, files and program, the CRC kernels, TLS handshakes, and the TCP
+requests, the CRC kernels, TLS handshakes, and the TCP
 connection set (its framing, and its model test driven by the fuzzer).
 CI fuzzes every target `cargo fuzz list` names. `bench/results/` has every
 measurement with the conditions it was taken under, and `bench/README.md`

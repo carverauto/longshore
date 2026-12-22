@@ -10,7 +10,6 @@ members = [
     "crates/longshore_http_client",
     "crates/longshore_mailbox",
     "crates/longshore_s3",
-    "crates/longshore_s3_cache",
     "crates/longshore_sim",
     "crates/longshore_stream",
     "crates/longshore_tcp",
@@ -39,9 +38,6 @@ longshore_file = { path = "crates/longshore_file", version = "=0.5.0", default-f
 longshore_http_client = { path = "crates/longshore_http_client", version = "=0.5.0", default-features = false }
 longshore_mailbox = { path = "crates/longshore_mailbox", version = "=0.5.0", default-features = false }
 longshore_s3 = { path = "crates/longshore_s3", version = "=0.5.0", default-features = false }
-# Not published until `verify-s3-cache` is done: a dependency of the
-# check programs only.
-longshore_s3_cache = { path = "crates/longshore_s3_cache", default-features = false }
 # Never published: the deterministic simulator, named only under
 # `[dev-dependencies]`, which `cargo package` leaves out.
 longshore_sim = { path = "crates/longshore_sim" }
@@ -95,7 +91,7 @@ tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-mu
 unexpected_cfgs = { level = "warn", check-cfg = [
     'cfg(longshore_model)',
     'cfg(longshore_explore)',
-    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop", "file_sync_reports_unsynced", "tcp_frame_tail_dropped", "s3_retry_past_limit", "tls_flip_delivered", "tls_key_update_ignored", "tls_key_update_no_reply", "cache_short_send_starts_over", "cache_stale_write_believed", "cache_log_before_write", "cache_start_dir_not_synced", "cache_fill_without_if_match", "cache_hold_released_early", "cache_write_not_forgotten", "cache_hop_unmarked"))',
+    'cfg(longshore_mutant, values("http_idle_after_body_reset", "mailbox_tag_leaks_slot", "mailbox_double_stop", "file_sync_reports_unsynced", "tcp_frame_tail_dropped", "s3_retry_past_limit", "tls_flip_delivered", "tls_key_update_ignored", "tls_key_update_no_reply"))',
 ] }
 bare_trait_objects = "forbid"
 deprecated_safe = { level = "warn", priority = -1 }
