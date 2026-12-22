@@ -160,9 +160,7 @@ impl Client {
     /// [`S3::get_part`](crate::s3::S3::get_part) does; the result is as
     /// for [`Client::get`]. The answer carries the upload's state, and an
     /// answer without one was not answered as a `GetPart`: its bytes are
-    /// not the part. A client that reads through a cache sends this to the
-    /// origin, as it does the parts of an upload: a part of an upload in
-    /// progress can change, and the cache keeps none.
+    /// not the part.
     ///
     /// A refusal's error document is in the buffer, `body_len` bytes of
     /// it: `NoSuchPart` for a part not stored (yet), `NoSuchUpload` for an

@@ -80,7 +80,6 @@ impl S3 {
         key: &str,
         checksums: bool,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         // Google Cloud Storage takes checksums per part without being asked.
         let checksums = checksums && self.cfg.vendor == Vendor::S3;
         self.submit(
@@ -92,7 +91,6 @@ impl S3 {
             None,
             Checksum::None,
             b"uploads=",
-            to,
         )
     }
 
@@ -140,7 +138,6 @@ impl S3 {
         checksum: Checksum,
         headers: &Options,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::part_query(b"", number, upload, &mut query)?;
         let body = Some((body, len));
@@ -153,7 +150,6 @@ impl S3 {
             checksum,
             &query[..n],
             headers,
-            to,
         )
     }
 
@@ -203,23 +199,12 @@ impl S3 {
         object_checksum: Option<u64>,
         headers: &Options,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
         let body = Some((manifest, len));
         let checksum = object_checksum.map_or(Checksum::None, Checksum::Provided);
         let kind = Kind::Complete;
-        self.submit_with(
-            io,
-            token,
-            key,
-            kind,
-            body,
-            checksum,
-            &query[..n],
-            headers,
-            to,
-        )
+        self.submit_with(io, token, key, kind, body, checksum, &query[..n], headers)
     }
 
     /// Abort an upload and discard its parts. The outcome is
@@ -231,7 +216,6 @@ impl S3 {
         key: &str,
         upload: &UploadId,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = Self::upload_query(b"", upload, &mut query);
         self.submit(
@@ -243,8 +227,25 @@ impl S3 {
             None,
             Checksum::None,
             &query[..n],
-            to,
         )
+    }
+
+    /// [`S3::multipart_abort`], also sending `headers`, every one signed:
+    /// the payer, the expected owner, a condition on when the upload
+    /// began, and the like.
+    pub fn multipart_abort_with<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        key: &str,
+        upload: &UploadId,
+        headers: &Options,
+    ) -> Result<(), SubmitError> {
+        let mut query = [0u8; QUERY_MAX];
+        let n = Self::upload_query(b"", upload, &mut query);
+        let none = Checksum::None;
+        let kind = Kind::Abort;
+        self.submit_with(io, token, key, kind, None, none, &query[..n], headers)
     }
 
     /// The outcome of a multipart request that the store answered with a
@@ -318,7 +319,6 @@ impl S3 {
             | Kind::Abort
             | Kind::Stat
             | Kind::EraseMany
-            | Kind::Forward { .. }
             | Kind::GetObjectLockConfiguration
             | Kind::PutObjectLockConfiguration
             | Kind::GetObjectRetention

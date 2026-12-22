@@ -5,6 +5,11 @@ A cache of several nodes, each of several shards (`longshore_s3_cache`):
 rendezvous ownership of each key over (node, core), membership from a list
 or a DNS name, requests relayed to the owner, the program
 `longshore-cached`, and the longshore client's routing to owners.
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. The code is gone; this specification is kept for history
+> only and describes nothing in the repository.
+
 ## Requirements
 ### Requirement: A shard is a core
 The system SHALL run, in the program `longshore-cached`, one thread for each configured core, each with its own backend, connections, memory chunks, regions of the drives, index and stores, sharing no data of the request path with another, and with no lock on that path.

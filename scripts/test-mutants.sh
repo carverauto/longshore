@@ -8,7 +8,7 @@
 # the code (a comparison turned round, a function's body replaced by a
 # constant), built and run against its crate's tests. A mutant no test
 # catches, and one whose tests hang, fails the run. What is mutated is the
-# cache, and the readers and validators of outside bytes in the crates
+# readers and validators of outside bytes in the crates
 # CRATES names below (.cargo/mutants.toml has the files).
 #
 #   scripts/test-mutants.sh              the mutants of the lines changed
@@ -48,7 +48,7 @@
 set -eu
 
 # The crates whose mutants are run, each against its own tests.
-CRATES="longshore_s3_cache longshore_http_client longshore_dns longshore_crc longshore_tls longshore_s3"
+CRATES="longshore_http_client longshore_dns longshore_crc longshore_tls longshore_s3"
 # The oldest cargo-mutants that reads this script's options.
 NEEDS_MAJOR=27
 

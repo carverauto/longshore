@@ -31,93 +31,24 @@ impl Worker {
             self.answer(r.op, &Finished::Closed);
             return;
         }
-        if self.begin_routed(io, r) {
-            return;
-        }
-        self.begin_origin(io, r);
-    }
-
-    /// Send `r` to the owner of its key, if the lane has a cache and the
-    /// request is one it routes: whether it went.
-    fn begin_routed<IO: Io>(&mut self, io: &mut IO, r: &Request) -> bool {
-        let Some(route) = self.route.as_mut() else {
-            return false;
-        };
-        let Some(to) = route.target(r) else {
-            return false;
-        };
-        let now = io.now_ns();
-        let limit = route.limit(r.budget.limit(io), now);
         let key = core::str::from_utf8(&r.key[..r.key_len as usize]).unwrap_or("");
         let buf = BufId::new(self.layout.first_buffer.get() + r.buf);
-        route.s3.aim(Some(to));
-        let sent = submit(&mut route.s3, io, r, (key, buf), Some(limit));
-        route.s3.aim(None);
-        if sent.is_err() {
-            return false;
-        }
-        route.sent(r, now);
-        self.running[r.op as usize] = true;
-        true
-    }
-
-    /// The operations of the cache's store that ended: answered, or sent
-    /// to the origin when the owner could not answer them.
-    pub(super) fn report_route<IO: Io>(&mut self, io: &mut IO) {
-        let operations = self.layout.operations;
-        loop {
-            let Some(route) = self.route.as_mut() else {
-                return;
-            };
-            let Some(d) = route.s3.poll() else {
-                return;
-            };
-            let op = d.token as u32;
-            if op >= operations {
-                route.told(op - operations, &d.outcome);
-                continue;
-            }
-            match route.ended(op, &d.outcome, d.sent) {
-                Some(again) => {
-                    self.running[op as usize] = false;
-                    self.begin_origin(io, &again);
-                }
-                None => {
-                    self.running[op as usize] = false;
-                    self.answer(op, &Finished::Outcome(d.outcome));
-                }
-            }
-        }
-    }
-
-    /// Send `r` to the origin.
-    pub(super) fn begin_origin<IO: Io>(&mut self, io: &mut IO, r: &Request) {
-        let key = core::str::from_utf8(&r.key[..r.key_len as usize]).unwrap_or("");
-        let buf = BufId::new(self.layout.first_buffer.get() + r.buf);
-        let sent = submit(&mut self.s3, io, r, (key, buf), None);
+        let sent = submit(&mut self.s3, io, r, (key, buf));
         match sent {
-            Ok(()) => {
-                if let Some(route) = self.route.as_mut() {
-                    route.origin_sent(r);
-                }
-                self.running[r.op as usize] = true;
-            }
+            Ok(()) => self.running[r.op as usize] = true,
             Err(e) => self.answer(r.op, &Finished::Rejected(e)),
         }
     }
 }
 
-/// Submit `r` on `s3`, its key `key` and its buffer `buf`; the deadline
-/// of a reported operation is `limit` if given, the caller's if not.
+/// Submit `r` on `s3`, its key `key` and its buffer `buf`.
 fn submit<IO: Io>(
     s3: &mut crate::s3::S3,
     io: &mut IO,
     r: &Request,
     (key, buf): (&str, BufId),
-    limit: Option<crate::report::Limit>,
 ) -> Result<(), crate::s3::SubmitError> {
     let token = u64::from(r.op);
-    let mut limit = || limit.unwrap_or_else(|| r.budget.limit(io));
     match r.kind {
         Kind::Store {
             no_clobber: false,
@@ -137,20 +68,20 @@ fn submit<IO: Io>(
             submit_multipart(s3, io, r, (key, buf))
         }
         Kind::Put { options } => {
-            let limit = limit();
+            let limit = r.budget.limit(io);
             s3.put(io, token, key, buf, r.len, &options, limit)
         }
         Kind::Head => {
-            let limit = limit();
+            let limit = r.budget.limit(io);
             s3.head(io, token, key, &r.expect, limit)
         }
         Kind::Get { range } => {
-            let limit = limit();
+            let limit = r.budget.limit(io);
             s3.get(io, token, key, range, &r.expect, buf, limit)
         }
         Kind::GetPart { range } => match &r.upload {
             Some(upload) => {
-                let limit = limit();
+                let limit = r.budget.limit(io);
                 s3.get_part(io, token, key, upload, r.number, range, buf, limit)
             }
             None => Err(crate::s3::SubmitError::BadPart),
@@ -177,7 +108,7 @@ fn submit<IO: Io>(
         | Kind::GetObjectLegalHold
         | Kind::PutObjectLegalHold
         | Kind::EraseVersion { .. } => {
-            let limit = limit();
+            let limit = r.budget.limit(io);
             submit_object_lock(s3, io, r, (key, buf), limit)
         }
     }

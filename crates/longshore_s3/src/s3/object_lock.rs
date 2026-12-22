@@ -39,7 +39,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         self.submit_exact(
             io,
             token,
@@ -52,7 +51,6 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
-            to,
         )
     }
 
@@ -84,7 +82,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let checksum = put_xml_checksum(headers);
         self.submit_exact(
             io,
@@ -98,7 +95,6 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
-            to,
         )
     }
 
@@ -134,7 +130,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = subresource_query(b"retention", version, &mut query);
         self.submit_exact(
@@ -149,7 +144,6 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
-            to,
         )
     }
 
@@ -204,7 +198,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = subresource_query(b"retention", version, &mut query);
         let checksum = put_xml_checksum(headers);
@@ -220,7 +213,6 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
-            to,
         )
     }
 
@@ -256,7 +248,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = subresource_query(b"legal-hold", version, &mut query);
         self.submit_exact(
@@ -271,7 +262,6 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
-            to,
         )
     }
 
@@ -312,7 +302,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = subresource_query(b"legal-hold", version, &mut query);
         let checksum = put_xml_checksum(headers);
@@ -328,7 +317,6 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
-            to,
         )
     }
 
@@ -373,7 +361,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let mut query = [0u8; QUERY_MAX];
         let n = version_query(version, &mut query);
         self.submit_exact(
@@ -388,7 +375,6 @@ impl S3 {
             Exact::asking(None, None),
             limit,
             headers,
-            to,
         )
     }
 }

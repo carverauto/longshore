@@ -822,7 +822,6 @@ dependencies = [
  "crc64fast-nvme",
  "criterion",
  "longshore",
- "longshore_s3_cache",
  "longshore_sim",
  "rcgen",
  "ring",
@@ -907,26 +906,6 @@ dependencies = [
  "rcgen",
  "ring",
  "tokio",
- "ultrastate_sweep",
-]
-
-[[package]]
-name = "longshore_s3_cache"
-version = "0.5.0"
-dependencies = [
- "hegeltest",
- "longshore_common",
- "longshore_crc",
- "longshore_dns",
- "longshore_file",
- "longshore_http_client",
- "longshore_mailbox",
- "longshore_s3",
- "longshore_sim",
- "longshore_stream",
- "longshore_tls",
- "loom",
- "rcgen",
  "ultrastate_sweep",
 ]
 

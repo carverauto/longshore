@@ -13,7 +13,7 @@
 //! thread at a time and does not see std primitives, recording adds no
 //! interleavings.
 //!
-//! The mailbox, the S3 client and the cache each hold the same copy: a
+//! The mailbox and the S3 client each hold the same copy: a
 //! published crate's tests are packaged with it and cannot name another
 //! crate's files.
 

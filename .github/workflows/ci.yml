@@ -24,7 +24,7 @@ env:
   # own. Raise it deliberately, with the lint fixes it asks for.
   RUST_VERSION: "1.100.0"
   # The crates whose code depends on the TLS provider.
-  TLS_CRATES: -p longshore_tls -p longshore_stream -p longshore_tcp -p longshore_http_client -p longshore_s3 -p longshore_s3_cache -p longshore
+  TLS_CRATES: -p longshore_tls -p longshore_stream -p longshore_tcp -p longshore_http_client -p longshore_s3 -p longshore
 
 jobs:
   check:
@@ -111,30 +111,18 @@ jobs:
     # Every state of each exploration within its bounds, with
     # ultrastate_sweep, and each deliberate bug, which its exploration
     # must find. Release builds, each bug its own. Split into
-    # jobs that run side by side, each on a runner of its own: everything
-    # but the cache, the cache's explorations in shares, and the bugs in
-    # shares (scripts/test-explore.sh --part, --shard).
+    # jobs that run side by side, each on a runner of its own: the
+    # explorations, and the bugs in shares (scripts/test-explore.sh --part,
+    # --shard).
     runs-on: arc-runner-set
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - part: all but the cache
-            args: --part rest
+          - part: all
+            args: --part explorations
             lint: true
-          - part: cache 0/4
-            args: --part cache --shard 0/4
-            scale: "2"
-          - part: cache 1/4
-            args: --part cache --shard 1/4
-            scale: "2"
-          - part: cache 2/4
-            args: --part cache --shard 2/4
-            scale: "2"
-          - part: cache 3/4
-            args: --part cache --shard 3/4
-            scale: "2"
           - part: bugs 0/4
             args: --part mutants --shard 0/4
           - part: bugs 1/4
@@ -157,7 +145,7 @@ jobs:
         env:
           RUSTFLAGS: -D warnings --cfg longshore_explore --cfg ultrastate_explore
         run: |
-          cargo clippy -p longshore_common -p longshore_sim -p longshore_http_client -p longshore_mailbox -p longshore_file -p longshore_tcp -p longshore_s3 -p longshore_stream -p longshore_s3_cache \
+          cargo clippy -p longshore_common -p longshore_sim -p longshore_http_client -p longshore_mailbox -p longshore_file -p longshore_tcp -p longshore_s3 -p longshore_stream \
             --features longshore_stream/seeded-tls,longshore_tcp/seeded-tls \
             --all-targets --target-dir target/explore -- -D warnings
       - name: The runner
@@ -167,17 +155,12 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo || true
           grep MemTotal /proc/meminfo || true
       - name: Explorations
-        # A runner is slower than the machines the cache explorations' time
-        # limits were set on: in their shares the limits are doubled (the
-        # space each covers is the same). Elsewhere they are as set.
-        env:
-          LONGSHORE_EXPLORE_TIME_SCALE: ${{ matrix.scale || '1' }}
         run: ./scripts/test-explore.sh ${{ matrix.args }}
 
   mutants:
     name: Mutation testing (${{ matrix.shard }})
     # cargo-mutants over the lines a pull request changes in what is
-    # mutation tested (the cache, and the readers and validators of the
+    # mutation tested (the readers and validators of the
     # crates scripts/test-mutants.sh names; .cargo/mutants.toml has the
     # files): each mutant is built and run against its crate's tests, and
     # one that no test catches, or whose tests hang, fails the job. In four shares side

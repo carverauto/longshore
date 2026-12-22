@@ -4,19 +4,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #![no_main]
-//! The values of header fields the S3 store reads from a response or a
-//! request, any bytes: never a panic, and nothing read that would not be
+//! The values of header fields the S3 store reads from a response,
+//! any bytes: never a panic, and nothing read that would not be
 //! written. A date parsed is the date its writer writes for that instant;
 //! a `Content-Range` read is read again the same from its plain form and
-//! keeps `first <= last < size`; an `Authorization` claim read is read
-//! again the same from the form a signer writes; a header found in a
+//! keeps `first <= last < size`; a header found in a
 //! head lies inside it.
 
 use libfuzzer_sys::fuzz_target;
 use longshore_s3::report::ContentRange;
-use longshore_s3::sigv4::verify::Claim;
 use longshore_s3::stat::header_in;
-use longshore_s3::time::{amz_date, http_date, parse_amz_date, parse_http_date};
+use longshore_s3::time::{http_date, parse_http_date};
 
 /// `part` is a slice of `whole`.
 fn inside(part: &[u8], whole: &[u8]) -> bool {
@@ -34,13 +32,6 @@ fn dates(data: &[u8]) {
         if &data[23..25] != b"60" {
             // The weekday is not checked when read: the rest is.
             assert_eq!(&back[5..], &data[5..], "{t}");
-        }
-    }
-    if let Some(t) = parse_amz_date(data) {
-        let back = amz_date(t);
-        assert_eq!(parse_amz_date(&back), Some(t));
-        if &data[13..15] != b"60" {
-            assert_eq!(&back[..], data, "{t}");
         }
     }
 }
@@ -64,37 +55,9 @@ fn content_range(data: &[u8]) {
     }
 }
 
-fn claim(data: &[u8]) {
-    if let Ok(c) = Claim::parse(data) {
-        for part in [c.access_key(), c.region(), c.service(), c.signed_headers()] {
-            assert!(inside(part.as_bytes(), data));
-        }
-        let names: Vec<&str> = c.signed_headers().split(';').collect();
-        assert!(
-            names.windows(2).all(|w| w[0] < w[1]),
-            "names sorted, each once"
-        );
-        assert!(c
-            .signature()
-            .iter()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
-        let written = format!(
-            "AWS4-HMAC-SHA256 Credential={}/{}/{}/{}/aws4_request, SignedHeaders={}, Signature={}",
-            c.access_key(),
-            core::str::from_utf8(c.date()).unwrap(),
-            c.region(),
-            c.service(),
-            c.signed_headers(),
-            core::str::from_utf8(c.signature()).unwrap(),
-        );
-        assert_eq!(Claim::parse(written.as_bytes()), Ok(c));
-    }
-}
-
 fuzz_target!(|data: &[u8]| {
     dates(data);
     content_range(data);
-    claim(data);
     for name in ["etag", "content-length", "x-amz-checksum-crc64nvme", ""] {
         if let Some(value) = header_in(data, name) {
             assert!(inside(value, data));

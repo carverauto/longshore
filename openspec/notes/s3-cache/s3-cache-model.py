@@ -6,6 +6,8 @@
 # Latency model for openspec/notes/s3-cache/s3-cache-draft.md, section 4. The fabric's hits are
 # measured (bench/results/cache-dgx-spark-pair-hits.md, the DGX pair, 2026-12-03); S3 and the AWS
 # hits are still assumptions, to be measured on an AWS pair (task 6.3, deferred).
+# The cache was removed on 2026-12-22 (carverauto/longshore#105), the cited results with it; both
+# are in git history.
 # Run: uv run --with numpy python openspec/notes/s3-cache/s3-cache-model.py
 import numpy as np
 rng=np.random.default_rng(7); N=2_000_000

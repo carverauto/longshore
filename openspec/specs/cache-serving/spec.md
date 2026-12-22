@@ -5,6 +5,11 @@ How the cache (`longshore_s3_cache`) answers S3 clients: GET and HEAD
 whole, ranged and conditional from memory, disk or the origin, other
 calls relayed whole, request verification with SigV4, bounds on slow
 clients, and TLS.
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. The code is gone; this specification is kept for history
+> only and describes nothing in the repository.
+
 ## Requirements
 ### Requirement: An S3 endpoint for reads
 The system SHALL serve, over HTTP/1.1 on kept-alive connections, S3's GET of an object (whole, or one byte range, including a suffix range and an open-ended one) and HEAD of an object, with the status, `Content-Length`, `Content-Range`, `ETag`, `Last-Modified` and `Accept-Ranges` S3 would send, so that an S3 client pointed at the cache reads through it unchanged.

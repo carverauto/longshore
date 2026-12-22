@@ -6,8 +6,8 @@ with a portable POSIX readiness backend (`kqueue` on macOS, `epoll` on Linux
 hosts without `io_uring`). It moves large amounts of data with little CPU. It
 talks to Amazon S3, S3-compatible stores and Google Cloud Storage, and carries
 protocols that run straight over TCP, and does file I/O for programs that
-keep their own data on disk. It is thirteen small crates, and a
-fourteenth, `longshore`, that gathers the published ones under one name.
+keep their own data on disk. It is ten small crates, and an
+eleventh, `longshore`, that gathers them under one name.
 
 ## Tech Stack
 - Rust, stable toolchain, edition 2021
@@ -64,22 +64,14 @@ either redesigned or left out.
 - Every source file carries the Apache 2.0 header (`scripts/license-headers.py`)
 
 ### Architecture Patterns
-- Fourteen workspace crates: `longshore_common` (`io`, `digest`), `longshore_crc`
+- Thirteen workspace crates: `longshore_common` (`io`, `digest`), `longshore_crc`
   (`checksum`), `longshore_dns` (`dns`), `longshore_stream` (`stream`),
   `longshore_http_client` (`http`), `longshore_tls` (`tls`, behind the
   default-on `tls` Cargo feature), `longshore_mailbox` (`mailbox`),
   `longshore_s3` (`store`, `crypto`, `client`), `longshore_tcp` (`tcp`:
   `Net`, `KernelTransport`, the shared `check` suites), `longshore_file`
   (`file`: `Files`, a planned set of files and operations with whole
-  transfers, ordered sequences and one `FileError`), `longshore_s3_cache`
-  (`Cache`, a cache for S3 planned and driven like `Net` and `Files`, with
-  a memory and a disk tier, fills raced against a slow origin, consistency
-  modes, request verification and a cluster of shards, its self-check
-  `check`, and its program `longshore-cached` as a binary of the crate,
-  documented in `crates/longshore_s3_cache/docs/`; built by `add-s3-cache`,
-  and neither re-exported nor published, `publish = false`, until
-  `verify-s3-cache` has measured it on Amazon S3 and run its full mutation
-  run), `longshore_sim` (the deterministic simulator, `SimIo`, on
+  transfers, ordered sequences and one `FileError`), `longshore_sim` (the deterministic simulator, `SimIo`, on
   the disk and the chooser of UltraState's `ultrastate_sim`, a git
   dependency on its branch `main`; `publish = false`, and named only as a development dependency, except by
   the benchmarks),
@@ -116,8 +108,8 @@ either redesigned or left out.
   `file_uring`, `files_uring`, `server_uring`, `tcp_uring`), plus `fault-injection` stale-readiness and
   ring-failure checks (`client_faults`, `uring_faults`)
 - Concurrency model checks via `scripts/test-model.sh` (`--cfg longshore_model`
-  with `loom` for `longshore_mailbox` `mailbox_model`, `longshore_s3`
-  `client_model` and `longshore_s3_cache` `cache_model`); each test records every call and its result, and its
+  with `loom` for `longshore_mailbox` `mailbox_model` and `longshore_s3`
+  `client_model`); each test records every call and its result, and its
   history must be one a sequential spec can give, judged by
   `ultrastate_sweep`'s linearizability tester (each test binary's
   `history.rs`)
@@ -138,8 +130,7 @@ either redesigned or left out.
   HTTP pool, the mailbox's reference model and the real mailbox on one
   thread, `Files` (with power losses and placed disk faults), `Net` over
   plain and TLS connections in each receive mode, the S3 store (operations,
-  credential rotation, multipart), a TLS `Stream` pair, and the cache
-  (serving, eviction against a send in flight, clients hanging up and refusals, its store's tiers and log across kills, planned stops across kills and power losses, its fills against an origin that stalls and resets while an object changes, and each consistency mode with writes through and around it) are explored; a
+  credential rotation, multipart) and a TLS `Stream` pair are explored; a
   deliberate bug for each (`--cfg longshore_mutant`, `--mutants`) must be
   found, and a failing list of answers replays as an ordinary test.
   Explored builds (`--cfg longshore_explore`) compile out diagnostic state
@@ -150,25 +141,22 @@ either redesigned or left out.
   feature `seeded-tls`, AWS-LC only: randoms and the X25519 key drawn from
   a sequence per thread); no facade feature forwards it, and CI fails if
   any build of the facade turns it on
-- Mutation testing of the cache via `scripts/test-mutants.sh`
-  (`cargo-mutants`, a tool installed where it runs and no dependency,
-  configured in `.cargo/mutants.toml`): each mutant of `longshore_s3_cache`
-  is run against the crate's tests on the simulator; a mutant no test
-  catches, or whose tests hang, fails the run unless listed there with a
-  reason. The lines a pull request changes on every pull request, in four
-  shares side by side, when they have at most sixty mutants (more is
-  skipped with a warning on the pull request); every mutant in a full run
-  (`--full`, sharded over machines with `--shard`), which
-  `verify-s3-cache` holds for the crate as `add-s3-cache` left it. CI runs the explorations in parts
-  side by side too (`--part`, `--shard`): all but the cache's, the cache's
-  in four shares even by measured time, and the deliberate bugs in four
+- Mutation testing of the readers and validators of outside bytes via
+  `scripts/test-mutants.sh` (`cargo-mutants`, a tool installed where it runs
+  and no dependency, configured in `.cargo/mutants.toml`): each mutant is run
+  against its crate's tests; a mutant no test catches, or whose tests hang,
+  fails the run unless listed there with a reason. The lines a pull request
+  changes on every pull request, in four shares side by side, when they have
+  at most sixty mutants (more is skipped with a warning on the pull request);
+  every mutant in a full run (`--full`, sharded over machines with `--shard`).
+  CI runs the explorations and the deliberate bugs, in four shares, side by
+  side too (`--part`, `--shard`)
 - Non-TLS verification (`--no-default-features` clippy/tests and `cargo tree`
   ensuring `longshore_tls` and `aws-lc-sys` are excluded) and opaque-box
   E2E tests (`crates/longshore/tests/e2e.rs`)
 - Property tests with Hegel for parsers and codecs; fuzz targets in `fuzz/`
 - Real-kernel self-checks on Linux (`scripts/test-linux.sh`, failing if no
-  host is configured), the cache's among them (`cache_uring`: the cache in
-  front of the in-tree S3 server on `io_uring` and on `epoll`) and format/clippy/doc/`scripts/license-headers.py --check`
+  host is configured) and format/clippy/doc/`scripts/license-headers.py --check`
 - A feature that talks to a store is also run against a real store before
   its tasks are marked done, and the result is recorded in `bench/results/`
 

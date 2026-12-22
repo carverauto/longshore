@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Coverage-guided fuzzing of every target in fuzz/ (scripts/fuzz.sh): the
-# parsers, the TCP connection set, the cache, the write-ahead log, the
-# in-tree object server and the TLS handshake.
+# parsers, the TCP connection set, the in-tree object server and the TLS
+# handshake.
 # A pull request fuzzes each target for a minute, a push to main and the
 # nightly run for ten. The corpus of each target is kept in the Actions
 # cache between runs, so later runs start from what earlier ones found.

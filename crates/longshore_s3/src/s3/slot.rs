@@ -41,9 +41,6 @@ pub(super) struct Slot {
     /// The most attempts the operation makes: the store's, or one for
     /// options sent once.
     pub(super) attempts_max: u32,
-    /// The length of a body that arrives in pieces ([`S3::feed`]), sent
-    /// as it is fed.
-    pub(super) stream: Option<u64>,
     /// CRC-64/NVME of the body, computed once and reused by every attempt.
     pub(super) crc: Option<u64>,
     /// The caller's SHA-256 of the body, sent instead of a CRC-64/NVME.
@@ -52,14 +49,6 @@ pub(super) struct Slot {
     pub(super) exact: Option<exact::Exact>,
     /// What the last answer said beyond its status.
     pub(super) said: Said,
-    /// Where it goes, if not to the endpoint: an address, and the host
-    /// its connections are kept apart as ([`S3::aim`](super::S3::aim)).
-    pub(super) to: Option<(std::net::SocketAddr, u16)>,
-    /// Stopped by [`S3::cancel`](super::S3::cancel): what its request
-    /// ends with is not looked at, and it is not tried again.
-    pub(super) cancelled: bool,
-    /// A request of it was handed to the kernel for sending.
-    pub(super) sent: bool,
 }
 
 impl Slot {
@@ -77,7 +66,6 @@ impl Slot {
         response_buf: None,
         attempts: 0,
         attempts_max: 0,
-        stream: None,
         delays: 0,
         address_waits: 0,
         candidate: false,
@@ -86,9 +74,6 @@ impl Slot {
         sha256: None,
         exact: None,
         said: Said::NONE,
-        to: None,
-        cancelled: false,
-        sent: false,
     };
 }
 
@@ -114,14 +99,10 @@ impl longshore_common::digest::Digest for Slot {
             candidate,
             comparing,
             attempts_max,
-            stream,
             crc,
             sha256,
             exact,
             said,
-            to,
-            cancelled,
-            sent,
         } = self;
         d.add(&state);
         if *state == State::Free {
@@ -135,18 +116,6 @@ impl longshore_common::digest::Digest for Slot {
             &query[..*query_len],
         ));
         d.add(&(body, response_buf, attempts, delays, address_waits));
-        d.add(&(
-            candidate,
-            comparing,
-            attempts_max,
-            stream,
-            crc,
-            sha256,
-            exact,
-            said,
-            to,
-            cancelled,
-            sent,
-        ));
+        d.add(&(candidate, comparing, attempts_max, crc, sha256, exact, said));
     }
 }

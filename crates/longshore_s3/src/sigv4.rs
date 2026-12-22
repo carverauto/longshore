@@ -13,7 +13,6 @@
 use crate::crypto::{hex, hmac_sha256, Sha256};
 
 mod parts;
-pub mod verify;
 
 /// Headers one request may sign: what the client sets itself, and the
 /// [`OPTIONS_MAX`](crate::options::OPTIONS_MAX) a caller may add.

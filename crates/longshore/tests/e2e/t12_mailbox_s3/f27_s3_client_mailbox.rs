@@ -186,8 +186,8 @@ fn t1_f27_5_unedited_s3_client_model_tests_pass() {
         .collect();
     assert_eq!(
         passed,
-        ["14"],
-        "expected all 14 client_model tests to run and pass:\n{stdout}"
+        ["12"],
+        "expected all 12 client_model tests to run and pass:\n{stdout}"
     );
 }
 

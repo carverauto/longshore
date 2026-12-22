@@ -7,8 +7,7 @@
 //! `response-*` overrides and `partNumber`, the preconditions of reads and
 //! deletes, missing keys, delete markers, customer keys, tags, requester
 //! pays and the expected bucket owner. Each request is written by hand and
-//! each answer is checked line by line. A cache in front of this server
-//! is tested by comparing its answers with these.
+//! each answer is checked line by line.
 
 #[cfg(test)]
 mod common;

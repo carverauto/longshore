@@ -60,9 +60,6 @@ pub struct Config {
     pub(crate) backoff_ns: u64,
     pub(crate) backoff_max_ns: u64,
     pub(crate) require_checksums: bool,
-    /// Bytes kept of each answer's head and body; `None` for the HTTP
-    /// client's head size.
-    pub(crate) head_capture: Option<u32>,
     pub(crate) http: client::ClientConfig,
     #[cfg(feature = "tls-core")]
     pub(crate) tls: Option<(longshore_tls::handshake::ClientSetup, u32)>,
@@ -242,7 +239,6 @@ pub struct Done {
     pub(crate) token: u64,
     pub(crate) outcome: Outcome,
     pub(crate) attempts: u32,
-    pub(crate) sent: bool,
 }
 
 /// The longest error code kept from a store's error document.
@@ -396,15 +392,7 @@ impl Done {
             token,
             outcome,
             attempts,
-            sent: attempts > 0,
         }
-    }
-
-    /// Whether any of its requests was handed to the kernel for sending:
-    /// one that was not cannot have reached the store.
-    #[inline]
-    pub const fn sent(self) -> bool {
-        self.sent
     }
 
     /// The operation's token, as submitted.

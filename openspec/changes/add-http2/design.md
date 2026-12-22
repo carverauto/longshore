@@ -913,8 +913,8 @@ with the client itself.
   - with deterministic trace hashes
 - **`ultrastate_sweep`** (`model-checking`): the connection explored
   against the test server, with deliberate bugs each found.
-- **`cargo-mutants`** over `longshore_h2`, configured beside the cache's
-  in `.cargo/mutants.toml`.
+- **`cargo-mutants`** over `longshore_h2`, configured beside the
+  other crates' in `.cargo/mutants.toml`.
 - **`alloc_guard`**: the steady state (streams opened, data both ways,
   trailers, PINGs, resets, a GOAWAY and its drain) runs with the heap
   sealed. Over TLS, a test binary of its own also hooks AWS-LC's
@@ -971,7 +971,7 @@ with the client itself.
 The change is additive. `longshore_tls` gains ALPN builders (defaulting
 to offering nothing), the record opener, gathered sealing and its cipher
 contexts on `aws-lc`; the existing open and seal are unchanged, so the
-HTTP/1.1 client and the cache are unchanged. `Limits` gains the
+HTTP/1.1 client is unchanged. `Limits` gains the
 `stream_rings` class, empty unless set, so existing layouts are
 unchanged. `Io` gains `Op::RecvSpans` only if spike B adopts it. No published crate's API changes.
 

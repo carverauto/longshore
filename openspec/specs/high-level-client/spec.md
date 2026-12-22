@@ -212,6 +212,10 @@ is unsupported.
 ### Requirement: Reading through a cache
 The system SHALL let a client be built with the shards of a cache and a deadline, and then send each fetch, ranged fetch, `stat`, `head` and `get` to the shard that owns its key, signed with the client's cache credentials, and send the same request to the origin with the origin's credentials when the shard does not answer within the deadline, cannot be connected to, or answers 503; SHALL send each write of a key under a prefix the cache serves (a store, an erase, a `put`, and a copy, which writes its destination key) through the owner shard of that key, and to the origin directly when the shard cannot take it, then telling the owner of each key it wrote directly or may have written there, a write whose answer was lost included; SHALL accept the shards as a list or as a DNS name it resolves on its own schedule; and a client built without shards SHALL behave as before.
 
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. This requirement is kept for history only.
+
 #### Scenario: Straight to the owner
 - **WHEN** a client built with a cache's shards fetches a key
 - **THEN** the request goes to the shard that owns the key and is not relayed
@@ -277,6 +281,11 @@ budget of attempts and time, and returns the store's report and the buffer
 as `get` does. It SHALL go to the origin even on a client that reads
 through a cache. An upload stream SHALL give its upload id once begun, so
 that a writer can tell a reader which upload to follow.
+
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. The client no longer reads through a cache, so what is
+> said of one here is kept for history only.
 
 #### Scenario: Following an upload part by part
 - **WHEN** one thread uploads an object through an upload stream, hands its upload id to another thread, and the other calls `get_part` for parts 1, 2, … in turn

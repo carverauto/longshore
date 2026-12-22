@@ -5,6 +5,11 @@ How the cache (`longshore_s3_cache`) fetches what it does not hold: one
 claim and one fetch a block, fills checked against the origin's ETag
 before a block is entered, a cap on fills with a waiting room, and a
 race against a slow origin.
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. The code is gone; this specification is kept for history
+> only and describes nothing in the repository.
+
 ## Requirements
 ### Requirement: A block is fetched once
 The system SHALL fetch a block that no tier holds with one request to the origin however many client requests need it at that moment, the later ones waiting for the first one's fetch.

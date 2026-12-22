@@ -21,9 +21,6 @@ longshore = { workspace = true, features = ["aws-lc", "ring", "rustls"] }
 longshore_sim.workspace = true
 rustls.workspace = true
 rcgen.workspace = true
-# The cache's self-check, for `cache_uring`; not in the facade until it is
-# done.
-longshore_s3_cache.workspace = true
 
 [features]
 # Builds `client_faults`, which breaks rings on purpose.

@@ -267,6 +267,10 @@ diagnostic as before.
 ### Requirement: Cache explored
 The model checker SHALL explore `longshore_s3_cache`'s `Cache` on one simulated `Io` with its disk tier, a simulated origin and clients, answering through the scripted chooser the origin's behaviour for each request (success, a stall, a server error, a short body, a wrong range, a changed ETag, a refusal), the network and disk faults, kills and restarts, and the order of completions, within stated bounds on clients, keys, blocks, chunks of each tier, fills in flight and faults. The explorations SHALL be: the tiers and index alone (fill, hit, demote, promote, evict, restart from the log, a planned stop that saves the memory tier and the start that restores it); fills (claims, the race, the cap, a changed object); serving under each consistency mode with writes through and around the cache; and a cluster of two nodes with a membership change and a relayed request. The properties SHALL be that every request ends exactly once; that every byte served is of one version of the named object that the origin held and the mode allows; that a block is fetched at most twice at a time; that no chunk is free while held, owned twice, or leaked; that the index names a chunk only if it holds that block; that replay of the log names no chunk whose block was not wholly written; and that a request refused for its signature or its prefix receives nothing of the object. Each exploration SHALL provide a digest of its state and SHALL have a deliberate bug under `--cfg longshore_mutant` that `scripts/test-explore.sh --mutants` requires it to find.
 
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. This requirement is kept for history only.
+
 #### Scenario: A changed object during a multi-block read
 - **WHEN** the origin's object changes between the fills of two blocks of one response, in any order of completions within the bounds
 - **THEN** no response carries bytes of both versions, and every request ends exactly once
@@ -355,4 +359,32 @@ states, and every deliberate bug found.
 #### Scenario: One commit of UltraState
 - **WHEN** the lock file is resolved
 - **THEN** `ultrastate_sim` and `ultrastate_sweep` come from the same commit
+
+### Requirement: Readers of outside bytes mutation tested
+The project SHALL mutation test, with `cargo-mutants`, the readers and
+validators of bytes from outside the process that `.cargo/mutants.toml` names
+(in `longshore_http_client`, `longshore_dns`, `longshore_crc`,
+`longshore_tls` and `longshore_s3`), from one script,
+`scripts/test-mutants.sh`. The tool (27.1 or later, the version pinned where
+continuous integration installs it) SHALL be no dependency of any crate. The tests a mutant is run against
+SHALL be the ordinary tests of its own crate, each mutant under a time limit.
+A mutant that no test catches, and a mutant whose tests run into the time
+limit, SHALL each fail the run unless the mutant is listed in
+`.cargo/mutants.toml` with the reason no test can tell it from the original.
+
+#### Scenario: A surviving mutant
+- **WHEN** `cargo-mutants` changes a line of a mutated file and every test still passes
+- **THEN** the run fails and names the mutant, until a test catches it or the exclusions list it with a reason
+
+#### Scenario: A mutant that hangs
+- **WHEN** a mutant makes a test run past its time limit
+- **THEN** the run fails and names the mutant, until a bound in the code, an assertion in a test or a reasoned exclusion answers it
+
+#### Scenario: Only what changed, on a pull request
+- **WHEN** a pull request changes lines of a mutated file
+- **THEN** the mutants of those lines are run in continuous integration, or, when they are more than its budget, a warning on the pull request says they were not
+
+#### Scenario: Exclusions are reviewed
+- **WHEN** an exclusion is added
+- **THEN** it is one pattern naming one function or one kind of mutant of one function, with a comment saying why, and is not a file or a module wholesale
 

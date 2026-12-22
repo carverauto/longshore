@@ -24,18 +24,7 @@ impl S3 {
         key: &str,
         into: Option<BufId>,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
-        self.submit(
-            io,
-            token,
-            key,
-            Kind::Stat,
-            None,
-            into,
-            Checksum::None,
-            b"",
-            to,
-        )
+        self.submit(io, token, key, Kind::Stat, None, into, Checksum::None, b"")
     }
 
     /// What the response on `conn` says about its object.
@@ -67,7 +56,6 @@ impl S3 {
         checksum: Checksum,
         options: &Options,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let kind = Kind::Store { no_clobber: false };
         self.submit_with(
             io,
@@ -78,7 +66,6 @@ impl S3 {
             checksum,
             b"",
             options,
-            to,
         )
     }
 
@@ -97,7 +84,6 @@ impl S3 {
         checksum: Checksum,
         options: &Options,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let kind = Kind::Store { no_clobber: true };
         self.submit_with(
             io,
@@ -108,7 +94,6 @@ impl S3 {
             checksum,
             b"",
             options,
-            to,
         )
     }
 
@@ -122,7 +107,6 @@ impl S3 {
         checksums: bool,
         options: &Options,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let checksums = checksums && self.cfg.vendor == Vendor::S3;
         let kind = Kind::Begin { checksums };
         self.submit_with(
@@ -134,7 +118,6 @@ impl S3 {
             Checksum::None,
             b"uploads=",
             options,
-            to,
         )
     }
 
@@ -152,10 +135,8 @@ impl S3 {
         checksum: Checksum,
         query: &[u8],
         options: &Options,
-        to: Option<(SocketAddr, u16)>,
     ) -> Result<(), SubmitError> {
-        self.check_headers(options)?;
-        let i = self.prepare(io, token, key, kind, body, None, checksum, query, to)?;
+        let i = self.prepare(io, token, key, kind, body, None, checksum, query)?;
         self.give_options(i, options);
         self.attempt(io, i);
         Ok(())
@@ -199,7 +180,6 @@ impl S3 {
         to_key: &str,
         headers: &Options,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         if from_key.is_empty() {
             return Err(SubmitError::BadKey);
         }
@@ -224,17 +204,7 @@ impl S3 {
             + uri_encode(from_key.as_bytes(), false, &mut source[key_at..])
                 .ok_or(SubmitError::BadKey)?;
         let (kind, none) = (Kind::Copy, Checksum::None);
-        self.submit_with(
-            io,
-            token,
-            to_key,
-            kind,
-            None,
-            none,
-            &source[..n],
-            headers,
-            to,
-        )
+        self.submit_with(io, token, to_key, kind, None, none, &source[..n], headers)
     }
 
     /// Erase the keys named in `manifest`, `len` bytes written by
@@ -277,12 +247,9 @@ impl S3 {
         into: BufId,
         headers: &Options,
     ) -> Result<(), SubmitError> {
-        // An aim is for this submission, taken or not.
-        let to = self.aimed.take();
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
         }
-        self.check_headers(headers)?;
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
@@ -295,9 +262,7 @@ impl S3 {
         let at = self.root.len();
         self.options[i].clear();
         let s = &mut self.slots[i];
-        (s.to, s.cancelled, s.sent) = (to, false, false);
         s.attempts_max = self.cfg.attempts_max;
-        s.stream = None;
         s.path[..at].copy_from_slice(self.root.as_bytes());
         s.path[at..at + target.len()].copy_from_slice(target);
         s.path_len = at + target.len();
@@ -338,9 +303,8 @@ impl S3 {
         delimiter: Option<&str>,
         into: BufId,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let from = start_after.map_or(submit::ListFrom::Start, submit::ListFrom::After);
-        self.submit_list(io, token, prefix, from, max_keys, delimiter, into, to)
+        self.submit_list(io, token, prefix, from, max_keys, delimiter, into)
     }
 
     /// The next page of a truncated listing. `continuation` is the token
@@ -364,12 +328,11 @@ impl S3 {
         delimiter: Option<&str>,
         into: BufId,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         if continuation.is_empty() {
             return Err(SubmitError::BadKey);
         }
         let from = submit::ListFrom::Token(continuation);
-        self.submit_list(io, token, prefix, from, max_keys, delimiter, into, to)
+        self.submit_list(io, token, prefix, from, max_keys, delimiter, into)
     }
 
     /// Write a presigned URL for `key` into `out` and return its length:

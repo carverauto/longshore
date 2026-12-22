@@ -17,12 +17,7 @@ impl S3 {
         result: Result<client::Response, Error>,
         sent: bool,
     ) {
-        self.slots[i].sent |= sent;
         let s = self.slots[i];
-        if s.cancelled {
-            return self.finish(i, &Outcome::Fatal(Fatal::Transport(Error::Timeout)));
-        }
-        self.capture(io, i, &s, result);
         self.slots[i].said = self.said_by(io, &s, result);
         if s.exact.is_some() {
             return self.on_exact_done(io, i, result, sent);
@@ -376,8 +371,7 @@ fn succeeded(s: &Slot, result: Result<client::Response, Error>, verified: bool) 
             len: result.map_or(0, |r| r.body_len()),
         },
         // It ends with a report, as `put`, `head` and `get` do.
-        Kind::Forward { .. }
-        | Kind::GetObjectLockConfiguration
+        Kind::GetObjectLockConfiguration
         | Kind::PutObjectLockConfiguration
         | Kind::GetObjectRetention
         | Kind::PutObjectRetention { .. }
