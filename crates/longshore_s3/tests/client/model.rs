@@ -27,8 +27,6 @@ mod history;
 #[path = "model/machine.rs"]
 mod machine;
 #[cfg(test)]
-#[path = "model/membership.rs"]
-mod membership;
 #[cfg(test)]
 #[path = "model/spec.rs"]
 mod spec;

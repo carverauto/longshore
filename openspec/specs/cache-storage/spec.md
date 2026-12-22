@@ -5,6 +5,11 @@ The cache's store (`longshore_s3_cache`): fixed tables of paths and
 blocks, a memory tier over aligned chunks and a disk tier over direct
 I/O with a CRC-32C a block, a replaceable placement policy, a log that
 is replayed after a kill, and a save at a planned stop.
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. The code is gone; this specification is kept for history
+> only and describes nothing in the repository.
+
 ## Requirements
 ### Requirement: A cache set on the shared backend
 The system SHALL provide a crate, `longshore_s3_cache`, neither published nor re-exported by `longshore` until it is done, whose `Cache` set is written against the `Io` trait, does no I/O itself, and is planned and driven as `longshore_tcp`'s `Net` and `longshore_file`'s `Files` are, so that it shares one backend and one thread with them and with the S3 store.

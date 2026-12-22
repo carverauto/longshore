@@ -21,7 +21,6 @@ impl Digest for S3 {
             client,
             slots,
             options,
-            captures,
             creds,
             active,
             provider,
@@ -34,22 +33,19 @@ impl Digest for S3 {
             small_segment_retired: _,
             resolver_cycles,
             said,
-            aimed,
         } = self;
         client.digest(d);
         slots.digest(d);
-        // What a busy slot sends and was last answered, by what it holds.
+        // What a busy slot sends, by what it holds.
         for (i, slot) in slots.iter().enumerate() {
             if slot.state != State::Free {
                 d.add(&options[i]);
-                captures.digest_slot(i, d);
             }
         }
-        captures.digest_polled(d);
         d.add(&creds);
         d.add(&active);
         d.add(&provider);
         d.add(&resolver_cycles);
-        d.add(&(said, aimed));
+        d.add(&said);
     }
 }

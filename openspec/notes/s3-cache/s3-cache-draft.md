@@ -1,5 +1,10 @@
 # An in-cluster S3 cache on longshore — evaluation and first design
 
+> **Addendum, 2026-12-22:** it was decided to remove the cache built from
+> this draft (carverauto/longshore#105, change `remove-s3-cache`). The draft
+> is kept for history; the code and the measurements it cites
+> (`bench/results/cache-*`) are in git history only.
+
 Status: draft for discussion (2026-11-26). Nothing built, nothing measured
 for the cache itself. Every latency figure for the cache below is a model
 built from measured parts (sources named at each one), not a measurement.

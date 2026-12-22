@@ -148,29 +148,17 @@ impl S3 {
         mut asked: Exact,
         limit: Limit,
         options: &Options,
-        to: Option<(SocketAddr, u16)>,
     ) -> Result<(), SubmitError> {
         if self.cfg.vendor != Vendor::S3 {
             return Err(SubmitError::Unsupported);
         }
-        self.check_headers(options)?;
         // A header value is visible ASCII; anything else could not be sent
         // as it was given.
         let visible = |tag: &ETag| tag.as_bytes().iter().all(|b| (b' '..=b'~').contains(b));
         if !asked.if_match.as_ref().is_none_or(visible) {
             return Err(SubmitError::BadKey);
         }
-        let i = self.prepare(
-            io,
-            token,
-            key,
-            kind,
-            body,
-            response_buf,
-            checksum,
-            query,
-            to,
-        )?;
+        let i = self.prepare(io, token, key, kind, body, response_buf, checksum, query)?;
         self.give_options(i, options);
         asked.set_limit(limit, self.slots[i].attempts_max);
         self.slots[i].exact = Some(asked);

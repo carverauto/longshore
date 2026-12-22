@@ -5,6 +5,11 @@ What a read through the cache (`longshore_s3_cache`) may return against
 the origin's history: a mode for each prefix (`through`, `ttl`,
 `validate`, and the notice of a direct write), the longest prefix
 deciding, and writes relayed through the cache.
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. The code is gone; this specification is kept for history
+> only and describes nothing in the repository.
+
 ## Requirements
 ### Requirement: A stated mode for each prefix
 The system SHALL serve from its tiers only objects under a prefix configured with a mode (`immutable`, `through`, `ttl` with a period, or `validate`), pick the longest configured prefix that matches a key, and relay without caching every request under no configured prefix.

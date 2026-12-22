@@ -6,7 +6,6 @@
 #![doc = include_str!("client/overview.md")]
 
 mod buffer;
-mod cache_setup;
 mod copying;
 mod download;
 mod error;
@@ -23,7 +22,6 @@ mod upload;
 mod worker;
 
 pub use buffer::Buffer;
-pub use cache_setup::CacheSetup;
 pub use download::{Download, OpeningDownload, Piece};
 pub use error::Error;
 pub use exact::Budget;
@@ -32,7 +30,7 @@ pub use pending::{Output, Pending};
 pub use threads::{BuildError, Builder};
 pub use tls_provider::TlsProvider;
 pub use upload::{Finishing, OpeningUpload, Sending, Upload, Writing, PARTS_IN_FLIGHT};
-pub use worker::{Layout, Route, Worker, NOTICES, WRITTEN_MOST};
+pub use worker::{Layout, Worker};
 
 use crate::report::Expect;
 use crate::s3::{Checksum, Outcome, SubmitError};

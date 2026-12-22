@@ -123,7 +123,6 @@ impl Client {
                 Ok(Some(h)) => h,
             };
             if !(100..200).contains(&head.status) {
-                self.refused_early(i);
                 return self.on_final_head(io, i, &head, have);
             }
             // 101 is not interim: what follows it is another protocol, which
@@ -143,12 +142,6 @@ impl Client {
             io.buf(self.head_buf(i))
                 .copy_within(head_len as usize..have as usize, 0);
             have -= head_len;
-            // The body that waited for it goes now.
-            if head.status == 100 {
-                if let Some(handled) = self.on_continue(io, i, have) {
-                    return handled;
-                }
-            }
         }
     }
 

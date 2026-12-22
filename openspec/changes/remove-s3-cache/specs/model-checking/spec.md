@@ -26,8 +26,3 @@ limit, SHALL each fail the run unless the mutant is listed in
 #### Scenario: Exclusions are reviewed
 - **WHEN** an exclusion is added
 - **THEN** it is one pattern naming one function or one kind of mutant of one function, with a comment saying why, and is not a file or a module wholesale
-
-## REMOVED Requirements
-### Requirement: Cache explored
-**Reason**: The experimental S3 cache is removed: it was found buggy, never published and never used (carverauto/longshore#105).
-**Migration**: None; nothing used it. Its code and specification stay in git history.

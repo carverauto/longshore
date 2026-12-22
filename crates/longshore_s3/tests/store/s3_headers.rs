@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! A relay's headers: every header a client sends with a write, a copy, a
+//! A caller's own headers: every header given with a write, a copy, a
 //! part, a completion or a read goes to the store as given and signed, and
 //! one the store would send itself for the same thing gives way to it. The
 //! server checks every signature against the bytes that arrived, and each
@@ -55,7 +55,7 @@ fn last_head() -> String {
 #[cfg(test)]
 /// A store whose server keeps every request head here, and checks every
 /// signature; `enforce`: and checks CRC-64/NVME checksums.
-fn relay_world(seed: u64, enforce: bool) -> World {
+fn headers_world(seed: u64, enforce: bool) -> World {
     let mut w = world_with(seed, Faults::default(), 1, enforce);
     w.server.verify_requests(keep_and_verify);
     w
@@ -160,7 +160,7 @@ const WRITE: &[(&str, &str)] = &[
 
 #[test]
 fn every_header_of_a_write_is_sent_as_given_and_signed() {
-    let mut w = relay_world(1, false);
+    let mut w = headers_world(1, false);
     w.fill_tx(LEN, 1);
     let headers = options(WRITE);
     // Asked to encrypt and checksum itself: the client's headers say otherwise.
@@ -168,7 +168,7 @@ fn every_header_of_a_write_is_sent_as_given_and_signed() {
         .with_encryption(Some(longshore_s3::report::Encryption::Aes256))
         .with_checksum(Checksum::Compute);
     sealed(|| {
-        w.s3.put_with(&mut w.io, 1, "relay/a", TX, LEN, &put, &headers, ONCE)
+        w.s3.put_with(&mut w.io, 1, "headers/a", TX, LEN, &put, &headers, ONCE)
     })
     .unwrap();
     let report = report(&mut w);
@@ -191,7 +191,7 @@ fn every_header_of_a_write_is_sent_as_given_and_signed() {
         signed_names(&head).join(";")
     );
     assert_eq!(
-        w.server.object("/relay/a"),
+        w.server.object("/headers/a"),
         Some(&w.io.buf(TX)[..LEN as usize])
     );
 }
@@ -201,7 +201,7 @@ fn every_header_of_a_write_is_sent_as_given_and_signed() {
 /// or instead of it would not be.
 #[test]
 fn a_client_checksum_replaces_the_computed_one() {
-    let mut w = relay_world(2, true);
+    let mut w = headers_world(2, true);
     w.fill_tx(LEN, 2);
     let crc = longshore_crc::crc64_nvme(&w.io.buf(TX)[..LEN as usize]);
     let right = longshore_crc::crc64_header_value(crc);
@@ -226,7 +226,7 @@ fn a_client_checksum_replaces_the_computed_one() {
 
 #[test]
 fn a_write_may_be_conditional_on_the_object_it_replaces() {
-    let mut w = relay_world(3, false);
+    let mut w = headers_world(3, false);
     w.fill_tx(LEN, 3);
     let pairs = [("if-match", "\"some-tag\""), ("x-amz-meta-v", "2")];
     let headers = options(&pairs);
@@ -242,7 +242,7 @@ fn a_write_may_be_conditional_on_the_object_it_replaces() {
 /// among them replaces the one the expected object would send.
 #[test]
 fn a_read_carries_the_clients_key_and_conditions() {
-    let mut w = relay_world(4, false);
+    let mut w = headers_world(4, false);
     w.fill_tx(LEN, 4);
     w.s3.put(&mut w.io, 1, "r", TX, LEN, &Put::default(), ONCE)
         .unwrap();
@@ -269,7 +269,7 @@ fn a_read_carries_the_clients_key_and_conditions() {
 
 #[test]
 fn a_copy_carries_its_directives_and_conditions() {
-    let mut w = relay_world(5, false);
+    let mut w = headers_world(5, false);
     w.fill_tx(LEN, 5);
     w.s3.put(&mut w.io, 1, "from", TX, LEN, &Put::default(), ONCE)
         .unwrap();
@@ -306,7 +306,7 @@ fn a_copy_carries_its_directives_and_conditions() {
 /// own checksum replaces the computed one, and the part reports none.
 #[test]
 fn an_upload_carries_the_clients_headers_at_every_step() {
-    let mut w = relay_world(6, false);
+    let mut w = headers_world(6, false);
     let begin = [("x-amz-checksum-algorithm", "CRC32"), ("x-amz-meta-m", "1")];
     let begin_headers = options(&begin);
     sealed(|| {
@@ -374,7 +374,7 @@ fn an_upload_carries_the_clients_headers_at_every_step() {
 /// of their names as it has room for and says it did not keep them all.
 #[test]
 fn the_most_headers_options_hold_are_all_signed() {
-    let mut w = relay_world(7, false);
+    let mut w = headers_world(7, false);
     w.fill_tx(LEN, 7);
     let names: Vec<String> = (0..longshore_s3::options::OPTIONS_MAX)
         .map(|k| format!("x-amz-a-rather-long-name-for-a-header-{k:02}"))
@@ -480,7 +480,7 @@ fn content_md5(body: &[u8]) -> String {
 fn erase_many_with_content_md5_replaces_computed_crc() {
     assert_eq!(content_md5(b""), "1B2M2Y8AsgTpgAmY7PhCfg==");
     assert_eq!(content_md5(b"abc"), "kAFQmDzST7DWlj99KOF/cg==");
-    let mut w = relay_world(8, false);
+    let mut w = headers_world(8, false);
     let len = longshore_s3::erase::write_manifest(w.io.buf(TX), &["gone"]).unwrap() as u32;
     let md5 = content_md5(&w.io.buf(TX)[..len as usize]);
     assert_ne!(md5, "1B2M2Y8AsgTpgAmY7PhCfg==");
@@ -502,7 +502,7 @@ fn erase_many_with_content_md5_replaces_computed_crc() {
 /// A write carrying `Content-MD5` sends it beside the computed CRC.
 #[test]
 fn put_with_content_md5_keeps_the_computed_crc() {
-    let mut w = relay_world(9, false);
+    let mut w = headers_world(9, false);
     w.fill_tx(LEN, 9);
     let body = w.io.buf(TX)[..LEN as usize].to_vec();
     let md5 = content_md5(&body);
@@ -560,7 +560,7 @@ fn a_no_clobber_store_with_content_md5_whose_answer_is_lost_is_confirmed() {
 /// it, which its upload's manifest needs.
 #[test]
 fn a_part_with_content_md5_reports_its_computed_checksum() {
-    let mut w = relay_world(12, false);
+    let mut w = headers_world(12, false);
     w.s3.multipart_begin(&mut w.io, 1, "up-md5", true).unwrap();
     let Outcome::Begun { upload } = w.last().outcome() else {
         panic!("not begun")

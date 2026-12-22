@@ -148,7 +148,7 @@ fn the_headers_a_store_would_set_itself_may_be_given() {
     assert_eq!(meta.plain("x-amz-meta-a"), None);
 }
 
-/// What a relay must leave out: the headers of one connection, and the
+/// What a caller cannot give: the headers of one connection, and the
 /// ones the client signs and frames every request with itself.
 #[test]
 fn hop_by_hop_and_signing_headers_are_reserved() {

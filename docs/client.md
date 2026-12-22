@@ -135,9 +135,7 @@ lent buffer within a `Budget`, and reports what the store answered, as
 `get` does. Amazon S3 answers it (`GetPart`) while the upload is in progress
 and after it completed, for uploads begun after 2026-11-29 in
 general-purpose buckets. Google Cloud Storage has no such call, and it is
-refused there before anything is sent. A client that reads through a cache
-sends it to the origin: a part in progress can change, and the cache keeps
-none.
+refused there before anything is sent.
 
 ```rust,no_run
 # use longshore::client::{Budget, Builder};
@@ -209,13 +207,6 @@ allocation-free types and XML codecs in `longshore::store::object_lock`:
   each take a `Budget` and return a `Report`. The XML `PUT` operations send
   CRC-64/NVME over their payload by default. Google Cloud Storage refuses
   them before anything is sent.
-- On a client built with `Builder::cache`, all Object Lock operations and
-  any `put` carrying Object Lock options bypass cache shards directly to
-  the origin. When a key-mutating Object Lock operation (`put` with
-  `ObjectLock`, `put_object_retention`, `put_object_legal_hold`, or
-  `erase_version`) completes, the client records the key and notifies its
-  cache owner (`?x-longshore-notice`) so later reads do not see stale
-  cached data.
 
 ## Settings
 

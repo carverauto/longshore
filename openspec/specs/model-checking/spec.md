@@ -267,6 +267,10 @@ diagnostic as before.
 ### Requirement: Cache explored
 The model checker SHALL explore `longshore_s3_cache`'s `Cache` on one simulated `Io` with its disk tier, a simulated origin and clients, answering through the scripted chooser the origin's behaviour for each request (success, a stall, a server error, a short body, a wrong range, a changed ETag, a refusal), the network and disk faults, kills and restarts, and the order of completions, within stated bounds on clients, keys, blocks, chunks of each tier, fills in flight and faults. The explorations SHALL be: the tiers and index alone (fill, hit, demote, promote, evict, restart from the log, a planned stop that saves the memory tier and the start that restores it); fills (claims, the race, the cap, a changed object); serving under each consistency mode with writes through and around the cache; and a cluster of two nodes with a membership change and a relayed request. The properties SHALL be that every request ends exactly once; that every byte served is of one version of the named object that the origin held and the mode allows; that a block is fetched at most twice at a time; that no chunk is free while held, owned twice, or leaked; that the index names a chunk only if it holds that block; that replay of the log names no chunk whose block was not wholly written; and that a request refused for its signature or its prefix receives nothing of the object. Each exploration SHALL provide a digest of its state and SHALL have a deliberate bug under `--cfg longshore_mutant` that `scripts/test-explore.sh --mutants` requires it to find.
 
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. This requirement is kept for history only.
+
 #### Scenario: A changed object during a multi-block read
 - **WHEN** the origin's object changes between the fills of two blocks of one response, in any order of completions within the bounds
 - **THEN** no response carries bytes of both versions, and every request ends exactly once

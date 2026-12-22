@@ -6,6 +6,11 @@ and drive faults, equivalence against the origin's history,
 transparency against the origin directly, explorations with a
 deliberate bug each, loom models, fuzz targets, mutation runs and
 real-kernel self-checks.
+> **Addendum, 2026-12-22:** it was decided to remove the experimental S3
+> cache (carverauto/longshore#105, change `remove-s3-cache`). It was buggy
+> and never used. The code is gone; this specification is kept for history
+> only and describes nothing in the repository.
+
 ## Requirements
 ### Requirement: Four checks from the first commit
 The cache SHALL be built under four checks that exist before the code they check: deterministic simulation with injected faults, exhaustive exploration of its state machines with `ultrastate_sweep`, concurrency model checking with loom of everything more than one thread touches, and mutation testing with `cargo-mutants`. Each group of `tasks.md` SHALL add its code together with its part of all four, and SHALL not be marked done while any of them fails for that code.

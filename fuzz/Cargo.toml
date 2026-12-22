@@ -43,8 +43,7 @@ longshore_sim = { path = "../crates/longshore_sim" }
 # `http_server` as well.
 longshore_http_client = { path = "../crates/longshore_http_client", default-features = false }
 # The store's readers of header values, files and answers, through its
-# public API, for `s3_fields`, `s3_files`, `sigv4_verify` and
-# `erase_response`.
+# public API, for `s3_fields`, `s3_files` and `erase_response`.
 longshore_s3 = { path = "../crates/longshore_s3", default-features = false }
 # The checksums, for `crc_kernels`: every kernel against the reference.
 longshore_crc = { path = "../crates/longshore_crc" }
@@ -120,13 +119,6 @@ bench = false
 [[bin]]
 name = "s3_files"
 path = "fuzz_targets/s3_files.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sigv4_verify"
-path = "fuzz_targets/sigv4_verify.rs"
 test = false
 doc = false
 bench = false

@@ -4,14 +4,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Stage-2 black-box acceptance tests for S3 Object Lock on [`Client`]:
-//! configuration, retention, legal hold, versioned delete, `Error::TooLong`,
-//! and cache `Route` bypass/invalidation over simulated workers.
+//! configuration, retention, legal hold, versioned delete and
+//! `Error::TooLong`, over simulated workers.
 
 #[cfg(test)]
 #[path = "../store/common/mod.rs"]
 mod common;
-#[cfg(test)]
-mod object_lock_cache;
 #[cfg(test)]
 mod rig;
 

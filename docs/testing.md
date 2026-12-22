@@ -127,10 +127,9 @@ which fails with a typed error or keeps waiting, never completes, and
 takes and writes only records of the size TLS allows. The other
 readers of outside bytes have one each: `http_chunked` (the chunked
 decoder, however its bytes are split, against a plain reading of RFC
-9112), `s3_fields` (dates, `Content-Range` and SigV4 `Authorization`
-values, each read again the same from the form its writer writes),
-`s3_files` (credentials and token files, account keys, shard maps),
-`sigv4_verify` (a request verified as a server verifies it),
+9112), `s3_fields` (dates and `Content-Range` values, each read again
+the same from the form its writer writes),
+`s3_files` (credentials and token files, account keys),
 `erase_response` (a batch erase's answer), `dns_resolv_conf` and
 `crc_kernels` (every CRC kernel the machine runs against the bit-at-a-time
 reference, at any alignment and from any state). They are run with `cargo fuzz` through `scripts/fuzz.sh` (or `make fuzz`):

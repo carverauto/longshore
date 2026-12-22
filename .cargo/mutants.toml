@@ -42,9 +42,6 @@ examine_globs = [
     "crates/longshore_s3/src/stat.rs",
     "crates/longshore_s3/src/creds.rs",
     "crates/longshore_s3/src/sharedkey.rs",
-    "crates/longshore_s3/src/shards.rs",
-    "crates/longshore_s3/src/sigv4/verify.rs",
-    "crates/longshore_s3/src/sigv4/verify/*.rs",
 ]
 
 # A mutant is run against its crate's ordinary tests on the simulator. A

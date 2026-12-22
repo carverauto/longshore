@@ -3,8 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! `put`, `head` and `get` with a caller's own headers: what a relay sends
-//! on for its client, every header signed.
+//! `put`, `head` and `get` with a caller's own headers, every one signed.
 
 use super::exact::{version_query, Exact};
 use super::*;
@@ -38,7 +37,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let kind = Kind::Store {
             no_clobber: options.no_clobber,
         };
@@ -57,7 +55,6 @@ impl S3 {
             asked,
             limit,
             headers,
-            to,
         )
     }
 
@@ -74,7 +71,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         let asked = Exact::asking(expect.etag.as_ref(), None);
         let mut query = [0u8; QUERY_MAX];
         let n = version_query(expect.version.as_ref(), &mut query);
@@ -90,7 +86,6 @@ impl S3 {
             asked,
             limit,
             headers,
-            to,
         )
     }
 
@@ -110,7 +105,6 @@ impl S3 {
         headers: &Options,
         limit: Limit,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         if range.is_some_and(|(first, last)| first > last) {
             return Err(SubmitError::BadRange);
         }
@@ -129,7 +123,6 @@ impl S3 {
             asked,
             limit,
             headers,
-            to,
         )
     }
 }

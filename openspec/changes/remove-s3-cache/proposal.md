@@ -12,26 +12,43 @@ the cache alone, so it goes with the crate and is not fixed first.
 
 ## What Changes
 - `crates/longshore_s3_cache` leaves the workspace, with its program
-  `longshore-cached`. It was `publish = false` and not re-exported, so no
-  published API changes.
+  `longshore-cached`. It was `publish = false` and not re-exported.
 - With it go its real-kernel check (`cache_uring`), its seven fuzz targets
   (`cache_*`; the Fuzz workflow takes its list from `fuzz/Cargo.toml`), its
   explorations, deliberate bugs and loom model, its mutation testing, its CI
   jobs and its Kubernetes example (`deploy/cache`).
 - `scripts/test-explore.sh --part` takes `explorations` or `mutants`; `rest`
   and `cache` are gone.
-- The `cache-*` capabilities are removed. Mutation testing of the other
-  crates, which `cache-verification` specified, moves to `model-checking`.
-- The pending change `verify-s3-cache` is dropped.
-- Kept: `longshore_s3`'s published `Builder::cache` and the routing behind it
-  (`high-level-client`, *Reading through a cache*), whose removal would be a
-  breaking change of its own; the measurements (`bench/results/cache-*`) and
-  the design note (`openspec/notes/s3-cache`), as records.
+- **BREAKING** (`longshore_s3`, `longshore_http_client`; in 0.4.0, used by
+  nothing but the cache): what they carried for the cache goes too.
+  - Client: `Builder::cache`, `CacheSetup`, `Route`, `Worker::with_route` and
+    `Worker::route`, and the modules `shards` and `membership`.
+  - Store: `S3::aim`, `cancel`, `is_sent`, `forward`, `feed`, `taken`,
+    `continued` and `said_head`, with `Forward`, `Method`, `SaidHead`,
+    `SaidBody`, `SaidHeaders`, `Config::head_capture` and
+    `with_head_capture`, `Done::sent`, `Options::forwarded`,
+    `options::FORWARDED` and `is_forwarded`, the module `sigv4::verify` and
+    `time::parse_amz_date`.
+  - HTTP client: a request body fed in pieces (`Request::with_body_stream`
+    and `body_stream`, `Client::feed`, `taken` and `continued`, `FEED_MOST`),
+    and the test server's `Behavior::RefuseOnHead` and `100 Continue`.
+  - Kept, as ordinary S3 calls: the `_with` methods that send a caller's own
+    headers, `erase_with` and `multipart_abort_with` among them.
+- The cache's measurements (`bench/results/cache-*`) go.
+- The `cache-*` specifications, and what `high-level-client` and
+  `model-checking` say of the cache, are kept for history, each with an
+  addendum dated 2026-12-22. Mutation testing of the other crates, which
+  `cache-verification` specified, moves to `model-checking`.
+- The pending change `verify-s3-cache` is dropped, and `add-s3-object-lock`
+  no longer asks for cache routing.
 
 ## Impact
-- Affected specs: `cache-cluster`, `cache-consistency`, `cache-filling`,
-  `cache-serving`, `cache-storage`, `cache-verification` (removed),
+- Affected specs: `model-checking` (one requirement added); addenda in
+  `cache-cluster`, `cache-consistency`, `cache-filling`, `cache-serving`,
+  `cache-storage`, `cache-verification`, `high-level-client` and
   `model-checking`
-- Affected code: `crates/longshore_s3_cache` (removed), `crates/longshore-bench`,
-  `fuzz/`, `deploy/cache` (removed), `scripts/`, `.github/workflows/`,
-  `.cargo/mutants.toml`, `docs/`, workspace `Cargo.toml` and lock files
+- Affected code: `crates/longshore_s3_cache` (removed), `crates/longshore_s3`,
+  `crates/longshore_http_client`, `crates/longshore-bench`, `fuzz/`,
+  `deploy/cache` (removed), `bench/results/`, `scripts/`,
+  `.github/workflows/`, `.cargo/mutants.toml`, `docs/`, workspace
+  `Cargo.toml` and lock files

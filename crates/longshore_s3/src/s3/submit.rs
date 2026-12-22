@@ -33,7 +33,6 @@ impl S3 {
         response_buf: Option<BufId>,
         checksum: Checksum,
         query: &[u8],
-        to: Option<(SocketAddr, u16)>,
     ) -> Result<usize, SubmitError> {
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
@@ -42,20 +41,16 @@ impl S3 {
         let root = self.root.as_bytes();
         self.options[i].clear();
         let s = &mut self.slots[i];
-        (s.to, s.cancelled, s.sent) = (to, false, false);
         s.candidate = false;
         s.comparing = false;
         s.attempts_max = self.cfg.attempts_max;
-        s.stream = None;
         (s.sha256, s.exact) = (None, None);
-        // Only a request sent on as it came, or bucket-level Object Lock
-        // configuration, may be of the bucket itself.
+        // Only bucket-level Object Lock configuration may be of the bucket
+        // itself.
         if key.is_empty()
             && !matches!(
                 kind,
-                Kind::Forward { .. }
-                    | Kind::GetObjectLockConfiguration
-                    | Kind::PutObjectLockConfiguration
+                Kind::GetObjectLockConfiguration | Kind::PutObjectLockConfiguration
             )
         {
             return Err(SubmitError::BadKey);
@@ -113,19 +108,8 @@ impl S3 {
         response_buf: Option<BufId>,
         checksum: Checksum,
         query: &[u8],
-        to: Option<(SocketAddr, u16)>,
     ) -> Result<(), SubmitError> {
-        let i = self.prepare(
-            io,
-            token,
-            key,
-            kind,
-            body,
-            response_buf,
-            checksum,
-            query,
-            to,
-        )?;
+        let i = self.prepare(io, token, key, kind, body, response_buf, checksum, query)?;
         self.attempt(io, i);
         Ok(())
     }
@@ -156,7 +140,6 @@ impl S3 {
         len: u32,
         checksum: Checksum,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         self.submit(
             io,
             token,
@@ -166,7 +149,6 @@ impl S3 {
             None,
             checksum,
             b"",
-            to,
         )
     }
 
@@ -180,7 +162,6 @@ impl S3 {
         len: u32,
         checksum: Checksum,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         self.submit(
             io,
             token,
@@ -190,7 +171,6 @@ impl S3 {
             None,
             checksum,
             b"",
-            to,
         )
     }
 
@@ -203,7 +183,6 @@ impl S3 {
         range: Option<(u64, u64)>,
         into: BufId,
     ) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
         if range.is_some_and(|(first, last)| first > last) {
             return Err(SubmitError::BadRange);
         }
@@ -216,7 +195,6 @@ impl S3 {
             Some(into),
             Checksum::None,
             b"",
-            to,
         )
     }
 
@@ -248,15 +226,12 @@ impl S3 {
         max_keys: u16,
         delimiter: Option<&str>,
         into: BufId,
-        to: Option<(SocketAddr, u16)>,
     ) -> Result<(), SubmitError> {
         let i = self.slots[..self.cfg.requests_max as usize]
             .iter()
             .position(|s| s.state == State::Free)
             .ok_or(SubmitError::Busy)?;
-        self.list_in_slot(
-            io, i, token, prefix, from, max_keys, delimiter, into, to, false,
-        )
+        self.list_in_slot(io, i, token, prefix, from, max_keys, delimiter, into, false)
     }
 
     #[expect(
@@ -273,7 +248,6 @@ impl S3 {
         max_keys: u16,
         delimiter: Option<&str>,
         into: BufId,
-        to: Option<(SocketAddr, u16)>,
         candidate: bool,
     ) -> Result<(), SubmitError> {
         // The query is stored already encoded and in the sorted order
@@ -339,9 +313,8 @@ impl S3 {
         }
         (s.path_len, s.query_len) = (n, 0);
         (s.token, s.kind, s.body, s.response_buf) = (token, Kind::List, None, Some(into));
-        (s.to, s.candidate, s.comparing) = (to, candidate, false);
-        (s.cancelled, s.sent, s.stream, s.attempts_max) =
-            (false, false, None, self.cfg.attempts_max);
+        (s.candidate, s.comparing) = (candidate, false);
+        s.attempts_max = self.cfg.attempts_max;
         (s.attempts, s.delays, s.address_waits, s.crc) = (0, 0, 0, None);
         (s.sha256, s.exact) = (None, None);
         self.attempt(io, i);
@@ -351,17 +324,21 @@ impl S3 {
     /// Erase the object at `key`. Ends with [`Outcome::Erased`], also when
     /// there was no object.
     pub fn erase<IO: Io>(&mut self, io: &mut IO, token: u64, key: &str) -> Result<(), SubmitError> {
-        let to = self.aimed.take();
-        self.submit(
-            io,
-            token,
-            key,
-            Kind::Erase,
-            None,
-            None,
-            Checksum::None,
-            b"",
-            to,
-        )
+        self.submit(io, token, key, Kind::Erase, None, None, Checksum::None, b"")
+    }
+
+    /// [`S3::erase`], also sending `headers`, every one signed: its
+    /// conditions (`If-Match`, `x-amz-if-match-last-modified-time`,
+    /// `x-amz-if-match-size`), MFA, a governance bypass, the payer, the
+    /// expected owner, and the like.
+    pub fn erase_with<IO: Io>(
+        &mut self,
+        io: &mut IO,
+        token: u64,
+        key: &str,
+        headers: &Options,
+    ) -> Result<(), SubmitError> {
+        let none = Checksum::None;
+        self.submit_with(io, token, key, Kind::Erase, None, none, b"", headers)
     }
 }

@@ -60,22 +60,9 @@ const RESERVED: [&str; 21] = [
 
 /// Whether [`Options::header`] refuses `name`, in any case: a header the
 /// client sets itself on every request, one that names what the operation
-/// is about, or a hop-by-hop header. A relay leaves these out; every other
-/// header a client sends can be carried.
+/// is about, or a hop-by-hop header.
 pub fn is_reserved(name: &str) -> bool {
     RESERVED.iter().any(|r| r.eq_ignore_ascii_case(name))
-}
-
-/// The reserved names a request sent on whole with
-/// [`S3::forward`](crate::s3::S3::forward) carries as its client gave
-/// them ([`Options::forwarded`]).
-pub const FORWARDED: [&str; 2] = ["range", "x-amz-copy-source"];
-
-/// Whether `name` is one a request sent on whole carries, though
-/// [`is_reserved`].
-#[must_use]
-pub fn is_forwarded(name: &str) -> bool {
-    FORWARDED.iter().any(|r| r.eq_ignore_ascii_case(name))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -164,8 +151,8 @@ impl Options {
     }
 
     /// The operation these go with is sent once, never again: for a
-    /// relay, whose client decides itself whether to try again, and must
-    /// be told what the store answered the first time.
+    /// caller that decides itself whether to try again, and must be told
+    /// what the store answered the first time.
     #[must_use]
     pub const fn once(mut self) -> Options {
         self.once = true;
@@ -209,18 +196,7 @@ impl Options {
         (self.used, self.count, self.once) = (from.used, from.count, from.once);
     }
 
-    fn push(self, naming: Naming, parts: &[&str], value: &str) -> Option<Options> {
-        self.push_allowing(naming, parts, value, &[])
-    }
-
-    /// As `push`, a reserved name in `allowed` taken as any other.
-    fn push_allowing(
-        mut self,
-        naming: Naming,
-        parts: &[&str],
-        value: &str,
-        allowed: &[&str],
-    ) -> Option<Options> {
+    fn push(mut self, naming: Naming, parts: &[&str], value: &str) -> Option<Options> {
         let name_len: usize = parts.iter().map(|p| p.len()).sum();
         let token = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b);
         let name_ok = name_len > 0
@@ -258,9 +234,7 @@ impl Options {
                 }
             })
         };
-        let reserved = naming == Naming::Plain
-            && RESERVED.iter().any(|r| r.as_bytes() == name)
-            && !allowed.iter().any(|a| a.as_bytes() == name);
+        let reserved = naming == Naming::Plain && RESERVED.iter().any(|r| r.as_bytes() == name);
         if reserved || taken(&self) {
             return None;
         }
@@ -304,15 +278,6 @@ impl Options {
     /// values joined by `", "`, which means the same.
     pub fn header(self, name: &str, value: &str) -> Option<Options> {
         self.push(Naming::Plain, &[name], value)
-    }
-
-    /// A header of a client's request a relay sends on whole with
-    /// [`S3::forward`](crate::s3::S3::forward): as [`Options::header`],
-    /// and also `Range` and `x-amz-copy-source`, which every other call
-    /// names itself and refuses in its options
-    /// ([`SubmitError::BadRange`](crate::s3::SubmitError::BadRange)).
-    pub fn forwarded(self, name: &str, value: &str) -> Option<Options> {
-        self.push_allowing(Naming::Plain, &[name], value, &FORWARDED)
     }
 
     /// When `on` is true, send `x-amz-bypass-governance-retention: true` to

@@ -55,18 +55,7 @@ impl S3 {
         // Prove the new credentials work before any request depends on them.
         let slot = self.cfg.requests_max as usize;
         let from = submit::ListFrom::Start;
-        match self.list_in_slot(
-            io,
-            slot,
-            0,
-            prefix.as_str(),
-            from,
-            1,
-            None,
-            f.buf,
-            None,
-            true,
-        ) {
+        match self.list_in_slot(io, slot, 0, prefix.as_str(), from, 1, None, f.buf, true) {
             Ok(()) => self.provider = Provider::Validating,
             Err(_) => {
                 self.credential_failures += 1;
@@ -84,7 +73,6 @@ impl S3 {
         };
         let outcome = self.slots[slot].outcome;
         self.slots[slot].state = State::Free;
-        self.captures.forget(slot);
         if matches!(outcome, Outcome::Listed { .. }) {
             self.active = 1 - self.active;
             self.credential_rotations += 1;

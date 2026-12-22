@@ -5,16 +5,14 @@
 
 #![no_main]
 //! The files and values the S3 store reads from its operator, any bytes:
-//! a credentials file, a bearer token file, an account key in base64 and
-//! a cluster's shard map. Never a panic; what each reads, written again
+//! a credentials file, a bearer token file and an account key in base64.
+//! Never a panic; what each reads, written again
 //! the way its tools write it, is read back the same; an account key is
-//! read only from the one spelling base64 gives it; and a shard map,
-//! however many nodes it holds, is written within `TEXT_MOST`.
+//! read only from the one spelling base64 gives it.
 
 use libfuzzer_sys::fuzz_target;
 use longshore_crc::base64;
 use longshore_s3::creds::Credentials;
-use longshore_s3::shards::{Shards, TEXT_MOST};
 use longshore_s3::sharedkey::{decode_key, KEY_MAX};
 
 fn credentials(data: &[u8]) {
@@ -51,25 +49,7 @@ fn account_key(data: &[u8]) {
     }
 }
 
-fn shard_map(data: &[u8]) {
-    let Some(map) = Shards::read(data, None) else {
-        return;
-    };
-    let mut text = vec![0u8; TEXT_MOST];
-    let len = map.write(&mut text, false).expect("a map fits TEXT_MOST");
-    let again = Shards::read(&text[..len], None).expect("a map written is read");
-    assert_eq!(again, map);
-    assert_eq!(again.version(), map.version());
-    // Written for its own nodes, every address is left for the reader to
-    // give.
-    let len = map.write(&mut text, true).expect("a map fits TEXT_MOST");
-    let own = Shards::read(&text[..len], None).expect("a map written is read");
-    assert!(own.nodes().all(|n| n.addr().is_none()));
-    assert_eq!(own.len(), map.len());
-}
-
 fuzz_target!(|data: &[u8]| {
     credentials(data);
     account_key(data);
-    shard_map(data);
 });
