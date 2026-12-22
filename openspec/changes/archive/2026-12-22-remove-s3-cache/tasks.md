@@ -9,4 +9,4 @@
 ## 2. Checks and delivery
 - [x] 2.1 fmt, clippy in every feature set CI uses, docs, licence headers, packaging check, workspace tests, loom models, a build of every fuzz target, `openspec validate remove-s3-cache --strict`
 - [x] 2.2 PR against carverauto/longshore closing #105
-- [ ] 2.3 Archive this change once merged
+- [x] 2.3 Archive this change, in the same PR
