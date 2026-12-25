@@ -31,6 +31,9 @@ mod object_lock_batch;
 #[path = "s3_semantics/object_lock_enforcement.rs"]
 mod object_lock_enforcement;
 #[cfg(test)]
+#[path = "s3_semantics/object_lock_listing.rs"]
+mod object_lock_listing;
+#[cfg(test)]
 #[path = "s3_semantics/origin.rs"]
 mod origin;
 #[cfg(test)]
