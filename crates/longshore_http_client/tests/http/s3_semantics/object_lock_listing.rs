@@ -11,8 +11,8 @@ use super::object_lock::{LockWorld, BYPASS, CHECKSUM};
 use super::origin::{request, with_body, Answer};
 use longshore_http_client::server::{LockMode, LockPeriod};
 
-/// A server that holds `a` and `b/1` in two versions each, `b/2` in one,
-/// `c` deleted, `d` deleted and stored again, and a part of an upload in
+/// A server that holds `a` and `b/1` in two versions each, `b/2` and `c`
+/// in one, `d` deleted and stored again, and a part of an upload in
 /// progress. Each version of a key has a length of its own.
 fn stored() -> LockWorld {
     let mut w = LockWorld::new(109, 16);
