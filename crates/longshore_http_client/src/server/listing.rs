@@ -6,6 +6,7 @@
 //! The ListObjectsV2 response.
 
 use super::*;
+use core::cmp::Reverse;
 
 /// A key, or another query value, in a fixed buffer, and its length.
 type Key = ([u8; TARGET_MAX], usize);
@@ -39,12 +40,12 @@ impl Server {
         let (mut last, mut emitted, mut truncated) = (q.after, 0usize, false);
         out.put(b"<ListBucketResult>");
         // Emit matching keys in order, smallest first, without sorting the table.
-        while let Some((key, size, tag)) = self.next_key(prefix, &last.0[..last.1]) {
+        while let Some((key, o)) = self.next_key(prefix, &last) {
             if emitted == q.max_keys || out.n + key.1 * 6 + 160 > cap {
                 truncated = true;
                 break;
             }
-            last = out.entry(&key, (size, &tag), prefix, delimiter);
+            last = out.entry(&key, (o.len, &o.tag), prefix, delimiter);
             emitted += 1;
         }
         if truncated {
@@ -62,28 +63,38 @@ impl Server {
         out.n
     }
 
-    /// The smallest stored key under `prefix` greater than `last`, its
-    /// size and its tag.
-    fn next_key(&self, prefix: &[u8], last: &[u8]) -> Option<(Key, u32, [u8; multipart::TAG_LEN])> {
-        let mut best: Option<(Key, u32, [u8; multipart::TAG_LEN])> = None;
-        // Parts of uploads in progress are not objects yet.
-        for (_, o) in self.objects.iter().enumerate().filter(|(slot, o)| {
-            o.live()
-                && !o.target[..o.target_len].contains(&b'?')
-                && (self.object_lock.is_none()
-                    || self.find(&o.target[..o.target_len]) == Some(*slot))
-        }) {
-            let mut key = [0u8; TARGET_MAX];
-            let len = percent_decode(&o.target[1..o.target_len], &mut key);
-            let k = &key[..len];
-            if k.starts_with(prefix)
-                && k > last
-                && best.as_ref().is_none_or(|b| k < &b.0 .0[..b.0 .1])
+    /// The smallest stored key under `prefix` greater than `last`, and its
+    /// current version. One pass over the table finds the smallest key and
+    /// its newest version together; a key whose newest version is a delete
+    /// marker is passed over, at the cost of another pass.
+    fn next_key(&self, prefix: &[u8], last: &Key) -> Option<(Key, &Object)> {
+        let mut last = *last;
+        loop {
+            let mut best: Option<(Key, &Object)> = None;
+            // Parts of uploads in progress are not objects yet.
+            for o in self
+                .objects
+                .iter()
+                .filter(|o| o.used && !o.target[..o.target_len].contains(&b'?'))
             {
-                best = Some(((key, len), o.len, o.tag));
+                let mut key = [0u8; TARGET_MAX];
+                let len = percent_decode(&o.target[1..o.target_len], &mut key);
+                let k = &key[..len];
+                if k.starts_with(prefix)
+                    && k > &last.0[..last.1]
+                    && best.as_ref().is_none_or(|(b, newest)| {
+                        (k, Reverse(o.kept.version)) < (&b.0[..b.1], Reverse(newest.kept.version))
+                    })
+                {
+                    best = Some(((key, len), o));
+                }
             }
+            let (key, newest) = best?;
+            if newest.live() {
+                return Some((key, newest));
+            }
+            last = key;
         }
-        best
     }
 }
 
