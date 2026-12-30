@@ -7,18 +7,19 @@ simulated disk and chooser into UltraState's `ultrastate_sim` crate, leaving `Pa
 lines, zero `longshore_common` types) and plain stream/datagram socket mechanics (~1,100–1,200
 lines) duplicated inside `longshore_sim`.
 
-UltraState's complementary change `complete-simulator-transition` moves `PacketLink`, the 11
-shared network/packet `Fault` constants, and the plain-call socket/datagram/route/cut/packet-mark
-state machine into `ultrastate_sim`, adds the four remaining disk extensions (`Files` needs
-byte-granular short writes, mid-file short reads, `O_DIRECT` alignment checks, and `datasync`),
-and adds multi-machine clocks and silent partitions. Removing the relocated code from
-`longshore_sim` leaves one shared simulator with no duplication while keeping Longshore's `Io`,
-`Engine`, `World`, zero-copy `Area`, and armed operations inside `longshore_sim`.
+UltraState's focused change `relocate-network-simulator` moves `PacketLink`, the 11 shared
+network/packet `Fault` constants, and the plain-call socket/datagram/route/cut/packet-mark state
+machine (plus 6 narrow two-phase hooks for `ops_armed.rs` and `area.rs`) into `ultrastate_sim`,
+matches Longshore's `rust-version = "1.89"`, and adds the four remaining disk extensions
+(opt-in byte-granular short writes, mid-file short reads, `OpenFlags::direct` alignment checks,
+and `Disk::datasync`). It does **not** wait on UltraState's separate multi-machine
+`add-cluster-sim-and-io-queue` change, unblocking Longshore deduplication immediately.
 
 ## What Changes
 - **Advance UltraState pins together:** update `ultrastate_sim` and `ultrastate_sweep` in root
   `Cargo.lock` and `fuzz/Cargo.lock` as an isolated step before removing any `longshore_sim` code,
-  so both continue resolving to one UltraState `main` commit (per `model-checking`).
+  so both resolve to one UltraState `main` commit (per `model-checking`). Both remain compatible
+  with Longshore's workspace `rust-version = "1.89"`.
 - **Remove relocated `PacketLink`:** delete `crates/longshore_sim/src/packet.rs` and
   `crates/longshore_sim/src/packet/link.rs`, and re-export `End`, `PacketCounts`, `PacketError`,
   `PacketFaults`, `PacketLink`, and `PacketSizes` from `ultrastate_sim` so `longshore_sim`'s
@@ -32,14 +33,19 @@ and adds multi-machine clocks and silent partitions. Removing the relocated code
   and `RING_FULL` defined in `longshore_sim`.
 - **Add thin `simio/net.rs` adapter:** mirror `simio/disk.rs` (~250–350 lines) to translate
   Longshore `Op` variants, `Limits`/`BufId` pool slices, `Sock`, and Linux errnos onto
-  `ultrastate_sim::Sockets`, forwarding `cut` to `cut_reset` (and optionally exposing `cut_silent`).
-- **Wire new `Disk` capabilities:** pass `OpenFlags::direct` and `data_only` syncs (`datasync`)
-  through `simio/disk.rs` and `simio/disk_api.rs`, keeping byte-granular short writes and mid-file
-  short reads at rate `0` by default so existing trace hashes stay unchanged.
+  `ultrastate_sim::Sockets`, forwarding `cut` to `cut_reset` (and optionally exposing TCP-safe
+  `cut_silent`). Wire `ops_armed.rs` and `area.rs` to `Sockets`'s two-phase hooks
+  (`accept_into_range`, `recv_state`, `maybe_reset`, `packet_marks_ahead`, `take_rx`, and
+  woken-peer reporting on `send`) to preserve exact draw order.
+- **Wire new `Disk` capabilities:** pass `OpenFlags::direct(f.direct())` (enforcing sector
+  alignment of file offset, length, and buffer pointer on `read`/`write`, per-piece alignment on
+  `write_gather`, and offset/length alignment on `punch`), route `Op::FileSync { datasync: true }`
+  to `Disk::datasync` (returning `-EINVAL` on directory handles and documenting the metadata-free
+  model), and keep byte-granular short writes and mid-file short reads at rate `0` by default (with
+  intra-sector byte-granular short writes disabled on `direct` handles).
 - **Retain Longshore-specific runtime plumbing:** keep `SimIo`, `handed_on.rs`, `Engine`/`World`
-  wiring, `area.rs`, `area_digest.rs`, `ops_armed.rs` (querying packet boundaries from
-  `ultrastate_sim::Sockets`), `simio/disk.rs`, `scenario.rs`, and all 19 `longshore_sim` test
-  targets.
+  wiring, `area.rs`, `area_digest.rs`, `ops_armed.rs`, `simio/disk.rs`, `scenario.rs`, and all 19
+  `longshore_sim` test targets.
 - **Update docs and credits:** update `NOTICE`, `crates/longshore_sim/README.md`,
   `openspec/project.md`, and `docs/io.md`.
 
@@ -52,4 +58,5 @@ and adds multi-machine clocks and silent partitions. Removing the relocated code
 - **Compatibility:** no breaking changes to `SimIo`, `PacketLink`, or `Faults` public APIs;
   published crates remain completely free of `longshore_sim`, `ultrastate_sim`, and
   `ultrastate_sweep` (`cargo package` verified via `scripts/check-package-dev-deps.sh`).
-- **Prerequisite:** UltraState change `complete-simulator-transition` merged on UltraState `main`.
+- **Prerequisite:** UltraState change `relocate-network-simulator` merged on UltraState `main`
+  (independent of `add-cluster-sim-and-io-queue`).

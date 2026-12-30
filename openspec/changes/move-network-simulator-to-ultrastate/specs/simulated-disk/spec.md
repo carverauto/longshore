@@ -2,10 +2,11 @@
 
 ### Requirement: Disk faults by rate
 The simulator SHALL inject, each at its own seeded rate, short writes (sector-aligned and opt-in
-byte-granular), mid-file short reads, torn and lost writes both reported and silent, writes to the
-wrong place, read errors, flipped bits on read, failed syncs and refused reserves and punches. The
-byte-granular short-write and mid-file short-read rates SHALL default to zero so existing seeds draw
-no extra decisions and keep their trace hashes.
+byte-granular, with intra-sector byte cuts disabled on `direct` handles), mid-file short reads,
+torn and lost writes both reported and silent, writes to the wrong place, read errors, flipped bits
+on read, failed syncs and refused reserves and punches. The byte-granular short-write and mid-file
+short-read rates SHALL default to zero so existing seeds draw no extra decisions and keep their
+trace hashes.
 
 #### Scenario: Rates at zero
 - **WHEN** every disk fault rate is zero
@@ -67,14 +68,17 @@ through `SimIo` SHALL be what this specification says.
 
 ### Requirement: Direct-transfer alignment and data-only sync
 `SimIo` SHALL forward `OpenFlags::direct` alignment validation (returning `-EINVAL` on misaligned
-direct I/O transfers) and `data_only` syncs (`fdatasync` semantics) to `ultrastate_sim::Disk`.
+file offset, length, or buffer pointer for `read`/`write`, per-piece length/pointer for
+`write_gather`, and offset/length for `punch`) and `Op::FileSync { datasync: true }` (refusing
+directory handles with `-EINVAL` and flushing file data and retrieval size on regular files) to
+`ultrastate_sim::Disk`.
 
 #### Scenario: Misaligned direct transfer refused
-- **WHEN** a file is opened with direct I/O enabled and a read or write uses an offset or length not
-  aligned to the disk's sector size
+- **WHEN** a file is opened with direct I/O enabled and a `read`/`write` uses a misaligned offset,
+  length, or buffer pointer, a `write_gather` includes a misaligned piece, or a `punch` uses a
+  misaligned offset or length
 - **THEN** the operation completes with `-EINVAL` and leaves the file unchanged
 
-#### Scenario: Data-only sync leaves directory entry unsynced
-- **WHEN** a newly created file is written and synced with `data_only` true while its parent
-  directory is unsynced, and power is lost
-- **THEN** there are seeds under which the file's directory entry is absent after restart
+#### Scenario: Data-only sync refuses directory handles
+- **WHEN** `Op::FileSync { datasync: true }` runs on an open directory handle
+- **THEN** it completes with `-EINVAL`, whereas `Op::FileSync { datasync: false }` succeeds

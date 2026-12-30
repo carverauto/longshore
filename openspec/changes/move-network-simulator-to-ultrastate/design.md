@@ -12,8 +12,9 @@ retaining:
   `disk_api.rs`, and `scenario.rs`.
 
 Longshore's `Cargo.lock` currently pins `ultrastate_sim` and `ultrastate_sweep` 566+ commits behind
-UltraState `main`, so the lockfile update must be isolated from the code relocation to keep any
-regression attributable to a single cause.
+UltraState `main`, and Longshore's workspace promises `rust-version = "1.89"`. UltraState's
+`relocate-network-simulator` pins `ultrastate_sim` to `rust-version = "1.89"` and ships the exact
+primitives needed here without waiting on `add-cluster-sim-and-io-queue`.
 
 ## Goals / Non-Goals
 
@@ -23,16 +24,17 @@ regression attributable to a single cause.
 - Preserve `longshore_sim`'s public API (`SimIo`, `PacketLink`, `End`, `PacketSizes`,
   `PacketFaults`, `PacketCounts`, `PacketError`, `Faults`, and `LongshoreFaults`).
 - Isolate the `ultrastate_sim`/`ultrastate_sweep` commit bump from the relocation itself.
-- Keep `SimIo` trace hashes, exploration state counts, and planted-bug detections equal to the
-  baseline (or document every intentional difference in `comparison.md`).
+- Preserve exact `sim_traces`, `sim_packet`, `sim_recv_zc`, `sim_send_zc`, `sim_armed_faults`,
+  exploration state counts, and planted-bug detections (or record any intentional `O_DIRECT` /
+  `datasync` difference in `comparison.md`).
 - Keep published crates free of `longshore_sim`, `ultrastate_sim`, and `ultrastate_sweep`.
 
 **Non-Goals:**
 - Moving `Engine`, `Op`, `Completion`, `World`, `Limits`/`BufId` pools, `Area`, `ops_armed.rs`,
   `COPIED`/`RING_FULL`, or HTTP/S3/DNS/TLS harnesses to UltraState.
-- Adopting UltraState's opt-in `IoQueue` inside `SimIo` (`SimIo` already drives `longshore_common::io::Engine`).
+- Consuming `Clock`, `Machine`, `Cluster`, `ScriptedPeer`, or `IoQueue` from UltraState's
+  separate `add-cluster-sim-and-io-queue` change.
 - Changing any existing Longshore protocol crate implementation.
-- Updating UltraState itself (done in UltraState's `complete-simulator-transition`).
 
 ## File Relocation Table
 
@@ -43,7 +45,7 @@ regression attributable to a single cause.
 | `simio/ops_net.rs`, `simio/packets.rs`, socket core of `simio.rs`, `simio/ops.rs`, `simio/faults.rs`, `simio/digest.rs` | ~1,100–1,200 | Deleted and replaced by thin `simio/net.rs` adapter (~250–350 lines) |
 | `simio/disk.rs`, `simio/disk_api.rs` | 467 | Retained; wired to `OpenFlags::direct`, `Disk::datasync`, byte-granular short writes, and mid-file short reads |
 | `simio/sim_io.rs`, `simio/sim_io/handed_on.rs`, `simio/world.rs` | 470 | Retained |
-| `simio/area.rs`, `simio/area_digest.rs`, `simio/ops_armed.rs` | 560 | Retained; reads packet boundaries from `ultrastate_sim::Sockets` |
+| `simio/area.rs`, `simio/area_digest.rs`, `simio/ops_armed.rs` | 560 | Retained; consumes the 6 two-phase hooks on `ultrastate_sim::Sockets` (D4) |
 | `lib.rs`, `scenario.rs` | 30 | Retained (`lib.rs` adds re-exports from `ultrastate_sim`) |
 
 ## Decisions
@@ -60,9 +62,9 @@ or zero import edits.
 `ConnectUdp`, `Accept`, `Send`, `SendZc`, `Recv`, `RecvNow`, `Shutdown`, `Close`), socket setup
 calls (`listen`, `listen_with`, `listen_unix`, `bind_udp`), `pool[limits.range(buf, off, len)]`
 slices, and `&mut self.rng` (`Chooser`) onto `ultrastate_sim::Sockets`. It maps `NetError` values
-to negated Linux errnos (`ECONNREFUSED`, `ECONNRESET`, `EPIPE`, `EAGAIN`, `EBADF`, `ENOTCONN`,
-`ENAMETOOLONG`, `EADDRINUSE`). `SimIo::cut` delegates to `Sockets::cut_reset` to preserve immediate
-RST behavior; `cut_silent` may be added as an additive test helper.
+to negated Linux errnos (`ECONNREFUSED`, `ECONNRESET`, `EPIPE`, `EAGAIN`, `EBADF`, `ENFILE`,
+`ENOTCONN`, `ENAMETOOLONG`, `EADDRINUSE`). `SimIo::cut` delegates to `Sockets::cut_reset` to
+preserve immediate RST behavior; TCP-safe `cut_silent` may be added as an additive test helper.
 
 ### D3. `LongshoreFaults` reduction
 Reuse `ultrastate_sim::Fault` constants for the 11 shared network/packet faults (`CONNECT_REFUSED`,
@@ -71,32 +73,47 @@ Reuse `ultrastate_sim::Fault` constants for the 11 shared network/packet faults 
 `LongshoreFaults`, re-exporting aliases for the 11 shared constants if needed to avoid churn across
 existing test files.
 
-### D4. `Area` and armed zero-copy ops remain in `longshore_sim`
-`ops_armed.rs` and `area.rs` continue to manage Longshore's zero-copy receive ring and armed
-completions. They read stream packet-boundary metadata from `ultrastate_sim::Sockets`'s boundary
-query (`ahead(...)`) instead of maintaining a private `Packets` struct, eliminating duplication
-while keeping `Area` completely out of UltraState.
+### D4. Two-phase hooks keep `Area` and `ops_armed.rs` in `longshore_sim` with exact draw order
+`ops_armed.rs` and `area.rs` rely on exact `Chooser` draw interleaving that plain `accept`/`send`/
+`recv` cannot express:
 
-### D5. `Disk` adapter updates
-Forward `Op::FileSync { data_only: true }` to `Disk::datasync` and pass
-`OpenFlags::direct(f.direct())` once existing Longshore tests that set `O_DIRECT` are audited
-against the alignment check (any existing test that passes `O_DIRECT` solely as a no-op flag with
-unaligned offsets is fixed or explicitly documented in `comparison.md`). Keep the new
-byte-granular short-write and mid-file short-read fault rates at `0` by default so existing seeds
-draw identically.
+1. `attempt_accept_armed` scans `accept_start..accept_start + accept_len` and resets the connecting
+   client on `-ENFILE`.
+2. `attempt_recv_armed` draws `Fault::RESET` **before** checking `ring_free_len == 0` (`-ENOBUFS`).
+3. `attempt_recv_zc` interleaves socket state → `area.silent` → `Fault::RESET` →
+   `Fault::RING_FULL` → `wait` → `packets.ahead` → `begun` → `Fault::COPIED` → `area.place` →
+   `PARTIAL_RECV` → draining `rx`.
+4. `sim_send` calls `area.wake(peer)` whenever bytes are queued onto `peer`.
 
-### D6. One UltraState commit across `ultrastate_sim` and `ultrastate_sweep`
+Both modules call `ultrastate_sim::Sockets`'s six low-level hooks (`accept_into_range`,
+`recv_state`, `maybe_reset`, `packet_marks_ahead`, `take_rx`, and woken-peer reporting on `send`),
+eliminating duplicated socket state while keeping `Area` completely out of UltraState.
+
+### D5. `Disk` adapter updates (`OpenFlags::direct`, `datasync`, short transfers)
+- Forward `Op::FileSync { datasync: true }` to `Disk::datasync` (returning `-EINVAL` on directory
+  handles; on regular files `Disk` tracks no timestamps/mode/xattrs, so durable state matches
+  `Disk::sync`).
+- Pass `OpenFlags::direct(f.direct())`: `ultrastate_sim::Disk` enforces `sector_size` alignment of
+  `file_off`, `len`, and buffer pointer (`buf` + `off`) on `read`/`write`, per-piece length and
+  pointer alignment on `write_gather`, and `file_off`/`len` alignment on `punch` (matching
+  `longshore_common/src/io/contract_files/refusals.rs`). Audit any existing test that passes
+  `direct` with unaligned buffers or offsets and document adjustments in `comparison.md`.
+- Keep `byte_short_write` and `short_read` rates at `0` by default so existing seeds draw
+  identically (and note that intra-sector byte-granular short writes are disabled on `direct`
+  handles).
+
+### D6. One UltraState commit and MSRV `1.89` across `ultrastate_sim` and `ultrastate_sweep`
 Both git dependencies in `Cargo.toml` stay on branch `main`. `cargo update -p ultrastate_sim -p
 ultrastate_sweep` runs in both workspace root and `fuzz/` so `Cargo.lock` and `fuzz/Cargo.lock`
 resolve both crates to one commit, satisfying `model-checking`'s `One commit of UltraState`
-requirement.
+requirement while preserving Longshore's workspace `rust-version = "1.89"`.
 
 ### D7. Two-step verification parity gate
 1. Record the baseline in `comparison.md` before changing anything: full test list, `sim_traces`
-   hashes, all exploration state counts and runtimes (`scripts/test-explore.sh`), and planted-bug
-   detections.
-2. Perform the lockfile bump in its own step and run verification before deleting any
-   `longshore_sim` code, isolating any drift from the 566+ commit gap.
+   hashes, `sim_packet` hashes, all exploration state counts and runtimes
+   (`scripts/test-explore.sh`), and planted-bug detections.
+2. Perform the lockfile bump in its own step and verify before deleting any `longshore_sim` code,
+   isolating any drift from the 566+ commit gap.
 3. Perform `PacketLink` relocation and `simio/net.rs` substitution, then re-verify identical trace
    hashes, state counts, planted bugs, and `cargo package` cleanliness.
 
@@ -106,36 +123,30 @@ requirement.
 |---|---|
 | No duplicated `PacketLink` or socket core remains in `longshore_sim` | Code review and deletion of `packet/link.rs`, `simio/ops_net.rs`, `simio/packets.rs` |
 | Published crates stay free of `longshore_sim`, `ultrastate_sim`, and `ultrastate_sweep` | `scripts/check-package-dev-deps.sh` and `cargo package` |
-| `ultrastate_sim` and `ultrastate_sweep` share one commit | `cargo tree` on root and `fuzz/` |
+| `ultrastate_sim` and `ultrastate_sweep` share one commit and build on Rust `1.89` | `cargo tree` on root and `fuzz/`; Rust `1.89` build check |
 | Existing seeded traces and explorations are unchanged | Comparison against `comparison.md` (`sim_traces`, `sim_packet`, `scripts/test-explore.sh`, planted bugs) |
-| Zero-copy `Area` and armed ops remain unaffected | `sim_recv_zc`, `sim_send_zc`, `sim_armed_faults`, `sim_packets` |
+| Zero-copy `Area` and armed ops preserve exact draw order | `sim_recv_zc`, `sim_send_zc`, `sim_armed_faults`, `sim_packets` |
 
 ## Critical review
 
-| Element or standard | Finding | Met in |
+Evaluated candidly against Paul and Elder's *Miniature Guide to Critical Thinking*:
+
+| Element or standard | Candid assessment / weakness surfaced | Resolution or accepted trade-off |
 |---|---|---|
-| Purpose | Remove duplicated simulator code from `longshore_sim` and share one implementation with UltraState and UltraGraphDB | Proposal, Goals |
-| Question | How to relocate the socket/packet core without leaking Longshore's `Engine`/`Area` into UltraState or breaking existing callers? | D1, D2, D4 |
-| Information | Verified against `crates/longshore_sim/src` line counts (3,567 LOC), `simio/disk.rs` precedent, and `Cargo.lock` pin gap | Context, File Relocation Table |
-| Assumptions | Existing tests opening `O_DIRECT` either use aligned transfers or will be caught during baseline audit; `Sockets` preserves draw order | D5, D7, Risks |
-| Concepts | Clean adapter boundary matching `simio/disk.rs`; `cut_reset` vs. `cut_silent` kept explicit | D2, D3 |
-| Implications | Net ~1,400–1,600 LOC deleted in `longshore_sim`; single maintenance home for disk and network faults | Proposal, Impact |
-| Point of view | Preserves zero-churn public API for Longshore tests and downstream crates (`longshore_s3`, `longshore_tcp`, `longshore_file`, etc.) | D1, D3 |
-| Accuracy | Exact file names, 11 shared vs. 2 Longshore-only faults, and `fuzz/Cargo.lock` requirement recorded | Context, D3, D6 |
-| Precision | Isolates lockfile jump (step 1) from `PacketLink` move (step 2) and socket adapter swap (step 3) | D7, Tasks |
-| Depth | Addresses `O_DIRECT` alignment risk and `Area`'s dependency on packet-boundary queries | D4, D5 |
-| Breadth | Covers `longshore_sim`, `fuzz/`, published crates packaging, `NOTICE`, and docs | Impact, Tasks |
-| Logic | Mirrors the proven `2026-12-18-remove-sim-feature` disk migration | D2, D6, D7 |
-| Fairness | Notes the 566+ commit lockfile jump risk and `O_DIRECT` audit cost explicitly | D5, Risks |
+| Depth (armed/ZC coupling) | Earlier draft overlooked `ops_armed.rs`/`area.rs` draw-order coupling (`RESET` before `ENOBUFS`, `ENFILE` client-reset, `area.wake`) | Fixed in D4 using the 6 narrow hooks from `relocate-network-simulator` |
+| Accuracy (`Op::FileSync` field & `direct`) | Earlier draft misnamed `data_only` (actual field is `datasync`) and missed buffer-pointer, `write_gather` per-piece, and `punch` alignment checks | Fixed in D5 against `op.rs` and `contract_files/refusals.rs` |
+| Intellectual honesty (`datasync`) | `ultrastate_sim::Disk` tracks no non-retrieval metadata, so file-level `datasync` differs from `sync` only by refusing directories | Documented explicitly in D5 and `simulated-disk` spec delta |
+| Accuracy (MSRV) | Longshore promises `1.89` while UltraState workspace inherits `1.90` | Fixed in D6: `ultrastate_sim` explicitly declares `rust-version = "1.89"` |
+| Fairness / Scope | Waiting on `add-cluster-sim-and-io-queue` would stall Longshore deduplication on unused code | Fixed: prerequisite narrowed to `relocate-network-simulator` only |
+| Risk (566+ commit lockfile jump) | Unrelated changes in `ultrastate_sweep`/`ultrastate_sim` could alter timings or behavior | Isolated in task group 1 before deleting any `longshore_sim` code |
 
 ## Risks / Trade-offs
-- **566+ commit jump in `ultrastate_sim` / `ultrastate_sweep`:** unrelated changes since Longshore's
-  last pin could alter compilation or exploration timings. → Isolated in task group 1 before
+- **566+ commit jump in `ultrastate_sim` / `ultrastate_sweep`:** isolated in task group 1 before
   deleting any `longshore_sim` code.
-- **`O_DIRECT` alignment enforcement:** existing tests that passed `direct` while `ultrastate_sim`
-  ignored it may start failing with `-EINVAL`. → Audit affected tests explicitly in task 3.4 and
-  document any fixes in `comparison.md`.
-- **Subtle `Chooser` draw-order change:** breaks `sim_traces` hashes. → Gate on `sim_traces` and
-  `sim_packet` immediately after steps 2 and 3.
-- **Dependency on UltraState `main`:** requires `complete-simulator-transition` to land on
-  UltraState `main` before task group 1 starts.
+- **`O_DIRECT` alignment enforcement:** tests that passed `direct` while `ultrastate_sim` ignored
+  it may start returning `-EINVAL` (including unaligned stack buffers). → Audited explicitly in
+  task 3.4 and recorded in `comparison.md`.
+- **Subtle `Chooser` draw-order change:** breaks `sim_traces` or `sim_recv_zc`. → Gated
+  immediately after task groups 2 and 3.
+- **UltraState `main` prerequisite:** requires `relocate-network-simulator` to land on UltraState
+  `main` before task group 1 starts.

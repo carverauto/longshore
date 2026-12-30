@@ -1,10 +1,12 @@
-This change runs in the `longshore` repository after UltraState's `complete-simulator-transition`
-lands on UltraState `main`. It isolates the UltraState lockfile bump from deleting the relocated
-simulator code so any drift has one clear cause.
+This change runs in the `longshore` repository after UltraState's `relocate-network-simulator`
+lands on UltraState `main` (it does not wait for `add-cluster-sim-and-io-queue`). It isolates the
+UltraState lockfile bump from deleting the relocated simulator code so any drift has one clear
+cause.
 
 ## 0. Prerequisite and baseline
 
-- [ ] 0.1 Confirm UltraState change `complete-simulator-transition` is merged on UltraState `main`.
+- [ ] 0.1 Confirm UltraState change `relocate-network-simulator` is merged on UltraState `main`
+  (with `ultrastate_sim` declaring `rust-version = "1.89"`).
 - [ ] 0.2 Branch `move-network-simulator-to-ultrastate` from Longshore `main` and record baseline in
   `comparison.md`: full test list (`-- --list`), `longshore_sim` trace hashes (`sim_traces`,
   `sim_packet`), all exploration state counts and runtimes (`scripts/test-explore.sh`), and all
@@ -37,15 +39,17 @@ simulator code so any drift has one clear cause.
   mapping `Op::{Connect, ConnectUnix, ConnectUdp, Accept, Send, SendZc, Recv, RecvNow, Shutdown,
   Close}`, `listen`/`listen_with`/`listen_unix`/`bind_udp`, `route`/`cut` (via `cut_reset`)/`heal`,
   `peer_addr`, and `end_sends` onto `ultrastate_sim::Sockets` and `NetError` onto negated Linux
-  errnos.
+  errnos (including `ENFILE` and `EAGAIN`).
 - [ ] 3.3 Delete duplicated `SimSock`, `SockState`, `SimAddr`, `Route`, `cuts`, and `Packets`
   implementations from `simio.rs`, `simio/ops_net.rs`, `simio/ops.rs`, `simio/packets.rs`, and
-  `simio/digest.rs`; wire `simio/ops_armed.rs` and `simio/area.rs` to `Sockets`'s packet-boundary
-  queries and include `Sockets::digest` in `Virtual`'s digest.
-- [ ] 3.4 Wire `OpenFlags::direct`, `Disk::datasync` (for `Op::FileSync { data_only: true }`),
+  `simio/digest.rs`; wire `simio/ops_armed.rs` and `simio/area.rs` to `Sockets`'s six two-phase
+  hooks (`accept_into_range`, `recv_state`, `maybe_reset`, `packet_marks_ahead`, `take_rx`, and
+  woken-peer reporting on `send`) and include `Sockets::digest` in `Virtual`'s digest.
+- [ ] 3.4 Wire `OpenFlags::direct`, `Disk::datasync` (for `Op::FileSync { datasync: true }`),
   byte-granular short writes, and mid-file short reads in `simio/disk.rs` and `simio/disk_api.rs`,
-  defaulting new fault rates to `0`; audit existing `O_DIRECT` tests against alignment enforcement
-  and record any adjustments in `comparison.md`.
+  defaulting new fault rates to `0`; audit existing `O_DIRECT` tests (offset, length, buffer
+  pointer, `write_gather` per-piece, and `punch` alignment) and directory `datasync` calls, and
+  record any adjustments in `comparison.md`.
 
 ## 4. Parity verification, packaging, and documentation
 
@@ -55,8 +59,9 @@ simulator code so any drift has one clear cause.
 - [ ] 4.2 Run full workspace tests, `scripts/test-explore.sh`, and planted-bug checks; compare
   against `comparison.md` (test names, trace hashes, state counts, planted bugs found, timings).
 - [ ] 4.3 Run `scripts/check-package-dev-deps.sh` and `cargo package` verification confirming no
-  published crate names `longshore_sim`, `ultrastate_sim`, or `ultrastate_sweep`, and confirm via
-  `cargo tree` in root and `fuzz/` that `ultrastate_sim` and `ultrastate_sweep` share one commit.
+  published crate names `longshore_sim`, `ultrastate_sim`, or `ultrastate_sweep`, confirm via
+  `cargo tree` in root and `fuzz/` that `ultrastate_sim` and `ultrastate_sweep` share one commit,
+  and verify Rust `1.89` compatibility.
 - [ ] 4.4 Update `NOTICE`, `crates/longshore_sim/README.md`, `openspec/project.md`, and
   `docs/io.md`; run `cargo fmt --check` and
   `cargo clippy --workspace --all-targets -- -D warnings`.
