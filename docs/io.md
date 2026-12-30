@@ -62,14 +62,15 @@ run_my_protocol(&mut io); // any code written against `Io`
 
 ## Simulated disk
 
-`SimIo` includes a preallocated deterministic virtual disk for
-testing file and WAL recovery alongside virtual sockets under one PRNG seed and
-one virtual clock (zero heap allocation after setup). The disk is UltraState's
-(`ultrastate_sim::Disk`, from the branch `main` of
-`https://github.com/ultragraphdb/ultrastate`, with the commit in the lock
-files), which UltraGraphDB uses too; `longshore_sim` hands it each file
-operation with its number and the chooser, and turns its results into counts
-and Linux's error numbers. A program that names `ultrastate_sim` itself names
+`SimIo` includes a preallocated deterministic virtual disk and socket pool for
+testing file/WAL recovery and networking under one PRNG seed and one virtual
+clock (zero heap allocation after setup). The disk (`ultrastate_sim::Disk`),
+sockets/datagrams (`ultrastate_sim::Sockets`), packet link
+(`ultrastate_sim::PacketLink`), and chooser (`ultrastate_sim::Chooser`) come
+from UltraState (branch `main` of `https://github.com/ultragraphdb/ultrastate`,
+with the commit in the lock files), which UltraGraphDB uses too; `longshore_sim`
+adapts longshore's file and socket operations, buffers, receive area, and
+Linux error numbers to them. A program that names `ultrastate_sim` itself names
 the same branch, or Cargo sees two crates.
 
 - **Setup (`SimIo::setup_disk`)**: takes a `DiskConfig` fixing `max_files`,

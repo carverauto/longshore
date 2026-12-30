@@ -45,8 +45,8 @@ fn counted(r: Result<usize, DiskError>) -> i32 {
     r.map_or_else(errno, count_result)
 }
 
-/// The disk's flags for Longshore's: `dsync` makes each write durable, and
-/// `direct` changes nothing the disk does.
+/// The disk's flags for Longshore's: `dsync` makes each write durable and
+/// `direct` enforces sector alignment on offsets, lengths, and buffers.
 fn flags(f: longshore_common::io::OpenFlags) -> OpenFlags {
     OpenFlags::NONE
         .with_read(f.read())
@@ -56,6 +56,7 @@ fn flags(f: longshore_common::io::OpenFlags) -> OpenFlags {
         .with_truncate(f.empty())
         .with_directory(f.directory())
         .with_durable(f.dsync())
+        .with_direct(f.direct())
 }
 
 /// The spans of a gathered write: `count` entries of the list at `at` of
@@ -232,7 +233,13 @@ fn slot_op(
             done(disk.open(slot.get(), path, flags(f), n))
         }
         Op::FileClose { slot } => done(disk.close(slot.get(), n)),
-        Op::FileSync { slot, .. } => done(disk.sync(slot.get(), n, rng)),
+        Op::FileSync { slot, datasync } => {
+            if datasync {
+                done(disk.datasync(slot.get(), n, rng))
+            } else {
+                done(disk.sync(slot.get(), n, rng))
+            }
+        }
         Op::FileReserve {
             slot,
             file_off,

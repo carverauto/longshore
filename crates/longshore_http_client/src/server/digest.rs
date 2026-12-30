@@ -24,6 +24,33 @@ impl Server {
             .filter(|(_, c)| matches!(c.state, State::Free | State::Accepting))
             .flat_map(|(i, _)| [self.head_buf(i), self.body_buf(i)])
     }
+
+    /// Each connection's head and body buffers with the byte range `[from, to)`
+    /// the server will read before overwriting it (`0..0` when no bytes are
+    /// live). A digest of the simulator may leave these buffers out and hash
+    /// the live slices instead.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
+    pub fn live_buffers(&self) -> impl Iterator<Item = (BufId, u32, u32)> + '_ {
+        self.conns.iter().enumerate().flat_map(|(i, c)| {
+            let (head, body) = match c.state {
+                State::Free | State::Accepting | State::Stalled | State::Closing => {
+                    ((0, 0), (0, 0))
+                }
+                #[cfg(feature = "tls-core")]
+                State::Handshake => ((0, 0), (0, 0)),
+                State::RecvHead { have } => ((0, have), (0, 0)),
+                State::RecvBody { have } => ((0, 0), (0, have)),
+                State::SendHead { off } => ((off, c.head_len), (0, c.body_len)),
+                State::SendBody { off } => ((0, 0), (off, c.body_len)),
+            };
+            [
+                (self.head_buf(i), head.0, head.1),
+                (self.body_buf(i), body.0, body.1),
+            ]
+        })
+    }
 }
 
 /// Everything that can change what the server does next. Every field is

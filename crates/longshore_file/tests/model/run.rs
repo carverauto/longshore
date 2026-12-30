@@ -15,7 +15,7 @@ use longshore_common::io::extents::{Extent, Extents};
 use longshore_file::check::{Rig, Spy};
 use longshore_file::{FileError, Files, Ticket};
 use longshore_sim::choose::Prng;
-use longshore_sim::choose::{Chooser, Fault, Kind, LongshoreFaults};
+use longshore_sim::choose::{Chooser, Fault, Kind};
 use longshore_sim::SimIo;
 
 /// What a run did, for the campaign's report of what it reached: counts

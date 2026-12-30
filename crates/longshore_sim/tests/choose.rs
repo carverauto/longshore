@@ -9,7 +9,7 @@
 
 use longshore_common::digest::digest_of;
 use longshore_common::io::{Completions, Limits};
-use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults, Script};
+use longshore_sim::choose::{Asked, Chooser, Fault, Script};
 use longshore_sim::scenario::echo;
 use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

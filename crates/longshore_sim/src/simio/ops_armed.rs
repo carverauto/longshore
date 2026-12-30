@@ -3,9 +3,10 @@
 // Licensed under the Apache License, Version 2.0 (the "License").
 // SPDX-License-Identifier: Apache-2.0
 
-//! Armed accept/receive, buffer-ring free list, and Unix-domain connect for [`Virtual`].
+//! Armed accept/receive and ring free list wired to `ultrastate_sim::Sockets`.
 
 use super::*;
+use ultrastate_sim::{NetError, RecvState};
 
 impl Virtual {
     pub(super) fn give_back_ring(&mut self, id: BufId) {
@@ -17,40 +18,14 @@ impl Virtual {
     }
 
     pub(super) fn attempt_accept_armed(&mut self, listener: Sock) -> Option<Attempt> {
-        if self.socks[listener.get() as usize].state != SockState::Listening {
-            return Some(Attempt::single(-EBADF));
-        }
-        let addr = self.socks[listener.get() as usize].addr;
-        let c = self
-            .socks
-            .iter()
-            .position(|c| c.state == SockState::Connecting && c.addr == addr)?
-            as u32;
-        let end = self.accept_start + self.accept_len;
-        let slot =
-            (self.accept_start..end).find(|&k| self.socks[k as usize].state == SockState::Free);
-        if let Some(slot_idx) = slot {
-            for (me, peer) in [(c, slot_idx), (slot_idx, c)] {
-                let s = &mut self.socks[me as usize];
-                s.state = SockState::Open;
-                s.peer = peer;
-                s.rx_head = 0;
-                s.rx_len = 0;
-                s.peer_closed = false;
-                (s.peer_wr_shut, s.wr_shut, s.rd_shut) = (false, false, false);
-                s.reset = false;
-            }
-            self.packets.forget(slot_idx);
-            Some(Attempt::new(count_result(slot_idx), true, None))
-        } else {
-            let cs = &mut self.socks[c as usize];
-            cs.state = SockState::Open;
-            cs.peer = c;
-            cs.rx_head = 0;
-            cs.rx_len = 0;
-            cs.peer_closed = true;
-            cs.reset = true;
-            Some(Attempt::single(-ENFILE))
+        match self
+            .sockets
+            .accept_into_range(listener.get(), self.accept_start, self.accept_len)
+        {
+            Ok(Some(slot_idx)) => Some(Attempt::new(count_result(slot_idx), true, None)),
+            Ok(None) => None,
+            Err(NetError::NoFileSlots) => Some(Attempt::single(-ENFILE)),
+            Err(e) => Some(Attempt::single(net::net_errno(e))),
         }
     }
 
@@ -60,25 +35,14 @@ impl Virtual {
         pool: &mut [u8],
         limits: &Limits,
     ) -> Option<Attempt> {
-        let s = sock.get() as usize;
-        if self.socks[s].reset {
-            return Some(Attempt::single(-ECONNRESET));
+        match self.sockets.recv_state(sock.get()) {
+            RecvState::Reset => return Some(Attempt::single(-ECONNRESET)),
+            RecvState::NotOpen => return Some(Attempt::single(-EPIPE)),
+            RecvState::ReadShut | RecvState::Eof => return Some(Attempt::single(0)),
+            RecvState::Empty => return None,
+            RecvState::Data(_) => {}
         }
-        if self.socks[s].state != SockState::Open {
-            return Some(Attempt::single(-EPIPE));
-        }
-        if self.socks[s].rd_shut {
-            return Some(Attempt::single(0));
-        }
-        let avail = self.socks[s].rx_len;
-        if avail == 0 {
-            if self.socks[s].peer_closed || self.socks[s].peer_wr_shut {
-                return Some(Attempt::single(0));
-            }
-            return None;
-        }
-        if self.rng.chance(Fault::RESET, self.faults.reset) {
-            self.reset_pair(sock.get());
+        if self.sockets.maybe_reset(sock.get(), &mut self.rng) {
             return Some(Attempt::single(-ECONNRESET));
         }
         if self.ring_free_len == 0 {
@@ -88,52 +52,15 @@ impl Virtual {
         let ring_idx = self.ring_free[self.ring_free_len];
         self.ring_in_free[ring_idx as usize] = false;
         let buf_id = BufId::new(self.ring_base + u32::from(ring_idx));
-        let mut n = (limits.ring_buffer_size() as usize).min(avail);
-        if self
-            .rng
-            .chance(Fault::PARTIAL_RECV, self.faults.partial_recv)
-        {
-            n = 1 + self.rng.below(Kind::Size, n as u64) as usize;
-        }
-        let dst = limits.range(buf_id, 0, n as u32);
-        let q = &mut self.socks[s];
-        for k in 0..n {
-            pool[dst.start + k] = q.rx[(q.rx_head + k) % SOCK_BUF];
-        }
-        q.rx_head = (q.rx_head + n) % SOCK_BUF;
-        q.rx_len -= n;
+        let cap = limits.ring_buffer_size();
+        let dst = limits.range(buf_id, 0, cap);
+        let n = self
+            .sockets
+            .take_rx(sock.get(), &mut pool[dst], &mut self.rng, true);
         Some(Attempt::new(count_result(n), true, Some(buf_id)))
     }
 
     pub(super) fn connect_unix(&mut self, sock: Sock, path_with_nul: &[u8]) -> Option<i32> {
-        let s = sock.get() as usize;
-        if self.socks[s].state == SockState::Open {
-            return Some(0);
-        }
-        if self.socks[s].state == SockState::Connecting {
-            return None;
-        }
-        // A new connection: what the slot was told before is not kept.
-        self.packets.forget(sock.get());
-        let mut buf = [0u8; 108];
-        buf[..path_with_nul.len()].copy_from_slice(path_with_nul);
-        let target = SimAddr::Unix(buf, path_with_nul.len() as u8);
-        let listening = self
-            .socks
-            .iter()
-            .any(|l| l.state == SockState::Listening && l.addr == Some(target));
-        if !listening {
-            return Some(-ENOENT);
-        }
-        if self
-            .rng
-            .chance(Fault::CONNECT_REFUSED, self.faults.connect_refused)
-        {
-            return Some(-ECONNREFUSED);
-        }
-        self.socks[s].state = SockState::Connecting;
-        self.socks[s].addr = Some(target);
-        self.socks[s].segment = 0;
-        None
+        self.sim_connect_unix(sock, path_with_nul)
     }
 }

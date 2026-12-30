@@ -1646,12 +1646,12 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "ultrastate_sim"
 version = "0.1.0"
-source = "git+https://github.com/ultragraphdb/ultrastate?branch=main#41de3234cc3a4169cd177b77522fc3a5a222e7f6"
+source = "git+https://github.com/ultragraphdb/ultrastate?branch=main#b01470e408bf4a8a0a52d837d1e14eb9b358c790"
 
 [[package]]
 name = "ultrastate_sweep"
 version = "0.1.0"
-source = "git+https://github.com/ultragraphdb/ultrastate?branch=main#41de3234cc3a4169cd177b77522fc3a5a222e7f6"
+source = "git+https://github.com/ultragraphdb/ultrastate?branch=main#b01470e408bf4a8a0a52d837d1e14eb9b358c790"
 dependencies = [
  "ahash",
  "dashmap",

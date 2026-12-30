@@ -36,19 +36,9 @@ impl World for Virtual {
         addr: SocketAddr,
         opts: longshore_common::io::ListenOpts,
     ) -> io::Result<SocketAddr> {
-        let target = Some(SimAddr::Ip(addr));
-        // An address is shared only when every listener on it asks to.
-        if self.socks.iter().any(|s| {
-            s.state == SockState::Listening
-                && s.addr == target
-                && !(s.reuse_port && opts.reuse_port())
-        }) {
-            return Err(io::Error::from(io::ErrorKind::AddrInUse));
-        }
-        let s = &mut self.socks[sock.get() as usize];
-        s.state = SockState::Listening;
-        s.addr = target;
-        s.reuse_port = opts.reuse_port();
+        self.sockets
+            .listen(sock.get(), addr, opts.reuse_port())
+            .map_err(|_| io::Error::from(io::ErrorKind::AddrInUse))?;
         Ok(addr)
     }
 
@@ -57,33 +47,29 @@ impl World for Virtual {
     }
 
     fn peer_addr(&self, sock: Sock) -> Option<SocketAddr> {
-        let s = &self.socks[sock.get() as usize];
-        (s.state == SockState::Open)
-            .then_some(s.accepted_from)
-            .flatten()
+        self.sockets.peer_addr(sock.get())
     }
 
     fn listen_unix(&mut self, sock: Sock, path: &str) -> io::Result<()> {
-        if path.is_empty() || path.as_bytes().contains(&0) {
-            return Err(io::Error::from(io::ErrorKind::InvalidInput));
-        }
-        if path.len() >= 108 {
-            return Err(io::Error::from_raw_os_error(ENAMETOOLONG));
-        }
-        let mut buf = [0u8; 108];
-        buf[..path.len()].copy_from_slice(path.as_bytes());
-        let target = Some(SimAddr::Unix(buf, (path.len() + 1) as u8));
-        if self
-            .socks
-            .iter()
-            .any(|s| s.state == SockState::Listening && s.addr == target)
-        {
-            return Err(io::Error::from(io::ErrorKind::AddrInUse));
-        }
-        let s = &mut self.socks[sock.get() as usize];
-        s.state = SockState::Listening;
-        s.addr = target;
-        Ok(())
+        self.sockets
+            .listen_unix(sock.get(), path.as_bytes())
+            .map_err(|e| match e {
+                ultrastate_sim::NetError::NameTooLong => {
+                    io::Error::from_raw_os_error(longshore_common::io::ENAMETOOLONG)
+                }
+                ultrastate_sim::NetError::AddrInUse => io::Error::from(io::ErrorKind::AddrInUse),
+                ultrastate_sim::NetError::BadSocket
+                | ultrastate_sim::NetError::Invalid
+                | ultrastate_sim::NetError::WouldBlock
+                | ultrastate_sim::NetError::ConnectionRefused
+                | ultrastate_sim::NetError::ConnectionReset
+                | ultrastate_sim::NetError::BrokenPipe
+                | ultrastate_sim::NetError::NotConnected
+                | ultrastate_sim::NetError::NotFound
+                | ultrastate_sim::NetError::NoFileSlots
+                | ultrastate_sim::NetError::NoSpace
+                | ultrastate_sim::NetError::Io => io::Error::from(io::ErrorKind::InvalidInput),
+            })
     }
 
     fn no_delay(&mut self, on: bool) {
@@ -91,7 +77,7 @@ impl World for Virtual {
     }
 
     fn end_sends(&mut self, sock: Sock, on: bool) {
-        self.packets.end_sends(sock.get(), on);
+        self.sockets.end_sends(sock.get(), on);
     }
 
     fn keep_alive(&mut self, on: bool) {
@@ -231,18 +217,43 @@ impl World for Virtual {
     }
 
     fn claimed(&self, op: &Op) -> bool {
-        matches!(
-            op,
-            Op::Connect { sock, .. } | Op::ConnectUnix { sock, .. }
-                if self.socks[sock.get() as usize].state == SockState::Connecting
-        )
+        match op {
+            Op::Connect { sock, .. } | Op::ConnectUnix { sock, .. } => {
+                self.sockets.is_connecting(sock.get())
+            }
+            Op::ConnectUdp { .. }
+            | Op::Accept { .. }
+            | Op::ArmedAccept { .. }
+            | Op::ArmedRecv { .. }
+            | Op::ArmedRecvZc { .. }
+            | Op::Send { .. }
+            | Op::SendZc { .. }
+            | Op::Recv { .. }
+            | Op::RecvNow { .. }
+            | Op::Shutdown { .. }
+            | Op::Close { .. }
+            | Op::AwaitWake
+            | Op::ReadFile { .. }
+            | Op::Timeout { .. }
+            | Op::Cancel { .. }
+            | Op::FileOpen { .. }
+            | Op::FileClose { .. }
+            | Op::FileRead { .. }
+            | Op::FileWrite { .. }
+            | Op::FileWriteSpans { .. }
+            | Op::FileSync { .. }
+            | Op::FileReserve { .. }
+            | Op::FilePunch { .. }
+            | Op::FileStatus { .. }
+            | Op::FileRename { .. }
+            | Op::FileUnlink { .. }
+            | Op::FileMkdir { .. } => false,
+        }
     }
 
     fn release(&mut self, op: &Op) {
         if let Op::Connect { sock, .. } | Op::ConnectUnix { sock, .. } = op {
-            if self.socks[sock.get() as usize].state == SockState::Connecting {
-                self.socks[sock.get() as usize].state = SockState::Free;
-            }
+            self.sockets.release_connecting(sock.get());
         }
     }
 
