@@ -91,7 +91,7 @@ mod imp {
     // symbol carries the aws-lc-sys version, so a version change fails to
     // link rather than writing to a word whose meaning may have moved.
     extern "C" {
-        #[link_name = "aws_lc_0_47_0_OPENSSL_armcap_P"]
+        #[link_name = "aws_lc_0_48_0_OPENSSL_armcap_P"]
         static CAPABILITIES: AtomicU32;
     }
 
