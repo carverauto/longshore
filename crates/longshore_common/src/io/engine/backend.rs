@@ -31,6 +31,7 @@ impl<W: World> Io for Engine<W> {
     }
 
     fn listen(&mut self, sock: Sock, addr: SocketAddr) -> io::Result<SocketAddr> {
+        assert!(sock.0 < self.limits.sockets_max, "socket slot out of range");
         self.world.listen(sock, addr)
     }
 

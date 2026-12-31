@@ -241,28 +241,22 @@ impl Virtual {
     /// What an armed zero-copy receive of `sock` gives without a piece:
     /// its end, or `None` to wait. `Err` when there are bytes to deliver.
     fn recv_zc_without(&mut self, sock: Sock) -> Result<Option<Attempt>, usize> {
-        let s = &self.socks[sock.get() as usize];
-        if s.reset {
-            return Ok(Some(Attempt::single(-ECONNRESET)));
-        }
-        if s.state != SockState::Open {
-            return Ok(Some(Attempt::single(-EPIPE)));
-        }
-        if s.rd_shut {
-            return Ok(Some(Attempt::single(0)));
-        }
-        if s.rx_len == 0 {
-            let over = s.peer_closed || s.peer_wr_shut;
-            return Ok(over.then(|| Attempt::single(0)));
-        }
+        let avail = match self.sockets.recv_state(sock.get()) {
+            ultrastate_sim::RecvState::Reset => return Ok(Some(Attempt::single(-ECONNRESET))),
+            ultrastate_sim::RecvState::NotOpen => return Ok(Some(Attempt::single(-EPIPE))),
+            ultrastate_sim::RecvState::ReadShut | ultrastate_sim::RecvState::Eof => {
+                return Ok(Some(Attempt::single(0)));
+            }
+            ultrastate_sim::RecvState::Empty => return Ok(None),
+            ultrastate_sim::RecvState::Data(n) => n,
+        };
         if self.area.silent[sock.get() as usize] {
             return Ok(None);
         }
-        if self.rng.chance(Fault::RESET, self.faults.reset) {
-            self.reset_pair(sock.get());
+        if self.sockets.maybe_reset(sock.get(), &mut self.rng) {
             return Ok(Some(Attempt::single(-ECONNRESET)));
         }
-        Err(s.rx_len)
+        Err(avail)
     }
 
     /// One piece for an armed zero-copy receive of `sock` with `credit`
@@ -285,25 +279,16 @@ impl Virtual {
             self.ring_full = true;
             self.ring_full_count += 1;
             if self.rng.below(Kind::Pick, 2) == 0 {
-                // Nothing fitted in this call.
                 return Some(Attempt::single(-ENOSPC));
             }
         }
-        // A wait some steps long, and now and then much longer.
         let most = if self.rng.below(Kind::Odds, 8) == 0 {
             400
         } else {
             48
         };
         let wait = STEP_NS * (16 + self.rng.below(Kind::Wait, most));
-        // A packet that begins here starts a page, unless, one time in
-        // eight, it was joined to the one before; no piece runs from one
-        // packet into the next.
-        let waiting = self.socks[sock.get() as usize].rx_len;
-        let (begins, firm, within) = self.packets.ahead(sock.get(), waiting);
-        // A packet after a send that ended a buffer is never joined; the
-        // draw is made only for the others, so traces without stay as
-        // they were.
+        let (begins, firm, within) = self.sockets.packet_marks_ahead(sock.get());
         let begun = begins && (firm || self.rng.below(Kind::Odds, 8) != 0);
         let (page, off) = if self.rng.chance(Fault::COPIED, self.faults.copied) {
             let Some(page) = self.area.copy_page(self.now, wait) else {
@@ -311,28 +296,18 @@ impl Virtual {
             };
             (page, 0)
         } else {
-            // One packet in four starts a page, whatever room the last left.
             let fresh = self.rng.below(Kind::Odds, 4) == 0 || begun;
             self.area.place(sock.get(), fresh, self.now, wait)?
         };
-        let mut n = (Limits::PAGE - off)
+        let cap = (Limits::PAGE - off)
             .min(credit)
             .min(avail)
             .min(within as u32);
-        if self
-            .rng
-            .chance(Fault::PARTIAL_RECV, self.faults.partial_recv)
-        {
-            n = 1 + self.rng.below(Kind::Size, u64::from(n)) as u32;
-        }
         let id = BufId::new(limits.area_base() + page);
-        let dst = limits.range(id, off, n);
-        let q = &mut self.socks[sock.get() as usize];
-        for k in 0..n as usize {
-            pool[dst.start + k] = q.rx[(q.rx_head + k) % SOCK_BUF];
-        }
-        q.rx_head = (q.rx_head + n as usize) % SOCK_BUF;
-        q.rx_len -= n as usize;
+        let dst = limits.range(id, off, cap);
+        let n = self
+            .sockets
+            .take_rx(sock.get(), &mut pool[dst], &mut self.rng, true) as u32;
         self.area.deliver(page, off, n);
         if let Some((filled, at)) = self.area.at[sock.get() as usize].as_mut() {
             if *filled == page {
@@ -340,7 +315,6 @@ impl Virtual {
             }
         }
         if full {
-            // Part-way through a call: this piece, and then silence.
             self.area.silence(sock.get());
         }
         Some(Attempt::piece(count_result(n as usize), id, off))

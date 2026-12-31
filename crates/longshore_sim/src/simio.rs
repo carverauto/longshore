@@ -8,24 +8,22 @@
 use crate::choose::{Chooser, Fault, Kind, LongshoreFaults};
 use longshore_common::io::engine::{Attempt, World};
 use longshore_common::io::{
-    count_result, BufId, FileId, Limits, Op, Sock, Wake, EAGAIN, EBADF, ECONNREFUSED, ECONNRESET,
-    ENAMETOOLONG, ENFILE, ENOBUFS, ENOENT, EPIPE,
+    count_result, BufId, FileId, Limits, Op, Sock, Wake, ECONNRESET, ENFILE, ENOBUFS, ENOENT, EPIPE,
 };
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use ultrastate_sim::{Disk, DiskFaults};
+use ultrastate_sim::{Disk, DiskFaults, NetConfig, NetFaults, Sockets};
 
 mod area;
 mod digest;
 mod disk;
 mod disk_api;
 mod faults;
+mod net;
 mod ops;
 mod ops_armed;
-mod ops_net;
-mod packets;
 mod sim_io;
 mod world;
 pub use sim_io::SimIo;
@@ -45,68 +43,8 @@ pub struct Faults {
     pub(crate) ring_full: u32,
 }
 
-#[derive(Clone, Copy, PartialEq, Hash)]
-pub(super) enum SockState {
-    Free,
-    Listening,
-    /// Connect submitted, waiting for the listener to accept.
-    Connecting,
-    Open,
-    /// UDP socket bound to `addr`; replies go to the sender of the last datagram received.
-    UdpBound,
-    /// UDP socket connected to `peer` (if anything is bound there).
-    UdpConnected,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum SimAddr {
-    Ip(SocketAddr),
-    Unix([u8; 108], u8),
-}
-
-pub(super) struct SimSock {
-    pub(super) state: SockState,
-    pub(super) addr: Option<SimAddr>,
-    pub(super) peer: u32,
-    /// Bytes in flight towards this socket.
-    pub(super) rx: Box<[u8]>,
-    pub(super) rx_head: usize,
-    pub(super) rx_len: usize,
-    /// For a socket accepted from an IP listener: the address the simulator
-    /// gives its peer, the listener's and a port derived from the peer's slot.
-    pub(super) accepted_from: Option<SocketAddr>,
-    /// A listener that shares its address with others (`SO_REUSEPORT`).
-    pub(super) reuse_port: bool,
-    pub(super) peer_closed: bool,
-    /// The peer shut down its write side: receives end once drained.
-    pub(super) peer_wr_shut: bool,
-    /// This side shut down its write side: sends fail.
-    pub(super) wr_shut: bool,
-    /// This side shut down its read side: receives end, arrivals are dropped.
-    pub(super) rd_shut: bool,
-    pub(super) reset: bool,
-    /// For UDP: whether `peer` is valid.
-    pub(super) has_peer: bool,
-    /// What a connect on this socket completes with once accepted: the
-    /// segment size of the route it took, or 0.
-    pub(super) segment: u32,
-}
-
-/// Another address of a listener.
-#[derive(Hash)]
-pub(super) struct Route {
-    pub(super) addr: SocketAddr,
-    pub(super) listener: SocketAddr,
-    /// What connections to `addr` report as their segment size.
-    pub(super) segment: u32,
-    /// Connects to `addr` that reached the listener.
-    pub(super) connects: u64,
-}
-
 /// Virtual time added per tick.
 pub(super) const STEP_NS: u64 = 100_000;
-/// Bytes a virtual socket holds before senders stall.
-pub(super) const SOCK_BUF: usize = 64 * 1024;
 /// Ticks `tick(wait = true)` spins with nothing completing before reporting a deadlock.
 pub(super) const STALL_TICKS: u32 = 100_000;
 
@@ -123,7 +61,7 @@ pub struct Virtual {
     pub(super) faults: Faults,
     pub(super) rng: Chooser,
     pub(super) now: u64,
-    pub(super) socks: Box<[SimSock]>,
+    pub(super) sockets: Sockets,
     /// Registered files and their current contents; `None` means absent.
     pub(super) files: Vec<Option<Vec<u8>>>,
     /// The simulated disk the `FileSlot` file operations run on, once a
@@ -133,32 +71,32 @@ pub struct Virtual {
     pub(super) disk_faults: DiskFaults,
     /// The number of the last file operation submitted, from 1.
     pub(super) file_op_seq: u64,
-    /// Extra addresses of listeners.
-    pub(super) routes: Vec<Route>,
-    /// Partitions: the sockets of each range reach nothing at its address.
-    pub(super) cuts: Vec<(core::ops::Range<u32>, SocketAddr)>,
-    /// The path limit connects to routed addresses report with their size.
-    pub(super) path_limit: u32,
     pub(super) ring_base: u32,
     pub(super) ring_free: Box<[u16]>,
     pub(super) ring_free_len: usize,
     pub(super) ring_in_free: Box<[bool]>,
     /// The receive area's pages and the pieces out of them.
     pub(super) area: area::Area,
-    /// Where the packets waiting in each socket begin.
-    pub(super) packets: packets::Packets,
     /// A receive found no room to report in, this tick.
     pub(super) ring_full: bool,
     /// How many times one did, ever.
     pub(super) ring_full_count: u64,
     pub(super) accept_start: u32,
     pub(super) accept_len: u32,
+    /// Slots populated by `Op::ArmedAccept`: `io_uring` multishot accept does
+    /// not supply a peer address, so `peer_addr` returns `None` for them until
+    /// reused by a normal accept, connect, or close.
+    pub(super) armed_accepted: Box<[bool]>,
     pub(super) keep_timing: Option<longshore_common::io::KeepAlive>,
     pub(super) no_delay: bool,
     pub(super) keep_alive: bool,
 }
 
 impl Virtual {
+    /// Default capacity of the simulated route and cut tables.
+    pub(super) const DEFAULT_ROUTES: u32 = 64;
+    pub(super) const DEFAULT_CUTS: u32 = 64;
+
     /// A world with the slots `limits` asks for, all free, and no disk. `seed`
     /// decides every random choice; `faults` says how often the network
     /// misbehaves.
@@ -169,46 +107,53 @@ impl Virtual {
     /// A world like [`new`](Self::new) whose random choices are made by
     /// `chooser`. `seed` still sets the receive area's one fixed size.
     pub fn with_chooser(limits: Limits, seed: u64, faults: Faults, chooser: Chooser) -> Self {
-        let sock = || SimSock {
-            state: SockState::Free,
-            addr: None,
-            peer: 0,
-            rx: vec![0u8; SOCK_BUF].into_boxed_slice(),
-            rx_head: 0,
-            rx_len: 0,
-            accepted_from: None,
-            reuse_port: false,
-            peer_closed: false,
-            peer_wr_shut: false,
-            wr_shut: false,
-            rd_shut: false,
-            reset: false,
-            has_peer: false,
-            segment: 0,
-        };
+        Self::with_chooser_and_tables(
+            limits,
+            seed,
+            faults,
+            chooser,
+            Self::DEFAULT_ROUTES,
+            Self::DEFAULT_CUTS,
+        )
+    }
+
+    /// A world like [`with_chooser`](Self::with_chooser) with custom route and
+    /// cut table capacities allocated once at setup.
+    pub fn with_chooser_and_tables(
+        limits: Limits,
+        seed: u64,
+        faults: Faults,
+        chooser: Chooser,
+        max_routes: u32,
+        max_cuts: u32,
+    ) -> Self {
+        let mut sockets = Sockets::new(
+            NetConfig::BASE
+                .with_sockets_max(limits.sockets_max())
+                .with_max_routes(max_routes)
+                .with_max_cuts(max_cuts),
+        );
+        sockets.set_faults(net::net_faults(faults));
         let ring_count = limits.ring_buffers() as usize;
         Self {
             faults,
             rng: chooser,
             now: 0,
-            socks: (0..limits.sockets_max()).map(|_| sock()).collect(),
+            sockets,
             files: Vec::new(),
             disk: None,
             disk_faults: DiskFaults::NONE,
             file_op_seq: 0,
-            routes: Vec::new(),
-            cuts: Vec::new(),
-            path_limit: 0,
             ring_base: limits.ring_base(),
             ring_free: (0..limits.ring_buffers() as u16).rev().collect(),
             ring_free_len: ring_count,
             ring_in_free: vec![true; ring_count].into_boxed_slice(),
             area: area::Area::new(&limits, seed),
-            packets: packets::Packets::new(&limits),
             ring_full: false,
             ring_full_count: 0,
             accept_start: limits.accept_range_start(),
             accept_len: limits.accept_range_len(),
+            armed_accepted: vec![false; limits.sockets_max() as usize].into_boxed_slice(),
             keep_timing: None,
             no_delay: false,
             keep_alive: false,
@@ -232,18 +177,8 @@ impl Virtual {
     /// What a process takes with it when it ends: its sockets, and the
     /// buffers and pages the backend lent it.
     fn drop_process(&mut self) {
-        for s in self.socks.iter_mut() {
-            s.state = SockState::Free;
-            s.addr = None;
-            s.peer = 0;
-            s.rx_head = 0;
-            s.rx_len = 0;
-            s.peer_closed = false;
-            (s.peer_wr_shut, s.wr_shut, s.rd_shut) = (false, false, false);
-            s.reset = false;
-            s.has_peer = false;
-            s.segment = 0;
-        }
+        self.sockets.drop_process();
+        self.armed_accepted.fill(false);
         let n = self.ring_free.len();
         for (i, slot) in self.ring_free.iter_mut().enumerate() {
             *slot = (n - 1 - i) as u16;
@@ -251,7 +186,6 @@ impl Virtual {
         self.ring_free_len = n;
         self.ring_in_free.fill(true);
         self.area.reset();
-        self.packets.reset();
     }
 }
 
@@ -279,13 +213,15 @@ impl SimIo {
     /// `into` (at most 256 are kept): how many were written there, and how
     /// many were ever sent. Every send on a stream socket is one packet.
     pub fn last_packets(&mut self, into: &mut [u32]) -> (usize, u64) {
-        self.world_mut().packets.last(into)
+        self.world().sockets.last_packets(into)
     }
 
     /// Replace the network fault rates given at construction, from now on:
     /// for a test that wants a clean set-up and faults after it.
     pub fn set_faults(&mut self, faults: Faults) {
-        self.world_mut().faults = faults;
+        let w = self.world_mut();
+        w.faults = faults;
+        w.sockets.set_faults(net::net_faults(faults));
     }
 
     /// Advance the virtual wall clock by `ns` nanoseconds (saturating).
@@ -333,62 +269,54 @@ impl SimIo {
 
     /// Give the listener at `listener` another address, `addr`, as a store
     /// with several front ends has. Test setup, so it may allocate.
+    ///
+    /// # Panics
+    ///
+    /// If active routes exceed the table capacity (64 by default; configure
+    /// larger topologies with [`Self::with_table_sizes`]).
     pub fn route(&mut self, addr: SocketAddr, listener: SocketAddr, segment_size: u32) {
-        let routes = &mut self.world_mut().routes;
-        routes.retain(|r| r.addr != addr);
-        routes.push(Route {
-            addr,
-            listener,
-            segment: segment_size,
-            connects: 0,
-        });
+        let res = self.world_mut().sockets.route(addr, listener, segment_size);
+        assert!(res.is_ok(), "route table capacity exceeded");
     }
 
     /// Cut the sockets `socks` off from `addr`, as a partition between a
     /// party that owns those sockets and a node there: a connect across
     /// it is never answered, as a lost SYN, and a connection across it is
     /// reset at once. Test setup, so it may allocate.
+    ///
+    /// # Panics
+    ///
+    /// If active cuts exceed the table capacity (64 by default; configure
+    /// larger topologies with [`Self::with_table_sizes`]).
     pub fn cut(&mut self, socks: core::ops::Range<u32>, addr: SocketAddr) {
-        let w = self.world_mut();
-        for s in socks.clone() {
-            let sock = &w.socks[s as usize];
-            if sock.state == SockState::Open && sock.addr == Some(SimAddr::Ip(addr)) {
-                let peer = sock.peer as usize;
-                w.socks[s as usize].reset = true;
-                w.socks[peer].reset = true;
-            }
-        }
-        w.cuts.push((socks, addr));
+        let res = self.world_mut().sockets.cut_reset(socks, addr);
+        assert!(res.is_ok(), "cut table capacity exceeded");
     }
 
     /// Mend every cut: what connects from here reaches its address again.
     pub fn heal(&mut self) {
-        self.world_mut().cuts.clear();
+        self.world_mut().sockets.heal();
     }
 
     /// The largest segment the simulated path could carry, which connects
     /// to routed addresses report next to their own size. 0 is unknown.
     pub fn set_path_limit(&mut self, path_limit: u32) {
-        self.world_mut().path_limit = path_limit;
+        self.world_mut().sockets.set_path_limit(path_limit);
     }
 
     /// Connects to the routed address `addr` that reached its listener.
     pub fn route_connects(&self, addr: SocketAddr) -> u64 {
-        self.world()
-            .routes
-            .iter()
-            .find(|r| r.addr == addr)
-            .map_or(0, |r| r.connects)
+        self.world().sockets.route_connects(addr)
     }
 
     /// Bind a UDP socket for a simulated server. Not part of `Io`: production
     /// code never serves UDP.
+    ///
+    /// # Panics
+    ///
+    /// If `sock` is out of range.
     pub fn bind_udp(&mut self, sock: Sock, addr: SocketAddr) {
-        let s = &mut self.world_mut().socks[sock.get() as usize];
-        s.state = SockState::UdpBound;
-        s.addr = Some(SimAddr::Ip(addr));
-        s.has_peer = false;
-        s.rx_head = 0;
-        s.rx_len = 0;
+        let res = self.world_mut().sockets.bind_udp(sock.get(), addr);
+        assert!(res.is_ok(), "bind_udp socket out of range");
     }
 }

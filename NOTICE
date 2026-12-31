@@ -7,13 +7,14 @@ TigerBeetle, Inc., Apache License 2.0): every random decision drawn from
 one seed so that a run replays exactly, and a simulated storage that
 injects the faults of real disks.
 
-The simulator's disk (longshore_sim) is the crate ultrastate_sim of
-UltraState (Copyright (c) 2026 Marvin Hansen, Apache License 2.0), a
-development dependency taken from UltraState's repository and not part of
-any published crate. Its model rules are adapted from UltraGraphDB
-(ultragraphdb_transactions_log::SimStorage, Copyright (c) 2026 Marvin
-Hansen, Apache License 2.0), which followed Apache Iggy's simulated
-storage (Apache Software Foundation, Apache License 2.0). It was first
-written in longshore_sim, against longshore_common::io::Io, and moved to
-UltraState with its chooser; longshore_sim keeps the adapter from
-longshore's file operations to it.
+The simulator's disk, sockets, packet link, and chooser (longshore_sim)
+are provided by the crate ultrastate_sim of UltraState (Copyright (c) 2026
+Marvin Hansen, Apache License 2.0), a development dependency taken from
+UltraState's repository and not part of any published crate. Its disk model
+rules are adapted from UltraGraphDB (ultragraphdb_transactions_log::SimStorage,
+Copyright (c) 2026 Marvin Hansen, Apache License 2.0), which followed Apache
+Iggy's simulated storage (Apache Software Foundation, Apache License 2.0).
+The disk, chooser, packet link, and socket simulation were first written in
+longshore_sim and moved to UltraState; longshore_sim keeps the adapters from
+longshore's file and socket operations, Engine/World plumbing, and zero-copy
+receive area to ultrastate_sim.

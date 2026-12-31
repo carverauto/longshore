@@ -59,6 +59,51 @@ impl Client {
             .map(|(i, _)| self.head_buf(i))
     }
 
+    /// Each connection's head buffer and the byte range `[from, to)` the
+    /// client will read before overwriting it (`0..0` when no bytes are live).
+    /// A digest of the simulator may leave every head buffer out and hash
+    /// these live slices instead.
+    ///
+    /// For tests and model checkers; not covered by the crate's stability
+    /// promise.
+    pub fn live_buffers(&self) -> impl Iterator<Item = (BufId, u32, u32)> + '_ {
+        self.conns.iter().enumerate().map(|(i, c)| {
+            let (from, to) = match c.state {
+                State::Closed
+                | State::Idle
+                | State::Closing {
+                    then_connect: false,
+                }
+                | State::SendBody { .. } => (0, 0),
+                State::Closing { then_connect: true } | State::Connecting | State::CheckIdle => {
+                    (0, c.head_len)
+                }
+                #[cfg(feature = "tls-core")]
+                State::TlsHandshake => (0, c.head_len),
+                State::SendHead { off } => (off, c.head_len),
+                State::RecvHead { have } => (0, have),
+                State::RecvBody { .. } | State::RecvChunkedTail => (0, c.head_len),
+                State::Drain { have } => {
+                    let room = self.cfg.head_max() - c.head_len;
+                    let end = if c.body_len <= room {
+                        c.head_len + have
+                    } else {
+                        c.head_len
+                    };
+                    (0, end)
+                }
+                State::RecvChunked { decoded } => {
+                    if c.response_buf.is_none() {
+                        (0, decoded)
+                    } else {
+                        (0, c.head_len)
+                    }
+                }
+            };
+            (self.head_buf(i), from, to)
+        })
+    }
+
     /// Each connection's phase, and the token of the request it carries or
     /// last carried.
     ///
@@ -118,15 +163,10 @@ impl Digest for Client {
     }
 }
 
-/// A connection. One that is idle or closed carries no request: what its
-/// last request left (token, times, lengths, status, fields, decoder) is
-/// written again before it is read, when the next request starts and its
-/// response comes, so only the connection itself goes in.
+/// A connection. Only fields that the current state can read before
+/// overwriting go into the digest, so stale request or response data left by
+/// an earlier exchange never splits or resurrects across a merge.
 fn digest_conn<H: Hasher>(c: &Conn, h: &mut H) {
-    if !matches!(c.state, State::Idle | State::Closed) {
-        c.hash(h);
-        return;
-    }
     let Conn {
         state,
         host_id,
@@ -135,24 +175,71 @@ fn digest_conn<H: Hasher>(c: &Conn, h: &mut H) {
         uses,
         segment,
         retired,
-        // The request's, written by `start` and by its response.
-        token: _,
-        started_at: _,
-        head_len: _,
-        body: _,
-        response_buf: _,
-        is_head: _,
-        timed_out: _,
-        sent: _,
+        token,
+        started_at,
+        head_len,
+        body,
+        response_buf,
+        is_head,
+        timed_out,
+        sent,
         status: _,
         body_len: _,
         fields: _,
         chunked: _,
         body_base: _,
         #[cfg(feature = "tls-core")]
-            name: _,
+        name,
         #[cfg(feature = "tls-core")]
-            name_len: _,
+        name_len,
     } = c;
     (state, host_id, addr, opened_at, uses, segment, retired).hash(h);
+    if matches!(
+        state,
+        State::Closed
+            | State::Idle
+            | State::Closing {
+                then_connect: false
+            }
+    ) {
+        return;
+    }
+    (
+        token,
+        started_at,
+        head_len,
+        body,
+        response_buf,
+        is_head,
+        timed_out,
+        sent,
+    )
+        .hash(h);
+    #[cfg(feature = "tls-core")]
+    (&name[..usize::from(*name_len)], name_len).hash(h);
+    digest_response_fields(c, h);
+}
+
+fn digest_response_fields<H: Hasher>(c: &Conn, h: &mut H) {
+    match c.state {
+        State::RecvBody { .. } | State::Drain { .. } => {
+            (c.status, c.body_len, c.fields).hash(h);
+        }
+        State::RecvChunked { .. } => {
+            (c.status, c.fields, c.chunked, c.body_base).hash(h);
+        }
+        State::RecvChunkedTail => {
+            (c.status, c.body_len, c.fields, c.chunked, c.body_base).hash(h);
+        }
+        State::Closed
+        | State::Idle
+        | State::Closing { .. }
+        | State::Connecting
+        | State::CheckIdle
+        | State::SendHead { .. }
+        | State::SendBody { .. }
+        | State::RecvHead { .. } => {}
+        #[cfg(feature = "tls-core")]
+        State::TlsHandshake => {}
+    }
 }

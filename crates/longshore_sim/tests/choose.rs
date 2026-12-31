@@ -9,7 +9,7 @@
 
 use longshore_common::digest::digest_of;
 use longshore_common::io::{Completions, Limits};
-use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults, Script};
+use longshore_sim::choose::{Asked, Chooser, Fault, Script};
 use longshore_sim::scenario::echo;
 use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -159,4 +159,32 @@ fn faults_fired_never_exceed_the_budget() {
             "budget {budget}: the list answers every decision"
         );
     }
+}
+
+#[test]
+fn trait_qualified_and_generic_longshore_faults_compile_and_match() {
+    use longshore_sim::choose::LongshoreFaults;
+
+    fn reset_of<T: LongshoreFaults>() -> Fault {
+        T::RESET
+    }
+
+    assert_eq!(<Fault as LongshoreFaults>::RESET, Fault::RESET);
+    assert_eq!(reset_of::<Fault>(), Fault::RESET);
+    assert_eq!(
+        <Fault as LongshoreFaults>::CONNECT_REFUSED,
+        Fault::CONNECT_REFUSED
+    );
+    assert_eq!(<Fault as LongshoreFaults>::SHORT_SEND, Fault::SHORT_SEND);
+    assert_eq!(
+        <Fault as LongshoreFaults>::PARTIAL_RECV,
+        Fault::PARTIAL_RECV
+    );
+    assert_eq!(<Fault as LongshoreFaults>::DELAY, Fault::DELAY);
+    assert_eq!(<Fault as LongshoreFaults>::UDP_DROP, Fault::UDP_DROP);
+    assert_eq!(<Fault as LongshoreFaults>::REORDER, Fault::REORDER);
+    assert_eq!(<Fault as LongshoreFaults>::LOSS, Fault::LOSS);
+    assert_eq!(<Fault as LongshoreFaults>::DUPLICATE, Fault::DUPLICATE);
+    assert_eq!(<Fault as LongshoreFaults>::POWER_LOSS, Fault::POWER_LOSS);
+    assert_eq!(<Fault as LongshoreFaults>::PLACED, Fault::PLACED);
 }

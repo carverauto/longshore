@@ -45,6 +45,30 @@ impl SimIo {
             ),
         }
     }
+
+    /// A simulator like [`new`](Self::new) with custom route and cut table
+    /// capacities allocated once at setup (default: 64 each).
+    pub fn with_table_sizes(
+        limits: Limits,
+        seed: u64,
+        faults: Faults,
+        max_routes: u32,
+        max_cuts: u32,
+    ) -> SimIo {
+        SimIo {
+            engine: Engine::with_world(
+                limits,
+                Virtual::with_chooser_and_tables(
+                    limits,
+                    seed,
+                    faults,
+                    Chooser::seeded(seed),
+                    max_routes,
+                    max_cuts,
+                ),
+            ),
+        }
+    }
 }
 
 impl Deref for SimIo {

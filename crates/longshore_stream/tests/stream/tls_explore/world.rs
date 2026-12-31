@@ -9,7 +9,7 @@
 //! record until the close. Whatever the network does is the explorer's.
 
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
-use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
+use longshore_sim::choose::{Asked, Chooser, Fault};
 use longshore_sim::{Faults, SimIo};
 use longshore_stream::{Step, Stream, TlsError};
 use longshore_tls::handshake::{ClientSetup, Handshake, ServerSetup};

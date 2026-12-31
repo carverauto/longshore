@@ -360,7 +360,7 @@ impl Run {
             return self.turn();
         };
         let target = self.st.handle(f).map(|h| h.target);
-        let data_only = self.option(500_000);
+        let data_only = self.option(500_000) && matches!(target, Some(Target::Inode(_)));
         let (why, room) = self.refusals(f, Need::Any);
         self.maybe_place(why.is_empty() && room == Room::Must);
         let t = self.ask("sync", &why, room, |s, io, _| s.sync(io, f, data_only));

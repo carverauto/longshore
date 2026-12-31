@@ -60,7 +60,7 @@ mod world;
 mod campaigns {
     use super::run::{Run, Stats};
     use super::world::Campaign;
-    use longshore_sim::choose::{Fault, LongshoreFaults};
+    use longshore_sim::choose::Fault;
 
     /// Steps of a run.
     const STEPS: usize = 600;

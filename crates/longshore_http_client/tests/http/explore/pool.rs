@@ -12,7 +12,7 @@ use longshore_common::digest::Digester;
 use longshore_common::io::{BufId, Completions, Io, Limits, Op, Sock, Token};
 use longshore_http_client::client::{self, Client, Done, Error, Handled, Phase, Request};
 use longshore_http_client::server::{self, Server};
-use longshore_sim::choose::{Asked, Chooser, Fault, LongshoreFaults};
+use longshore_sim::choose::{Asked, Chooser, Fault};
 use longshore_sim::{Faults, SimIo};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
@@ -235,13 +235,21 @@ impl Scenario for Pool {
     /// Longshore's digest of the world, folded into the explorer's.
     fn digest(&self, run: &World, into: &mut explore::Digester) {
         let d = &mut Digester::new();
-        let mut dead: Vec<BufId> = run.client.dead_buffers().collect();
-        dead.extend(run.server.dead_buffers());
+        let live: Vec<(BufId, u32, u32)> = run
+            .client
+            .live_buffers()
+            .chain(run.server.live_buffers())
+            .collect();
+        let mut scratch: Vec<BufId> = live.iter().map(|&(buf, _, _)| buf).collect();
         // The GET's buffer is read once, when it ends.
         if run.ended[2].is_some() {
-            dead.push(RX);
+            scratch.push(RX);
         }
-        run.io.digest_except(&dead, d);
+        run.io.digest_except(&scratch, d);
+        for (buf, from, to) in live {
+            d.add(&(buf, from, to));
+            d.add(&run.io.peek(buf)[from as usize..to as usize]);
+        }
         run.client.digest(d);
         run.server.digest(d);
         d.add(&run.started);

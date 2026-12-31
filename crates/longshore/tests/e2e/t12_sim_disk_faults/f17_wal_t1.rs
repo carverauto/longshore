@@ -139,7 +139,9 @@ fn t1_f17_3_wal_detects_short_and_torn_reported_tail_continues() {
             | PlacedFault::LostReported
             | PlacedFault::LostSilent
             | PlacedFault::MisdirectedWrite
-            | PlacedFault::MisdirectedRead => DiskFaults::NONE.with_torn_reported(1_000_000),
+            | PlacedFault::MisdirectedRead
+            | PlacedFault::ByteShortWrite
+            | PlacedFault::ShortRead => DiskFaults::NONE.with_torn_reported(1_000_000),
         });
         let (w4, s4) = wal
             .append_chained(&mut sim, &mut out, &[0x99; 3600])
@@ -154,7 +156,9 @@ fn t1_f17_3_wal_detects_short_and_torn_reported_tail_continues() {
             | PlacedFault::LostReported
             | PlacedFault::LostSilent
             | PlacedFault::MisdirectedWrite
-            | PlacedFault::MisdirectedRead => assert_eq!(w4, -LINUX_EIO),
+            | PlacedFault::MisdirectedRead
+            | PlacedFault::ByteShortWrite
+            | PlacedFault::ShortRead => assert_eq!(w4, -LINUX_EIO),
         }
         sim.set_disk_faults(DiskFaults::default());
 

@@ -328,3 +328,97 @@ fn datagrams_are_whole_truncated_to_the_receive_and_addressed_to_the_sender() {
     w.io.submit(Token::new(5), recv(lonely, 16)).unwrap();
     assert_eq!(w.idle(50), NOTHING, "and no answer comes");
 }
+
+#[cfg(test)]
+fn drain_tokens(io: &mut SimIo, out: &mut Completions, tokens: &[u64]) -> Vec<(u64, i32)> {
+    let mut got = Vec::new();
+    while got.len() < tokens.len() {
+        io.tick(true, out).expect("tick");
+        while let Some(c) = out.pop() {
+            let t = c.token().get();
+            if tokens.contains(&t) {
+                got.push((t, c.result()));
+            }
+        }
+    }
+    got.sort_unstable();
+    got
+}
+
+#[test]
+fn armed_accept_hides_peer_addr_and_single_accept_restores_on_reuse() {
+    let limits = LIMITS.with_accept_range_start(1).with_accept_range_len(2);
+    let mut io = SimIo::new(limits, 3, Faults::default());
+    let mut out = Completions::new(8);
+    let (listener, client) = (Sock::new(0), Sock::new(3));
+    let _: SocketAddr = io.listen(listener, ADDR).unwrap();
+
+    io.submit(Token::new(1), Op::ArmedAccept { listener })
+        .unwrap();
+    io.submit(
+        Token::new(2),
+        Op::Connect {
+            sock: client,
+            addr: ADDR,
+        },
+    )
+    .unwrap();
+    let res = drain_tokens(&mut io, &mut out, &[1, 2]);
+    assert_eq!(res[1], (2, 0));
+    let srv = Sock::new(u32::try_from(res[0].1).expect("slot index"));
+    assert_eq!(io.peer_addr(srv), None, "armed accept has no peer_addr");
+
+    io.submit(
+        Token::new(3),
+        Op::Cancel {
+            target: Token::new(1),
+        },
+    )
+    .unwrap();
+    io.submit(Token::new(4), Op::Close { sock: srv }).unwrap();
+    io.submit(Token::new(5), Op::Close { sock: client })
+        .unwrap();
+    let _closed = drain_tokens(&mut io, &mut out, &[3, 4, 5]);
+
+    io.submit(
+        Token::new(6),
+        Op::Accept {
+            listener,
+            sock: srv,
+        },
+    )
+    .unwrap();
+    io.submit(
+        Token::new(7),
+        Op::Connect {
+            sock: client,
+            addr: ADDR,
+        },
+    )
+    .unwrap();
+    assert_eq!(drain_tokens(&mut io, &mut out, &[6, 7]), [(6, 0), (7, 0)]);
+    assert!(
+        io.peer_addr(srv).is_some(),
+        "single accept reports peer_addr after slot reuse"
+    );
+}
+
+#[test]
+fn table_sizes_allow_more_than_64_routes_and_cuts() {
+    let mut io = SimIo::with_table_sizes(LIMITS, 5, Faults::default(), 80, 80);
+    let _: SocketAddr = io.listen(LISTENER, ADDR).unwrap();
+    for i in 0..65u8 {
+        let alias = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, i + 1)), 8080);
+        io.route(alias, ADDR, 1460);
+        io.cut(0..1, alias);
+    }
+    io.heal();
+}
+
+#[test]
+#[should_panic(expected = "socket slot out of range")]
+fn listen_rejects_out_of_range_slot() {
+    let mut io = SimIo::new(LIMITS, 1, Faults::default());
+    let res = io.listen(Sock::new(LIMITS.sockets_max()), ADDR);
+    assert!(res.is_err(), "expected panic before return");
+}

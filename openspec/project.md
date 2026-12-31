@@ -71,9 +71,9 @@ either redesigned or left out.
   `longshore_s3` (`store`, `crypto`, `client`), `longshore_tcp` (`tcp`:
   `Net`, `KernelTransport`, the shared `check` suites), `longshore_file`
   (`file`: `Files`, a planned set of files and operations with whole
-  transfers, ordered sequences and one `FileError`), `longshore_sim` (the deterministic simulator, `SimIo`, on
-  the disk and the chooser of UltraState's `ultrastate_sim`, a git
-  dependency on its branch `main`; `publish = false`, and named only as a development dependency, except by
+  transfers, ordered sequences and one `FileError`), `longshore_sim` (the deterministic simulator, `SimIo`, adapting
+  UltraState's `ultrastate_sim` disk, sockets, packet link, and chooser — a git
+  dependency on branch `main`; `publish = false`, named only as a development dependency, except by
   the benchmarks),
   and the `longshore` facade crate that re-exports the others (plus `longshore-bench` for benchmarks
   and real-kernel checks)

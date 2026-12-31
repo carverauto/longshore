@@ -8,16 +8,21 @@ seed and calls repeats exactly, and its trace hash says so.
 
 - `SimIo`: the engine over the virtual world, with seeded network faults
   (`Faults`), disk faults (`DiskFaults`, `PlacedFault`), power loss and a
-  process killed and started again. The disk is UltraState's
-  (`ultrastate_sim::Disk`); this crate adapts longshore's file operations,
-  buffers and Linux's error numbers to it.
+  process killed and started again. The disk (`ultrastate_sim::Disk`) and
+  socket/datagram pool (`ultrastate_sim::Sockets`) come from UltraState;
+  this crate adapts longshore's file and socket operations, buffers,
+  receive area, and Linux error numbers to them.
 - `choose`: the chooser that answers every random decision, seeded or
   scripted, which the explorer (`ultrastate_sweep`) drives: the one of
-  `ultrastate_sim`, with the names of longshore's own faults
-  (`LongshoreFaults`).
-- `packet`: a link that carries whole packets between two ends with
-  seeded loss, duplication, delay and reordering, for a transport with a
-  TCP of its own.
+  `ultrastate_sim`, with the 11 shared network/packet fault constants on
+  `Fault` and longshore's receive-area faults (`COPIED`, `RING_FULL`) on
+  `LongshoreFaults`.
+- `packet`: re-exports `ultrastate_sim`'s packet link (`PacketLink`,
+  `End`, `PacketSizes`, `PacketFaults`, `PacketCounts`, `PacketError`),
+  carrying whole packets between two ends with seeded loss, duplication,
+  delay and reordering. Note that `PacketCounts` getters take `self` by value
+  rather than `&self` (use `map(|c| c.sent())` instead of
+  `map(PacketCounts::sent)`).
 - `scenario`: scenarios that run unchanged on any `Io`.
 
 Never published: only tests use it. longshore's crates name it under

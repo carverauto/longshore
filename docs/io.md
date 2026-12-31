@@ -62,14 +62,15 @@ run_my_protocol(&mut io); // any code written against `Io`
 
 ## Simulated disk
 
-`SimIo` includes a preallocated deterministic virtual disk for
-testing file and WAL recovery alongside virtual sockets under one PRNG seed and
-one virtual clock (zero heap allocation after setup). The disk is UltraState's
-(`ultrastate_sim::Disk`, from the branch `main` of
-`https://github.com/ultragraphdb/ultrastate`, with the commit in the lock
-files), which UltraGraphDB uses too; `longshore_sim` hands it each file
-operation with its number and the chooser, and turns its results into counts
-and Linux's error numbers. A program that names `ultrastate_sim` itself names
+`SimIo` includes a preallocated deterministic virtual disk and socket pool for
+testing file/WAL recovery and networking under one PRNG seed and one virtual
+clock (zero heap allocation after setup). The disk (`ultrastate_sim::Disk`),
+sockets/datagrams (`ultrastate_sim::Sockets`), packet link
+(`ultrastate_sim::PacketLink`), and chooser (`ultrastate_sim::Chooser`) come
+from UltraState (branch `main` of `https://github.com/ultragraphdb/ultrastate`,
+with the commit in the lock files), which UltraGraphDB uses too; `longshore_sim`
+adapts longshore's file and socket operations, buffers, receive area, and
+Linux error numbers to them. A program that names `ultrastate_sim` itself names
 the same branch, or Cargo sees two crates.
 
 - **Setup (`SimIo::setup_disk`)**: takes a `DiskConfig` fixing `max_files`,
@@ -92,14 +93,16 @@ the same branch, or Cargo sees two crates.
   settles each unsynced directory change while preserving persistent sector
   read errors and the placed-fault operation counter.
 - **Fault injection (`DiskFaults`, `PlacedFault`, `SimIo::corrupt_medium_bit`)**:
-  `SimIo::set_disk_faults` sets 11 independent parts-per-million rates (all `0`
+  `SimIo::set_disk_faults` sets 13 independent parts-per-million rates (all `0`
   by default, drawing zero PRNG values so traces without disk faults stay
-  unchanged): `short_write` (aborts chains with `-ECANCELED`), `torn_reported`,
-  `torn_silent`, `lost_reported`, `lost_silent`, `misdirected_write`,
-  `read_error` (persistent per sector until covered by a full-sector write or
-  `FilePunch`), `bit_flip` (read buffer only), `sync_fail` (`-EIO` with Linux
-  `AS_EIO` write poisoning so covered writes never become durable),
-  `reserve_refused` (`-ENOSPC`), and `punch_refused` (`-EOPNOTSUPP`).
+  unchanged): `short_write` (sector-aligned; aborts chains with `-ECANCELED`),
+  `byte_short_write` (opt-in intra-sector short write on buffered handles only;
+  disabled on `direct` handles), `short_read` (opt-in mid-file short read),
+  `torn_reported`, `torn_silent`, `lost_reported`, `lost_silent`,
+  `misdirected_write`, `read_error` (persistent per sector until covered by a
+  full-sector write or `FilePunch`), `bit_flip` (read buffer only), `sync_fail`
+  (`-EIO` with Linux `AS_EIO` write poisoning so covered writes never become
+  durable), `reserve_refused` (`-ENOSPC`), and `punch_refused` (`-EOPNOTSUPP`).
   `SimIo::place_disk_fault` targets a 1-based submitted file operation with
   `Fail`, `FailAfter`, or any write fault, and `SimIo::disk_fault_counters`
   exposes zero-allocation per-fault counts.
