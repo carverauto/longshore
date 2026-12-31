@@ -22,7 +22,10 @@ impl Virtual {
             .sockets
             .accept_into_range(listener.get(), self.accept_start, self.accept_len)
         {
-            Ok(Some(slot_idx)) => Some(Attempt::new(count_result(slot_idx), true, None)),
+            Ok(Some(slot_idx)) => {
+                self.armed_accepted[slot_idx as usize] = true;
+                Some(Attempt::new(count_result(slot_idx), true, None))
+            }
             Ok(None) => None,
             Err(NetError::NoFileSlots) => Some(Attempt::single(-ENFILE)),
             Err(e) => Some(Attempt::single(net::net_errno(e))),

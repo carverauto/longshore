@@ -83,12 +83,20 @@ pub struct Virtual {
     pub(super) ring_full_count: u64,
     pub(super) accept_start: u32,
     pub(super) accept_len: u32,
+    /// Slots populated by `Op::ArmedAccept`: `io_uring` multishot accept does
+    /// not supply a peer address, so `peer_addr` returns `None` for them until
+    /// reused by a normal accept, connect, or close.
+    pub(super) armed_accepted: Box<[bool]>,
     pub(super) keep_timing: Option<longshore_common::io::KeepAlive>,
     pub(super) no_delay: bool,
     pub(super) keep_alive: bool,
 }
 
 impl Virtual {
+    /// Default capacity of the simulated route and cut tables.
+    pub(super) const DEFAULT_ROUTES: u32 = 64;
+    pub(super) const DEFAULT_CUTS: u32 = 64;
+
     /// A world with the slots `limits` asks for, all free, and no disk. `seed`
     /// decides every random choice; `faults` says how often the network
     /// misbehaves.
@@ -99,11 +107,31 @@ impl Virtual {
     /// A world like [`new`](Self::new) whose random choices are made by
     /// `chooser`. `seed` still sets the receive area's one fixed size.
     pub fn with_chooser(limits: Limits, seed: u64, faults: Faults, chooser: Chooser) -> Self {
+        Self::with_chooser_and_tables(
+            limits,
+            seed,
+            faults,
+            chooser,
+            Self::DEFAULT_ROUTES,
+            Self::DEFAULT_CUTS,
+        )
+    }
+
+    /// A world like [`with_chooser`](Self::with_chooser) with custom route and
+    /// cut table capacities allocated once at setup.
+    pub fn with_chooser_and_tables(
+        limits: Limits,
+        seed: u64,
+        faults: Faults,
+        chooser: Chooser,
+        max_routes: u32,
+        max_cuts: u32,
+    ) -> Self {
         let mut sockets = Sockets::new(
             NetConfig::BASE
                 .with_sockets_max(limits.sockets_max())
-                .with_max_routes(64)
-                .with_max_cuts(64),
+                .with_max_routes(max_routes)
+                .with_max_cuts(max_cuts),
         );
         sockets.set_faults(net::net_faults(faults));
         let ring_count = limits.ring_buffers() as usize;
@@ -125,6 +153,7 @@ impl Virtual {
             ring_full_count: 0,
             accept_start: limits.accept_range_start(),
             accept_len: limits.accept_range_len(),
+            armed_accepted: vec![false; limits.sockets_max() as usize].into_boxed_slice(),
             keep_timing: None,
             no_delay: false,
             keep_alive: false,
@@ -149,6 +178,7 @@ impl Virtual {
     /// buffers and pages the backend lent it.
     fn drop_process(&mut self) {
         self.sockets.drop_process();
+        self.armed_accepted.fill(false);
         let n = self.ring_free.len();
         for (i, slot) in self.ring_free.iter_mut().enumerate() {
             *slot = (n - 1 - i) as u16;
@@ -242,7 +272,8 @@ impl SimIo {
     ///
     /// # Panics
     ///
-    /// If more than 64 routes are active at once.
+    /// If active routes exceed the table capacity (64 by default; configure
+    /// larger topologies with [`Self::with_table_sizes`]).
     pub fn route(&mut self, addr: SocketAddr, listener: SocketAddr, segment_size: u32) {
         let res = self.world_mut().sockets.route(addr, listener, segment_size);
         assert!(res.is_ok(), "route table capacity exceeded");
@@ -255,7 +286,8 @@ impl SimIo {
     ///
     /// # Panics
     ///
-    /// If more than 64 cuts are active at once.
+    /// If active cuts exceed the table capacity (64 by default; configure
+    /// larger topologies with [`Self::with_table_sizes`]).
     pub fn cut(&mut self, socks: core::ops::Range<u32>, addr: SocketAddr) {
         let res = self.world_mut().sockets.cut_reset(socks, addr);
         assert!(res.is_ok(), "cut table capacity exceeded");

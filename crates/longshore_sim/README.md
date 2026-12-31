@@ -20,7 +20,9 @@ seed and calls repeats exactly, and its trace hash says so.
 - `packet`: re-exports `ultrastate_sim`'s packet link (`PacketLink`,
   `End`, `PacketSizes`, `PacketFaults`, `PacketCounts`, `PacketError`),
   carrying whole packets between two ends with seeded loss, duplication,
-  delay and reordering.
+  delay and reordering. Note that `PacketCounts` getters take `self` by value
+  rather than `&self` (use `map(|c| c.sent())` instead of
+  `map(PacketCounts::sent)`).
 - `scenario`: scenarios that run unchanged on any `Io`.
 
 Never published: only tests use it. longshore's crates name it under

@@ -9,7 +9,7 @@
 use super::{make_sim, open_path, read_at, rw_create, rw_open, sync_dir_path, write_fill};
 use longshore_common::io::alloc_guard::sealed;
 use longshore_common::io::posix::errno::linux::EIO;
-use longshore_common::io::{BufId, Completions, FileSlot, Io, ENOENT};
+use longshore_common::io::{BufId, Completions, FileSlot, Io, Op, ENOENT};
 use longshore_sim::DiskFaults;
 
 const PATH: &str = "/dsync.dat";
@@ -150,4 +150,38 @@ fn dsync_write_fails_when_its_sync_fails_and_the_data_is_not_durable() {
     sim.power_loss();
     assert_eq!(open_path(&mut sim, &mut out, 30, slot, PATH, rw_open()), 0);
     assert_eq!(read_at(&mut sim, &mut out, 31, slot, 0, RECORD), 0);
+}
+
+#[test]
+fn directory_datasync_returns_einval_while_full_sync_succeeds() {
+    let mut sim = make_sim(11, SECTOR, 16, 64 * 1024);
+    let mut out = Completions::new(16);
+    let slot = FileSlot::new(0);
+    assert_eq!(
+        open_path(&mut sim, &mut out, 1, slot, "/", super::dir_open()),
+        0
+    );
+    let datasync_res = super::drive(
+        &mut sim,
+        &mut out,
+        2,
+        Op::FileSync {
+            slot,
+            datasync: true,
+        },
+    );
+    assert_eq!(
+        datasync_res,
+        -longshore_common::io::posix::errno::linux::EINVAL
+    );
+    let full_sync_res = super::drive(
+        &mut sim,
+        &mut out,
+        3,
+        Op::FileSync {
+            slot,
+            datasync: false,
+        },
+    );
+    assert_eq!(full_sync_res, 0);
 }

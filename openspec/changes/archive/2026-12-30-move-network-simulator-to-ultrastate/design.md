@@ -55,7 +55,9 @@ Re-export `ultrastate_sim::{End, PacketCounts, PacketError, PacketFaults, Packet
 at the root of `longshore_sim` and under `longshore_sim::packet` (if tests import that path).
 Keep `Faults` and all `SimIo` methods (`cut`, `heal`, `route`, `set_path_limit`, `route_connects`,
 `bind_udp`, `last_packets`, etc.) unchanged so downstream tests across Longshore require minimal
-or zero import edits.
+or zero import edits. Note: upstream `PacketCounts` getters take `self` by value rather than `&self`,
+so git consumers passing `PacketCounts::sent` directly to `Iterator::map` should use
+`|c| c.sent()`.
 
 ### D2. Thin `simio/net.rs` adapter mirroring `simio/disk.rs`
 `simio/net.rs` translates `longshore_common::io::Op` variants (`Connect`, `ConnectUnix`,
@@ -102,11 +104,13 @@ eliminating duplicated socket state while keeping `Area` completely out of Ultra
   identically (and note that intra-sector byte-granular short writes are disabled on `direct`
   handles).
 
-### D6. One UltraState commit and MSRV `1.89` across `ultrastate_sim` and `ultrastate_sweep`
+### D6. One UltraState commit and MSRV (`1.89` for `ultrastate_sim`, `1.90` for `ultrastate_sweep`)
 Both git dependencies in `Cargo.toml` stay on branch `main`. `cargo update -p ultrastate_sim -p
 ultrastate_sweep` runs in both workspace root and `fuzz/` so `Cargo.lock` and `fuzz/Cargo.lock`
 resolve both crates to one commit, satisfying `model-checking`'s `One commit of UltraState`
-requirement while preserving Longshore's workspace `rust-version = "1.89"`.
+requirement. `ultrastate_sim` declares `rust-version = "1.89"` (preserving Longshore's workspace
+library/bin MSRV), while `ultrastate_sweep` inherits `rust-version = "1.90"` from the UltraState
+workspace (pre-existing; contributors running explorations need Rust `1.90`).
 
 ### D7. Two-step verification parity gate
 1. Record the baseline in `comparison.md` before changing anything: full test list, `sim_traces`

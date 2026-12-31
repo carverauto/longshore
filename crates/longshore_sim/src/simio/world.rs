@@ -38,7 +38,21 @@ impl World for Virtual {
     ) -> io::Result<SocketAddr> {
         self.sockets
             .listen(sock.get(), addr, opts.reuse_port())
-            .map_err(|_| io::Error::from(io::ErrorKind::AddrInUse))?;
+            .map_err(|e| match e {
+                ultrastate_sim::NetError::AddrInUse => io::Error::from(io::ErrorKind::AddrInUse),
+                ultrastate_sim::NetError::BadSocket
+                | ultrastate_sim::NetError::Invalid
+                | ultrastate_sim::NetError::WouldBlock
+                | ultrastate_sim::NetError::ConnectionRefused
+                | ultrastate_sim::NetError::ConnectionReset
+                | ultrastate_sim::NetError::BrokenPipe
+                | ultrastate_sim::NetError::NotConnected
+                | ultrastate_sim::NetError::NameTooLong
+                | ultrastate_sim::NetError::NotFound
+                | ultrastate_sim::NetError::NoFileSlots
+                | ultrastate_sim::NetError::NoSpace
+                | ultrastate_sim::NetError::Io => io::Error::from(io::ErrorKind::InvalidInput),
+            })?;
         Ok(addr)
     }
 
@@ -47,6 +61,9 @@ impl World for Virtual {
     }
 
     fn peer_addr(&self, sock: Sock) -> Option<SocketAddr> {
+        if self.armed_accepted[sock.get() as usize] {
+            return None;
+        }
         self.sockets.peer_addr(sock.get())
     }
 

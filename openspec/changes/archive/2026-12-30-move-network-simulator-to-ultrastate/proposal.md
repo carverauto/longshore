@@ -18,12 +18,14 @@ and `Disk::datasync`). It does **not** wait on UltraState's separate multi-machi
 ## What Changes
 - **Advance UltraState pins together:** update `ultrastate_sim` and `ultrastate_sweep` in root
   `Cargo.lock` and `fuzz/Cargo.lock` as an isolated step before removing any `longshore_sim` code,
-  so both resolve to one UltraState `main` commit (per `model-checking`). Both remain compatible
-  with Longshore's workspace `rust-version = "1.89"`.
+  so both resolve to one UltraState `main` commit (per `model-checking`). `ultrastate_sim`
+  declares `rust-version = "1.89"` (matching Longshore's workspace), while `ultrastate_sweep`
+  inherits `1.90` from the UltraState workspace (pre-existing; explorations require Rust `1.90`).
 - **Remove relocated `PacketLink`:** delete `crates/longshore_sim/src/packet.rs` and
   `crates/longshore_sim/src/packet/link.rs`, and re-export `End`, `PacketCounts`, `PacketError`,
-  `PacketFaults`, `PacketLink`, and `PacketSizes` from `ultrastate_sim` so `longshore_sim`'s
-  public API is unchanged.
+  `PacketFaults`, `PacketLink`, and `PacketSizes` from `ultrastate_sim`. Note: `PacketCounts`
+  getters now take `self` by value rather than `&self`, so callers using
+  `counts.iter().map(PacketCounts::sent)` must migrate to `counts.iter().map(|c| c.sent())`.
 - **Remove duplicated socket/datagram/packet-mark core:** delete `SimSock`, `SockState`,
   `SimAddr`, `Route`, `cuts`, and `Packets` state machines from `crates/longshore_sim/src/simio.rs`,
   `simio/ops_net.rs`, `simio/ops.rs`, `simio/packets.rs`, `simio/faults.rs`, and `simio/digest.rs`.
@@ -55,8 +57,10 @@ and `Disk::datasync`). It does **not** wait on UltraState's separate multi-machi
   `crates/longshore_sim/README.md`, `openspec/project.md`, `docs/io.md`
 - **Code delta:** net deletion of ~1,400–1,600 lines in `crates/longshore_sim/src/` after adding
   `simio/net.rs`
-- **Compatibility:** no breaking changes to `SimIo`, `PacketLink`, or `Faults` public APIs;
-  published crates remain completely free of `longshore_sim`, `ultrastate_sim`, and
+- **Compatibility:** minor source break on `PacketCounts` getters (now `self` by value instead of
+  `&self`, requiring `map(|c| c.sent())` for iterator method references); `SimIo`, `PacketLink`,
+  `Faults`, and `LongshoreFaults` (forwarding the 11 shared constants) remain compatible.
+  Published crates remain completely free of `longshore_sim`, `ultrastate_sim`, and
   `ultrastate_sweep` (`cargo package` verified via `scripts/check-package-dev-deps.sh`).
 - **Prerequisite:** UltraState change `relocate-network-simulator` merged on UltraState `main`
   (independent of `add-cluster-sim-and-io-queue`).

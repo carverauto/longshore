@@ -73,9 +73,16 @@ trace hashes.
 - **THEN** a run's trace hash equals that of the same run before this change
 
 #### Scenario: Short write
-- **WHEN** a write is cut short
+- **WHEN** a write is cut short by `short_write`
 - **THEN** it completes with a count below what was asked, on a sector boundary, and the file holds
   that many of its bytes
+
+#### Scenario: Byte-granular short write
+- **WHEN** a buffered write is cut short by `byte_short_write`
+- **THEN** it may complete with a count below what was asked ending inside a sector, and the file
+  holds that many of its bytes
+- **WHEN** a write targets a `direct` handle
+- **THEN** intra-sector byte-granular short writes are not injected
 
 #### Scenario: Short write in a chain
 - **WHEN** the write of a write-then-sync chain is cut short

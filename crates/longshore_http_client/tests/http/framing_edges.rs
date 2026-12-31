@@ -286,3 +286,125 @@ fn interim_responses_101_and_malformed_1xx_are_refused_while_100_continues() {
         b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
     ));
 }
+
+fn split_world_digest(client: &Client, io: &SimIo) -> u128 {
+    use longshore_common::digest::{Digest, Digester};
+
+    let d = &mut Digester::new();
+    let live: Vec<(BufId, u32, u32)> = client.live_buffers().collect();
+    let scratch: Vec<BufId> = live.iter().map(|&(buf, _, _)| buf).collect();
+    io.digest_except(&scratch, d);
+    for (buf, from, to) in live {
+        d.add(&(buf, from, to));
+        d.add(&io.peek(buf)[from as usize..to as usize]);
+    }
+    client.digest(d);
+    d.digest()
+}
+
+#[cfg(test)]
+fn wait_for_request_part(
+    client: &mut Client,
+    io: &mut SimIo,
+    out: &mut Completions,
+    listener: Sock,
+    peer_sock: Sock,
+) {
+    io.submit(
+        Token::new(100),
+        Op::Accept {
+            listener,
+            sock: peer_sock,
+        },
+    )
+    .unwrap();
+    loop {
+        io.tick(true, out).unwrap();
+        while let Some(c) = out.pop() {
+            match c.token().get() {
+                100 => {
+                    assert_eq!(c.result(), 0);
+                    io.submit(
+                        Token::new(101),
+                        Op::Recv {
+                            sock: peer_sock,
+                            buf: RX,
+                            off: 0,
+                            len: 2048,
+                        },
+                    )
+                    .unwrap();
+                }
+                101 => {
+                    assert!(c.result() > 0);
+                    return;
+                }
+                _ => assert!(matches!(client.on_completion(io, c), Handled::Pending)),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+fn run_split_part(first: &[u8]) -> (Client, SimIo) {
+    let mut io = SimIo::new(LIMITS, 7, Faults::NONE);
+    let mut out = Completions::new(8);
+    let (listener, peer_sock) = (Sock::new(CONNS * 2 + 1), Sock::new(CONNS * 2 + 2));
+    let _: SocketAddr = io.listen(listener, ADDR).unwrap();
+    let mut client = Client::new(client_cfg());
+    client
+        .start(
+            &mut io,
+            1,
+            &Request::new("GET", "/k", "objects.test", 0, ADDR),
+        )
+        .unwrap();
+    wait_for_request_part(&mut client, &mut io, &mut out, listener, peer_sock);
+
+    io.buf(TX)[..first.len()].copy_from_slice(first);
+    let first_len = u32::try_from(first.len()).expect("len");
+    io.submit(
+        Token::new(102),
+        Op::Send {
+            sock: peer_sock,
+            buf: TX,
+            off: 0,
+            len: first_len,
+            zero_copy: false,
+        },
+    )
+    .unwrap();
+    let mut sent = false;
+    while !sent {
+        io.tick(true, &mut out).unwrap();
+        while let Some(c) = out.pop() {
+            if c.token() == Token::new(102) {
+                assert_eq!(u32::try_from(c.result()).expect("sent"), first_len);
+                sent = true;
+            } else {
+                assert!(matches!(client.on_completion(&mut io, c), Handled::Pending));
+            }
+        }
+    }
+    for _ in 0..8 {
+        io.tick(false, &mut out).unwrap();
+        while let Some(c) = out.pop() {
+            assert!(matches!(client.on_completion(&mut io, c), Handled::Pending));
+        }
+    }
+    io.buf(TX)[..first.len()].fill(0);
+    (client, io)
+}
+
+#[test]
+fn live_buffers_distinguish_split_response_head_and_discarded_body_prefix() {
+    let (client_a, io_a) =
+        run_split_part(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nETag: a\r\n\r\nx");
+    let (client_b, io_b) =
+        run_split_part(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nETag: b\r\n\r\ny");
+    assert_ne!(
+        split_world_digest(&client_a, &io_a),
+        split_world_digest(&client_b, &io_b),
+        "Drain {{ have: 1 }} must keep response head and body prefix live in digest"
+    );
+}

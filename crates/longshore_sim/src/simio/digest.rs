@@ -32,6 +32,7 @@ impl Digest for Virtual {
             ring_full_count: _,
             accept_start,
             accept_len,
+            armed_accepted,
             keep_timing,
             no_delay,
             keep_alive,
@@ -58,6 +59,7 @@ impl Digest for Virtual {
         d.add(&ring_full);
         d.add(&accept_start);
         d.add(&accept_len);
+        d.add(&armed_accepted);
         d.add(&keep_timing);
         d.add(&no_delay);
         d.add(&keep_alive);

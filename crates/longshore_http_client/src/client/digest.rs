@@ -74,11 +74,7 @@ impl Client {
                 | State::Closing {
                     then_connect: false,
                 }
-                | State::SendBody { .. }
-                | State::RecvBody { .. }
-                | State::Drain { .. }
-                | State::RecvChunked { .. }
-                | State::RecvChunkedTail => (0, 0),
+                | State::SendBody { .. } => (0, 0),
                 State::Closing { then_connect: true } | State::Connecting | State::CheckIdle => {
                     (0, c.head_len)
                 }
@@ -86,6 +82,23 @@ impl Client {
                 State::TlsHandshake => (0, c.head_len),
                 State::SendHead { off } => (off, c.head_len),
                 State::RecvHead { have } => (0, have),
+                State::RecvBody { .. } | State::RecvChunkedTail => (0, c.head_len),
+                State::Drain { have } => {
+                    let room = self.cfg.head_max() - c.head_len;
+                    let end = if c.body_len <= room {
+                        c.head_len + have
+                    } else {
+                        c.head_len
+                    };
+                    (0, end)
+                }
+                State::RecvChunked { decoded } => {
+                    if c.response_buf.is_none() {
+                        (0, decoded)
+                    } else {
+                        (0, c.head_len)
+                    }
+                }
             };
             (self.head_buf(i), from, to)
         })

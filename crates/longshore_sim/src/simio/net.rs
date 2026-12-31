@@ -54,6 +54,7 @@ impl Virtual {
     pub(super) fn sim_connect(&mut self, sock: Sock, addr: SocketAddr) -> Option<i32> {
         match self.sockets.connect(sock.get(), addr, 0, &mut self.rng) {
             Ok(out) => {
+                self.armed_accepted[sock.get() as usize] = false;
                 Some(longshore_common::io::Segment::new(out.segment(), out.path_limit()).encode())
             }
             Err(NetError::WouldBlock) => None,
@@ -66,13 +67,17 @@ impl Virtual {
             .sockets
             .connect_unix(sock.get(), path_with_nul, 0, &mut self.rng)
         {
-            Ok(()) => Some(0),
+            Ok(()) => {
+                self.armed_accepted[sock.get() as usize] = false;
+                Some(0)
+            }
             Err(NetError::WouldBlock) => None,
             Err(e) => Some(net_errno(e)),
         }
     }
 
     pub(super) fn sim_connect_udp(&mut self, sock: Sock, addr: SocketAddr) -> Option<i32> {
+        self.armed_accepted[sock.get() as usize] = false;
         Some(
             self.sockets
                 .connect_udp(sock.get(), addr)
@@ -82,7 +87,10 @@ impl Virtual {
 
     pub(super) fn sim_accept(&mut self, listener: Sock, sock: Sock) -> Option<i32> {
         match self.sockets.accept(listener.get(), sock.get()) {
-            Ok(()) => Some(0),
+            Ok(()) => {
+                self.armed_accepted[sock.get() as usize] = false;
+                Some(0)
+            }
             Err(NetError::WouldBlock) => None,
             Err(e) => Some(net_errno(e)),
         }
@@ -177,6 +185,7 @@ impl Virtual {
 
     pub(super) fn sim_close(&mut self, sock: Sock) -> Option<i32> {
         self.area.leave(sock.get(), true);
+        self.armed_accepted[sock.get() as usize] = false;
         Some(
             self.sockets
                 .close(sock.get())
