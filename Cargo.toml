@@ -46,12 +46,12 @@ longshore_tcp = { path = "crates/longshore_tcp", version = "=0.5.0", default-fea
 longshore_tls = { path = "crates/longshore_tls", version = "=0.5.0", default-features = false }
 
 # External Dependencies
-aws-lc-sys = "0.47"
+aws-lc-sys = "0.48.0"
 ring = { version = "0.17", default-features = false }
 # 0.23.48 at least: it deprecates the ring provider, which longshore_tls
 # keeps under `#[expect(deprecated)]`, an expectation an older 0.23 would
 # leave unfulfilled.
-rustls = { version = "0.23.48", default-features = false, features = ["std"] }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 webpki-roots = "1"
 
 # Test and benchmark Dependencies.
@@ -79,8 +79,8 @@ crc32c = "0.6"
 crc64fast-nvme = "1.2"
 criterion = { version = "0.8", default-features = false }
 # Async executors the client's tests run under (`client_executors`).
-futures-executor = { version = "0.3.34", default-features = false, features = ["std"] }
-tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-multi-thread"] }
+futures-executor = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread"] }
 
 [workspace.lints.rust]
 # `--cfg longshore_model` builds the loom model checks (scripts/test-model.sh).
